@@ -23,6 +23,7 @@ import { createEnds, type DesktopEnds, endsDir } from "./ends.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
 import { fileArguments } from "./fileTypes.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
+import { forgetReminders } from "./notifications.ts";
 import { appDataDir, appGroupDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { bringToFront, type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
@@ -120,6 +121,7 @@ interface ShellJson {
   quitOnLastWindowClosed?: boolean;
   deepLinks?: string[];
   localServices?: string[];
+  serverOrigins?: string[];
   fileTypes?: FileType[];
   shortcuts?: ListedShortcut[];
   externalSchemes?: string[];
@@ -521,11 +523,13 @@ function serverStarter(host: {
       serverStatus.follow(server);
       lifecycle.onQuit(() => server.stop());
       const { url, ready } = await server.start();
+      serverStatus.setUrl(url);
       console.info(`[akan-native] server ${ready ? "ready" : "not ready"} on ${url}`);
       return { PUBLIC_AKAN_SERVER_URL: url };
     } catch (error) {
       console.error("[akan-native] the app's server could not start", error);
       serverStatus.settle(false);
+      serverStatus.setUrl(null);
       serverStatus.setState("gaveUp");
       serverAlert(`The app's server cannot start: ${error instanceof Error ? error.message : String(error)}`);
       return { PUBLIC_AKAN_SERVER_URL: "http://127.0.0.1:0" };
@@ -596,6 +600,8 @@ export function startHost(plugins: DesktopPlugin[]): void {
   onNativeEvent("pageLoad", forward);
   onNativeEvent("opened", forward);
   onNativeEvent("notification", forward);
+  const dataDir = appDataDir(boot.app.id);
+  onNativeEvent("init", () => void forgetReminders({ app: boot.app, appDataDir: dataDir, shell }, plugins));
   const lifecycle = createLifecycle({
     quitOnLastWindowClosed: shellConfig.quitOnLastWindowClosed !== false,
     exit(code) {
@@ -620,7 +626,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       replacedBy: replacedBy(join(paths.resources, "boot.json"), boot.app),
       dev: boot.dev === true,
       devServer: devServerOf(boot.dev === true, shellConfig),
-      appDataDir: appDataDir(boot.app.id),
+      appDataDir: dataDir,
       appLocalDataDir: appLocalDataDir(boot.app.id),
       appGroupDir: shellConfig.appGroup ? appGroupDir(shellConfig.appGroup) : null,
       binDir,
@@ -656,6 +662,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       fileTypes,
       shortcuts,
       externalSchemes: shellConfig.externalSchemes ?? [],
+      serverOrigins: shellConfig.serverOrigins ?? [],
       openLinks,
       openPage: (path) => onEvent({ type: "opened", urls: path === null ? [] : [path] }),
       onNativeEvent,

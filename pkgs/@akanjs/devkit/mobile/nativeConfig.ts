@@ -21,11 +21,13 @@ import {
   CARRIED_SERVER,
   connectUrls,
   folderFileName,
+  HEALTH_DUTIES,
   openSchemes,
 } from "akanjs/native/config";
 import type { DesktopServerBundle } from "./desktopServerStage";
 import { type NativePlatform, resolveAppId } from "./mobileTarget";
 import type { NativePluginFolder } from "./nativePluginFolders";
+import { NativeServerUrl } from "./nativeServerUrl";
 
 type ShortcutConfig = NonNullable<AkanNativeConfig["shortcuts"]>[number];
 
@@ -55,6 +57,8 @@ export interface NativeConfigInput {
   /** The `AKAN_PUBLIC_*` the web build inlined, derived keys included. */
   publicEnv?: Record<string, string>;
 }
+
+type DesktopBuildInput = Pick<NativeConfigInput, "env" | "publicEnv" | "desktopServer" | "desktopBin">;
 
 export interface NativeConfigResult {
   config: AkanNativeConfig;
@@ -121,6 +125,7 @@ export class NativeConfig {
         widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
         liveActivities: !!target.widgets?.liveActivities,
         localNetwork: !!(target.localNetwork?.access || target.localNetwork?.services?.length),
+        health: !!target.health,
         incoming: !!target.incoming,
         documents: !!target.incoming?.documents?.length,
         shortcuts: !!target.shortcuts?.length || listed.includes("shortcuts"),
@@ -163,7 +168,7 @@ export class NativeConfig {
     const macos = NativeConfig.#compact({ entitlements, infoPlist });
     const native = NativeConfig.#compact({ values: target.values, ios, macos, android, resources });
     const push = NativeConfig.#push(target, abs);
-    const desktop = NativeConfig.#desktop(target.desktop, desktopServer, desktopBin, abs);
+    const desktop = NativeConfig.#desktop(target, { env, publicEnv, desktopServer, desktopBin }, abs);
     const color = target.backgroundColor;
     const shell = NativeConfig.#compact<NonNullable<AkanNativeConfig["shell"]>>({
       backgroundColor: typeof color === "string" ? color : color?.light,
@@ -207,6 +212,7 @@ export class NativeConfig {
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
       ...(target.localNetwork ? { localNetwork: target.localNetwork } : {}),
+      ...(target.health ? { health: target.health } : {}),
       ...(target.incoming
         ? {
             incoming: NativeConfig.#compact<NonNullable<AkanNativeConfig["incoming"]>>({
@@ -232,13 +238,14 @@ export class NativeConfig {
     return { config, warnings };
   }
 
-  /** What the stores ask of a release that carries the target's `background`. */
+  /** What the stores ask of a release that carries the target's `background` or its `health`. */
   static storeDuties(target: AkanNativeTarget, platform: NativePlatform) {
     if (platform !== "ios" && platform !== "android") return [];
-    return NativeConfig.#background(target).flatMap((name) => {
+    const background = NativeConfig.#background(target).flatMap((name) => {
       const duty = APP_BACKGROUND[name].duties[platform];
       return duty ? [`background "${name}": ${duty}`] : [];
     });
+    return [...background, ...(target.health ? [`health: ${HEALTH_DUTIES[platform]}`] : [])];
   }
 
   static #background({ name, background = [], permissions = [], ios }: AkanNativeTarget) {
@@ -357,6 +364,7 @@ export class NativeConfig {
       if (id === "filesystem" && documents.length)
         return ["filesystem:default", { identifier: "filesystem:default", allow: documents }];
       if (id === "external-view") return NativeConfig.#externalView(target, warnings);
+      if (id === "print") return NativeConfig.#print(target);
       return [`${id}:default`];
     });
   }
@@ -385,6 +393,16 @@ export class NativeConfig {
     ];
   }
 
+  //? `print:default` alone leaves out sendFile and sendRaw (the plugin's manifest).
+  static #print({ desktop }: AkanNativeTarget) {
+    const { sendFile, sendRaw } = desktop?.print ?? {};
+    return [
+      "print:default",
+      ...(sendFile ? ["print:allow-sendFile"] : []),
+      ...(sendRaw ? ["print:allow-sendRaw"] : []),
+    ];
+  }
+
   static #exactOrigin(name: string, origin: string) {
     const url = URL.canParse(origin) ? new URL(origin) : null;
     if (!url || !/^https?:$/.test(url.protocol) || url.hostname.includes("*") || url.href !== `${url.origin}/`)
@@ -406,6 +424,16 @@ export class NativeConfig {
     return [...origins];
   }
 
+  //? The page of an app that carries its server calls that one, which the shell knows by its port.
+  static #serverOrigins(target: AkanNativeTarget, { env, publicEnv = {}, desktopServer }: DesktopBuildInput) {
+    const home = desktopServer ? undefined : publicEnv.AKAN_PUBLIC_SERVER_URL;
+    const named = env ?? (publicEnv.AKAN_PUBLIC_ENV as NativeEnv | undefined) ?? "debug";
+    return [
+      ...(home && URL.canParse(home) ? [new URL(home).origin] : []),
+      ...NativeServerUrl.allowedOrigins(target, named),
+    ];
+  }
+
   static #icon(
     icon: NonNullable<AkanNativeTarget["icon"]>,
     abs: (relative: string) => string,
@@ -424,12 +452,8 @@ export class NativeConfig {
     return { autoHide: false, ...splash, ...(splash.image ? { image: abs(splash.image) } : {}) };
   }
 
-  static #desktop(
-    desktop: AkanNativeTarget["desktop"],
-    server: DesktopServerBundle | undefined,
-    bin: string | undefined,
-    abs: (relative: string) => string,
-  ) {
+  static #desktop(target: AkanNativeTarget, input: DesktopBuildInput, abs: (relative: string) => string) {
+    const { desktop } = target;
     return NativeConfig.#compact<NonNullable<AkanNativeConfig["desktop"]>>({
       quitOnLastWindowClosed: desktop?.quitOnLastWindowClosed,
       recovery: desktop?.recovery,
@@ -438,8 +462,9 @@ export class NativeConfig {
       publisher: desktop?.publisher,
       msix: desktop?.msix,
       window: NativeConfig.#compact({ ...desktop?.window }),
-      server,
-      bin,
+      server: input.desktopServer,
+      serverOrigins: NativeConfig.#serverOrigins(target, input),
+      bin: input.desktopBin,
       provisioningProfile: desktop?.provisioningProfile ? abs(desktop.provisioningProfile) : undefined,
       dmg: NativeConfig.#dmg(desktop?.dmg, abs),
     });

@@ -117,10 +117,10 @@ const settleSlide = (
   const waiting = waitingNavigation.current;
   waitingNavigation.current = null;
   if (!waiting) return;
-  const { kind, href, options, isPressed } = waiting;
+  const { kind, href, options, press } = waiting;
   CsrMoves.follow(
     waiting,
-    VisitorMove.as(isPressed, () => currentRouter(latestRouter)[kind](href, options)),
+    VisitorMove.as(press, () => currentRouter(latestRouter)[kind](href, options)),
   );
 };
 

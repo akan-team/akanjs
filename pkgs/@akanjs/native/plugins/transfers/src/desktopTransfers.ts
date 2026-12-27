@@ -34,6 +34,7 @@ export class DesktopTransfers implements DesktopAccountKeeper {
   /** Ends the background page is working on. */
   readonly #handed = new Set<string>();
   #late: ReturnType<typeof setTimeout> | undefined;
+  #closed = false;
 
   constructor(ctx: DesktopContext, options: DesktopTransfersOptions) {
     this.#ctx = ctx;
@@ -45,14 +46,24 @@ export class DesktopTransfers implements DesktopAccountKeeper {
 
   open() {
     for (const record of this.#records.load()) {
-      if (record.end || record.state === "paused") continue;
+      if (record.end) continue;
       if (record.kind === "download") record.bytes = this.#had(record);
-      void this.#run(record);
+      if (record.own) void this.#openOwn(record);
+      else if (record.state !== "paused") void this.#run(record);
     }
+  }
+
+  //? The server may have another port in this run, so nothing is asked before its address is known.
+  async #openOwn(record: TransferRecord) {
+    const origin = await this.#ctx.server?.startedAt;
+    if (this.#closed || !origin || !this.#records.get(record.id) || record.end) return;
+    this.#records.move(record, origin);
+    if (record.state !== "paused") void this.#run(record);
   }
 
   /** The app quits: what is not done goes on at the next start. */
   close() {
+    this.#closed = true;
     clearTimeout(this.#late);
     for (const running of this.#running.values()) running.abort();
     this.#running.clear();
@@ -69,6 +80,7 @@ export class DesktopTransfers implements DesktopAccountKeeper {
     if (plan.parts && statSync(path).size > plan.parts.size * MAX_PARTS)
       throw invalidArgs(`parts of ${plan.parts.size} bytes make more than ${MAX_PARTS} parts of ${plan.file.path}`);
     const record = this.#records.add(plan, ctx.scope);
+    if (new URL(plan.url).origin === ctx.server?.url) record.own = true;
     if (!plan.parts) await writeForm(record, this.#records.bodyOf(record), path);
     if (!this.#records.get(record.id)) {
       this.#records.dropBody(record);

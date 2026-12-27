@@ -9,7 +9,13 @@ import {
   notifiesAtStart,
   permissionStatus,
 } from "../../../packages/desktop/src/notifications.ts";
-import { defineDesktopPlugin, type EmitTarget, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
+import {
+  defineDesktopPlugin,
+  type DesktopContext,
+  type EmitTarget,
+  type NativeEvent,
+} from "../../../packages/desktop/src/plugin.ts";
+import { isAppServer } from "./appServer.ts";
 import type { PushAddress } from "./connection.ts";
 import { PushDevice, type PushDeviceOptions } from "./device.ts";
 import type { PushAction, PushEvents, PushNativeApi } from "./index.ts";
@@ -17,15 +23,20 @@ import { actionOf, isPush } from "./message.ts";
 import { isLocalServer } from "./registration.ts";
 import { PushScreen } from "./screen.ts";
 
-function addressOf(args: unknown, isDev: boolean): PushAddress {
+function addressOf(args: unknown, ctx: DesktopContext): PushAddress {
   const { url, userId } = (args ?? {}) as { url?: unknown; userId?: unknown };
   if (typeof userId !== "string" || !userId)
     throw new AkanNativeError("INVALID_ARGS", "userId must be a non-empty string");
   const server = typeof url === "string" && URL.canParse(url) ? new URL(url) : null;
   if (!server || !["ws:", "wss:"].includes(server.protocol) || server.username || server.password)
     throw new AkanNativeError("INVALID_ARGS", "url must be the server's WebSocket address (wss://…)");
-  if (server.protocol === "ws:" && !isDev && !isLocalServer(server.href))
+  if (server.protocol === "ws:" && !ctx.dev && !isLocalServer(server.href))
     throw new AkanNativeError("INVALID_ARGS", "push needs a server on https: its key would cross the network readable");
+  if (!isAppServer(server.href, ctx))
+    throw new AkanNativeError(
+      "NOT_ALLOWED",
+      `${server.host} is not a server of this app: native.allowedServerOrigins in akan.config.ts lists those beside the one a build calls`,
+    );
   return { url: server.href, userId };
 }
 
@@ -68,7 +79,7 @@ export function createDesktopPush(options: PushDeviceOptions = {}) {
       setForegroundPresentation(args, ctx) {
         screen.setPresentation(ctx.window ?? 1, args ?? {});
       },
-      connect: async (args, ctx) => await device.connect(ctx, addressOf(args, ctx.dev)),
+      connect: async (args, ctx) => await device.connect(ctx, addressOf(args, ctx)),
     },
     events: {
       token: (emit) => device.listenToken((token) => emit(token)),

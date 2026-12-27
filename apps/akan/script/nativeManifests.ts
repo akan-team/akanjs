@@ -31,6 +31,7 @@ const settingOf: Record<SettingFeature, string> = {
   localNetwork: "localNetwork",
   incoming: "incoming",
   shortcuts: "shortcuts",
+  health: "health",
 };
 const noFeatures: AppFeatures = {
   deepLinkSchemes: false,

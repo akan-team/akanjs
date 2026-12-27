@@ -159,6 +159,11 @@ pub fn lost_event(id: &str) -> String {
   format!(r#"{{"type":"bluetooth","event":"lost","id":"{id}","code":"{code}","message":"{message}"}}"#)
 }
 
+/// The system ended the scan, and will not go on with it by itself.
+pub fn scan_error_event(why: &str) -> String {
+  format!(r#"{{"type":"bluetooth","event":"scanError","code":"INTERNAL","message":{}}}"#, json::quote(why))
+}
+
 pub fn no_characteristic(key: &str) -> String {
   let (service, characteristic) = key.split_once(' ').unwrap_or_default();
   format!("NOT_FOUND: the device has no {characteristic} in {service}")

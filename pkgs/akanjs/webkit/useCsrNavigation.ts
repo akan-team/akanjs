@@ -2,6 +2,7 @@
 import { debugFrame, type LocationState, type NavigationIntent, type RouteOptions } from "akanjs/client";
 import { useCallback } from "react";
 import { LaidUnder } from "../client/laidUnder";
+import { PendingNavigation } from "../client/pendingNavigation";
 import { VisitorMove } from "../client/visitorMove";
 import { commitWhenDrawn, commitWhenFrameReady, type CsrCommitInput, writeEntry } from "./csrCommit";
 import { isSamePage, landingOf, type ReplacedMove } from "./csrLanding";
@@ -11,6 +12,7 @@ import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { NativeNavigation } from "./nativeNavigation";
 import type { CsrKeyboard } from "./useCsrKeyboard";
 import type { CsrRefs, WaitingNavigation } from "./useCsrRefs";
 import { prepareForFrameTransition } from "./useFrameRuntime";
@@ -56,23 +58,13 @@ const useFrameTransitionStart = ({
   return { shouldPrepareFrameTransition, startFrameTransition };
 };
 
-//? Like `history.replaceState` in a browser, a shallow move stops no other on its way: what the visitor pressed is made
-//? over the address it writes.
-const rewriteUnder = (
-  { refs: { pendingNavigation, waitingNavigation, pageContentRef }, nav }: CsrNavigationInput,
-  href: string,
-  options: RouteOptions | undefined,
-) => {
-  if (!options?.shallow || !(pendingNavigation.current || waitingNavigation.current)) return false;
+const rewrite = ({ refs: { pageContentRef }, nav }: CsrNavigationInput, href: string, options: RouteOptions) => {
   const from = nav.getCurrentLocation();
-  const target = nav.getLocation(href);
-  if (!isSamePage(target, from)) return false;
-  if (from.href === href) return true;
-  const toLocation = { ...target, entryId: from.entryId };
+  if (from.href === href) return;
+  const toLocation = { ...nav.getLocation(href), entryId: from.entryId };
   const scrollTop = pageContentRef.current?.scrollTop ?? 0;
   writeEntry(nav, { kind: "replace", href, toLocation, under: [], scrollTop, scrollToTop: options.scrollToTop });
   nav.setLocationState((current) => ({ ...current, location: toLocation }));
-  return true;
 };
 
 const beginMove = (
@@ -143,6 +135,26 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
     setLocationState((current) => ({ ...current, pendingLocation: null, navigationIntent: null, phase: "idle" }));
     return pending;
   }, [clearPendingSlots]);
+  const dropMoves = useCallback(() => {
+    CsrMoves.settle(waitingNavigation.current);
+    waitingNavigation.current = null;
+    CsrPendingNavigation.end();
+    const cancelled = cancelPendingNavigation();
+    CsrMoves.settle(cancelled);
+    return cancelled;
+  }, [cancelPendingNavigation]);
+  //? Like `history.replaceState` in a browser, a shallow move stops no other on its way: what the visitor pressed is
+  //? made over the address it writes. Pressed later, it is what the visitor wants instead.
+  const rewriteUnder = (href: string, options?: RouteOptions) => {
+    if (!options?.shallow || !(pendingNavigation.current || waitingNavigation.current)) return false;
+    if (!isSamePage(getLocation(href), getCurrentLocation())) return false;
+    if (VisitorMove.isLater(VisitorMove.press, PendingNavigation.entry())) {
+      if (dropMoves()) NativeNavigation.turnedBack();
+      return false;
+    }
+    rewrite(input, href, options);
+    return true;
+  };
   const broadcastSyncNavigation = useBroadcastSyncNavigation(refs);
   const runForwardNavigation = useCallback(
     (asked: "push" | "replace", href: string, options?: RouteOptions, replaced: ReplacedMove = {}) => {
@@ -156,11 +168,11 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         settle(getPrevLocation());
       };
       const waiting = waitingNavigation.current;
-      const isPressed = VisitorMove.isPressed;
+      const { press } = VisitorMove;
       const isQueued = slides && navigationLocked.current;
       //? A page that leaves by itself as it slides in is no newer wish than the press made over it: in front again, it may
       //? leave then.
-      if (isQueued && waiting?.isPressed && !isPressed) return CsrMoves.of(waiting);
+      if (isQueued && waiting?.press && !press) return CsrMoves.of(waiting);
       //? A page the stack holds shows what it last drew. While another page slides in, the move is made at once as
       //? well: that slide's end clears the pending page, so one drawn ahead would be dropped and drawn again.
       const isHeld = CsrStack.holds(
@@ -175,8 +187,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         commitInPlace();
         return;
       }
-      if (isQueued)
-        return queueAfterSlide(waitingNavigation, { kind: asked, href, options, isPressed }, fromLocation.href);
+      if (isQueued) return queueAfterSlide(waitingNavigation, { kind: asked, href, options, press }, fromLocation.href);
       if (slides) navigationLocked.current = true;
       const intent = beginMove(input, landing);
       if (slides) commitWhenFrameReady(input, intent, entry);
@@ -204,8 +215,9 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
     startFrameTransition,
     settle,
     cancelPendingNavigation,
+    dropMoves,
     broadcastSyncNavigation,
-    rewriteUnder: (href: string, options?: RouteOptions) => rewriteUnder(input, href, options),
+    rewriteUnder,
     runForwardNavigation,
   };
 };

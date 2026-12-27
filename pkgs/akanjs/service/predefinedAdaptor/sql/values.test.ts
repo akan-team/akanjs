@@ -4,21 +4,14 @@ import { inlineParams, jsonPath, toPostgresSql } from "./values";
 
 describe("a path in SQLite's JSON functions", () => {
   test("a name SQLite reads as it stands is not quoted, so the text of an index on it stays", () => {
-    for (const path of [
-      "status",
-      "place.city",
-      "votes.좋아요",
-      "votes.plain_key-1",
-      "votes.a b",
-      "votes.a\\b",
-      "votes.it's",
-    ])
+    for (const path of ["status", "place.city", "votes.좋아요", "votes.plain_key-1", "votes.a b", "votes.it's"])
       expect(jsonPath(path)).toBe(`$.${path}`);
     expect(new SqliteDialect().extract("votes.it's")).toBe(`json_extract("_doc", '$.votes.it''s')`);
   });
 
   test("one it would read as something else is", () => {
-    expect(jsonPath('votes.k"q\\')).toBe('$.votes."k\\"q\\\\"');
+    expect(jsonPath('votes.k"q\\')).toBe('$.votes."k\\u0022q\\u005c"');
+    expect(jsonPath("votes.a\nb")).toBe('$.votes."a\\nb"');
     expect(jsonPath("votes.")).toBe('$.votes.""');
     expect(jsonPath(["votes", "a.b"])).toBe('$.votes."a.b"');
     expect(jsonPath(["votes", "k[0]"])).toBe('$.votes."k[0]"');

@@ -30,7 +30,8 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const BUS: &str = "org.freedesktop.DBus";
 /// GDBus: no time limit. BlueZ has its own, and the plugin gives up by `cancel`.
 const FOREVER: i32 = i32::MAX;
-const START_MS: i32 = 10_000;
+/// How long BlueZ may take over what needs no device.
+const ANSWER_MS: i32 = if cfg!(test) { 1_500 } else { 10_000 };
 /// BlueZ tells of new services object by object.
 const SETTLE: Duration = Duration::from_millis(if cfg!(test) { 1_500 } else { 300 });
 /// How long one `connect` looks for a device that BlueZ does not know, and how long a device may take to tell its services.
@@ -44,6 +45,10 @@ mod system {
 
   pub(super) fn bus() -> Result<gio::DBusConnection, glib::Error> {
     gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE)
+  }
+
+  pub(super) fn has_radio() -> bool {
+    std::path::Path::new("/sys/class/bluetooth").is_dir()
   }
 }
 
@@ -96,7 +101,8 @@ struct Device {
   offered: bool,
   settling: bool,
   characteristics: HashMap<String, String>,
-  notifying: HashSet<String>,
+  /// By path, the call that asked for the values.
+  notifying: HashMap<String, u64>,
   steps: VecDeque<Step>,
   /// BlueZ refuses a second read or write of a characteristic during the first, so they go one by one.
   running: Option<u64>,
@@ -132,8 +138,14 @@ fn error_of(error: &glib::Error) -> (String, String) {
   named.map_or_else(|| (String::new(), message.to_string()), |(name, text)| (name.to_string(), text.to_string()))
 }
 
+fn is_late(error: &glib::Error) -> bool {
+  error.matches(gio::IOErrorEnum::TimedOut)
+}
+
+/// It is not installed, or the person has switched it off in systemd.
 fn is_missing(name: &str) -> bool {
-  name == "org.freedesktop.DBus.Error.ServiceUnknown" || name == "org.freedesktop.DBus.Error.NameHasNoOwner" || name.starts_with("org.freedesktop.DBus.Error.Spawn.")
+  let none = ["org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner"];
+  none.contains(&name) || ["org.freedesktop.DBus.Error.Spawn.", "org.freedesktop.systemd1."].iter().any(|of| name.starts_with(of))
 }
 
 /// What a device's refusal is to the plugin, after bluez's src/gatt-client.c (create_gatt_dbus_error).
@@ -195,7 +207,8 @@ impl Radio {
   }
 
   fn ask(&self, path: &str, interface: &str, method: &str, args: Option<&Variant>, done: impl FnOnce(Result<Variant, glib::Error>) + 'static) {
-    self.bus.call(Some(NAME), path, interface, method, args, None, gio::DBusCallFlags::NONE, FOREVER, gio::Cancellable::NONE, done);
+    let time = if interface == ADAPTER { ANSWER_MS } else { FOREVER };
+    self.bus.call(Some(NAME), path, interface, method, args, None, gio::DBusCallFlags::NONE, time, gio::Cancellable::NONE, done);
   }
 
   fn load(&mut self) {
@@ -204,7 +217,9 @@ impl Radio {
     }
     self.loading = true;
     let of = glib::VariantTy::new("(a{oa{sa{sv}}})").ok();
-    self.bus.call(Some(NAME), "/", MANAGER, "GetManagedObjects", None, of, gio::DBusCallFlags::NONE, START_MS, gio::Cancellable::NONE, loaded);
+    // Without a radio systemd starts no BlueZ (the condition of its unit), and the bus would wait 25 seconds for it.
+    let flags = if system::has_radio() { gio::DBusCallFlags::NONE } else { gio::DBusCallFlags::NO_AUTO_START };
+    self.bus.call(Some(NAME), "/", MANAGER, "GetManagedObjects", None, of, flags, ANSWER_MS, gio::Cancellable::NONE, loaded);
   }
 
   fn state(&self) -> u8 {
@@ -312,7 +327,7 @@ impl Radio {
       offered: false,
       settling: false,
       characteristics: HashMap::new(),
-      notifying: HashSet::new(),
+      notifying: HashMap::new(),
       steps: VecDeque::new(),
       running: None,
     };
@@ -359,7 +374,7 @@ impl Radio {
     let Some(device) = self.end(id, LOST) else { return };
     let (Some(path), true) = (&device.path, self.while_on().is_ok()) else { return };
     if device.guest {
-      for characteristic in &device.notifying {
+      for characteristic in device.notifying.keys() {
         self.ask(characteristic, CHARACTERISTIC, "StopNotify", None, |_| {});
       }
       return;
@@ -410,7 +425,10 @@ impl Radio {
 
   fn discover(&mut self, call: u64, id: &str) -> Result<(), String> {
     let device = self.linked(id)?;
-    device.steps.clear();
+    // BlueZ was not asked for these; for the one that runs it was.
+    for step in device.steps.drain(..) {
+      device.notifying.retain(|_, asked| *asked != step.call);
+    }
     device.running = None;
     device.searching = Some(call);
     let turn = device.turn;
@@ -486,8 +504,9 @@ impl Radio {
     let device = self.linked(id)?;
     let path = device.characteristics.get(&key).cloned().ok_or_else(|| calls::no_characteristic(&key))?;
     match method {
-      "StartNotify" if !device.notifying.insert(path.clone()) => return Ok(Some("null".into())),
-      "StopNotify" if !device.notifying.remove(&path) => return Ok(Some("null".into())),
+      "StartNotify" if device.notifying.contains_key(&path) => return Ok(Some("null".into())),
+      "StartNotify" => _ = device.notifying.insert(path.clone(), asked.call),
+      "StopNotify" if device.notifying.remove(&path).is_none() => return Ok(Some("null".into())),
       _ => {}
     }
     device.steps.push_back(Step { call: asked.call, path, method, args });
@@ -500,14 +519,14 @@ impl Radio {
     let Some(device) = self.devices.get_mut(id).filter(|device| device.running.is_none()) else { return };
     let Some(Step { call, path, method, args }) = device.steps.pop_front() else { return };
     device.running = Some(call);
-    let (id, turn, of) = (id.to_string(), device.turn, path.clone());
+    let (id, turn) = (id.to_string(), device.turn);
     self.ask(&path, CHARACTERISTIC, method, args.as_ref(), move |result| {
       let failed = result.is_err();
       answer(call, result.as_ref().map(|value| read_json(method, value)).map_err(refusal));
       with_turn(&id, turn, |radio| {
         let Some(device) = radio.devices.get_mut(&id) else { return };
-        if failed && method == "StartNotify" {
-          device.notifying.remove(&of);
+        if failed {
+          device.notifying.retain(|_, asked| *asked != call);
         }
         if device.running == Some(call) {
           device.running = None;
@@ -519,7 +538,7 @@ impl Radio {
 
   fn tell_value(&self, path: &str) {
     let Some(id) = self.device_at(path) else { return };
-    if !self.devices[&id].notifying.contains(path) {
+    if !self.devices[&id].notifying.contains_key(path) {
       return;
     }
     let service = path.rsplit_once('/').map_or("", |(service, _)| service);
@@ -590,11 +609,12 @@ fn read_json(method: &str, value: &Variant) -> String {
 fn loaded(answer: Result<Variant, glib::Error>) {
   with_radio(|radio| {
     radio.loading = false;
+    let late = answer.as_ref().err().is_some_and(is_late);
     let error = answer.as_ref().err().map(error_of);
     radio.loaded = answer.is_ok();
     radio.denied = error.as_ref().is_some_and(|(name, _)| name == "org.freedesktop.DBus.Error.AccessDenied");
     radio.objects = answer.map(|all| Objects::all(&all)).unwrap_or_default();
-    let failed = error.filter(|(name, _)| !radio.denied && !is_missing(name)).map(|(_, text)| format!("INTERNAL: BlueZ did not answer: {text}"));
+    let failed = error.filter(|(name, _)| !radio.denied && !late && !is_missing(name)).map(|(_, text)| format!("INTERNAL: BlueZ did not answer: {text}"));
     if failed.is_none() {
       radio.refresh();
     }
@@ -652,7 +672,10 @@ fn removed(_path: &str, news: &Variant) {
       radio.leaving.remove(&path);
       if let Some(id) = radio.device_at(&path) {
         radio.lose(&id);
+        // BlueZ leaves the Connect of a device it forgets without an answer.
+        radio.end(&id, OUT_OF_REACH);
       }
+      radio.look();
     }
     if has(SERVICE) || has(CHARACTERISTIC) {
       radio.settle(&path);
@@ -694,18 +717,21 @@ fn changed(path: &str, news: &Variant) {
 }
 
 fn started(answer: Result<Variant, glib::Error>) {
-  let error = answer.err().map(|error| error_of(&error)).filter(|(name, _)| name != "org.bluez.Error.InProgress");
+  // Of two programs that start at once BlueZ 5.72 answers only the last, and looks for both.
+  let error = answer.err().filter(|error| !is_late(error)).map(|error| error_of(&error)).filter(|(name, _)| name != "org.bluez.Error.InProgress");
   let Some((_, text)) = error else { return turned() };
   with_radio(|radio| {
     // Not tried again by itself: the plugin tells the page, and a device that is looked for ends with its time.
     radio.turning = false;
     radio.discovery = None;
     let was_on = radio.while_on().is_ok();
-    if was_on {
-      radio.scan = None;
+    let why = format!("BlueZ does not look for devices: {text}");
+    // A `scan` that was answered before goes on at another adapter, and nobody waits for that.
+    if was_on && radio.scan.take().is_some() && radio.scans.is_empty() {
+      system::push_event(&calls::scan_error_event(&why));
     }
     for call in std::mem::take(&mut radio.scans) {
-      system::reply(call, Err(if was_on { format!("INTERNAL: BlueZ does not look for devices: {text}") } else { IS_OFF.into() }));
+      system::reply(call, Err(if was_on { format!("INTERNAL: {why}") } else { IS_OFF.into() }));
     }
   });
 }

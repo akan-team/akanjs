@@ -658,7 +658,29 @@ for (const kind of ConformanceEnv.cacheKinds("refresh session")) {
           "shared.error.revokedRefreshToken",
         );
         expect(await listRefreshSessions(cache, "user", "u1")).toEqual([]);
+        expect(await cache.hkeys("refreshSessionHashes", "user:u1")).toEqual([]);
       });
+
+    test("a session that is signed out leaves the owner's list, with those an earlier version left there", async () => {
+      const signIn = async (refreshTokenHash: string) =>
+        await createRefreshSession(cache, {
+          subject: "user",
+          subjectId: "u1",
+          refreshTokenHash,
+          expiresAt: expiresAt(),
+        });
+      await signIn("kept");
+      const left = await signIn("left");
+      await cache.set("refreshSessionByTokenHash", "left", { ...left, revokedAt: dayjs().toISOString() });
+      for (let idx = 0; idx < 5; idx++)
+        await revokeRefreshSessionBySid(cache, "user", "u1", (await signIn(`h${idx}`)).id);
+
+      expect(await cache.hkeys("refreshSessionHashes", "user:u1")).toEqual(["kept"]);
+      expect((await getRefreshSession(cache, "h4"))?.revokedAt).toBeString();
+      await expect(rotateRefreshSession(cache, "h4", "x1", expiresAt())).rejects.toThrow(
+        "shared.error.revokedRefreshToken",
+      );
+    });
 
     test("a refresh replaces its entry in the owner's list, and a token rotated away still sets off reuse", async () => {
       await createRefreshSession(cache, {

@@ -281,6 +281,20 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>Push connects to the app&apos;s own servers:</strong> the one the build calls and those in{" "}
+            <code>allowedServerOrigins</code>. For any other, <code>connect</code> answers <code>NOT_ALLOWED</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>푸시는 앱의 서버에만 연결합니다.</strong> 빌드가 호출하는 서버와 <code>allowedServerOrigins</code>에
+            적은 서버입니다. 다른 주소면 <code>connect</code>가 <code>NOT_ALLOWED</code>로 거절합니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>Installed apps need a new release.</strong> Push is native code, so an app built before it answers{" "}
             <code>unsupported</code> until it is updated. The server has to be on <code>https</code>.
           </>
@@ -1223,14 +1237,14 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>Small data on Windows.</strong> With buttons, a notification there holds about 1 KB of{" "}
-            <code>data</code>, and <code>schedule</code> refuses more. Send an id and load the rest.
+            <strong>Small data on Windows.</strong> A notification there holds about 2 KB of <code>data</code>, or 500
+            bytes with buttons, and <code>schedule</code> refuses more. Send an id and load the rest.
           </>
         ),
         ko: (
           <>
-            <strong>Windows에서는 data를 작게 두세요.</strong> 버튼이 있는 알림은 <code>data</code>를 1KB쯤 담고, 넘으면{" "}
-            <code>schedule</code>이 거절합니다. id를 보내고 나머지는 불러오세요.
+            <strong>Windows에서는 data를 작게 두세요.</strong> 알림 하나는 <code>data</code>를 2KB쯤, 버튼이 있으면
+            500바이트쯤 담고, 넘으면 <code>schedule</code>이 거절합니다. id를 보내고 나머지는 불러오세요.
           </>
         ),
       }),

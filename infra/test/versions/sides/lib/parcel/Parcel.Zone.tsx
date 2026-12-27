@@ -22,6 +22,11 @@ export const View = ({ view }: ViewProps) => {
   return <Load.View view={view} renderView={(parcel) => <Parcel.View.General parcel={parcel} />} />;
 };
 
+export const Tally = () => {
+  const sent = st.use.sent();
+  return <p id="tally">{sent}</p>;
+};
+
 export const Hands = () => {
   const sent = st.use.sent();
   useEffect(() => {

@@ -14,7 +14,9 @@ const record = (role: string, pid: number) => appendFileSync(path.join(root, "pi
 if (command === "start") {
   DevSupervisor.childHooks();
   record("server", process.pid);
-  const below = Bun.spawn([process.execPath, "-e", 'process.once("disconnect", () => process.exit(0));'], {
+  const endsWithServer = 'process.once("disconnect", () => process.exit(0));';
+  const endsByNothing = 'process.on("SIGINT", () => undefined); setInterval(() => undefined, 1_000);';
+  const below = Bun.spawn([process.execPath, "-e", process.env.PREVIEW_BELOW_STAYS ? endsByNothing : endsWithServer], {
     ipc: () => undefined,
     stdio: ["ignore", "ignore", "ignore"],
   });

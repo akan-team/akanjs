@@ -37,12 +37,12 @@ afterEach(() => {
 });
 
 /** A preview whose dev server is up and not ready yet, and the pids of that server and of the process below it. */
-const startPreview = async (args: string[] = []) => {
+const startPreview = async (args: string[] = [], env: Record<string, string> = {}) => {
   const root = await makeRoot();
   const pidsFile = Bun.file(path.join(root, "pids"));
   const preview = Bun.spawn([process.execPath, fixture, "preview", ...args], {
     cwd: root,
-    env: { ...process.env, PREVIEW_PORT: freePort() },
+    env: { ...process.env, PREVIEW_PORT: freePort(), ...env },
     stdout: "pipe",
     stderr: "inherit",
   });
@@ -67,10 +67,19 @@ describe.skipIf(!hasPosixSignals())("a preview that is interrupted", () => {
 
       expect(await preview.exited).toBe(130);
       expect(await new Response(preview.stdout).text()).toBe("");
-      expect(pids.filter(isAlive)).toEqual([]);
+      //? An ended process whose parent is gone still answers `kill 0` until the system has collected it.
+      expect(await until(() => !pids.some(isAlive))).toBe(true);
     },
     30_000,
   );
+
+  test("ends a process of the dev server that the interrupt did not end", async () => {
+    const { preview, pids } = await startPreview([], { PREVIEW_BELOW_STAYS: "1" });
+    preview.kill("SIGINT");
+
+    expect(await preview.exited).toBe(130);
+    expect(await until(() => !pids.some(isAlive))).toBe(true);
+  }, 30_000);
 
   test("leaves no dev server behind when it is killed", async () => {
     const { preview, pids } = await startPreview();

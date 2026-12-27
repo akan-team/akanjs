@@ -11,6 +11,7 @@
   "exports": {
     "./core": "./packages/core/src/index.ts",
     "./core/testing": "./packages/core/src/testing.ts",
+    "./core/server-origin": "./packages/core/src/serverOrigin.ts",
     "./react": "./packages/react/src/index.ts",
     "./desktop": "./packages/desktop/src/plugin.ts",
     "./config": "./packages/cli/src/config.ts",

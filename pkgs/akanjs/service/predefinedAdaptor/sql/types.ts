@@ -361,6 +361,8 @@ export interface NewestHits {
 
 /** A subquery exposing `rid` and a `score` that sorts best-first ascending. */
 export interface SearchFound extends SqlFrag {
+  /** The same subquery, binding the same, for a statement that reads all of its rows and not those of rows it has. */
+  every?: string;
   /** Absent where the database chooses the order it reads in by itself. */
   hits?: SearchHits;
 }
@@ -441,6 +443,12 @@ export interface CreateIndexProps {
   where?: string;
 }
 
+export interface DocumentChange {
+  op: DocumentUpdateOperator;
+  at: ModelPathRef;
+  value: unknown;
+}
+
 // `applyUpdate`'s accumulator folds an update into one nested JSON expression the database applies atomically.
 export interface SqlDialect {
   readonly name: "sqlite" | "postgres";
@@ -490,6 +498,8 @@ export interface SqlDialect {
    * where `applyUpdate` writes below a `null` itself.
    */
   openParents?(parents: ModelPathRef[]): string;
+  /** All of `changes` applied to `start`, which binds nothing, or null where each goes into the call of the next. */
+  applyUpdates?(start: string, changes: DocumentChange[]): SqlFrag | null;
   /**
    * One row's `INSERT … ON CONFLICT("id") <conflict>`, binding the id, `createdAt`, `updatedAt`, `removedAt` and
    * `_doc` before the conflict clause's own values. Each row it wrote returns `"inserted"`, true when no row held the id.

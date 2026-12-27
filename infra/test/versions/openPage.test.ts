@@ -91,23 +91,25 @@ describe.if(TwoSides.areBuilt)("a page of one version, and servers of the other"
       page.close();
     }
   });
+});
 
-  //* The server that wrote the page is taken away before its scripts were asked for.
-  test("a page whose scripts the other version is asked for loads again, and answers", async () => {
-    const { balancer } = sides;
-    const to: SideName = TwoSides.isReleasedAfter("4.0.2") ? "new" : "old";
-    const from: SideName = to === "old" ? "new" : "old";
-    balancer.to = from;
-    balancer.after = { path: /^\/en$/, to };
-    const asked = balancer.answered.length;
-    //? Chrome's views share one cache, which holds the scripts of the pages above under their own address.
-    const page = await OpenPage.open(`${balancer.origin.replace("127.0.0.1", "localhost")}/en`);
-    try {
-      await page.untilItAnswers();
-      const documents = balancer.answered.slice(asked).filter(({ path }) => isDocument(path));
-      expect(documents.map(({ side }) => side)).toEqual([from, to]);
-    } finally {
-      page.close();
-    }
-  });
+//* The server that wrote the page is taken away before its scripts were asked for, and nothing has them any more.
+test.if(TwoSides.areBuilt)("a page whose scripts no server has any more loads again, and answers", async () => {
+  const sides = await TwoSides.open("single", { env: { AKAN_CLIENT_FILES_SHARED: "false" } });
+  await using _ = { [Symbol.asyncDispose]: async () => await sides.close() };
+  await sides.startBoth();
+  const { balancer } = sides;
+  const to: SideName = TwoSides.isReleasedAfter("4.0.2") ? "new" : "old";
+  const from: SideName = to === "old" ? "new" : "old";
+  balancer.to = from;
+  balancer.after = { path: /^\/en$/, to };
+  const asked = balancer.answered.length;
+  const page = await OpenPage.open(`${balancer.origin}/en`);
+  try {
+    await page.untilItAnswers();
+    const documents = balancer.answered.slice(asked).filter(({ path }) => isDocument(path));
+    expect(documents.map(({ side }) => side)).toEqual([from, to]);
+  } finally {
+    page.close();
+  }
 });

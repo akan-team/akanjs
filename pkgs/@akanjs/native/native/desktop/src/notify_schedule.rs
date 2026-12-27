@@ -119,6 +119,11 @@ impl Item {
 }
 
 impl Item {
+  /// The same one with other texts.
+  pub fn saying(&self, title: &str, body: &str) -> Self {
+    Item { title: title.into(), body: body.into(), ..self.clone() }
+  }
+
   /// The stored form: item()'s fields, plus where the series is.
   fn saved(&self) -> String {
     format!(

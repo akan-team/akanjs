@@ -32,6 +32,7 @@ import type { SqlDocumentStore } from "./SqlDocumentStore";
 import type { DocumentDatabaseOwner, DocumentRecord, MutableDocumentRecord, SqlDialect, SqlFrag } from "./types";
 import type { UniqueKeys } from "./UniqueKeys";
 import { assertStorableJson, invalidField, isLostInJson, jsonStr, quoteIdent, stableJson } from "./values";
+import type { WrittenDates } from "./WrittenDates";
 
 interface CompiledUpdate {
   assignments: string[];
@@ -46,6 +47,7 @@ export interface QueryWriterOptions {
   referee: ListReferee;
   members: MemberReads;
   unique: UniqueKeys;
+  dates: WrittenDates;
   written: () => Promise<void>;
   indexes: ListRoutes;
   sides: MemberRoutes;
@@ -64,8 +66,20 @@ export class QueryWriter {
   readonly #unique: UniqueKeys;
   readonly #written: () => Promise<void>;
   readonly #looks: IdLooks;
+  readonly #dates: WrittenDates;
 
-  constructor({ owner, store, dialect, scope, referee, members, unique, written, indexes, sides }: QueryWriterOptions) {
+  constructor({
+    owner,
+    store,
+    dialect,
+    scope,
+    referee,
+    members,
+    unique,
+    dates,
+    written,
+    ...looks
+  }: QueryWriterOptions) {
     this.#owner = owner;
     this.#store = store;
     this.#dialect = dialect;
@@ -74,7 +88,8 @@ export class QueryWriter {
     this.#members = members;
     this.#unique = unique;
     this.#written = written;
-    this.#looks = new IdLooks({ owner, table: store.table, indexes, sides });
+    this.#looks = new IdLooks({ owner, table: store.table, ...looks });
+    this.#dates = dates;
   }
 
   async updateOne(
@@ -83,8 +98,8 @@ export class QueryWriter {
     options: DocumentUpdateOptions,
     operation: string,
   ) {
-    const resolved = resolveDocumentUpdate(update);
-    const { assignments, params } = this.#compiledUpdate(resolved, options);
+    const written = this.#writtenBy(resolveDocumentUpdate(update));
+    const { assignments, params } = this.#compiledUpdate(written, options);
     const { where, params: whereParams, raws, matchesNone } = this.#scope.writeQuery(query, operation, options);
     const missed = { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
     if (matchesNone && !options.upsert) return missed;
@@ -100,8 +115,8 @@ export class QueryWriter {
     const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND (${where})`;
     const isUpdated = async () => {
       const statement = this.#owner.getConnection().prepare(sql);
-      const written = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...whereParams));
-      return this.#dialect.affectedRows(written) > 0;
+      const result = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...whereParams));
+      return this.#dialect.affectedRows(result) > 0;
     };
     const updated = { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
     if (await isUpdated()) return updated;
@@ -111,7 +126,7 @@ export class QueryWriter {
         await this.#lockUpsert(query);
         if (await isUpdated()) return updated;
       }
-      const inserted = await this.#store.create(this.#applyInsertUpdate(this.#insertBaseOf(query), resolved), {
+      const inserted = await this.#store.create(this.#applyInsertUpdate(this.#insertBaseOf(query), written), {
         runSaveHooks: false,
       });
       return { acknowledged: true, matchedCount: 0, modifiedCount: 1, upsertedId: inserted.id };
@@ -136,10 +151,10 @@ export class QueryWriter {
     update: DocumentUpdateInput,
     { batches, ...options }: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions,
   ) {
-    const resolved = resolveDocumentUpdate(update);
+    const written = this.#writtenBy(resolveDocumentUpdate(update));
     return batches
-      ? await this.#writeInBatches(query, () => this.#compiledUpdate(resolved, options), options, "updateManyByQuery")
-      : await this.#writeAtOnce(query, this.#compiledUpdate(resolved, options), options, "updateManyByQuery");
+      ? await this.#writeInBatches(query, () => this.#compiledUpdate(written, options), options, "updateManyByQuery")
+      : await this.#writeAtOnce(query, this.#compiledUpdate(written, options), options, "updateManyByQuery");
   }
 
   async removeMany(query: DocumentQuery, { batches }: DocumentBatchOptions) {
@@ -303,7 +318,6 @@ export class QueryWriter {
   }
 
   #compiledUpdate(update: DocumentUpdate, { touch = true }: DocumentTouchOptions = {}): CompiledUpdate {
-    for (const [path, raw] of Object.entries(update)) if (raw !== undefined) this.#assertWritable(path, raw);
     const { assignments, params } = this.#store.updateCompiler.compile(update);
     const updatedAt = quoteIdent("updatedAt");
     //? SQLite takes the last of two values for one column, Postgres refuses the statement.
@@ -314,20 +328,35 @@ export class QueryWriter {
     return { assignments: assignments.length ? assignments : [`${updatedAt} = ${updatedAt}`], params };
   }
 
-  #assertWritable(path: string, raw: unknown) {
-    const { op, value }: DocumentUpdateNode = isDocumentUpdateNode(raw)
-      ? raw
-      : { kind: "update", op: "set", value: raw };
+  #writtenBy(update: DocumentUpdate): Record<string, DocumentUpdateNode> {
+    const given = Object.entries(update).filter(([, raw]) => raw !== undefined);
+    return Object.fromEntries(given.map(([path, raw]) => [path, this.#writable(path, raw)]));
+  }
+
+  #writable(path: string, raw: unknown): DocumentUpdateNode {
+    const node: DocumentUpdateNode = isDocumentUpdateNode(raw) ? raw : { kind: "update", op: "set", value: raw };
+    const { op, value } = node;
     const { table, database } = this.#store;
-    assertStorableJson(jsonStr(value), table);
-    if (isLostInJson(QueryWriter.#arithmetic.has(op) ? Number(value) : value)) throw invalidField(path, table);
-    if (FieldPlan.of(database.doc).entryOf(path)?.field.nullable !== false) return;
     //? A field that is not there reads as its default, so `unset` empties only what has none.
     const hasDefault =
       !baseDocumentColumns.has(path) &&
       missingFieldValue(defaultPlanOf(database.doc[FIELD_META], "read"), path) != null;
-    if ((op === "unset" && !hasDefault) || (op === "set" && value == null))
+    if (
+      FieldPlan.of(database.doc).entryOf(path)?.field.nullable === false &&
+      ((op === "unset" && !hasDefault) || (op === "set" && value == null))
+    )
       throw new DocumentStoreError("invalidDocument", `Field is not nullable: ${path}`);
+    const written = op === "inc" || op === "mul" ? value : this.#datesWritten(path, node);
+    assertStorableJson(jsonStr(written), table);
+    if (isLostInJson(QueryWriter.#arithmetic.has(op) ? Number(written) : written)) throw invalidField(path, table);
+    return { ...node, value: written };
+  }
+
+  #datesWritten(path: string, { op, value }: DocumentUpdateNode) {
+    return this.#dates.updated(this.#namesOf(path), op === "set" ? (value ?? null) : value, {
+      isItem: op === "push" || op === "addToSet" || op === "pull",
+      isStored: op !== "pull",
+    });
   }
 
   #insertBaseOf(query: DocumentQuery): DocumentRecord {
@@ -337,9 +366,11 @@ export class QueryWriter {
       const { path, node, query: written } = part;
       const { isList } = this.#store.updateCompiler.placeOf(path, "upsert by a filter on");
       const names = this.#namesOf(path);
-      if (!isList || Array.isArray(node.value) || node.value === null) QueryWriter.#setPath(base, names, node.value);
+      const isWhole = !isList || Array.isArray(node.value) || node.value === null;
       //? A plain value asks a list for an element, which `q.eq()` does not.
-      else if ((written as DocumentRecord)[path] === node.value) QueryWriter.#setPath(base, names, [node.value]);
+      if (!isWhole && (written as DocumentRecord)[path] !== node.value) continue;
+      const value = this.#dates.updated(names, node.value, { isItem: !isWhole, isStored: false });
+      QueryWriter.#setPath(base, names, isWhole ? value : [value]);
     }
     return base;
   }
@@ -363,7 +394,7 @@ export class QueryWriter {
   }
 
   // An upsert's insert applies the update nodes in JS, having no row to mutate; `setOnInsert` applies only here.
-  #applyInsertUpdate(base: DocumentRecord, update: DocumentUpdate) {
+  #applyInsertUpdate(base: DocumentRecord, update: Record<string, DocumentUpdateNode>) {
     const doc: MutableDocumentRecord = { ...base };
     const setPath = (path: string, value: unknown) => QueryWriter.#setPath(doc, this.#namesOf(path), value);
     const held = (from: unknown, name: string): unknown => {
@@ -372,9 +403,8 @@ export class QueryWriter {
       return isInherited ? undefined : (from as DocumentRecord | undefined | null)?.[name];
     };
     const getPath = (path: string) => this.#namesOf(path).reduce<unknown>(held, doc);
-    for (const [path, raw] of Object.entries(update)) {
-      if (raw === undefined) continue;
-      const node: DocumentUpdateNode = isDocumentUpdateNode(raw) ? raw : { kind: "update", op: "set", value: raw };
+    const isSame = (one: unknown, other: unknown) => stableJson(sanitizeJson(one)) === stableJson(sanitizeJson(other));
+    for (const [path, node] of Object.entries(update)) {
       const current = getPath(path);
       switch (node.op) {
         case "set":
@@ -401,14 +431,14 @@ export class QueryWriter {
           break;
         case "addToSet": {
           const arr = Array.isArray(current) ? current : [];
-          if (!arr.some((item) => stableJson(item) === stableJson(node.value))) setPath(path, [...arr, node.value]);
+          if (!arr.some((item) => isSame(item, node.value))) setPath(path, [...arr, node.value]);
           break;
         }
         case "pull":
           if (Array.isArray(current))
             setPath(
               path,
-              current.filter((item) => stableJson(item) !== stableJson(node.value)),
+              current.filter((item) => !isSame(item, node.value)),
             );
           break;
       }

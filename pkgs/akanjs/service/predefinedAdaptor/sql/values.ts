@@ -192,15 +192,30 @@ export const inlineParams = (sql: string, params: unknown[]) => {
 //? anew is a changed index, which the next start rebuilds.
 export const jsonPath = (path: ModelPathRef) => {
   //? SQLite reads the first item at `list[0]`, which a path written out may ask for and a key of a `Map` never does.
-  const misread = typeof path === "string" ? /"/ : /[."[]/;
+  const isMisread = (step: string) => !step || (typeof path !== "string" && /[.[]/.test(step));
+  const nameOf = (step: string) => {
+    const json = JSON.stringify(step);
+    return isMisread(step) || json !== `"${step}"` ? spellEscapes(json) : step;
+  };
   return ModelPath.stepsOf(path).reduce<string>(
-    (text, step) =>
-      typeof step === "number"
-        ? `${text}[${step}]`
-        : `${text}.${!step || misread.test(step) ? JSON.stringify(step) : step}`,
+    (text, step) => (typeof step === "number" ? `${text}[${step}]` : `${text}.${nameOf(step)}`),
     "$",
   );
 };
+
+//? SQLite 3.43, which macOS 15 has, takes a key in a path for the very text the JSON holds, up to the first `"`. A key
+//? JSON writes with an escape is thus looked for in a text that spells the escapes of `"` and `\` another way.
+export const spellEscapes = (json: string) => json.replaceAll("\\\\", "\\u005c").replaceAll('\\"', "\\u0022");
+/** Whether `path` names a key JSON writes with an escape: it leads somewhere in `spelledJson(doc)` alone. */
+export const isSpelled = (path: ModelPathRef) => jsonPath(path).includes("\\");
+export const spelledJson = (json: string) => `replace(replace(${json}, '\\\\', '\\u005c'), '\\"', '\\u0022')`;
+/** The JSON as every other write leaves it. */
+export const respelledJson = (json: string) =>
+  `replace(replace(${spelledJson(json)}, '\\u0022', '\\"'), '\\u005c', '\\\\')`;
+/** What the JSON functions of SQLite find `path` of `doc` by. */
+export const jsonAt = (doc: string, path: ModelPathRef) =>
+  `${isSpelled(path) ? spelledJson(doc) : doc}, ${jsonPathSql(path)}`;
+export const jsonPathSql = (path: ModelPathRef) => `'${jsonPath(path).replaceAll("'", "''")}'`;
 
 /** @internal */
 export const stableJson = (value: unknown): string => {

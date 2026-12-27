@@ -1,4 +1,4 @@
-import { applyFnToArrayObjects, dayjs, FIELD_META, getNonArrayModel } from "akanjs/base";
+import { applyFnToArrayObjects, type Dayjs, dayjs, FIELD_META, getNonArrayModel } from "akanjs/base";
 import { plainFieldsOf } from "akanjs/common";
 import {
   type ConstantModelRef,
@@ -10,7 +10,7 @@ import {
 import { decodeDateValue } from "./values";
 
 /** The class of the objects a field embeds, by itself, in a list or under the keys of a Map. */
-const embeddedOf = ({ field, isClass, isRelationRef, isMap, of }: FieldPlanEntry): ConstantModelRef | null => {
+export const embeddedOf = ({ field, isClass, isRelationRef, isMap, of }: FieldPlanEntry): ConstantModelRef | null => {
   if (isClass) return isRelationRef ? null : field.modelRef;
   if (!isMap) return null;
   const [held] = getNonArrayModel(of as ConstantModelRef);
@@ -53,6 +53,19 @@ export const decodeFieldValue = (value: unknown, entry: FieldPlanEntry): unknown
   return decodeNestedValue(value, embedded);
 };
 
+const invalidDate = dayjs(Number.NaN);
+/** The date a write means by `value`, an invalid one where it means none. */
+export const writtenDate = (value: unknown): Dayjs => {
+  if (dayjs.isDayjs(value)) return value;
+  const isDate = typeof value === "string" || typeof value === "number";
+  if (!isDate && (!value || typeof value !== "object" || Array.isArray(value))) return invalidDate;
+  try {
+    return dayjs(value as never);
+  } catch {
+    return invalidDate;
+  }
+};
+
 const fillScalarDefaults = (value: unknown, embedded: ConstantModelRef): unknown => {
   if (!value || typeof value !== "object") return value;
   const defaults = defaultPlanOf(embedded[FIELD_META]);
@@ -68,9 +81,9 @@ const fillScalarDefaults = (value: unknown, embedded: ConstantModelRef): unknown
 export const normalizeWriteValue = (value: unknown, entry: FieldPlanEntry): unknown => {
   if (value === undefined || value === null) return value;
   if ((entry.primitive as unknown) === Date) {
-    if (Array.isArray(value))
-      return value.map((item) => (item === null || item === undefined ? item : dayjs(item as never)));
-    return dayjs(value as never);
+    if (Array.isArray(value) && entry.arrDepth)
+      return value.map((item) => (item === null || item === undefined ? item : writtenDate(item)));
+    return writtenDate(value);
   }
   const embedded = embeddedOf(entry);
   if (!embedded) return value;

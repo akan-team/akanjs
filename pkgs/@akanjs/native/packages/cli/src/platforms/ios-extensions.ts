@@ -30,7 +30,7 @@ export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManife
   const share = config.incoming?.share;
   if (share && !pluginIds.has("incoming"))
     throw new CliError('incoming.share needs the incoming plugin: add "incoming" to plugins');
-  return withoutClashes([
+  const extensions = [
     ...(config.widgets ? [widgetExtension(config.widgets, { appGroup, appDir, pluginIds })] : []),
     ...(share ? [shareExtension(share, appGroup)] : []),
     ...(drawsSender(config) ? [notificationExtension(pluginIds)] : []),
@@ -39,7 +39,8 @@ export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManife
       appGroup,
       config.native?.values ?? {},
     ),
-  ]);
+  ];
+  return withoutClashes(extensions, { id: config.app.id, debugSuffix: config.ios?.debugAppIdSuffix });
 }
 
 export interface ExtensionBuild {

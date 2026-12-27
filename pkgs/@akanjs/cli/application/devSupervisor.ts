@@ -1,5 +1,6 @@
 import type { DevHostEvent, DevHostState, DevHostStateEvent } from "@akanjs/devkit/akanApp";
 import type { App } from "@akanjs/devkit/command";
+import { ListenPort } from "akanjs/server/lifecycle/listenPort";
 import { openBrowser } from "../openBrowser";
 import { DevBootConcurrency } from "./devBootConcurrency";
 import { DevSessionLog } from "./devSessionLog";
@@ -115,7 +116,7 @@ export class DevSupervisor {
   async run(view: DevSupervisorView) {
     this.#view = view;
     await this.#sessionLog.open();
-    const ports = await this.#assignPorts();
+    const ports = await DevSupervisor.portsOf(this.#options.apps);
     for (const app of this.#options.apps) this.#children.set(app.name, this.#makeChild(app, ports.get(app.name) ?? 0));
     this.#options.shares?.tellThrough((text) => {
       for (const { status } of this.#children.values())
@@ -135,13 +136,13 @@ export class DevSupervisor {
     await this.#sessionLog.close();
   }
 
-  // `AKAN_DEV_PORT` would hand every app the same port (and ws port, `port + 10_000`), so each walks upward.
-  async #assignPorts(): Promise<Map<string, number>> {
+  // `AKAN_DEV_PORT` would hand every app the same port, so each walks upward, and from the last one down.
+  static async portsOf(apps: Pick<App, "name" | "getDevPort">[]): Promise<Map<string, number>> {
     const taken = new Set<number>();
     const ports = new Map<string, number>();
-    for (const app of this.#options.apps) {
+    for (const app of apps) {
       let port = await app.getDevPort();
-      while (taken.has(port)) port += 1;
+      while (taken.has(port)) port = port < ListenPort.highest ? port + 1 : Math.min(...taken) - 1;
       taken.add(port);
       ports.set(app.name, port);
     }

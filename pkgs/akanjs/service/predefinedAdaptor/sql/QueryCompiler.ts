@@ -190,7 +190,7 @@ export class QueryCompiler {
         // Only the first gives the order. SQLite would join a second by asking the index again for every row.
         if (ctx.joins.length)
           return {
-            sql: `${quoteIdent(this.ref)}."id" IN (SELECT "rid" FROM ${found.sql} "__s")`,
+            sql: `${quoteIdent(this.ref)}."id" IN (SELECT "rid" FROM ${found.every ?? found.sql} "__s")`,
             params: found.params,
           };
         ctx.joins.push(this.#searchJoin(found));

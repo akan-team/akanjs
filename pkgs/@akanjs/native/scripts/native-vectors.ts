@@ -18,6 +18,7 @@ import { shareActivationRule, shareExtensionSources } from "../packages/cli/src/
 import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from "../packages/cli/src/lib/toolchains.ts";
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
 import { kotlinBluetooth, swiftBluetooth } from "./bluetooth-vectors.ts";
+import { kotlinHealth, swiftHealth } from "./health-vectors.ts";
 import { kotlinNfc, swiftNfc } from "./nfc-vectors.ts";
 import { kotlinSecrets } from "./secret-vectors.ts";
 
@@ -757,6 +758,7 @@ try {
       swiftIncoming() &&
       swiftBluetooth(run, work) &&
       swiftNfc(run, work) &&
+      swiftHealth(run, work) &&
       ok;
   if (!which || which === "kotlin")
     ok =
@@ -770,6 +772,7 @@ try {
       (await kotlinTraces()) &&
       (await kotlinBluetooth(run, work)) &&
       (await kotlinNfc(run, work)) &&
+      (await kotlinHealth(run, work)) &&
       (await kotlinSecrets(run, work)) &&
       (await kotlinLookups()) &&
       ok;

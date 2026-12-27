@@ -114,6 +114,17 @@ describe("the native section of an app", () => {
     });
   });
 
+  test("health data needs the page that says what it is for, in the section or in a target", () => {
+    const refusal = `health in ${configPath} has no page`;
+    expect(() => resolve({ health: { read: ["steps"] } })).toThrow(`native.${refusal}`);
+    expect(() => resolve({ health: { read: ["steps"], page: "privacy" } })).toThrow(`native.${refusal}`);
+    expect(() => resolve({ targets: { store: { health: { read: ["steps"] } } } })).toThrow(
+      `native.targets.store.${refusal}`,
+    );
+    const health = { read: ["steps"], page: "/privacy" };
+    expect(resolve({ health }).targets.default).toMatchObject({ health });
+  });
+
   test("a refused desktop server is named with its target", () => {
     expect(() => resolve({ desktop: { server: "yes" } })).toThrow(
       `native.desktop.server in ${configPath} must be true or { omit, profile, modules }.`,
@@ -126,6 +137,7 @@ describe("the native section of an app", () => {
   test("a setting no platform knows is refused with the ones it takes, in the section and in a target", () => {
     for (const [section, known] of [
       ["localNetwork", "access, services"],
+      ["health", "read, write, page"],
       ["widgets", "kinds, liveActivities, controls, appGroup, images"],
       ["deepLinks", "schemes, domains"],
     ])

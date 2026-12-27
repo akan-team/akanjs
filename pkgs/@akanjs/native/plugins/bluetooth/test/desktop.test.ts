@@ -401,6 +401,26 @@ describe("a connection of a Mac", () => {
     expect(device.log).toEqual(["open", "prepare", "notify 180d 2a37", "prepare", "notify 180d 2a37"]);
     await connection.disconnect();
   });
+
+  test("a device that comes back with new services is heard while its subscriptions are set again", async () => {
+    const device = strap();
+    start(device);
+    const connection = await connectDevice("strap", { reconnect: true });
+    const heard: (string | number)[] = [];
+    connection.onState((state) => heard.push(state));
+    await connection.subscribe(RATE, MEASUREMENT, (value) => heard.push(value.getUint8(0)));
+    device.drop();
+    mac.holds.add("notify");
+    device.back();
+    await settled();
+    device.services.splice(1, 1);
+    mac.renew("strap");
+    await settled();
+    device.send(RATE, MEASUREMENT, [1]);
+    expect(heard).toEqual(["connected", "reconnecting", "connected", 1]);
+    expect(connection.services.map(({ uuid }) => uuid)).toEqual([RATE, UART]);
+    await connection.disconnect();
+  });
 });
 
 describe("the pages of two windows", () => {
