@@ -7,10 +7,14 @@ interface CodeProps extends Record<string, unknown> {
   src?: unknown;
   async?: unknown;
   nonce?: unknown;
+  rel?: unknown;
 }
-type CodeTag = ReactElement<CodeProps, "script" | "style">;
+type CodeTag = ReactElement<CodeProps, "script" | "style" | "link">;
 
-/** The scripts and styles of a head: no snapshot carries them, so they are drawn beside the one the other tags make. */
+/**
+ * The scripts and styles of a head: no snapshot carries them, so they are drawn beside the one the other tags make. The
+ * stylesheets linked between them come along, as the later of two rules wins.
+ */
 export class HeadCode {
   static readonly #scriptType = /^(?:module|(?:text|application)\/(?:x-)?(?:java|ecma)script)?$/i;
   readonly node: ReactNode;
@@ -32,7 +36,9 @@ export class HeadCode {
   }
 
   static #isCode(this: void, child: ReactNode): child is CodeTag {
-    if (!isValidElement<CodeProps>(child) || (child.type !== "script" && child.type !== "style")) return false;
+    if (!isValidElement<CodeProps>(child)) return false;
+    const isStylesheet = child.type === "link" && /(?:^|\s)stylesheet(?:\s|$)/i.test(String(child.props.rel));
+    if (child.type !== "script" && child.type !== "style" && !isStylesheet) return false;
     const { dangerouslySetInnerHTML: _html, ...props } = child.props;
     return Object.values(props).every((value) => value == null || !["object", "function"].includes(typeof value));
   }

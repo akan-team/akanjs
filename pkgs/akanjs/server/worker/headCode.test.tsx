@@ -31,6 +31,23 @@ describe("HeadCode", () => {
     expect(html).toContain('<script async="" src="/tag.js"></script>');
   });
 
+  test("keeps a linked stylesheet where it is written among them, and in the snapshot of a head without any", async () => {
+    const sheet = <link rel="stylesheet" href="/font.css" />;
+    const split = HeadCode.split(
+      <>
+        <link rel="canonical" href="https://a.example/" />
+        {sheet}
+        <style>{"i{color:red}"}</style>
+      </>,
+    );
+    expect(split?.snapshot.nodes).toEqual([{ tag: "link", attrs: { rel: "canonical", href: "https://a.example/" } }]);
+    const html = await new Response(await renderToReadableStream(<main>{split?.code?.node}</main>)).text();
+    expect(html).toContain('<link rel="stylesheet" href="/font.css"/><style>i{color:red}</style>');
+    expect(HeadCode.split(sheet)).toEqual({
+      snapshot: { version: 1, nodes: [{ tag: "link", attrs: { rel: "stylesheet", href: "/font.css" } }] },
+    });
+  });
+
   test("leaves a head of plain tags as the snapshot it is, and gives none for one that holds a component", () => {
     const headSnapshot = { version: 1 as const, nodes: [{ tag: "title" as const, text: "Own" }] };
     expect(HeadCode.split(<title>Docs</title>)).toEqual({
