@@ -1030,7 +1030,7 @@ export declare class DatabaseUnavailableError extends AkanError<DatabaseUnavaila
     constructor(code: DatabaseUnavailableErrorCode, message: string, options?: DatabaseUnavailableOptions);
 }
 
-export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnanswered" | "databaseUnreachable" | "databaseUnwritable";
+export type DatabaseUnavailableErrorCode = "databaseConflict" | "databaseLocked" | "databaseUnanswered" | "databaseUnreachable" | "databaseUnwritable";
 
 export interface DatabaseUnavailableOptions {
     cause?: unknown;

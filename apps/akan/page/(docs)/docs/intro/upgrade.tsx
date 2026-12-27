@@ -1177,6 +1177,20 @@ export default page()
 
     const changedRows = [
       {
+        name: ["40P01", "40001"],
+        desc: l.trans({
+          en: '`DatabaseUnavailableError.is(error, "databaseConflict")`, whose `cause` it is. A single write is sent again.',
+          ko: '`DatabaseUnavailableError.is(error, "databaseConflict")`를 씁니다. 드라이버의 에러는 `cause`입니다. 쓰기 하나는 서버가 다시 보냅니다.',
+        }),
+      },
+      {
+        name: "DatabaseUnavailableErrorCode",
+        desc: l.trans({
+          en: "Has `databaseConflict` too: a `switch` that covers every code gains the case.",
+          ko: "`databaseConflict`가 더해졌습니다. 모든 코드를 다루는 `switch`에 추가합니다.",
+        }),
+      },
+      {
         name: "bun check",
         desc: l.trans({
           en: "Typechecks first now, in about a second. What it refuses and `tsc` lets pass is a warning.",

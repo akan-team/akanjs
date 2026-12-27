@@ -53,6 +53,7 @@ import type {
 import { UniqueKeys } from "./UniqueKeys";
 import { UpdateCompiler } from "./UpdateCompiler";
 import { WholeRead } from "./WholeRead";
+import { WriteConflicts } from "./WriteConflicts";
 import { WriteListeners } from "./WriteListeners";
 import { WrittenDates } from "./WrittenDates";
 
@@ -295,6 +296,9 @@ export class SqlDocumentStore {
       }
       return { acknowledged: true, matchedCount, modifiedCount, upsertedId };
     };
+    //? An insert runs `_preCreate`, which may do more than ask the database.
+    if (!operations.some(({ updateOne }) => updateOne.upsert))
+      return await WriteConflicts.together(this.owner, `bulkWrite of ${this.table}`, write);
     return this.owner.transaction ? await this.owner.transaction(write) : await write();
   }
 
