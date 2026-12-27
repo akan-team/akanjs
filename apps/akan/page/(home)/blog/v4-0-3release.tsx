@@ -133,6 +133,17 @@ const breaking: BreakingRow[] = [
     },
   },
   {
+    name: { en: "A value that is no date", ko: "날짜가 아닌 값" },
+    change: {
+      en: "An update by query stored whatever a date field was given. Now it fails with a 400 that names the place, such as spans.2.from.",
+      ko: "쿼리로 수정하면 날짜 필드에 무엇을 주든 그대로 저장됐습니다. 이제 spans.2.from처럼 자리를 알려 주는 400으로 실패합니다.",
+    },
+    action: {
+      en: "Give a date field a date, its milliseconds or a text that names a date.",
+      ko: "날짜 필드에는 날짜나 밀리초, 날짜를 나타내는 문자열을 줍니다.",
+    },
+  },
+  {
     name: { en: "Scrollbars in Firefox", ko: "Firefox의 스크롤바" },
     change: {
       en: "They are hidden, as in Chrome and Safari.",
@@ -379,8 +390,8 @@ const changes: Change[] = [
         ko: "Postgres가 멈춘 동안 아직 시작하지 않은 job은 시도 횟수를 쓰지 않고 기다립니다. 실행 중이던 job은 실패하고, 남은 횟수가 있으면 다시 실행됩니다. Idempotency-Key를 쓴 호출 도중에 Redis가 멈춰도 답을 보관합니다. 로그에는 Postgres가 멈췄을 때와 돌아왔을 때 한 번씩만 남습니다.",
       },
       {
-        en: "A page that a deploy catches while it loads now loads itself again. Before, no press on it did anything. A button whose script is gone offers to refresh, and one whose script cannot be fetched says that the server is out of reach. Pages that 4.0.2 wrote cannot do this, so it helps from the deploy after this update.",
-        ko: "배포와 겹쳐 덜 불러온 페이지는 이제 스스로 다시 불러옵니다. 전에는 무엇을 눌러도 반응이 없었습니다. 스크립트가 사라진 버튼은 새로고침을 권하고, 스크립트를 받지 못한 버튼은 서버에 연결할 수 없다고 알려 줍니다. 4.0.2가 만든 페이지는 이렇게 하지 못하므로, 4.0.3으로 올린 다음에 하는 배포부터 효과가 있습니다.",
+        en: "During a deploy, servers of two versions now give out each other's scripts, so a page seldom loses any. One that does loads itself again. Before, no press on it did anything. A button whose script cannot be fetched says that the server is out of reach. All this helps from the deploy after this update.",
+        ko: "배포하는 동안 두 버전의 서버가 서로의 스크립트를 내주므로, 페이지가 스크립트를 놓치는 일이 드뭅니다. 그래도 놓친 페이지는 스스로 다시 불러옵니다. 전에는 무엇을 눌러도 반응이 없었습니다. 스크립트를 받지 못한 버튼은 서버에 연결할 수 없다고 알려 줍니다. 모두 4.0.3으로 올린 다음에 하는 배포부터 효과가 있습니다.",
       },
       {
         en: "In an app, a deep link opens its page, also when the page on the screen moves on by itself just then. In Firefox, a page you come back to works on, and a form that the browser filled in again reaches your code with its values.",
@@ -459,11 +470,35 @@ const alsoNew: AlsoNew[] = [
     },
   },
   {
+    href: "/cheatsheet/mobile/push#local-notifications",
+    title: { en: "A long text in a Windows notification", ko: "Windows 알림의 긴 문구는" },
+    desc: {
+      en: "is cut to fit. Before, Windows showed nothing.",
+      ko: "길이에 맞게 자릅니다. 전에는 알림이 아예 나오지 않았습니다.",
+    },
+  },
+  {
     href: "/references/akanjs/native/files#http",
     title: { en: "http in an app", ko: "앱의 http는" },
     desc: {
       en: "calls servers whose CORS rules stop a page.",
       ko: "CORS 때문에 페이지가 부르지 못하는 서버도 부릅니다.",
+    },
+  },
+  {
+    href: "/docs/intro/upgrade#from-4-0-2",
+    title: { en: "A session that is signed out", ko: "로그아웃한 세션은" },
+    desc: {
+      en: "leaves its account's list at once, so signing in stays fast.",
+      ko: "계정의 목록에서 바로 빠져, 자주 로그인하는 계정도 느려지지 않습니다.",
+    },
+  },
+  {
+    href: "/docs/intro/upgrade#from-4-0-2",
+    title: { en: "A server starts on any PORT", ko: "서버는" },
+    desc: {
+      en: "up to 65535, and an impossible one ends with one line.",
+      ko: "65535까지 어떤 PORT에서도 시작하고, 쓸 수 없는 값이면 한 줄로 이유를 알려 줍니다.",
     },
   },
   {
