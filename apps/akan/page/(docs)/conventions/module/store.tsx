@@ -1774,6 +1774,26 @@ st.set({ ticketModal: null });`}
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Read no clock in the first state.</strong> A server makes it once, so{" "}
+                      <code>to: dayjs()</code> stays at the time the server started, for every visitor. The same goes
+                      for <code>Math.random()</code>. Write <code>to: null as Dayjs | null</code> and read the clock in
+                      an action, an effect or the component that shows it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>첫 상태에서는 시각을 읽지 않습니다.</strong> 서버는 첫 상태를 한 번만 만들기 때문에{" "}
+                      <code>to: dayjs()</code>는 모든 방문자에게 서버가 시작된 시각으로 남습니다.{" "}
+                      <code>Math.random()</code>도 마찬가지입니다. <code>to: null as Dayjs | null</code>로 시작하고,
+                      시각은 액션이나 effect, 또는 그 값을 보여 주는 컴포넌트에서 읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Update lists through the DataList API.</strong> Write{" "}
                       <code>{"this.set({ ticketList: ticketList.set(ticket).save() })"}</code>, not an array spread.
                     </span>

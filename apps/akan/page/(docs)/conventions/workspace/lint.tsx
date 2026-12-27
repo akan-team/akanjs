@@ -485,6 +485,14 @@ async refreshStock() {
         }),
       },
       {
+        rule: "no-clock-in-store-state",
+        scope: l.trans({ en: "`*.store.ts` — a warning", ko: "`*.store.ts` — 경고" }),
+        desc: l.trans({
+          en: "A clock or random value in the first state, which a server makes once. Start at `null` and read it in an action.",
+          ko: "첫 state에서 읽은 시각이나 임의의 값입니다. 서버는 첫 state를 한 번만 만듭니다. `null`로 시작하고 액션에서 읽습니다.",
+        }),
+      },
+      {
         rule: "no-unpublished-form-setter",
         scope: l.trans({ en: "every `.tsx` in `apps/` `libs/`", ko: "`apps/` `libs/`의 모든 `.tsx`" }),
         desc: l.trans({
@@ -1175,7 +1183,7 @@ async refreshStock() {
               {l.trans({
                 en: (
                   <span>
-                    Thirty-five are <code>akan/*</code> rules written for Akan, each an error unless its row names a
+                    Thirty-six are <code>akan/*</code> rules written for Akan, each an error unless its row names a
                     warning, which prints without failing the build. The rest come with <code>bun lint</code>. Each Akan
                     rule looks only at its scope, so a plain package under <code>pkgs/</code> never trips the module
                     rules.
@@ -1183,7 +1191,7 @@ async refreshStock() {
                 ),
                 ko: (
                   <span>
-                    서른다섯 개는 Akan을 위해 쓴 <code>akan/*</code> 규칙이고, 표에 경고라고 적힌 것 말고는 모두
+                    서른여섯 개는 Akan을 위해 쓴 <code>akan/*</code> 규칙이고, 표에 경고라고 적힌 것 말고는 모두
                     error입니다. 경고는 출력되지만 빌드를 깨지 않습니다. 나머지는 <code>bun lint</code>의 기본
                     규칙입니다. Akan 규칙은 자기 적용 범위만 보므로, <code>pkgs/</code> 아래의 평범한 패키지는 모듈
                     규칙에 걸리지 않습니다.
