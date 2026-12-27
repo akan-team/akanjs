@@ -506,8 +506,8 @@ export default page()
       {
         field: l.trans({ en: "Any other `default`", ko: "그 밖의 `default`" }),
         value: l.trans({
-          en: "That value itself, shared by every object built from it.",
-          ko: "그 값 자체입니다. 이 값으로 만든 객체가 모두 같은 값을 나눠 씁니다.",
+          en: "That value. A plain object or an embedded scalar is copied on each call.",
+          ko: "그 값입니다. 일반 객체와 넣어 둔 scalar는 부를 때마다 복사합니다.",
         }),
       },
       {
@@ -1476,47 +1476,24 @@ test("a new banner starts active", () => {
 });`}
           />
           <Docs.Description>
-            <ul className={bulletList}>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>
-                        <code>Model.getDefault()</code> is built once.
-                      </strong>{" "}
-                      The first call builds the object and later calls return a shallow copy, so a{" "}
-                      <code>{"() => dayjs()"}</code> default keeps its first value there.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>
-                        <code>Model.getDefault()</code>는 한 번만 만듭니다.
-                      </strong>{" "}
-                      첫 호출에서 객체를 만들고 이후에는 얕은 복사본을 돌려줍니다. 그래서 여기서는{" "}
-                      <code>{"() => dayjs()"}</code> default도 첫 값 그대로입니다.
-                    </span>
-                  ),
-                })}
-              </li>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>The field map runs every function again.</strong>{" "}
-                      <code>getDefault(Model[FIELD_META])</code> calls each <code>default</code> function on every call.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>field map으로 부르면 함수를 매번 다시 실행합니다.</strong>{" "}
-                      <code>getDefault(Model[FIELD_META])</code>는 호출할 때마다 <code>default</code> 함수를 모두
-                      실행합니다.
-                    </span>
-                  ),
-                })}
-              </li>
-            </ul>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Each call runs the <code>default</code> functions again and makes its own arrays and embedded
+                    scalars, so a <code>{"() => dayjs()"}</code> default is the time of the call and changing one result
+                    leaves the next alone.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    부를 때마다 <code>default</code> 함수를 다시 실행하고 배열과 넣어 둔 scalar도 새로 만듭니다. 그래서{" "}
+                    <code>{"() => dayjs()"}</code> default는 부른 시각이 되고, 결과 하나를 바꿔도 다음 결과는
+                    그대로입니다.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
