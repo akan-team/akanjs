@@ -150,6 +150,7 @@ describe("the document's bootstrap script", () => {
       dictionaryUrl: "/_akan/dict/en.js",
       importMapKey: "k1",
       prefix: { api: "/v1", ws: "/live" },
+      drawnAt: 1_798_000_000_000,
     });
 
     expect({
@@ -157,6 +158,7 @@ describe("the document's bootstrap script", () => {
       dict: self.__AKAN_DICT_URL__,
       key: self.__AKAN_IMPORT_MAP_KEY__,
       prefix: self.__AKAN_PREFIX__,
+      drawnAt: self.__AKAN_DRAWN_AT__,
       chunks: self.__RSC_CHUNKS__,
       closed: self.__RSC_CLOSED__,
     }).toEqual({
@@ -164,6 +166,7 @@ describe("the document's bootstrap script", () => {
       dict: "/_akan/dict/en.js",
       key: "k1",
       prefix: { api: "/v1", ws: "/live" },
+      drawnAt: 1_798_000_000_000,
       chunks: [],
       closed: false,
     });

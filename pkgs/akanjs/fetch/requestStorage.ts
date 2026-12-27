@@ -42,6 +42,8 @@ export interface AkanRequestStore {
   scriptHashes?: Set<string>;
   /** The locale dates are written in: the page's own, until the render calls `dayjs.locale(name)`. */
   dateLocale?: string;
+  /** When the HTML of this request was drawn, in milliseconds. */
+  drawnAt?: number;
 }
 
 export interface RequestStorage {
