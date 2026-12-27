@@ -234,12 +234,12 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     return migrationId;
   }
   async typecheck(app: App, options: TypecheckOptions = {}) {
-    await new (await loadBuildRunner())(app).typecheck(options);
+    return await new (await loadBuildRunner())(app).typecheck(options);
   }
   async typecheckLibrary(lib: LibExecutor, options: TypecheckOptions = {}) {
     const { ProjectTypecheck } = await import("@akanjs/devkit/typecheck/projectTypecheck");
     const root = lib.workspace.workspaceRoot;
-    await new ProjectTypecheck(lib.cwdPath, root, { ...process.env, AKAN_WORKSPACE_ROOT: root }).run(
+    return await new ProjectTypecheck(lib.cwdPath, root, { ...process.env, AKAN_WORKSPACE_ROOT: root }).run(
       [
         "../../server.ts",
         "../../client.ts",

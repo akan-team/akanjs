@@ -744,9 +744,13 @@ describe("wire coverage", () => {
   test("every event type either has a producer in the core or is documented as host-supplied", async () => {
     const dir = import.meta.dir;
     const sources = await Promise.all(
-      ["CodeAgent.ts", "CodeAgentEventMapper.ts", "CodeAgentFrames.ts", "SubagentPool.ts"].map(
-        async (file) => await Bun.file(`${dir}/${file}`).text(),
-      ),
+      [
+        "CodeAgent.ts",
+        "CodeAgentInteraction.ts",
+        "CodeAgentEventMapper.ts",
+        "CodeAgentFrames.ts",
+        "SubagentPool.ts",
+      ].map(async (file) => await Bun.file(`${dir}/${file}`).text()),
     );
     const core = sources.join("\n");
     const hostSupplied = new Set(["host"]);

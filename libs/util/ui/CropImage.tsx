@@ -1,6 +1,7 @@
 "use client";
 import { usePage } from "@libs/util/client";
 import { dayjs } from "akanjs/base";
+import { resolveServerUrl } from "akanjs/client";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Area, Point } from "react-easy-crop";
 import Cropper from "react-easy-crop";
@@ -20,7 +21,8 @@ interface CropImageProps {
 }
 
 export const CropImage = forwardRef<CropRef, CropImageProps>(
-  ({ src, aspectRatio = [16, 9], download }: CropImageProps, ref) => {
+  ({ src: address, aspectRatio = [16, 9], download }: CropImageProps, ref) => {
+    const src = resolveServerUrl(address);
     const { l } = usePage();
     const [crop, setCrop] = useState<Point>({ x: 0, y: 0 });
     const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area>();

@@ -3,6 +3,7 @@ import { WithheldEnvFile } from "../lint/withheldEnvFile";
 import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { BunCheckOutput } from "./bunCheckOutput";
+import { RemovedOptions } from "./removedOptions";
 import type { TypecheckRecord } from "./typeChecker";
 
 export interface BunRuntime {
@@ -44,7 +45,7 @@ export class BunChecker {
     const cwd = await realpath(this.root).catch(() => this.root);
     const printed = BunCheckOutput.read(stdout, this.root, cwd);
     const logged = BunCheckOutput.read(stderr, this.root, cwd);
-    const records = [...printed.records, ...logged.records];
+    const records = [...printed.records, ...logged.records].map((record) => RemovedOptions.placed(record, this.root));
     const summary = [...printed.summary, ...logged.summary];
     if (exitCode === 0 && summary.length > 0) return records;
     if (exitCode === BunChecker.#typeErrorExitCode && records.some(({ severity }) => severity === "error"))

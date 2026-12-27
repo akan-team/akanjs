@@ -2,14 +2,22 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
-import { type InlineExtension, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import {
+  createBashToolDefinition,
+  type InlineExtension,
+  ModelRuntime,
+  SessionManager,
+  SettingsManager,
+  type ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import { AkanEnvKeys } from "../tools/AkanEnvKeys";
-import type { CodeAgentProfile } from "../wire";
+import type { CodeAgentBuiltinTool, CodeAgentProfile } from "../wire";
 import { AkanCodeCompaction } from "./AkanCodeCompaction";
 import { type AkanContextFile, AkanContextFiles } from "./AkanContextFiles";
 import { akanSystemPrompt, officeSystemPrompt } from "./akanSystemPrompt";
 import type { CodeAgentProxy } from "./CodeAgentProxy";
 import { CodeSessionIndex } from "./CodeSessionIndex";
+import { OsSandbox, type OsSandboxOptions } from "./OsSandbox";
 import { WorkspaceTrust } from "./WorkspaceTrust";
 
 type PrepareRequest = (
@@ -100,6 +108,16 @@ export class AkanCodeServices {
     if (!file) throw new Error(`No stored session ${resume} in ${dir}`);
     manager.setSessionFile(file);
     return manager;
+  }
+
+  // The engine runs its own bash outside any sandbox, so under one a bash of ours stands in under the same name.
+  static builtinTools(builtin: CodeAgentBuiltinTool[], cwd: string, sandbox: OsSandboxOptions | undefined) {
+    if (!sandbox || !builtin.includes("bash")) return { names: builtin, replaced: [] };
+    const bash = createBashToolDefinition(cwd, { operations: OsSandbox.createBashOperations(sandbox) });
+    return {
+      names: [...builtin.filter((name) => name !== "bash"), "bash"],
+      replaced: [bash as unknown as ToolDefinition],
+    };
   }
 
   // Skills are text, never code that runs, so unlike extensions they may come from the home directory too.

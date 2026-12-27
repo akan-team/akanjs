@@ -344,26 +344,10 @@ export class VerifyPipeline {
 
   async #typecheck(target: VerifyTarget): Promise<StepOutcome> {
     try {
-      if (target.type === "app")
-        await this.#applicationRunner.typecheck(AppExecutor.from(this.#workspace, target.name), {
-          tests: true,
-          report: "records",
-        });
-      else if (target.type === "lib")
-        await this.#applicationRunner.typecheckLibrary(LibExecutor.from(this.#workspace, target.name), {
-          tests: true,
-          report: "records",
-        });
-      else {
-        const tsconfigPath = path.join(this.#root, target.dir, "tsconfig.json");
-        if (!existsSync(tsconfigPath)) return { diagnostics: [] };
-        await new ProjectTypecheck(path.join(this.#root, target.dir), this.#root, process.env).checkIncremental(
-          tsconfigPath,
-          path.join(this.#root, ".akan", "typecheck", target.dir),
-          "records",
-        );
-      }
-      return { diagnostics: [] };
+      const bunOnly = await this.#typecheckOf(target);
+      return {
+        diagnostics: await VerifyLibraries.withUpdates(this.#workspace, VerifyDiagnostics.fromBunOnly(bunOnly)),
+      };
     } catch (error) {
       if (error instanceof TypecheckFailure)
         return {
@@ -374,6 +358,21 @@ export class VerifyPipeline {
         };
       throw error;
     }
+  }
+
+  async #typecheckOf(target: VerifyTarget) {
+    const options = { tests: true, report: "records" } as const;
+    if (target.type === "app")
+      return await this.#applicationRunner.typecheck(AppExecutor.from(this.#workspace, target.name), options);
+    if (target.type === "lib")
+      return await this.#applicationRunner.typecheckLibrary(LibExecutor.from(this.#workspace, target.name), options);
+    const tsconfigPath = path.join(this.#root, target.dir, "tsconfig.json");
+    if (!existsSync(tsconfigPath)) return [];
+    return await new ProjectTypecheck(path.join(this.#root, target.dir), this.#root, process.env).checkIncremental(
+      tsconfigPath,
+      path.join(this.#root, ".akan", "typecheck", target.dir),
+      "records",
+    );
   }
 
   async #server(target: VerifyTarget): Promise<StepOutcome> {

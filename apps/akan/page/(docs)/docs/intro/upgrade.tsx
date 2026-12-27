@@ -1175,6 +1175,23 @@ export default page()
       },
     ];
 
+    const typecheckRows = [
+      {
+        name: "bun check",
+        desc: l.trans({
+          en: "Typechecks first now, in about a second. What it refuses and `tsc` lets pass is a warning.",
+          ko: "이제 1초쯤 걸리는 `bun check`가 먼저 검사합니다. `tsc`는 통과하고 여기서만 걸리는 것은 경고로 나옵니다.",
+        }),
+      },
+      {
+        name: '"akan": { "typechecker": "tsc" }',
+        desc: l.trans({
+          en: 'In the root `package.json`, keeps `tsc` alone. `"bun"` takes `bun check` alone, as new workspaces do.',
+          ko: '루트 `package.json`에 두면 `tsc`로만 검사합니다. `"bun"`이면 새 워크스페이스처럼 `bun check`로만 검사합니다.',
+        }),
+      },
+    ];
+
     const nextRows = [
       {
         name: "fetch.add<Model>Files",
@@ -1599,8 +1616,8 @@ akan agent install`}
             />
             <div>
               {l.trans({
-                en: '`typescript` stays on 6: the framework\'s tooling needs its compiler API, so do not move the dependency to 7. To typecheck with Bun\'s faster `bun check` instead, set `"akan": { "typechecker": "bun" }` in the root `package.json`.',
-                ko: '`typescript`는 6에 머뭅니다. 프레임워크 도구가 그 compiler API를 쓰므로 의존성을 7로 올리지 않습니다. 더 빠른 Bun의 `bun check`로 typecheck하려면 루트 `package.json`에 `"akan": { "typechecker": "bun" }`을 넣습니다.',
+                en: "`typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7.",
+                ko: "`typescript`는 6에 머뭅니다. 프레임워크 도구가 그 compiler API를 쓰므로 의존성을 7로 올리지 않습니다.",
               })}
             </div>
           </Docs.Description>
@@ -1834,6 +1851,12 @@ export default migration("Count each vote under its whole key").apply(async ({ t
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What to do", ko: "할 일" })}
               items={nextRows}
+            />
+            <Docs.SubSubTitle>{l.trans({ en: "Works differently", ko: "다르게 동작하는 것" })}</Docs.SubSubTitle>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
+              items={typecheckRows}
             />
           </Docs.Description>
         </Scroll.Slide>

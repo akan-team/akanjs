@@ -6,6 +6,7 @@ import { WithheldEnvFile } from "../lint/withheldEnvFile";
 import type { MaintainabilityReport } from "../quality/maintainabilityReport";
 import type { QualityWarning } from "../quality/qualityScanner";
 import type { RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
+import { BunOnlyErrors } from "../typecheck/bunOnlyErrors";
 import type { TypecheckRecord } from "../typecheck/typeChecker";
 import { NewName } from "../workflow/newName";
 
@@ -42,6 +43,21 @@ export class VerifyDiagnostics {
           VerifyDiagnostics.#handlerMiss(record.message) ?? { message, ...(detail ? { detail } : {}) }),
       };
     });
+  }
+
+  static fromBunOnly(records: TypecheckRecord[]): VerifyDiagnostic[] {
+    if (!records.length) return [];
+    const said: VerifyDiagnostic = {
+      step: "typecheck",
+      file: "package.json",
+      line: 0,
+      col: 0,
+      code: "akan.typechecker",
+      severity: "warning",
+      message: `tsc passes and \`bun check\` (TypeScript 7) does not: the typecheck warnings here are its errors.`,
+      fix: `mend them, ${BunOnlyErrors.wayBack}`,
+    };
+    return [said, ...VerifyDiagnostics.fromTypecheck(records)];
   }
 
   //? `endpoint()` names the key in the type it refuses with, at the end of a line that spells the whole builder out.

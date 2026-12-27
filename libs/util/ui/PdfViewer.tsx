@@ -4,7 +4,7 @@ import "react-pdf/dist/Page/TextLayer.css";
 
 import { usePage } from "@libs/util/client";
 import { useNearPages } from "@libs/util/webkit";
-import { cn } from "akanjs/client";
+import { cn, resolveServerUrl } from "akanjs/client";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
 
@@ -71,7 +71,7 @@ export interface PdfViewerProps {
 
 export const PdfViewer = ({
   className,
-  file,
+  file: address,
   isScroll = false,
   scale = 1,
   fitWidth = Number.POSITIVE_INFINITY,
@@ -80,6 +80,7 @@ export const PdfViewer = ({
   pageChange,
   renderSuccess,
 }: PdfViewerProps) => {
+  const file = resolveServerUrl(address);
   const { l } = usePage();
   const [numPages, setNumPages] = useState<number>(1);
   const [currentPage, setCurrentPage] = useState<number>(1);

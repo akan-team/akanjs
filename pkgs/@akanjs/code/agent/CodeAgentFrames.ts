@@ -1,4 +1,14 @@
+import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { CodeAgentEvent, CodeAgentEventBody } from "../wire";
+
+const textOf = (content: unknown) => {
+  if (typeof content === "string") return content.trim();
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => (typeof part === "object" && part && "text" in part ? String(part.text) : ""))
+    .join("")
+    .trim();
+};
 
 export class CodeAgentFrames {
   /** One turn's worth of frames is kept for reconnection; a client further behind reloads the transcript. */
@@ -36,6 +46,18 @@ export class CodeAgentFrames {
     if (usage.tokens === this.#lastContextTokens) return;
     this.#lastContextTokens = usage.tokens;
     this.emit({ type: "context", used: usage.tokens, max: usage.contextWindow || undefined });
+  }
+
+  // Prose only: a past turn's tool calls would redraw rows nobody waits on, against a tree that has moved since.
+  restore(session: AgentSession) {
+    const turnId = `restored:${session.sessionId}`;
+    for (const message of session.messages) {
+      if (message.role !== "user" && message.role !== "assistant") continue;
+      const text = textOf(message.content);
+      if (text) this.emit({ type: "message", turnId, role: message.role, text });
+    }
+    // Also on resume, or a session reopened at 80% shows no usage until its next turn ends.
+    this.emitContext(session.getContextUsage());
   }
 
   clear() {

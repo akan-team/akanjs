@@ -35,6 +35,7 @@ import { createServerDirnamePlugin } from "../transforms/serverDirnamePlugin";
 import { ServerEnvEvaluationError } from "../transforms/serverEnvEvaluationError";
 import { createServerEnvPlugin } from "../transforms/serverEnvPlugin";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
+import { BunOnlyErrors } from "../typecheck/bunOnlyErrors";
 import { ProjectTypecheck } from "../typecheck/projectTypecheck";
 import { Spinner } from "../util/spinner";
 import { akanjsFileOf } from "../workspace/akanjsFile";
@@ -240,7 +241,10 @@ export class ApplicationBuildRunner {
       await ServerEnvProfile.assertShippable({ envDir: this.#envDir, environment, profile });
     if (this.#secretEnv) await this.#declareSecrets(environment);
     await this.#runPhase("prepare", "Preparing output directory", () => this.#app.prepareCommand("build", published));
-    if (!this.#fast) await this.#runPhase("typecheck", "Typechecking", () => this.typecheck());
+    if (!this.#fast) {
+      const bunOnly = await this.#runPhase("typecheck", "Typechecking", () => this.typecheck());
+      if (bunOnly.length) this.#app.logger.warn(BunOnlyErrors.notice(bunOnly));
+    }
     if (!this.#verify)
       await this.#runPhase(
         "boundary",
@@ -395,7 +399,7 @@ export class ApplicationBuildRunner {
         const rel = path.relative(typecheck.typecheckDir, root.realDir).split(path.sep).join("/");
         return [`${rel}/**/*.ts`, `${rel}/**/*.tsx`];
       });
-    await typecheck.run(
+    return await typecheck.run(
       [
         "../../main.ts",
         "../../server.ts",

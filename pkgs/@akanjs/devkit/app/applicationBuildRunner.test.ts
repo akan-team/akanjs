@@ -756,7 +756,7 @@ console.info(new SampleService().name);
 
   test("akan typecheck asks for the tests and script/ files nothing imports, and a build's typecheck does not", async () => {
     const { root, app } = await createTempApp("portal");
-    const run = spyOn(ProjectTypecheck.prototype, "run").mockImplementation(async () => "");
+    const run = spyOn(ProjectTypecheck.prototype, "run").mockImplementation(async () => []);
     try {
       const runner = new ApplicationBuildRunner(app);
       await runner.typecheck({ tests: true });

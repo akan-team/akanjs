@@ -90,7 +90,7 @@ const recordsOf = async (root: string, dir: string, checker: (typeof checkers)[n
   const error = await new ProjectTypecheck(dir, root, { ...process.env, AKAN_TYPECHECKER: checker })
     .run(entries, { report: "records", incremental: false })
     .catch((e: unknown) => e);
-  if (error === undefined || typeof error === "string") return [];
+  if (Array.isArray(error)) return [];
   expect(error).toBeInstanceOf(TypecheckFailure);
   return (error as TypecheckFailure).records;
 };
@@ -197,18 +197,22 @@ describe("ProjectTypecheck with AKAN_TYPECHECKER=bun", () => {
     ]);
   }, 120_000);
 
-  test("a workspace names its checker in package.json, and the variable goes before it", async () => {
+  test("a workspace names its checker in package.json, bun check goes first without one, and the variable before both", async () => {
+    const env = { ...process.env, AKAN_TYPECHECKER: undefined };
+    const checksWithBun = async (akan: { typechecker: string } | undefined, named?: string) => {
+      const { root, dir } = await project();
+      await writeText(path.join(root, "package.json"), JSON.stringify({ name: "workspace", akan }));
+      await new ProjectTypecheck(dir, root, { ...env, AKAN_TYPECHECKER: named }).run(entries).catch(() => null);
+      return await Bun.file(path.join(dir, ".akan/typecheck/tsconfig.bun-check.tsbuildinfo")).exists();
+    };
+    expect(await checksWithBun(undefined)).toBe(true);
+    expect(await checksWithBun(undefined, "tsc")).toBe(false);
+    expect(await checksWithBun({ typechecker: "bun" })).toBe(true);
+    expect(await checksWithBun({ typechecker: "tsc" })).toBe(false);
+    expect(await checksWithBun({ typechecker: "tsc" }, "bun")).toBe(true);
+
     const { root, dir } = await project();
     const manifest = path.join(root, "package.json");
-    const env = { ...process.env, AKAN_TYPECHECKER: undefined };
-    const bunBuildInfo = Bun.file(path.join(dir, ".akan/typecheck/tsconfig.bun-check.tsbuildinfo"));
-    await writeText(manifest, JSON.stringify({ name: "workspace", akan: { typechecker: "bun" } }));
-
-    await new ProjectTypecheck(dir, root, { ...env, AKAN_TYPECHECKER: "tsc" }).run(entries).catch(() => null);
-    expect(await bunBuildInfo.exists()).toBe(false);
-    await new ProjectTypecheck(dir, root, env).run(entries).catch(() => null);
-    expect(await bunBuildInfo.exists()).toBe(true);
-
     await writeText(manifest, JSON.stringify({ name: "workspace", akan: { typechecker: "tsgo" } }));
     const error = await new ProjectTypecheck(dir, root, env).run(entries).catch((e: unknown) => e);
     expect((error as CliError).message).toContain('package.json is "tsgo"');

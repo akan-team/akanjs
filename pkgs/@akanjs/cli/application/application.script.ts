@@ -18,6 +18,7 @@ import {
 } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
+import { BunOnlyErrors } from "@akanjs/devkit/typecheck/bunOnlyErrors";
 import { recordGeneratedSync } from "@akanjs/devkit/workflow/artifacts";
 import { NewName } from "@akanjs/devkit/workflow/newName";
 import { ScaffoldTarget } from "@akanjs/devkit/workflow/scaffoldTarget";
@@ -213,10 +214,13 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     else await exec.scan({ write: false });
     const spinner = exec.spinning(`Typechecking ${exec.name}${tests ? " with its tests" : ""}...`);
     try {
-      if (exec instanceof LibExecutor)
-        await this.applicationRunner.typecheckLibrary(exec, { clean, incremental, tests });
-      else await this.applicationRunner.typecheck(exec, { clean, incremental, tests });
+      const options = { clean, incremental, tests };
+      const bunOnly =
+        exec instanceof LibExecutor
+          ? await this.applicationRunner.typecheckLibrary(exec, options)
+          : await this.applicationRunner.typecheck(exec, options);
       spinner.succeed(`${exec.name} typechecked`);
+      if (bunOnly.length) Logger.rawLog(BunOnlyErrors.notice(bunOnly), undefined, "error");
     } catch (error) {
       spinner.fail(`${exec.name} typecheck failed`);
       Logger.rawLog(ApplicationBuildReporter.formatError(error), undefined, "error");
