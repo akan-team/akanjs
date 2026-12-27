@@ -34,7 +34,7 @@ export const modelActionContextOf = (
   const defaultModelOf = (state: { [key: string]: unknown }, sliceName: string) =>
     modelStateAt(state, { defaultModel: defaultKeyOf(sliceName) }, "defaultModel");
   const purified = (form: object): BaseObject | null =>
-    UnchosenDates.askedIn(refName, form).length ? null : cnst.input.purify(form);
+    UnchosenDates.missingIn(refName, form).length ? null : cnst.input.purify(form);
   const inputToSend = (form: object) => {
     const input = purified(form);
     if (input && process.env.NODE_ENV !== "production") UnchosenDates.tell(refName, form);

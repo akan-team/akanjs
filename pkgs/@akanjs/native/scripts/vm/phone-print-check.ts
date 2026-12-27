@@ -74,9 +74,9 @@ async function saveAsPdf(name: string): Promise<string> {
   await press("the print dialog's button", /resource-id="com\.android\.printspooler:id\/print_button"/);
   await press("the button that saves the file", /resource-id="android:id\/button1"/);
   const file = join(scratch, `${name}.pdf`);
-  await until(`${name}.pdf`, () => {
+  await until(`the end of ${name}.pdf`, async () => {
     run([adb, "pull", `/sdcard/Download/${name} ${tag}.pdf`, file]);
-    return Bun.file(file).size > 0;
+    return (await Bun.file(file).slice(-16).text()).trimEnd().endsWith("%%EOF");
   });
   if (name === "element" && (await paper(file)) !== "255 255 255")
     throw new Error(`the element's paper is not white but ${await paper(file)}`);
