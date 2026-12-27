@@ -77,6 +77,8 @@ export class EmptyFields {
   static readonly #ranged = 64;
   //? Measured on 3.43 and 3.51: above an eighth of a walk in order, SQLite takes that one over a few rows to sort.
   static readonly #sorted = 8;
+  //? Each is weighed against every index: with 30 of them, 64 take a quarter of a millisecond and a thousand take 13.
+  static readonly #conditionsAtMost = 64;
   static readonly #nothing: Asked = { values: new Map(), empties: new Map(), ranges: new Set(), others: new Set() };
   readonly #compiler: QueryCompiler;
   readonly #lists: ListRoutes;
@@ -95,6 +97,7 @@ export class EmptyFields {
     const conjuncts = FilterParts.of(query);
     if (!conjuncts.some((part) => EmptyFields.#anyOf(part) ?? ("path" in part && EmptyFields.#isEmpty(part))))
       return undefined;
+    if (EmptyFields.#leftOf(conjuncts, EmptyFields.#conditionsAtMost) < 0) return undefined;
     const parts = this.#partsOf(conjuncts, {
       ...EmptyFields.#nothing,
       values: new Map((read.valued ?? []).map((path) => [this.#compiler.fieldExpr(path), 1])),
@@ -426,6 +429,16 @@ export class EmptyFields {
       }
     }
     return asked;
+  }
+
+  /** What is left of `most` once each condition took one, below 0 where there are more. */
+  static #leftOf(conjuncts: Conjunct[], most: number): number {
+    let left = most - conjuncts.length;
+    for (const side of conjuncts.flatMap((part) => EmptyFields.#anyOf(part) ?? [])) {
+      if (left < 0) break;
+      left = EmptyFields.#leftOf(FilterParts.of(side), left);
+    }
+    return left;
   }
 
   static #anyOf(part: Conjunct): readonly DocumentQuery[] | undefined {

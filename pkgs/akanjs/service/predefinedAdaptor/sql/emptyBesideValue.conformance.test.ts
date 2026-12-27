@@ -491,4 +491,13 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     expect((await statisticsOf()).filter(({ stat }) => / each=\d+ empty=\d+ share=98$/.test(stat))).toHaveLength(2);
     expect(await readBy(driver, () => store.find(inRoom, page))).toEqual(["room"]);
   });
+
+  test("a filter of very many conditions is compiled as it was, at no cost of its own", async () => {
+    const store = await openWith(byBoth());
+    const sides = (many: number) =>
+      q.all(inRoom, q.any(...Array.from({ length: many }, (_, score) => q.all({ score }, q.empty("parent")))));
+    const sent = async (many: number) => (await firstSent(driver, () => store.count(sides(many)))).at(-1)?.sql;
+    expect(await sent(20)).toContain("+json_extract");
+    expect(await sent(200)).not.toContain("+json_extract");
+  });
 });

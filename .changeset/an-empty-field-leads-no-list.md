@@ -9,7 +9,7 @@ page of 20 out of 40,000 rows took 12 ms where 0.04 ms is enough, and far longer
 server now counts how many rows leave an indexed field empty and keeps SQLite from looking for them by its index where
 another one gives fewer rows. A condition that asks a value of the same field, as another side of a `q.any()` may, goes
 on using it. An index on a field that is seldom empty is used as before, and so is one that holds the value and the
-empty field together.
+empty field together. A filter of more than 64 conditions is read as SQLite chooses.
 
 Every minute the server looks whether those empty rows are still there, and counts the table again where most of them
 were filled or many more are empty, as in a queue whose `sentAt` is written when a row is done. Until that look, a list
