@@ -138,8 +138,8 @@ export default page()
               key: "isSupported(name)",
               type: "boolean",
               desc: l.trans({
-                en: "Whether this system shows `buttons`, a `group`, an `image` or a `sound`. A notification comes without what it does not show.",
-                ko: "이 시스템이 `buttons`, `group`, `image`, `sound`를 보여 주는지 답합니다. 못 보여 주는 것은 빼고 알림을 띄웁니다.",
+                en: "`localNotifications.isSupported(\"sound\")` says whether this system plays one, and so for `buttons`, `group` and `image`. A notification comes without what it does not show.",
+                ko: "`localNotifications.isSupported(\"sound\")`는 이 시스템이 소리를 내는지 답합니다. `buttons`, `group`, `image`도 물을 수 있습니다. 못 보여 주는 것은 빼고 알림을 띄웁니다.",
               }),
             },
             {
