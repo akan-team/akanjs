@@ -35,17 +35,35 @@ export const focusOnceShown = (target: () => HTMLElement | null | undefined) => 
   return () => cancelAnimationFrame(frame);
 };
 
+//? Safari's own Tab goes past these unless the person set it otherwise, so from the last field before one it would
+//? leave the panel. A `tabindex` written on one makes it stop there.
+const passedInSafari =
+  "a:not([tabindex]), button:not([tabindex]), input:is([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='button'], [type='submit'], [type='reset']):not([tabindex])";
+const isPassedByBrowser = (stop: Element) => navigator.vendor.startsWith("Apple") && stop.matches(passedInSafari);
+
+const isRadio = (el: Element | null): el is HTMLInputElement =>
+  el instanceof HTMLInputElement && el.type === "radio" && !!el.name;
+/** Radios of one name are one stop: the checked one, and none of them for Tab out of the group. */
+const isOneOfTaken = (stop: Element, at: Element, stops: Element[]) => {
+  if (!isRadio(stop)) return false;
+  const isMate = (el: Element): el is HTMLInputElement => isRadio(el) && el.name === stop.name && el.form === stop.form;
+  return stop !== at && (isMate(at) || (!stop.checked && stops.some((el) => isMate(el) && el.checked)));
+};
+
 /** Tab goes round inside `panel` instead of on to the page drawn under it. */
 export const keepTabInside = (event: KeyboardEvent<HTMLElement>, panel: HTMLElement | null) => {
   // React hands over keys of an overlay portalled out of the panel too; those are that overlay's.
   if (event.key !== "Tab" || event.nativeEvent.isComposing || event.defaultPrevented) return;
   if (!panel?.contains(event.target as Node)) return;
-  const stops = focusablesIn(panel);
-  const at = document.activeElement;
-  const isAtEdge = event.shiftKey ? at === stops[0] || at === panel : at === stops.at(-1) || !stops.length;
-  if (!isAtEdge) return;
+  const at = document.activeElement ?? panel;
+  const all = focusablesIn(panel);
+  const stops = all.filter((stop) => !isOneOfTaken(stop, at, all));
+  const side = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  const isAhead = (stop: Element) => !!(at.compareDocumentPosition(stop) & side);
+  const next = event.shiftKey ? stops.findLast(isAhead) : stops.find(isAhead);
+  if (next && !isPassedByBrowser(next)) return;
   event.preventDefault();
-  (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
+  (next ?? stops.at(event.shiftKey ? -1 : 0))?.focus();
 };
 
 /** A dialog, sheet, drawer or question on screen, what had the focus as it opened, and the one that was in. */

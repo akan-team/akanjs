@@ -11,8 +11,10 @@ interface GuardedPage {
   __AKAN_STALE_READS__?: Set<() => void>;
   __e2eAsked?: number;
   __e2eRelease?: () => void;
+  __AKAN_SHELL_STATE__?: { state: { path: string } };
   __AKAN_ROUTER__: {
     isInitialized: boolean;
+    back: () => void;
     push: (href: string, options?: { shallow?: boolean }) => void;
     addNavigationGuard: (guard: () => boolean | Promise<boolean>) => () => void;
   };
@@ -102,6 +104,33 @@ describe.skipIf(!CsrE2eHarness.enabled)("the browser's Back on a server-rendered
 
     await ssr.evaluate(() => (globalThis as unknown as GuardedPage).__e2eRelease?.());
     await pressBack(800);
+    await expectOn("tab-a");
+    expect(await ssr.reloaded()).toBe(false);
+  }, 60_000);
+
+  const pathInStore = async () =>
+    await ssr.evaluate(() => (globalThis as unknown as GuardedPage).__AKAN_SHELL_STATE__?.state.path);
+
+  test("leaves the store on the page on screen once a pressed page is given up", async () => {
+    await openOnSecondPage();
+    await push("/e2e/slow");
+    await Bun.sleep(100);
+    expect(await pathInStore()).toBe("/e2e/slow");
+    await pressBack(1_500);
+    await expectOn("tab-b");
+    expect(await pathInStore()).toBe("/e2e/stack/tab-b");
+  }, 60_000);
+
+  test("then a page asked for in the same press opens over the page gone back to", async () => {
+    await openOnSecondPage();
+    await ssr.evaluate(() => {
+      const { __AKAN_ROUTER__: router } = globalThis as unknown as GuardedPage;
+      router.back();
+      router.push("/e2e/stack/item/1");
+    });
+    await ssr.waitForText(idOf("item"), ["1"], { timeout: 10_000 });
+    expect(await ssr.currentPath()).toStartWith("/en/e2e/stack/item/1");
+    await pressBack(1_200);
     await expectOn("tab-a");
     expect(await ssr.reloaded()).toBe(false);
   }, 60_000);

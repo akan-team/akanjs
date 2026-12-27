@@ -84,6 +84,12 @@ const fields: [string, (held: Held) => ReactNode][] = [
   ["DatePicker", (held) => <DatePicker {...held} />],
 ];
 
+test.each(fields)("%s is as wide as its place on an iPhone, which a look of the system's own is not", (_name, draw) => {
+  const { input, unmount } = open(draw);
+  expect(input.className.split(" ")).toContain("appearance-none");
+  unmount();
+});
+
 describe.each(fields)("%s under the keys", (_name, draw) => {
   test("reports a year once it has its four digits, and leaves the text to the browser until then", () => {
     const { input, writes, type, leave, unmount } = open(draw);
@@ -254,6 +260,12 @@ describe("the date a required field starts with", () => {
     const words = [...container.querySelectorAll("input")].map((input) => input.getAttribute("data-date-placeholder"));
     unmount();
     expect(words).toEqual(["base.selectDateError", "base.noSelection", null, null]);
+  });
+
+  test("leaves those words the room of the empty date, by the name a Mac has for it and by an iPhone's", async () => {
+    const styles = await Bun.file(new URL("./styles.css", import.meta.url)).text();
+    const hidden = styles.matchAll(/input\[data-date-placeholder\]:not\(:focus\)::([\w-]+) \{\s*display: none;/g);
+    expect([...hidden].map(([, part]) => part)).toEqual(["-webkit-datetime-edit", "-webkit-date-and-time-value"]);
   });
 
   test("gives way to the date `defaultValue` names, and to now at the other end of a range", () => {
