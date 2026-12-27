@@ -65,6 +65,7 @@ import { useTransitionStore } from "../../webkit/useTransitionStore";
 import { getFrameCssVars, isResponsiveFrame } from "./Common";
 import { isSamePathValue } from "./isSamePathValue";
 import { Messages } from "./Messages";
+import { MoveAfterBack } from "./MoveAfterBack";
 import { Reconnect } from "./Reconnect";
 
 export const Client = () => {
@@ -472,11 +473,12 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
     //? A redirect starts its navigation inside the RSC client, past `push` and `replace`: the store follows it here.
     const followPending = PendingNavigation.subscribe(() => {
       //? One that ends with its page not on screen went unanswered, and the store goes back to the page that stays.
-      const { pathname, search } = new URL(PendingNavigation.target() ?? window.location.href);
+      const { pathname, search } = new URL(PendingNavigation.target() ?? csrLocation.shownHref);
       const shown = ShellState.get();
       const sameSearch = JSON.stringify(parseSearchParams(search)) === JSON.stringify(shown.searchParams);
       if (pathname !== shown.pathname || !sameSearch) syncHref(`${pathname}${search}`);
     });
+    const moves = new MoveAfterBack();
     router.init({
       type: "ssr",
       side: "client",
@@ -485,17 +487,23 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
       router: {
         push: (href, routeOptions) => {
           if (Href.leavesOrigin(href, window.location.href)) return window.location.assign(href);
-          syncHref(href);
-          return navigateRscWithFallback(href, routeOptions, () => window.location.assign(href));
+          return moves.make(href, routeOptions, () => {
+            syncHref(href);
+            return navigateRscWithFallback(href, routeOptions, () => window.location.assign(href));
+          });
         },
         replace: (href, routeOptions) => {
           if (Href.leavesOrigin(href, window.location.href)) return window.location.replace(href);
-          syncHref(href);
-          return navigateRscWithFallback(href, { ...routeOptions, replace: true }, () => window.location.replace(href));
+          return moves.make(href, routeOptions, () => {
+            syncHref(href);
+            return navigateRscWithFallback(href, { ...routeOptions, replace: true }, () =>
+              window.location.replace(href),
+            );
+          });
         },
         back: () => {
           const drop = PendingNavigation.entry()?.drop;
-          return drop ? drop() : csrLocation.back();
+          return drop ? drop() : moves.back();
         },
         refresh: () => {
           syncHref(PendingNavigation.target() ?? window.location.href);

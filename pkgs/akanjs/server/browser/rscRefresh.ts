@@ -1,4 +1,5 @@
 import { startTransition } from "react";
+import { csrLocation } from "../../client/csrLocation";
 import { writeRscShallowQuery } from "../../client/rscShallowQuery";
 import { RscSilence } from "./rscBody";
 import { normalizeHref, RscClientCache } from "./rscClientCache";
@@ -56,7 +57,7 @@ export const refreshOf =
     if (!isRebuild && requests.isLeaving(entries.renderedHref)) return await requests.oweRefresh();
     retry.asked({ replayed });
     const navId = requests.supersedeForRefresh();
-    const target = normalizeHref(window.location.href);
+    const target = normalizeHref(csrLocation.shownHref);
     navigation.forgetPagesOfAnotherAccount();
     if (!replayed) {
       caches.clear();

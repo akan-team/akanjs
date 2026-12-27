@@ -77,3 +77,41 @@ describe("CsrLocation under a host's mount", () => {
     expect(at.strip("https://app.example/en/list")).toBe("/en/list");
   });
 });
+
+describe("CsrLocation while the browser undoes a pop", () => {
+  const onEntry = (href: string, idx: number) => {
+    const { at } = onPage(href, "/apps/ticket");
+    const { history, location } = holder.window as { history: { state: unknown }; location: URL };
+    history.state = { __akanRouter: { idx } };
+    const land = (to: string, state: unknown) => {
+      location.href = to;
+      history.state = state;
+    };
+    return { at, land };
+  };
+
+  test("tells the whole address of the page on screen, not of the entry the browser stands on for a moment", () => {
+    const { at, land } = onEntry("https://host.example/apps/ticket/en/detail?id=1#top", 1);
+    expect(at.shownHref).toBe("https://host.example/apps/ticket/en/detail?id=1#top");
+    at.observe();
+    land("https://host.example/apps/ticket/en/list", { __akanRouter: { idx: 0 } });
+    expect(at.shownHref).toBe("https://host.example/apps/ticket/en/detail?id=1#top");
+    at.observe();
+    expect(at.shownHref).toBe("https://host.example/apps/ticket/en/list");
+  });
+
+  test("holds back what needs the page's own entry until the browser is on it again", () => {
+    const { at, land } = onEntry("https://host.example/apps/ticket/en/detail", 1);
+    const ran: string[] = [];
+    at.observe();
+    at.onceBack(() => ran.push("at once"));
+    land("https://host.example/apps/ticket/en/list", { __akanRouter: { idx: 0 } });
+    at.onceBack(() => ran.push("back again"));
+    expect(ran).toEqual(["at once"]);
+
+    land("https://host.example/apps/ticket/en/detail", { __akanRouter: { idx: 1 } });
+    at.observe();
+    at.observe();
+    expect(ran).toEqual(["at once", "back again"]);
+  });
+});

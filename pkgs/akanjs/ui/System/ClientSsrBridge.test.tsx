@@ -2,17 +2,19 @@ import "../../test/registerDom";
 import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { act } from "react";
 import { PendingNavigation } from "../../client/pendingNavigation";
-import { mount, setTestEnv } from "../testHelpers.fixture";
+import { TabHistory } from "../../test/tabHistory.fixture";
+import { mount, setTestEnv, waitFor } from "../testHelpers.fixture";
 
 let ClientSsrBridge: typeof import("./Client").ClientSsrBridge;
 let ShellState: typeof import("akanjs/client").ShellState;
 let router: typeof import("akanjs/client").router;
+let csrLocation: typeof import("akanjs/client").csrLocation;
 let usePageLocation: typeof import("../../webkit/usePageLocation").usePageLocation;
 
 beforeAll(async () => {
   setTestEnv("bridgetest");
   (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL("http://localhost/en/from");
-  ({ ShellState, router } = await import("akanjs/client"));
+  ({ ShellState, router, csrLocation } = await import("akanjs/client"));
   ({ usePageLocation } = await import("../../webkit/usePageLocation"));
   ({ ClientSsrBridge } = await import("./Client"));
 });
@@ -49,6 +51,50 @@ describe("ClientSsrBridge", () => {
     act(() => void router.back());
     expect([drop.mock.calls.length, historyBack.mock.calls.length]).toEqual([1, 1]);
     historyBack.mockRestore();
+    unmount();
+  });
+
+  test("the store stays on the page on screen while the browser undoes a Back that gave up a pressed page", async () => {
+    const entries = new TabHistory("http://localhost/en/list");
+    const { unmount } = mount(<ClientSsrBridge lang="en" />);
+    csrLocation.push({}, "/en/from?tab=2");
+    act(() => {
+      PendingNavigation.begin("http://localhost/en/to").drop = () => PendingNavigation.clear();
+    });
+    expect(ShellState.get().path).toBe("/to");
+
+    act(() => window.history.back());
+    await waitFor(() => PendingNavigation.entry() === null);
+    await waitFor(() => window.location.pathname === "/en/from");
+
+    expect(ShellState.get()).toMatchObject({ pathname: "/en/from", path: "/from", searchParams: { tab: "2" } });
+    entries.restore();
+    unmount();
+  });
+
+  test("a page asked for right after router.back() is opened over the page the back lands on", async () => {
+    const entries = new TabHistory("http://localhost/en/list");
+    const { unmount } = mount(<ClientSsrBridge lang="en" />);
+    csrLocation.push({}, "/en/from");
+    const asked: [string, string][] = [];
+    globalThis.__AKAN_RSC_NAVIGATE__ = async (href) => void asked.push([window.location.pathname, href]);
+
+    act(() => {
+      router.back();
+      router.push("/to");
+    });
+    await act(async () => await router.navigation());
+    expect(asked).toEqual([["/en/list", "/en/to"]]);
+    expect(ShellState.get().path).toBe("/to");
+
+    csrLocation.push({}, "/en/from");
+    asked.splice(0);
+    act(() => {
+      router.back();
+      router.replace("/from?tab=2", { shallow: true });
+    });
+    expect(asked).toEqual([["/en/from", "/en/from?tab=2"]]);
+    entries.restore();
     unmount();
   });
 
