@@ -182,15 +182,23 @@ class Router {
         if (begin === last) return;
       }
     };
+    /** The page each press has left at once, by its path: what the press goes on to write on its address is dropped. */
+    const leftIn = new WeakMap<object, string>();
     this.#instance = {
       noteMove,
       makeRedirect,
       laysUnder,
       push: (href: string, routeOptions) => {
         beginAsked();
-        return options.router.push(posted(href), routeOptions);
+        const { press } = VisitorMove;
+        const { pathname } = csrLocation;
+        const made = options.router.push(posted(href), routeOptions);
+        if (press && csrLocation.pathname !== pathname) leftIn.set(press, pathname);
+        return made;
       },
       replace: (href: string, routeOptions) => {
+        const left = VisitorMove.press && leftIn.get(VisitorMove.press);
+        if (left && routeOptions?.shallow && this.#address.pathInfo(href).pathname === left) return;
         const to = posted(href);
         const step = serverStepOf(routeOptions);
         if (step) {

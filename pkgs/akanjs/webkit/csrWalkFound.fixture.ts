@@ -603,4 +603,17 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     asksMs: 150,
   },
+  "an address written in the press that opened a kept tab at once": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "d", transition: "none" },
+      { name: "e", transition: "none", cache: true },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/e" },
+      { after: "rest", does: "push", to: "/d" },
+      { after: "rest", does: "push", to: "/e", and: { does: "shallow", query: "q=1", by: "handler" } },
+    ],
+  },
 };
