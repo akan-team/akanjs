@@ -43,12 +43,16 @@ const changes: Change[] = [
         ko: "이런 목록은 많은 앱에 있습니다. 한 방에서 답글이 아닌 메시지나, 한 사람의 할 일 중 끝나지 않은 것이 그렇습니다. 값 하나와 빈 필드를 함께 찾는데, 그 필드는 거의 모든 행에서 비어 있습니다. SQLite는 빈 행이 드물다고 보고 테이블 대부분을 읽었습니다. 이제 서버가 빈 행을 세어 두고, SQLite는 값으로 찾습니다. 개수와 합계, 수정도 마찬가지입니다.",
       },
       {
+        en: "In the tests of one application with 86 models, the reads by all its declared filters took 25.4 seconds together with 4.0.3, and 17.0 with a release candidate of 4.0.4. They found the same rows.",
+        ko: "모델이 86개인 앱의 테스트에서 선언한 필터를 모두 써서 읽어 봤습니다. 모두 더해 4.0.3에서는 25.4초, 4.0.4의 출시 전 버전(rc)에서는 17.0초가 걸렸고, 찾은 행은 같았습니다.",
+      },
+      {
         en: "The field of the value needs an index, room in the line below. Without one such a list stays as slow as it was, and the QueryPlan warning of local dev names the index to add.",
         ko: "단, 값을 찾는 필드에 인덱스가 있어야 합니다. 아래 줄에서는 room입니다. 없으면 전과 똑같이 느리고, 로컬 개발에서 QueryPlan 경고가 추가할 인덱스를 알려 줍니다.",
       },
       {
-        en: "A queue is such a list as well: the jobs whose sentAt is still empty are many at first and few in the end. The server looks every minute whether what it counted still holds.",
-        ko: "대기열도 이런 목록입니다. sentAt이 비어 있는 일은 처음에 많다가 끝날 때쯤 얼마 남지 않습니다. 그래서 서버가 세어 둔 값이 아직 맞는지 1분마다 확인합니다.",
+        en: "A queue is such a list as well: the jobs whose sentAt is still empty are many at first and few in the end. The server looks every minute whether what it counted still holds. For an index that holds only some rows it now reads that index to count, and no longer the whole table.",
+        ko: "대기열도 이런 목록입니다. sentAt이 비어 있는 일은 처음에 많다가 끝날 때쯤 얼마 남지 않습니다. 그래서 서버가 세어 둔 값이 아직 맞는지 1분마다 확인합니다. 일부 행만 담은 인덱스를 셀 때는 이제 테이블 전체가 아니라 그 인덱스만 읽습니다.",
       },
       {
         en: "In the multiple mode several servers read one SQLite file, and what one of them counted now reaches the others within a minute. After an import or a migration they went on reading such lists the slow way until somebody started them again. On Postgres these lists were quick already.",
@@ -223,10 +227,10 @@ const limits: Limit[] = [
     },
   },
   {
-    title: { en: "What we have not tried.", ko: "해 보지 못한 것." },
+    title: { en: "A large file that is not in memory.", ko: "메모리에 올라와 있지 않은 큰 파일." },
     desc: {
-      en: "A large SQLite file that is not in memory.",
-      ko: "메모리에 올라와 있지 않은 큰 SQLite 파일에서는 재 보지 못했습니다.",
+      en: "We tried a release candidate on an SQLite file of 2.2 GB and a slow disk. It started as fast as 4.0.3. While it counted, the slowest page took 0.67 to 0.80 seconds instead of 0.20 to 0.31. We have mended the cause since, but not tried the mended count on such a file.",
+      ko: "느린 디스크에 있는 2.2GB SQLite 파일로 출시 전 버전(rc)을 시험했습니다. 시작은 4.0.3만큼 빨랐습니다. 테이블을 세는 동안에는 가장 느린 페이지가 0.20~0.31초가 아니라 0.67~0.80초 걸렸습니다. 원인은 그 뒤에 고쳤지만, 고친 것을 이런 파일에서 다시 재 보지는 못했습니다.",
     },
   },
 ];
