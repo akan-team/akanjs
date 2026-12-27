@@ -13,25 +13,30 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import com.akanjs.runtime.AkanNativeNotices
 import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
 
 /**
- * A push with buttons. Firebase draws none, so it comes as a data message with what to show in [DRAWN], and only to an
- * app whose token names those buttons (PushToken.draws). [whole] makes it the notification message it would have been
- * without them, and everything after it treats it as one.
+ * A push this app draws. Firebase draws neither buttons nor a group, so a push with one comes as a data message with what to
+ * show in [DRAWN], and only to an app whose token says it draws them (PushToken.draws). [whole] makes it the notification
+ * message it would have been without them, and everything after it treats it as one.
  */
-internal object ButtonNotification {
+internal object DrawnNotification {
     private const val DRAWN = "akan.push"
     /** Firebase keeps keys starting with "gcm." out of the message's data. */
     private const val SET = "gcm.akan.buttons"
+    private const val GROUP = "gcm.akan.group"
     private const val TICKET = "akan.ticket"
     private const val HELD_TICKET = "gcm.akan.ticket"
     /** What Firebase reads a notification message from. */
     private const val SHOW = "gcm.n.e"
     /** The tray keeps one for half a second after the answer whatever is posted. */
     private const val TRAY_MS = 1_000L
-    private val SHOWN = mapOf("title" to "gcm.n.title", "body" to "gcm.n.body", "tag" to "gcm.n.tag", "image" to "gcm.n.image")
+    private val SHOWN = mapOf(
+        "title" to "gcm.n.title", "body" to "gcm.n.body", "tag" to "gcm.n.tag", "image" to "gcm.n.image",
+        "channel" to "gcm.n.android_channel_id", "buttons" to SET, "group" to GROUP,
+    )
 
     fun whole(message: RemoteMessage): RemoteMessage? {
         val drawn = message.data[DRAWN]?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
@@ -39,7 +44,6 @@ internal object ButtonNotification {
         extras.remove(DRAWN)
         for ((key, name) in SHOWN) if (drawn.has(key)) extras.putString(name, drawn.getString(key))
         extras.putString(SHOW, "1")
-        extras.putString(SET, drawn.optString("buttons"))
         extras.getString(TICKET)?.let { extras.putString(HELD_TICKET, it) }
         extras.remove(TICKET)
         return RemoteMessage(extras)
@@ -51,8 +55,6 @@ internal object ButtonNotification {
     fun ticketOf(message: RemoteMessage): String? = message.toIntent().extras?.getString(HELD_TICKET)
 
     fun buttonsOf(context: Context, message: RemoteMessage): List<PushDrawnButton> = setOf(message)?.let { PushButtonSets.named(context, it) }.orEmpty()
-
-    fun isOne(message: RemoteMessage): Boolean = setOf(message) != null
 
     /** While the app is not in front. */
     fun show(context: Context, message: RemoteMessage) {
@@ -78,11 +80,11 @@ internal object ButtonNotification {
         val manager = context.getSystemService(NotificationManager::class.java)
         fun shown() = manager.activeNotifications.find { it.tag == slot && it.id == 0 }?.notification
         val answered = if (isTyped) shown() else null
-        if (answered == null) return manager.cancel(slot, 0)
+        if (answered == null) return AkanNativeNotices.cancel(context, slot, 0)
         val messageId = answered.extras.getString(PushLook.MESSAGE_ID)
         manager.notify(slot, 0, Notification.Builder.recoverBuilder(context, answered).setOnlyAlertOnce(true).build())
         Handler(Looper.getMainLooper()).postDelayed({
-            if (shown()?.extras?.getString(PushLook.MESSAGE_ID) == messageId) manager.cancel(slot, 0)
+            if (shown()?.extras?.getString(PushLook.MESSAGE_ID) == messageId) AkanNativeNotices.cancel(context, slot, 0)
         }, TRAY_MS)
     }
 
@@ -112,8 +114,16 @@ internal object ButtonNotification {
             .setContentIntent(look.pending(messageId, tap))
         look.color?.let(builder::setColor)
         addButtons(context, builder, message, look, slot)
+        post(context, builder, message, channel, look, slot)
+    }
+
+    /** With the others of its group, if the push names one. */
+    fun post(context: Context, builder: NotificationCompat.Builder, message: RemoteMessage, channel: String, look: PushLook, slot: String) {
+        val group = message.toIntent().extras?.getString(GROUP)
+        if (group != null) builder.setGroup(AkanNativeNotices.groupKey(group)).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
         try {
             context.getSystemService(NotificationManager::class.java).notify(slot, 0, builder.build())
+            if (group != null) AkanNativeNotices.summarize(context, group, channel, look.smallIcon, look.color)
         } catch (e: SecurityException) { // POST_NOTIFICATIONS was taken back
             Log.w("AkanNative", "push: cannot show a notification", e)
         }

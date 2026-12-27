@@ -109,6 +109,7 @@ export class SqlTableSchema {
       );
       const { indexes, adopted, outdated, stale, aside } = await this.#reconcileIndexes(declared);
       const concurrent: (DeclaredIndex & { replace: boolean })[] = [];
+      let isAnyBuilt = false;
       for (const index of indexes) {
         if (adopted.has(index.name)) continue;
         const stored = await this.#owner.getMeta(index.metaKey);
@@ -130,7 +131,11 @@ export class SqlTableSchema {
           else await db.execute(index.create(index.name, false));
         });
         await this.#owner.setMeta(index.metaKey, index.hash);
+        isAnyBuilt = true;
       }
+      //? A server beside this one reads the statistics of an index with the index and not again: told later, it takes a
+      //? new one for the narrowest there is and sorts the whole table for each page until it is restarted.
+      if (isAnyBuilt && !isPostgres) await this.#owner.indexesBuilt?.(this.#table);
       // Not dropped at boot, a spare one aside: an instance of the earlier release may still query it, and would rebuild
       // it on restart.
       const [kept, spare]: [StaleIndex[], StaleIndex[]] = [[], []];

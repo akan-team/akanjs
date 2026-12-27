@@ -951,6 +951,7 @@ export interface DatabaseAdaptor {
     holdWrite?(write: () => Promise<void>): () => Promise<void>;
     getSearchIndex(): SearchIndex | null;
     openInsight?(): Promise<InsightSession>;
+    rowsWritten?(written: ReadonlyMap<string, number>): Promise<void>;
 }
 
 export declare const DatabaseAdaptorRole: AdaptorCls<DatabaseAdaptor>;
@@ -1030,7 +1031,7 @@ export declare class DatabaseUnavailableError extends AkanError<DatabaseUnavaila
     constructor(code: DatabaseUnavailableErrorCode, message: string, options?: DatabaseUnavailableOptions);
 }
 
-export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnanswered" | "databaseUnreachable" | "databaseUnwritable";
+export type DatabaseUnavailableErrorCode = "databaseConflict" | "databaseLocked" | "databaseUnanswered" | "databaseUnreachable" | "databaseUnwritable";
 
 export interface DatabaseUnavailableOptions {
     cause?: unknown;
@@ -1373,6 +1374,7 @@ export interface LiveRoomTarget {
 export declare class LiveSyncHub {
     get roomCount(): number;
     roomCountOf(refName: string): number;
+    openingOf(roomId: string): number | undefined;
     viewersIn(roomIds: Iterable<string>): number;
     models(): string[];
     onModelsChange(listener: (models: string[]) => void): void;
@@ -1615,6 +1617,7 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     schemaName(): string;
     hasTable(table: string): Promise<boolean>;
     indexesBuilt(table: string): Promise<void>;
+    rowsWritten(written: ReadonlyMap<string, number>): Promise<void>;
     hasValidIndex(name: string): Promise<boolean>;
     indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     holdsTriggers(table: string, triggers: [
@@ -1674,7 +1677,13 @@ export declare class PostgresDialect implements SqlDialect {
     ][], removed: string[], missing?: [
         field: string,
         json: string
-    ][]): SqlFrag;
+    ][], filled?: {
+        read: string;
+        fields: [
+            field: string,
+            json: string
+        ][];
+    }): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
     lockInTransaction(key: string): SqlFrag;
@@ -1890,6 +1899,8 @@ export declare class SearchIndex {
     optimize(): Promise<boolean>;
     suspend(database: DatabaseModel): Promise<void>;
     resume(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
+    holds(refs: string[]): boolean;
+    analyze(): Promise<void>;
     join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery): import("./sql/types").SearchFound | null;
 }
 
@@ -2118,7 +2129,13 @@ export interface SqlDialect {
     ][], removed: string[], missing?: [
         field: string,
         json: string
-    ][]): SqlFrag;
+    ][], filled?: {
+        read: string;
+        fields: [
+            field: string,
+            json: string
+        ][];
+    }): SqlFrag;
     affectedRows(result: unknown): number;
     lockInTransaction?(key: string): SqlFrag;
 }
@@ -2213,6 +2230,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     onDestroy(): Promise<void>;
     analyze(): Promise<void>;
     indexesBuilt(table: string): Promise<void>;
+    rowsWritten(written: ReadonlyMap<string, number>): Promise<void>;
     liveShareOf(table: string): number | undefined;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
@@ -2288,7 +2306,13 @@ export declare class SqliteDialect implements SqlDialect {
     ][], removed: string[], missing?: [
         field: string,
         json: string
-    ][]): SqlFrag;
+    ][], filled?: {
+        read: string;
+        fields: [
+            field: string,
+            json: string
+        ][];
+    }): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
 }
@@ -2871,6 +2895,11 @@ declare class BunSqliteClient implements AkanSqlClient {
 
 type ChatRole = "assistant" | "tool" | "user";
 
+interface Comparison {
+    op: DocumentQueryOperator;
+    value?: unknown;
+}
+
 interface CompiledQuery {
     where: string;
     params: unknown[];
@@ -3070,6 +3099,12 @@ interface LedgerColumn {
 }
 
 type LedgerColumnType = "integer" | "text" | "timestamp";
+
+declare class ListEquals {
+    constructor(table: string, fields: FieldObject);
+    tell(path: string, node: Comparison): void;
+    assertRemovalMeant(query: DocumentQuery, operation: string): void;
+}
 
 interface LiveRoom {
     refName: string;
@@ -3289,6 +3324,7 @@ type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 declare const ProtobufCompressor_base: import("..").AdaptorCls<{}, {}>;
 
 declare class QueryCompiler {
+    readonly listEquals: ListEquals;
     constructor(fields: FieldObject, dialect: SqlDialect, ref: string, searchIndex: () => SearchIndex | null);
     compile(query?: DocumentQuery, { unindexed }?: {
         unindexed?: ReadonlySet<string>;

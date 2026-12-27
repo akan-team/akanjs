@@ -15,6 +15,9 @@ import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeVoidReply
 import java.util.UUID
 
+/** Whether the bluetooth-background plugin hears it too: the device has one switch for all connections of the phone. */
+internal var isKept: (id: String, key: String) -> Boolean = { _, _ -> false }
+
 /** One device on BluetoothGatt, driven by its link. Main thread only, the callbacks of the system included. */
 internal class BluetoothSession(
     private val context: Context,
@@ -22,7 +25,8 @@ internal class BluetoothSession(
     private val main: Handler,
     private val bond: Boolean,
     reconnect: Boolean,
-    private val events: BluetoothEvents,
+    private val onConnection: (BluetoothConnectionEvent) -> Unit,
+    private val onValues: (BluetoothValuesEvent) -> Unit,
     private val onEnd: () -> Unit,
 ) : BluetoothLinkDriver {
     private enum class Kind { MTU, SERVICES, NOTIFY, READ, WRITE }
@@ -138,7 +142,7 @@ internal class BluetoothSession(
             val switch = of.getDescriptor(SWITCH)
             when {
                 !gatt.setCharacteristicNotification(of, on) -> Asked.NO
-                switch == null -> Asked.NOTHING
+                switch == null || !on && isKept(device.address, key("${of.service.uuid}", "${of.uuid}")) -> Asked.NOTHING
                 else -> put(gatt, switch, value)
             }
         }) { status, _ -> done(status) }
@@ -262,7 +266,7 @@ internal class BluetoothSession(
         if (state != BluetoothLinkState.RECONNECTING) settle(if (state == BluetoothLinkState.CONNECTED) null else failure(LOST))
         if (state == BluetoothLinkState.DISCONNECTED) onEnd()
         val named = BluetoothConnectionEventState.entries.first { it.json == state.json }
-        events.connection(BluetoothConnectionEvent(id = device.address, state = named, services = services))
+        onConnection(BluetoothConnectionEvent(id = device.address, state = named, services = services))
     }
 
     private fun settle(failure: BluetoothFailure?) {
@@ -328,7 +332,7 @@ internal class BluetoothSession(
         }
     }
 
-    private fun told(of: Characteristic, value: ByteArray) = events.values(
+    private fun told(of: Characteristic, value: ByteArray) = onValues(
         BluetoothValuesEvent(values = listOf(
             BluetoothValuesEventValuesItem(id = device.address, service = "${of.service.uuid}", characteristic = "${of.uuid}", value = base64(value)),
         )),

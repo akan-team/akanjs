@@ -25,7 +25,7 @@ setTestEnv("liveOrderTest");
 const { AkanServer } = await import("./akanServer");
 
 const JobInput = via((f) => ({ title: f(String), progress: f(Int, { default: 0 }) }));
-const JobObject = via(JobInput, () => ({}));
+const JobObject = via(JobInput, (f) => ({ team: f.secret(String, { default: "ours" }) }));
 const JobLight = via(JobObject, ["title", "progress"] as const, (resolve) => ({
   label: resolve(String).optional(),
 }));
@@ -57,7 +57,15 @@ const jobDatabase = DatabaseRegistry.buildModel(
   JobInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
   JobFilter,
 );
-class JobService extends serve(jobDatabase, () => ({})) {}
+class JobService extends serve(jobDatabase, () => ({})) {
+  async moveJob(id: string, team: string) {
+    const job = await (this as unknown as { getJob: (id: string) => Promise<MovableJob> }).getJob(id);
+    return await job.set({ team }).save();
+  }
+}
+interface MovableJob {
+  set: (patch: { team: string }) => { save: () => Promise<Job> };
+}
 const jobServiceModel = ServiceModel.fromModel(JobService, jobConstant, jobDatabase);
 
 interface Job {
@@ -120,6 +128,9 @@ class JobSlice extends slice(jobServiceModel, { guards: { root: Public, get: Pub
     .exec(function () {
       return (this as unknown as { jobService: JobService }).jobService.queryAny();
     }),
+  inTeam: init({ guards: [Public] })
+    .live()
+    .exec(() => ({ team: "ours" })),
 })) {}
 class JobServerSignal extends serverSignal(JobEndpoint, JobInternal) {}
 
@@ -127,6 +138,7 @@ type Written = DatabaseService & {
   createJob: (data: Omit<Job, "id">) => Promise<Job>;
   updateJob: (id: string, data: Omit<Job, "id">) => Promise<Job>;
   removeJob: (id: string) => Promise<Job>;
+  moveJob: (id: string, team: string) => Promise<Job>;
 };
 type Frame = { type: string; key?: string; data?: Record<string, unknown> & { light?: Partial<Job> } };
 
@@ -237,6 +249,50 @@ describe("the events of a live list", () => {
       ["update", 2],
     ]);
     page.socket.close();
+  });
+
+  test("one row stays in a list by a secret field, whose writes were told in another order", async () => {
+    const page = await openSocket();
+    await page.say("jobLiveInTeam", [], true);
+    const job = await service.createJob({ title: "secret", progress: 0 });
+    const held = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    hooking = async ({ progress }) => {
+      if (progress !== 1) return;
+      reached.resolve();
+      await held.promise;
+    };
+    const slow = service.updateJob(job.id, { title: "secret", progress: 1 });
+    await reached.promise;
+    await service.updateJob(job.id, { title: "secret", progress: 2 });
+    held.resolve();
+    await slow;
+    await settled(() => page.told().length === 4);
+    expect(eventsOf(page.told(), job.id)).toEqual([
+      ["enter", 0],
+      ["update", 2],
+      ["update", 1],
+      ["update", 2],
+    ]);
+    expect(JSON.stringify(page.told())).not.toContain("ours");
+    page.socket.close();
+  });
+
+  test("a list opened again shows a row's later changes, though another list of the model stayed open", async () => {
+    const [page, other] = [await openSocket(), await openSocket()];
+    await other.say("jobLiveInPublic", [], true);
+    await page.say("jobLiveInTeam", [], true);
+    const job = await service.createJob({ title: "again", progress: 0 });
+    await service.moveJob(job.id, "theirs");
+    await settled(() => page.told().length === 2);
+    await page.say("jobLiveInTeam", [], false);
+    await service.moveJob(job.id, "ours");
+    await settled(() => other.told().length === 3);
+    await page.say("jobLiveInTeam", [], true);
+    await service.updateJob(job.id, { title: "again", progress: 1 });
+    await settled(() => page.told().length === 3);
+    expect(eventsOf(page.told(), job.id).at(-1)).toEqual(["update", 1]);
+    for (const { socket } of [page, other]) socket.close();
   });
 
   test("a row removed right after it was created leaves last", async () => {

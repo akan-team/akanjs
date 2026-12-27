@@ -3,6 +3,7 @@ import { Logger } from "akanjs/common";
 import { createDocumentId, DatabaseRegistry, sanitizeJson } from "akanjs/document";
 import {
   type DatabaseAdaptor,
+  DatabaseUnavailableError,
   descriptorHash,
   type PrunedIndex,
   RawDocumentTable,
@@ -379,6 +380,7 @@ export class MigrationRunner {
         }
         this.#committedThenFailed(id, error);
       }
+      await this.#database.rowsWritten?.(log.written);
       const problems = strict ? [] : await this.#verify(definition, id, params, pulse);
       await this.#ledger.finish(run.id, {
         status: "done",
@@ -535,6 +537,7 @@ export class MigrationRunner {
         throw await this.#failed(run.id, error, { summary: summary() });
       this.#committedThenFailed(apply.migrationId, error);
     }
+    await this.#database.rowsWritten?.(log.written);
     return { runId: run.id, target: apply.id, ...summary() };
   }
 
@@ -678,10 +681,12 @@ export class MigrationRunner {
 
   //* 40001 is Postgres's serialization_failure: the app wrote to a row after the run's transaction began.
   static #outpaced(error: unknown, id: string) {
-    if ((error as { code?: unknown } | null)?.code !== "40001") return error;
+    if (!DatabaseUnavailableError.is(error, "databaseConflict")) return error;
+    const { cause } = error;
+    if ((cause as { code?: unknown } | null)?.code !== "40001") return error;
     return new MigrationError(
       "failed",
-      `${id} changed nothing: the app wrote to a row before the migration reached it (${MigrationError.messageOf(error)}). Apply it while nothing writes to the table, or declare .config({ transaction: false }) to commit batch by batch`,
+      `${id} changed nothing: the app wrote to a row before the migration reached it (${MigrationError.messageOf(cause)}). Apply it while nothing writes to the table, or declare .config({ transaction: false }) to commit batch by batch`,
       { cause: error },
     );
   }

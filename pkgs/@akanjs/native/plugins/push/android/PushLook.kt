@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import com.akanjs.runtime.AkanNativeNotices
 
 /** push.android from the app config (N13), as the build put it into the manifest's meta-data. */
 internal class PushLook(private val app: Context) {
@@ -28,27 +29,30 @@ internal class PushLook(private val app: Context) {
     val senderPhoto: Boolean = meta.getBoolean("com.akanjs.push.sender_photo")
 
     /**
-     * The app's channel, made at startup: Firebase posts background notifications into the default
+     * The app's channel and one for each of its sounds, made at startup: Firebase posts background notifications into a
      * channel only when it exists (else into its own "Miscellaneous" one). Settings users changed stay.
      */
-    fun createConfiguredChannel() {
-        val name = meta.getString("com.akanjs.push.channel_name") ?: return
+    fun createChannels() {
+        val name = meta.getString("com.akanjs.push.channel_name")
         val importance = when (meta.getString("com.akanjs.push.channel_importance")) {
             "min" -> NotificationManager.IMPORTANCE_MIN
             "low" -> NotificationManager.IMPORTANCE_LOW
             "high" -> NotificationManager.IMPORTANCE_HIGH
             else -> NotificationManager.IMPORTANCE_DEFAULT
         }
+        AkanNativeNotices.createSoundChannels(app, name ?: LABEL, importance)
+        if (name == null) return
         val channel = NotificationChannel(channelId, name, importance)
         meta.getString("com.akanjs.push.channel_description")?.let { channel.description = it }
         manager.createNotificationChannel(channel) // renames an existing one; its importance stays the user's
     }
 
-    /** The channel a message names, else the app's, made when it does not exist. */
+    /** The channel a message names, else the app's, made when it does not exist. One of a sound counts only while pushes sound. */
     fun channelFor(named: String?, sound: Boolean): String {
-        val channel = named ?: channelId
+        val isSound = named != null && AkanNativeNotices.isSoundChannel(named)
+        val channel = named?.takeIf { !isSound || (sound && manager.getNotificationChannel(it) != null) } ?: channelId
         if (manager.getNotificationChannel(channel) == null) {
-            manager.createNotificationChannel(NotificationChannel(channel, "Notifications", if (sound) NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(channel, LABEL, if (sound) NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_LOW))
         }
         return channel
     }
@@ -59,7 +63,7 @@ internal class PushLook(private val app: Context) {
      * lets no app raise a channel that was once made with less importance.
      */
     fun channelAway(named: String?): String {
-        createConfiguredChannel()
+        createChannels()
         listOfNotNull(named, configuredChannel).firstOrNull { manager.getNotificationChannel(it) != null }?.let { return it }
         val label = app.resources.getIdentifier("${FIREBASE_CHANNEL}_label", "string", app.packageName)
         val name = if (label == 0) "Miscellaneous" else app.getString(label)
@@ -92,6 +96,7 @@ internal class PushLook(private val app: Context) {
         const val SLOT = OWN + "slot"
         const val MARK = OWN + "mark"
         private const val CHANNEL = "akan_native_push"
+        private const val LABEL = "Notifications"
         private const val FIREBASE_CHANNEL = "fcm_fallback_notification_channel"
 
         /** What Firebase asks before it shows a message itself. */

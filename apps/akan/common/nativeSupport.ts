@@ -143,6 +143,12 @@ export const nativeSupport: Record<string, NativeSupport> = {
       values: ["ios", "android", "macos", "windows", "linux", "web"],
     },
   },
+  "bluetooth-background": {
+    name: "bluetoothBackground",
+    setup: { by: "background", name: "bluetooth" },
+    methods: { keep: ["ios", "android"], release: ["ios", "android"], list: ["ios", "android"] },
+    events: { device: ["ios", "android"] },
+  },
   browser: {
     name: "browser",
     setup: { by: "always" },

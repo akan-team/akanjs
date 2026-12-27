@@ -11,7 +11,7 @@ export type NativePermission =
   | "nfc"
   | "push"
   | "speech";
-export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+export type NativeBackground = "audio" | "bluetooth" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -94,7 +94,10 @@ export interface AkanNativeIosConfig {
   files?: Record<string, string>;
   /** Leaves out the bar WebKit puts above the keyboard for a focused field, which a page cannot hide. Default false. */
   hideFormAccessoryBar?: boolean;
-  /** The sender's photo on a push in place of the app icon (`senderPhoto`), which needs signing of its own. */
+  /**
+   * The picture of a push (`pictures`) and the sender's photo in place of the app icon (`senderPhoto`): both need the App ID
+   * "<appId>.notifications" and its profile.
+   */
   push?: NonNullable<AkanNativeConfig["push"]>["ios"];
 }
 
@@ -303,7 +306,9 @@ export interface AkanNativeSettings {
    * `"location"`: `track` (`akanjs/client/native/track`) records the way behind other apps; `permissions` names it too.
    * `"places"`: `places` (`akanjs/client/native/places`) wakes the app where it was told to. It needs `permissions:
    * ["location"]` and the app's own `ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`. `"recording"`: the
-   * microphone of `getUserMedia` stays open behind other apps; it needs `permissions: ["microphone"]`.
+   * microphone of `getUserMedia` stays open behind other apps; it needs `permissions: ["microphone"]`. `"bluetooth"`:
+   * `keepDevice` (`akanjs/client/native/bluetooth-background`) stays connected to a device behind other apps and takes
+   * its values; `permissions` names it too.
    */
   background?: NativeBackground[];
   /**
@@ -369,6 +374,12 @@ export interface AkanNativeSettings {
    * names `plugins: ["shortcuts"]`.
    */
   shortcuts?: AkanNativeConfig["shortcuts"];
+  /**
+   * The app's own notification sounds: `.wav` files relative to the app folder, each shorter than 30 seconds, named in
+   * small letters, digits and `_`. A push plays `sounds/ding.wav` with `sound: "ding"`. On Android each has a
+   * notification channel of its own. A new sound needs a new store build.
+   */
+  sounds?: AkanNativeConfig["sounds"];
   /** The App Group an iOS app and its extensions share their files through. Default "group.<appId>". */
   appGroup?: string;
   ios?: AkanNativeIosConfig;

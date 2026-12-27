@@ -1,6 +1,5 @@
 package com.akanjs.plugins.push
 
-import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -51,12 +50,8 @@ internal class SenderNotification private constructor(
         if (photo == null) builder.setStyle(NotificationCompat.BigTextStyle().bigText(shown.body))
         else drawSender(context, builder, IconCompat.createWithBitmap(photo))
         val slot = shown.tag ?: "FCM-Notification:${SystemClock.uptimeMillis()}"
-        ButtonNotification.addButtons(context, builder, message, look, slot)
-        try {
-            context.getSystemService(NotificationManager::class.java).notify(slot, 0, builder.build())
-        } catch (e: SecurityException) { // POST_NOTIFICATIONS was taken back
-            Log.w("AkanNative", "push: cannot show a notification", e)
-        }
+        DrawnNotification.addButtons(context, builder, message, look, slot)
+        DrawnNotification.post(context, builder, message, channel, look, slot)
     }
 
     private fun drawSender(context: Context, builder: NotificationCompat.Builder, photo: IconCompat) {

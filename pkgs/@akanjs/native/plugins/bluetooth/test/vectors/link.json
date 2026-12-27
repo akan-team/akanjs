@@ -251,6 +251,37 @@
         ["keep"],
         ["lost gone", "tell reconnecting", "open again"]
       ]
+    },
+    {
+      "name": "a kept device is waited for as long as it takes, and told once its values are on their way",
+      "reconnect": true,
+      "steps": [
+        ["subscribed a"],
+        ["resume on", "open again"],
+        ["late"],
+        ["lost not here", "wait 500"],
+        ["late"],
+        ["waited", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "notify a"],
+        ["notified", "tell connected"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["close", "shut"]
+      ]
+    },
+    {
+      "name": "a kept device waits for Bluetooth as well",
+      "reconnect": true,
+      "steps": [
+        ["resume off"],
+        ["on", "open again"],
+        ["off", "shut"],
+        ["on", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "tell connected"],
+        ["off", "tell reconnecting", "shut"],
+        ["on", "open again"]
+      ]
     }
   ],
   "pieces": [
