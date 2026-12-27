@@ -79,7 +79,8 @@ fn toast(item: &Item, date: f64) -> String {
     let parts: String = item.buttons.iter().filter(|b| b.input).map(input).chain(item.buttons.iter().map(action)).collect();
     format!("<actions>{parts}</actions>")
   };
-  format!("<toast{launch}><visual><binding template=\"ToastGeneric\">{}{body}</binding></visual>{actions}</toast>", text(&item.title))
+  let picture = item.image.as_deref().map_or_else(String::new, |file| format!("<image placement=\"hero\"{}/>", attribute("src", file)));
+  format!("<toast{launch}><visual><binding template=\"ToastGeneric\">{}{body}{picture}</binding></visual>{actions}</toast>", text(&item.title))
 }
 
 fn argument(item: &Item, button: &Button) -> String {
@@ -185,6 +186,13 @@ mod tests {
     let toast = content(&item, 61_000.0);
     assert_eq!(value(&toast, "launch"), item.json(Some(61_000.0)));
     assert!(toast.ends_with(r#"<text>It's &lt;T&gt; &amp; "co"</text><text>b</text></binding></visual></toast>"#), "{toast}");
+  }
+
+  #[test]
+  fn a_picture_stands_over_the_texts_and_no_sound_is_named() {
+    let file = "file:///C:/Users/Mina%20Kim/AppData/Local/dev.app/notification-pictures/7-abc.jpg";
+    let toast = content(&item(&format!(r#""title":"T","body":"b","image":"{file}","sound":"ding""#)), 0.0);
+    assert!(toast.ends_with(&format!(r#"<text>T</text><text>b</text><image placement="hero" src="{file}"/></binding></visual></toast>"#)), "{toast}");
   }
 
   #[test]

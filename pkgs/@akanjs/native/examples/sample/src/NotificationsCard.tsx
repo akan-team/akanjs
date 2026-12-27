@@ -1,4 +1,4 @@
-// Local notifications: permission, a notification in 5 seconds, and the received/action events.
+// Local notifications: permission, a notification with a picture and a sound in 5 seconds, and the received/action events.
 import { localNotifications as ln, type NotificationEvent } from "@akanjs/native/plugins/local-notifications";
 import { usePluginEvent } from "@akanjs/native/react";
 import { useEffect, useState } from "react";
@@ -51,6 +51,8 @@ export function NotificationsCard() {
                     at: Date.now() + 5000,
                     data: { from: "sample" },
                     group: "sample",
+                    imageUrl: "/icon.png",
+                    sound: "ding",
                     buttons: [
                       { id: "reply", title: { en: "Reply", ko: "답장" }, input: true },
                       { id: "mute", title: "Mute" },

@@ -34,8 +34,24 @@ const kill = (pid: number) => {
   } catch {}
 };
 
-const runningPids = (exe: string) =>
-  pidsOf(Bun.spawnSync(["/bin/ps", "-axo", "pid=,args="], { stdout: "pipe" }).stdout.toString(), exe);
+//? A slim Linux has no `ps`; there an app that starts itself again is not found.
+const runningPids = (exe: string): number[] => {
+  const ps = Bun.which("ps");
+  return ps ? pidsOf(Bun.spawnSync([ps, "-axo", "pid=,args="], { stdout: "pipe" }).stdout.toString(), exe) : [];
+};
+
+/** The processes of an app's executable that run since this was called, the one that `app.relaunch()` starts among them. */
+export function processesOf(exe: string): { pids: () => number[]; quit: () => void } {
+  const real = realpathSync(exe);
+  const before = new Set(runningPids(real));
+  const pids = () => runningPids(real).filter((pid) => !before.has(pid));
+  return {
+    pids,
+    quit: () => {
+      for (const pid of pids()) kill(pid);
+    },
+  };
+}
 
 export function tailLines(path: string, onLine: (line: string) => void, intervalMs = 100): { stop(): void } {
   const fd = openSync(path, "r");
@@ -62,6 +78,12 @@ export function tailLines(path: string, onLine: (line: string) => void, interval
   };
 }
 
+/** Resolves once none of the app is left, `app.relaunch()` and an update counted: they start it within a second. */
+export async function untilGone(running: () => number, pauseMs = 1500): Promise<void> {
+  do await Bun.sleep(pauseMs);
+  while (running() > 0);
+}
+
 //? macOS asks for the camera, microphone and notifications as the responsible process: the terminal for a child of the
 //? CLI, the app itself when LaunchServices opens it. `open -W` exits 0 whatever the app's code, so the self-test, which
 //? needs it, runs headless through the executable.
@@ -72,8 +94,7 @@ export function launchThroughLaunchServices(appPath: string, exe: string, opts: 
   writeFileSync(stdout, "");
   writeFileSync(stderr, "");
   const tails = [tailLines(stdout, onLine), tailLines(stderr, onLine)];
-  const real = realpathSync(exe);
-  const before = new Set(runningPids(real));
+  const app = processesOf(exe);
   const proc = Bun.spawn(["/usr/bin/open", "-n", "-W", "--stdout", stdout, "--stderr", stderr, appPath], {
     env: finderEnv(opts.env),
     stdin: "ignore",
@@ -84,7 +105,7 @@ export function launchThroughLaunchServices(appPath: string, exe: string, opts: 
   let pid: number | undefined;
   let stopping = false;
   const finding = setInterval(() => {
-    pid = runningPids(real).find((p) => !before.has(p));
+    [pid] = app.pids();
     if (pid === undefined) return;
     clearInterval(finding);
     if (stopping) kill(pid);
@@ -93,13 +114,14 @@ export function launchThroughLaunchServices(appPath: string, exe: string, opts: 
     exited: proc.exited.then(async (code) => {
       clearInterval(finding);
       await own;
+      if (code === 0 && !stopping) await untilGone(() => (stopping ? 0 : app.pids().length));
       for (const tail of tails) tail.stop();
       rmSync(dir, { recursive: true, force: true });
       return code;
     }),
     stop: () => {
       stopping = true;
-      if (pid !== undefined) kill(pid);
+      if (pid !== undefined) app.quit();
     },
   };
 }

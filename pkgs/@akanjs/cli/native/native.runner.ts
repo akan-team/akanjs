@@ -115,7 +115,7 @@ export class NativeRunner extends runner("native") {
       for (const mobileTarget of targets)
         await NativeBuildFolder.assertFree(new NativeApp(app, mobileTarget, env).outDir(platform));
     const pinned = publicEnv ? await NativePublicEnv.load(publicEnv) : null;
-    await NativeApi.assertToolchain(app, platform);
+    await NativeApi.assertToolchain(app, platform, { installer, ...(arch ? { arch } : {}) });
     await BuildLock.run(app, async () => {
       const carried = await NativeStage.stage(app, platform, targets, env, arch, pinned);
       await NativeStage.runTargets(targets, async (mobileTarget) => {
@@ -153,7 +153,7 @@ export class NativeRunner extends runner("native") {
     const abandoned = "Abandoning the app's shutdown; its window may stay open.";
     if (operation === "release") {
       if (platform === "windows") await NativeBuildFolder.assertFree(nativeApp.outDir(platform));
-      await NativeApi.assertToolchain(app, platform);
+      await NativeApi.assertToolchain(app, platform, { launch: true });
       const running = await BuildLock.run(app, async () => {
         const carried = await NativeStage.stage(app, platform, [mobileTarget], env);
         return await nativeApp.run(platform, {
@@ -169,10 +169,17 @@ export class NativeRunner extends runner("native") {
     const upstream = `http://localhost:${await app.getDevPort()}`;
     if (!(await ApplicationRunner.answers(upstream, app.name, app.workspace.workspaceRoot)))
       throw new Error(`No dev server answers on ${upstream}; run \`akan start ${app.name}\` first.`);
+    await NativeApi.assertToolchain(app, platform, { launch: true });
     const { i18n } = await app.getConfig();
     const session = await nativeApp.dev(platform, { upstream, lang: i18n.defaultLocale, ...selection });
     teardown.add(async () => await session.stop(), abandoned, 130);
-    await session.exited;
+    const code = await session.exited;
+    //? A phone's app is opened again from its home screen, and finds its pages here as long as this runs.
+    if (platform === "ios" || platform === "android") return;
+    await teardown.unlessInterrupted();
+    await teardown.runAll();
+    if (code) throw new Error(`The app ended with exit code ${code}; what it said last is above.`);
+    app.log("The app was closed.");
   }
   async startDesktop(app: App, options: Omit<MobileStartOptions, "device" | "teamId"> = {}) {
     await this.startMobile(app, NativeApp.desktopPlatform(), options);

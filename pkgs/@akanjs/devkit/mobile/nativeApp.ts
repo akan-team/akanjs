@@ -16,8 +16,9 @@ import {
   targetHtmlFilename,
 } from "./mobileTarget";
 import { NativeApi, type NativeBuildApiModule } from "./nativeApi";
-import { NativeAppLine, type NativeAppLineRead } from "./nativeAppLine";
+import { NativeAppLine } from "./nativeAppLine";
 import { NativeConfig } from "./nativeConfig";
+import { NativeDevBoot } from "./nativeDevBoot";
 import { NativeDistribution } from "./nativeDistribution";
 import { type NativePluginFolder, NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
@@ -35,11 +36,6 @@ export interface NativeRunOptions {
   device?: DeviceSelector;
   /** Narrows the iPhone signing to one Apple team. */
   teamId?: string;
-}
-
-interface NativeDevBoot {
-  steps: string[];
-  lines: NativeAppLineRead[];
 }
 
 export interface NativeBuildOptions {
@@ -225,7 +221,7 @@ export class NativeApp {
       log: (event) => {
         if (event.level === "error") this.app.logger.error(event.message);
         else if (event.level === "warn") this.app.logger.warn(event.message);
-        else if (this.#boot) this.#boot.steps.push(event.message);
+        else if (this.#boot) this.#boot.add(event);
         else if (event.level === "tool") this.app.logger.verbose(event.message);
         else this.app.logger.info(event.message);
       },
@@ -334,7 +330,7 @@ export class NativeApp {
   //* reversed too: a browser the app hands off to (auth-session) opens it directly (baseEnv getServerOrigin).
   async dev(platform: NativePlatform, { upstream, lang, device, teamId }: NativeDevOptions) {
     const startedAt = performance.now();
-    const boot: NativeDevBoot = { steps: [], lines: [] };
+    const boot = new NativeDevBoot((message) => this.app.logger.info(message));
     this.#boot = boot;
     try {
       //? The runtime bundles an index.html it finds here as the dev build's page, and a release build leaves one.
@@ -362,6 +358,8 @@ export class NativeApp {
       for (const step of boot.steps) this.app.logger.info(step);
       for (const line of boot.lines) this.app.logger[line.level === "debug" ? "info" : line.level](line.message);
       throw error;
+    } finally {
+      boot.end();
     }
   }
 

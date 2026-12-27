@@ -20,6 +20,7 @@ import {
   resolveBuildTools,
   resolveJdk,
   rustToolchainFileVersion,
+  sdkHint,
   sdkLicenseAccepted,
   sdkmanager,
   TOOLCHAIN,
@@ -162,8 +163,7 @@ function checkDesktop(): Check[] {
 
 /** The C++ build tools rustc links with, for this PC's architecture (vswhere ships with the VS installer). */
 function checkMsvc(): Check {
-  const hint =
-    'Install Visual Studio 2022 Build Tools with "Desktop development with C++" (scripts/vm/windows-setup.ps1 does it)';
+  const hint = 'Install Visual Studio 2022 Build Tools with "Desktop development with C++"';
   const vswhere = join(
     process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)",
     "Microsoft Visual Studio",
@@ -299,16 +299,6 @@ function sdkFix(sdk: string, packages: string[]): Fix | undefined {
     // instead of akan-native answering for the user.
     run: () => runOrThrow([manager, `--sdk_root=${sdk}`, ...packages]),
   };
-}
-
-function sdkHint(sdk: string, packages: string[]): string {
-  const manager = sdkmanager(sdk);
-  const install = `sdkmanager ${packages.map((p) => `"${p}"`).join(" ")}`;
-  if (!manager)
-    return `Install them in Android Studio > Settings > Android SDK (${packages.join(", ")}), or install "Android SDK Command-line Tools" there and run: ${install}`;
-  if (!sdkLicenseAccepted(sdk))
-    return `Accept the Android SDK licenses yourself first: ${manager} --licenses, then: ${install}`;
-  return install;
 }
 
 function checkAndroid(): Check[] {

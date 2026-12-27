@@ -48,7 +48,9 @@ export class NotificationTimers {
   }
 
   list(): PendingNotification[] {
-    return [...this.pending.values()].map(({ notification }) => ({ ...notification })).sort((a, b) => a.at - b.at);
+    return [...this.pending.values()]
+      .map(({ notification: { imageUrl, ...pending } }) => pending)
+      .sort((a, b) => a.at - b.at);
   }
 
   private arm(n: ScheduledNotification, clock?: number): void {

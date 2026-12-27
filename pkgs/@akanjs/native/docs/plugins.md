@@ -453,7 +453,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data, buttons, group }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
+| `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data, buttons, group, image, imageUrl, sound }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
 | `push` (`@akanjs/native/plugins/push`) | ✓ (akanjs O6-2) | `register() → { token, provider, platform }`, `unregister`, 권한, `setForegroundPresentation`, 이벤트 `token`, `received`, `action`. 데스크톱만: `connect`, 이벤트 `revoked` | – | ✓ (Windows·Linux도, 앱 서버와의 연결) | ✓ (APNs) | ✓ (옵트인 FCM) |
 | `badge` | P3 ✓ | `set({ count })`, `clear()`, `checkPermission()`, `requestPermission()` | △ | ✓ (Dock, `dock.setBadge` op) | ✓ | – |
 
@@ -468,7 +468,16 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - Android: 본문과 버튼이 같은 일회용 토큰을 쓰므로 하나만 전해진다. 입력을 받는 인텐트만 바뀔 수 있고(`FLAG_MUTABLE`) 자기 액티비티를 가리킨다. 답한 알림은 트레이에 남으므로 다시 올린 뒤 지운다(`AkanNativeNotices.end`).
     - Windows: 버튼의 `arguments`에 알림 전체가 들어간다(토스트가 이미 사라졌을 수 있다).
     - Linux: 서버의 `GetCapabilities`에 `actions`가 있을 때만 단다. 규격에 입력란이 없어 `text`는 오지 않는다.
-  - `group`은 iOS·macOS의 `threadIdentifier`, Android의 그룹과 요약 알림이다. Windows·Linux·웹은 무시한다.
+  - `group`은 iOS·macOS의 `threadIdentifier`, Android의 그룹과 요약 알림이다. Windows·Linux·웹은 무시한다. Windows의 묶음(`<header>`)은 사람이 읽을 제목이 있어야 하는데 `group`에는 없고, Linux 규격에는 묶음 힌트가 없다.
+  - 사진(#1509 8단계): `image`는 `Blob`이나 `url`이 있는 파일(`FileRef`), `imageUrl`은 주소이고 `image`가 먼저다. `schedule`을 부를 때 **페이지**가 읽어(25 MB, 20초까지) 긴 변 1,024px 이하로 다시 그린 뒤 `data:image/(png|jpeg);base64,` 주소로 보낸다(`src/picture.ts`). 그래서 어떤 셸도 주소를 불러오거나 페이지가 부른 파일을 열지 않고, 때가 되면 오프라인에서도 보인다. 읽지 못하면 사진 없이 띄우고 콘솔에 적는다. `getPending`은 사진을 돌려주지 않는다.
+    - 사진을 읽는 동안(`src/calls.ts`): 나중에 뜰 알림은 사진 없이 바로 예약하고, 다 읽으면 사진을 넣어 같은 id로 한 번 더 보낸다. 바로 띄울 알림은 두 번 뜨지 않도록 사진을 기다린다. 그 사이에 같은 id를 취소하거나 다시 예약하면 읽던 사진은 버린다. 다른 창이 취소한 것은 `getPending`으로 확인한다.
+    - 순서: iOS와 데스크톱의 `schedule`은 먼저 시스템에 권한을 물으므로, 바로 뒤의 `cancel`이 앞지를 수 있다. 그래서 페이지는 앞선 `schedule`의 답을 받은 뒤에 다음 호출을 보낸다.
+    - iOS·macOS: 임시 파일로 써서 `UNNotificationAttachment`로 단다. 시스템이 파일을 자기 저장소로 옮긴다.
+    - Android: `noBackupFilesDir` 아래 id마다 파일 하나(`LocalNotificationPictures.kt`), 띄울 때 `BigPictureStyle`과 큰 아이콘. 한 번짜리는 띄운 뒤 지운다.
+    - Windows·Linux: `<appLocalDataDir>/notification-pictures/<id>-<해시>.<png|jpg>`(`src/desktopPictures.ts`). Windows는 `<image placement="hero">`, Linux는 `image-path` 힌트다. 규격에서 `image-data`가 먼저라, 사진이 있으면 앱 아이콘(`image-data`)을 빼고 보낸다. 기다리지도 보이지도 않는 알림의 것은 이 플러그인의 다음 호출과 앱 시작 때 지우고, 플러그인을 뺀 새 버전은 폴더를 지운다(`forgetReminders`).
+    - 웹: 주소를 `Notification`의 `image`로 그대로 넘긴다. Chromium만 보여 준다.
+  - 소리: `sound`는 `native.sounds`의 파일 이름(확장자 없이)이다. 앱에 없으면 기본 소리다. iOS와 macOS는 앱 번들의 `<이름>.wav`, Android는 푸시와 같은 채널 `akan.sound.<이름>`(`channelId`가 먼저), Linux는 `sound-file` 힌트에 `resources/sounds/<이름>.wav`. Windows는 패키지 안의 파일(`ms-appx:`)만 틀 수 있어 자기 소리를 낸다.
+  - `isSupported`는 메서드 이름 말고 `"buttons"`, `"group"`, `"image"`, `"sound"`에도 답한다. 못 보여 주는 곳에서는 그것만 빼고 띄운다.
   - 매일·매주 반복은 기기의 현지 시각을 지킨다: 웹·Android·Windows·Linux는 첫 시각의 현지 시각(`clock`)을 함께 저장하고, 시간대나 시계가 바뀌면 다음 시각을 다시 잡는다(`src/schedule.ts` `Series`, `ReminderSeries.kt`, `notify_schedule.rs`; 공용 벡터 `test/vectors/series.json`). iOS·macOS는 calendar trigger가 그렇게 한다.
   - iOS
     - 반복 간격은 60초 이상이어야 한다.
@@ -568,7 +577,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Android 17: `ACTION_PICK_CONTACTS`. 컴파일 SDK가 36이라 상수는 문자열이다. target이 36 이하인 앱은 extra `USE_SYSTEM_CONTACTS_PICKER`를 함께 줘야 한다. 없으면 "No apps can perform this action"만 뜬다(에뮬레이터에서 확인 2026-12-25). 전화번호만 요청하면 사용자가 번호를 하나씩 고르고, 여러 종류를 요청하면 사람을 고른다. Android 10~16: 전화번호나 이메일 행의 `ACTION_PICK`. 연락처를 고르면 이름만 읽을 수 있고 번호는 읽을 수 없어서 행을 고른다.
   - Android 추가(`ACTION_INSERT`)는 결과가 문서에 없어, `RESULT_OK`가 아니면 `cancelled` 대신 `unknown`을 준다. Google 주소록(4.74)은 처음 뜨는 시트에서 저장하면 `RESULT_OK`를 주지 않고, "More details"의 전체 화면에서 저장하면 준다.
   - iOS에서도 권한을 묻지 않지만 usage 문구는 넣는다. Apple은 선택기에 접근 권한이 필요 없다고만 적고(<https://developer.apple.com/documentation/contactsui/cncontactpickerviewcontroller>), 추가 화면과 App Store 업로드 검사에 대해서는 적지 않는다. 문구 없이 연락처에 접근하면 앱이 죽는다. iOS 26.5에서는 문구 없이도 둘 다 됐고, 18.4~26.4는 확인하지 않았다. `contacts`와 문구가 다르면 빌드가 실패하므로 두 플러그인의 문구는 같다.
-  - iOS 선택기는 다른 프로세스가 그리므로 `present` 뒤 그 프로세스가 답해야 뜬다(처음에는 2초 넘게, 시뮬레이터에서 확인 2026-12-25). 그래서 `context.present(_, patience: 10)`으로 거절 판단을 미룬다.
+  - iOS 선택기는 다른 프로세스가 그리므로 `present` 뒤 그 프로세스가 답해야 뜬다(처음에는 2초 넘게, 시뮬레이터에서 확인 2026-12-25). `context.present`는 그래서 10초까지 기다린 뒤에야 거절로 본다. iOS 26에서는 사진·파일 선택기(1.0~1.4초)와 공유 시트(0.05초)도 늦게 뜬다(시뮬레이터에서 잼, 2026-12-27).
   - 데스크톱: vCard를 앱 임시 폴더에 쓰고 기본 앱으로 연다(`packages/desktop/src/openText.ts`). 폴더는 다음 시작 때 비운다. macOS 선택기(`CNContactPicker`)는 만들지 않았다: 권한을 묻는지 Apple 문서에 없고, 확인하려면 실제 주소록이 필요하다.
 - **calendar**: 시스템의 입력 화면으로 일정을 추가하기만 한다. 전체 일정 읽기·쓰기와 할 일(Reminders)은 앱의 플러그인이 맡는다: iOS 17은 전체 접근, Android는 권한 두 개를 요구하고, 캘린더 앱 말고는 필요한 앱이 드물다.
   - iOS: `EKEventEditViewController`. iOS 17부터 앱 밖에서 돌아 권한도 usage 문구도 필요 없다(<https://developer.apple.com/documentation/eventkit/accessing-calendar-using-eventkit-and-eventkitui>). 최소 버전이 18.4라 예전 경로는 없다.
