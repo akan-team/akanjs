@@ -18,6 +18,7 @@ import { shareActivationRule, shareExtensionSources } from "../packages/cli/src/
 import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from "../packages/cli/src/lib/toolchains.ts";
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
 import { kotlinBluetooth, swiftBluetooth } from "./bluetooth-vectors.ts";
+import { kotlinDocuments, swiftDocuments } from "./documents-vectors.ts";
 import { kotlinHealth, swiftHealth } from "./health-vectors.ts";
 import { kotlinNfc, swiftNfc } from "./nfc-vectors.ts";
 import { kotlinSecrets } from "./secret-vectors.ts";
@@ -215,19 +216,6 @@ function swiftIncoming(): boolean {
     run([...swiftc, ...sources, join(test, "ios/main.swift"), "-o", exe]) &&
     run([exe, join(test, "vectors/shared-text.json"), ...rules("ios"), ...rules("macos")])
   );
-}
-
-/** The documents plugin's store and saves over real files. */
-function swiftDocuments(): boolean {
-  const exe = join(work, "swift-documents");
-  const plugin = join(REPO, "plugins/documents");
-  const sources = [
-    join(REPO, "native/ios/Sources/AkanNativeKeptFiles.swift"),
-    join(plugin, "ios/DocumentFile.swift"),
-    join(plugin, "ios/KeptDocuments.swift"),
-    join(plugin, "test/ios/main.swift"),
-  ];
-  return run(["xcrun", "swiftc", "-swift-version", "6", ...sources, "-o", exe]) && run([exe]);
 }
 
 async function kotlinHttp(): Promise<boolean> {
@@ -757,20 +745,6 @@ exit(failed == 0 ? 0 : 1)
   return run(["xcrun", "swiftc", "-swift-version", "6", source, main, "-o", exe]) && run([exe]);
 }
 
-/** The documents plugin's saves that do not end (InPlace.kt) over a file that fails halfway. */
-async function kotlinDocuments(): Promise<boolean> {
-  const jdk = resolveJdk();
-  if (!jdk) return false;
-  const env = javaEnv(jdk);
-  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
-  const jar = join(work, "documents.jar");
-  const sources = ["android/InPlace.kt", "test/android/InPlaceMain.kt"].map((f) => join(REPO, "plugins/documents", f));
-  return (
-    run([kotlinc, "-nowarn", ...sources, "-d", jar], env) &&
-    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "InPlaceMainKt"], env)
-  );
-}
-
 const which = process.argv[2];
 let ok = true;
 try {
@@ -783,7 +757,7 @@ try {
       swiftSqlite() &&
       swiftTraces() &&
       swiftIncoming() &&
-      swiftDocuments() &&
+      swiftDocuments(run, work) &&
       swiftBluetooth(run, work) &&
       swiftNfc(run, work) &&
       swiftHealth(run, work) &&
@@ -798,7 +772,7 @@ try {
       (await kotlinAnswers()) &&
       (await kotlinSqlite()) &&
       (await kotlinTraces()) &&
-      (await kotlinDocuments()) &&
+      (await kotlinDocuments(run, work)) &&
       (await kotlinBluetooth(run, work)) &&
       (await kotlinNfc(run, work)) &&
       (await kotlinHealth(run, work)) &&

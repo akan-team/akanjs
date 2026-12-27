@@ -65,7 +65,7 @@ export function acceptedTypes(types: string[]): { accept: Record<string, string[
 
 /** Files of the person's own, which an <input> hands over as copies. */
 function chooseHandles(types: string[], multiple: boolean): Promise<FileHandle[]> {
-  const { showOpenFilePicker } = globalThis as unknown as OpenPickerWindow;
+  const { showOpenFilePicker } = globalThis as typeof globalThis & OpenPickerWindow;
   const choose = (accepted: { accept: Record<string, string[]> }[]) =>
     showOpenFilePicker.call(globalThis, { multiple, ...(accepted.length ? { types: accepted } : {}) });
   return choose(acceptedTypes(types)).catch((error: unknown) => {

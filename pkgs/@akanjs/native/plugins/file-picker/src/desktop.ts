@@ -69,6 +69,28 @@ export function listFiles(dir: string, limit: number): { files: string[]; trunca
   return { files, truncated };
 }
 
+function stage(dir: string, src: string, seq: number, mime: string): Staged {
+  const ext = extname(src)
+    .slice(1)
+    .replace(/[^A-Za-z0-9]/g, "")
+    .slice(0, 8);
+  const dst = join(dir, `${seq}${ext ? `.${ext}` : ""}`);
+  try {
+    copyFileSync(src, dst, constants.COPYFILE_FICLONE);
+  } catch (error) {
+    throw new AkanNativeError("INTERNAL", `could not copy ${basename(src)}: ${errorMessage(error)}`);
+  }
+  return { path: dst, name: basename(src), mime, size: statSync(dst).size };
+}
+
+/** Null: the app has no documents plugin, or the file is gone already. */
+async function keptFile(ctx: DesktopContext, picked: string, mime: string): Promise<PickedFile | null> {
+  const found = await lookUp(picked).catch(() => null);
+  const id = found && documentKeeper()?.keep(found.path, mime);
+  const document = id ? await documentKeeper()?.read(id, found) : undefined;
+  return found && document ? { ...ctx.registerFile(found.path, mime), name: basename(found.path), document } : null;
+}
+
 export function createDesktopFilePicker() {
   let root: string | null = null;
   let busy = false;
@@ -97,28 +119,6 @@ export function createDesktopFilePicker() {
       ? ((await ctx.shell("panel.mime", { exts }).catch(() => ({}))) as Record<string, string>)
       : {};
     return (path) => known[extname(path).slice(1).toLowerCase()] ?? mimeFor(basename(path));
-  }
-
-  function stage(dir: string, src: string, seq: number, mime: string): Staged {
-    const ext = extname(src)
-      .slice(1)
-      .replace(/[^A-Za-z0-9]/g, "")
-      .slice(0, 8);
-    const dst = join(dir, `${seq}${ext ? `.${ext}` : ""}`);
-    try {
-      copyFileSync(src, dst, constants.COPYFILE_FICLONE);
-    } catch (error) {
-      throw new AkanNativeError("INTERNAL", `could not copy ${basename(src)}: ${errorMessage(error)}`);
-    }
-    return { path: dst, name: basename(src), mime, size: statSync(dst).size };
-  }
-
-  /** Null: the app has no documents plugin, or the file is gone already. */
-  async function keptFile(ctx: DesktopContext, picked: string, mime: string): Promise<PickedFile | null> {
-    const found = await lookUp(picked).catch(() => null);
-    const id = found && documentKeeper()?.keep(found.path, mime);
-    const document = id ? await documentKeeper()?.read(id, found) : undefined;
-    return found && document ? { ...ctx.registerFile(found.path, mime), name: basename(found.path), document } : null;
   }
 
   const toPicked = (ctx: DesktopContext, file: Staged): PickedFile => ({
