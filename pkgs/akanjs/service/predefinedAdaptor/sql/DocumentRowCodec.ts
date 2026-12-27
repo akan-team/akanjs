@@ -4,6 +4,7 @@ import { baseDocumentColumns, type DatabaseModel, sanitizeJson } from "akanjs/do
 import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import { decodeFieldValue, normalizeWriteValue } from "./fieldValues";
+import { ProjectedColumns } from "./ProjectedColumns";
 import type { QueryCompiler } from "./QueryCompiler";
 import { type StoredRow, StoredRows } from "./StoredRows";
 import type {
@@ -17,11 +18,14 @@ import type {
 import { assertStorableJson, encodeSqlValue, invalidField, isLostInJson, quoteIdent } from "./values";
 
 export class DocumentRowCodec {
+  static readonly #keptProjections = 64;
   readonly #database: DatabaseModel;
   readonly #table: string;
   readonly #dialect: SqlDialect;
   readonly #compiler: QueryCompiler;
   #undeclared: Set<string> | null = null;
+  #projections: { generation: number; whole?: ProjectedColumns | null; named: Map<string, ProjectedColumns> } | null =
+    null;
 
   constructor(database: DatabaseModel, table: string, dialect: SqlDialect, compiler: QueryCompiler) {
     this.#database = database;
@@ -125,33 +129,44 @@ export class DocumentRowCodec {
     return [...new Set(fields.filter((field) => field !== "_doc"))];
   }
 
-  resolveProjection(select: ProjectionOption): string[] | null {
-    const projection = this.#normalizeProjection(select);
-    if (projection !== null) return projection;
-    return this.#defaultProjection();
+  /** The columns a read of `select` takes, or null for one that takes the row as it is stored. */
+  projectionOf(select: ProjectionOption): ProjectedColumns | null {
+    const { generation } = FieldPlan;
+    if (this.#projections?.generation !== generation) this.#projections = { generation, named: new Map() };
+    const known = this.#projections;
+    const fields = this.#normalizeProjection(select);
+    if (!fields) {
+      if (known.whole === undefined) known.whole = this.#withoutUnselected();
+      return known.whole;
+    }
+    const key = JSON.stringify(fields);
+    const kept = known.named.get(key);
+    if (kept) return kept;
+    if (known.named.size >= DocumentRowCodec.#keptProjections) known.named.clear();
+    const columns = this.#columnsOf(fields);
+    known.named.set(key, columns);
+    return columns;
   }
 
-  #defaultProjection(): string[] | null {
-    const fields = this.#database.doc[FIELD_META];
-    const entries = Object.entries(fields).filter(([key]) => !baseDocumentColumns.has(key));
-    if (!entries.some(([, field]) => field.getProps().select === false)) return null;
-    return entries.flatMap(([key, field]) => (field.getProps().select === false ? [] : [key]));
+  #columnsOf(fields: string[], leftOut?: string[]) {
+    return new ProjectedColumns({
+      fields,
+      leftOut,
+      plan: FieldPlan.of(this.#database.doc),
+      dialect: this.#dialect,
+      projectExpr: (field) => this.#compiler.projectExpr(field),
+    });
   }
 
-  projectionSql(fields: string[]) {
-    const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
-    const baseColumns = [...baseDocumentColumns].map((field) => quoteIdent(field));
-    const jsonColumns = jsonFields.map(
-      (field, idx) => `${this.#compiler.projectExpr(field)} AS ${quoteIdent(this.#projectionAlias(idx))}`,
+  #withoutUnselected(): ProjectedColumns | null {
+    const entries = Object.entries(this.#database.doc[FIELD_META]).filter(([key]) => !baseDocumentColumns.has(key));
+    const [taken, leftOut] = [true, false].map((isTaken) =>
+      entries.flatMap(([key, field]) => ((field.getProps().select !== false) === isTaken ? [key] : [])),
     );
-    return [...baseColumns, ...jsonColumns].join(", ");
+    return leftOut.length ? this.#columnsOf(taken, leftOut) : null;
   }
 
-  #projectionAlias(idx: number) {
-    return `__akan_projection_${idx}`;
-  }
-
-  fromProjectedRow(row: ProjectedSqliteDocumentRow, fields: string[]) {
+  fromProjectedRow(row: ProjectedSqliteDocumentRow, columns: ProjectedColumns) {
     const doc: DocumentRecord = {
       id: row.id,
       createdAt: dayjs(Number(row.createdAt)),
@@ -159,18 +174,13 @@ export class DocumentRowCodec {
       removedAt: row.removedAt ? dayjs(Number(row.removedAt)) : undefined,
     };
     let standIns: Record<string, unknown> | undefined;
-    const plan = FieldPlan.of(this.#database.doc);
-    const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
-    const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
-    for (const [idx, field] of jsonFields.entries()) {
-      const raw = row[this.#projectionAlias(idx)];
-      const value = this.#dialect.decodeProjected(raw);
-      const entry = plan.entryOf(field);
-      // Both drivers hand a key the document lacks over as SQL NULL, and a stored JSON null as the text `null`.
-      const isMissing = raw === null;
-      if (!entry) doc[field] = value;
-      else if (isMissing || (value === null && !entry.field.nullable)) {
-        doc[field] = missingFieldValue(stored, field, doc);
+    const defaults = defaultPlanOf(this.#database.doc[FIELD_META], "read");
+    const values = columns.valuesOf(row);
+    for (const [idx, { field, entry }] of columns.stored.entries()) {
+      const value = values[idx];
+      if (!entry) doc[field] = value ?? null;
+      else if (value === undefined || (value === null && !entry.field.nullable)) {
+        doc[field] = missingFieldValue(defaults, field, doc);
         if (this.#isUndeclared(field)) (standIns ??= {})[field] = doc[field];
       } else doc[field] = decodeFieldValue(value, entry);
     }

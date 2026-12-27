@@ -70,14 +70,14 @@ export class DocumentReader {
 
   async find(query: DocumentQuery | undefined, options: FindManyOptions) {
     const list = await this.#listOf(query, options);
-    const projection = this.#codec.resolveProjection(options.select);
-    if (projection) {
-      const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
+    const columns = this.#codec.projectionOf(options.select);
+    if (columns) {
+      const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(columns.sql, list);
       return this.#lists.map(rows, (row) =>
         this.#rows.readAs(
           this.#rows.withStoredRow(
-            this.#store.hydrate(this.#codec.fromProjectedRow(row, projection), undefined, { track: false }),
-            { row, fields: projection },
+            this.#store.hydrate(this.#codec.fromProjectedRow(row, columns), undefined, { track: false }),
+            { row, columns },
           ),
           row,
         ),

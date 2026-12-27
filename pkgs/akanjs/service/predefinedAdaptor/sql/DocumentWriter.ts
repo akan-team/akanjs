@@ -273,7 +273,7 @@ export class DocumentWriter {
     const read = (originalData as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
     const stored = await this.#writeChanges(
       id,
-      read && !("fields" in read) ? read : this.#codec.toRow(originalData),
+      read && !("columns" in read) ? read : this.#codec.toRow(originalData),
       row,
       left,
       touch,

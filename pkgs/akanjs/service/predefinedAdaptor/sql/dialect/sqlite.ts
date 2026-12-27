@@ -43,6 +43,9 @@ export class SqliteDialect implements SqlDialect {
   projectExpr(path: ModelPathRef) {
     return `${this.docColumn()} -> ${this.#path(path)}`;
   }
+  docWithout(fields: readonly string[]) {
+    return `json_remove(${this.docColumn()}, ${fields.map((field) => this.#path(field)).join(", ")})`;
+  }
   decodeProjected(value: unknown) {
     return typeof value === "string" ? JSON.parse(value) : value;
   }

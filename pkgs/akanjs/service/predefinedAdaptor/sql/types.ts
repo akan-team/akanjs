@@ -450,6 +450,8 @@ export interface SqlDialect {
   /** The stored number at `path`, NULL for any other value; absent where rows cannot be grouped. */
   numberOf?(path: ModelPathRef): string;
   projectExpr(path: ModelPathRef): string;
+  /** The stored document as JSON, without these fields of it. */
+  docWithout(fields: readonly string[]): string;
   decodeProjected(value: unknown): unknown;
   /** The stored values at `paths` as one JSON array, a missing one `null`; absent where a list always reads documents. */
   packExpr?(paths: readonly string[]): string;
