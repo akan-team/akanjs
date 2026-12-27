@@ -262,11 +262,18 @@ export class WritersJudge {
     return null;
   }
 
+  /** Whether what the app wrote runs in the step's transaction, which is then not run again for a deadlock. */
+  static #runsOnce(step: WriterStep) {
+    if (step.do === "bulkWrite") return step.operations.some((operation) => operation.do === "upsert");
+    if (step.do === "take") return step.by === "change";
+    return ["transaction", "upsert", "change"].includes(step.do);
+  }
+
   /** Whether another write can be the reason for a refusal. */
-  #isMet({ code, readAt, refusedAt, row, isOwn }: Refused): boolean {
+  #isMet({ code, readAt, refusedAt, row, isOwn, step }: Refused): boolean {
     const { drawn, ledger, kind, idOf } = this.#judged;
     if (code === "meantToFail") return true;
-    if (code === "deadlock") return kind === "postgres";
+    if (code === "databaseConflict") return kind === "postgres" && WritersJudge.#runsOnce(step);
     if (code === "duplicateKey") return JSON.stringify(drawn).split(`"key"`).length > 2;
     if (code === "documentNotFound") return WritersJudge.#mayRemove(drawn) || this.#isUnmade();
     if (code !== "changedMeanwhile") return false;

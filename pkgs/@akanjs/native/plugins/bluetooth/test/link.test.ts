@@ -36,6 +36,7 @@ function happen(link: BluetoothLink, step: string) {
   if (name === "refused") return link.refused({ code: "PERMISSION_DENIED", message: text });
   if (name === "subscribed" || name === "unsubscribed") return link[name](text);
   if (name === "on" || name === "off") return link.radio(name === "on");
+  if (name === "resume") return link.resume(text === "on");
   const inputs = ["start", "opened", "prepared", "notified", "waited", "late", "changed", "keep", "close"] as const;
   const input = inputs.find((each) => each === name);
   if (!input) throw new Error(`unknown step ${step}`);

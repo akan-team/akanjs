@@ -511,6 +511,28 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A Bluetooth device has a handler too:</strong> <code>device</code> gets what{" "}
+                      <Link href="/cheatsheet/mobile/bluetooth#keep-a-device" className="text-primary">
+                        a kept device
+                      </Link>{" "}
+                      sends.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>블루투스 장치의 핸들러도 있습니다.</strong>{" "}
+                      <Link href="/cheatsheet/mobile/bluetooth#keep-a-device" className="text-primary">
+                        지켜 둔 장치
+                      </Link>
+                      가 보낸 값은 <code>device</code>가 받습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>One event at a time, 25 seconds each.</strong> The second argument's <code>signal</code>{" "}
                       aborts at 20. An event whose handler fails goes to the next page that listens, a push with{" "}
                       <code>late: true</code>. One may come twice, when the phone ends the app in the middle.
@@ -1153,6 +1175,15 @@ for (const track of stream.getTracks()) track.stop();`}
                   app: l.trans({
                     en: "Nothing. It sets them again after a sign-in.",
                     ko: "없습니다. 로그인한 뒤에 다시 정합니다.",
+                  }),
+                },
+                {
+                  what: l.trans({ en: "A kept Bluetooth device and its values", ko: "지켜 둔 블루투스 장치와 그 값" }),
+                  whose: l.trans({ en: "The person's", ko: "그 사람" }),
+                  goes: l.trans({ en: "Let go, values deleted", ko: "연결을 놓고 값을 지웁니다" }),
+                  app: l.trans({
+                    en: "Calls background.left(), which hands over the rest, and keeps it again after a sign-in.",
+                    ko: "남은 값을 넘기는 background.left()를 부르고, 로그인한 뒤에 다시 지켜 둡니다.",
                   }),
                 },
                 {

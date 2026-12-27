@@ -11,7 +11,7 @@ export class SignalFailure {
   static #detailed: boolean | null = null;
   static readonly #partlyDone = new WeakSet<object>();
   //? By code, not by class: a server bundle and main.js each carry a copy of `DatabaseUnavailableError`.
-  static readonly #storageAway: Record<DatabaseUnavailableErrorCode, true> = {
+  static readonly #storageAway: Record<Exclude<DatabaseUnavailableErrorCode, "databaseConflict">, true> = {
     databaseLocked: true,
     databaseUnreachable: true,
     databaseUnanswered: true,

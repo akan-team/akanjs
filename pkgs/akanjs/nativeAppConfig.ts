@@ -11,7 +11,7 @@ export type NativePermission =
   | "nfc"
   | "push"
   | "speech";
-export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+export type NativeBackground = "audio" | "bluetooth" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -303,7 +303,9 @@ export interface AkanNativeSettings {
    * `"location"`: `track` (`akanjs/client/native/track`) records the way behind other apps; `permissions` names it too.
    * `"places"`: `places` (`akanjs/client/native/places`) wakes the app where it was told to. It needs `permissions:
    * ["location"]` and the app's own `ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`. `"recording"`: the
-   * microphone of `getUserMedia` stays open behind other apps; it needs `permissions: ["microphone"]`.
+   * microphone of `getUserMedia` stays open behind other apps; it needs `permissions: ["microphone"]`. `"bluetooth"`:
+   * `keepDevice` (`akanjs/client/native/bluetooth-background`) stays connected to a device behind other apps and takes
+   * its values; `permissions` names it too.
    */
   background?: NativeBackground[];
   /**

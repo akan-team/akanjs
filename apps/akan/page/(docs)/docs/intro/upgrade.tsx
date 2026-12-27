@@ -1177,6 +1177,20 @@ export default page()
 
     const changedRows = [
       {
+        name: ["40P01", "40001"],
+        desc: l.trans({
+          en: '`DatabaseUnavailableError.is(error, "databaseConflict")`, whose `cause` it is. A single write is sent again.',
+          ko: '`DatabaseUnavailableError.is(error, "databaseConflict")`를 씁니다. 드라이버의 에러는 `cause`입니다. 쓰기 하나는 서버가 다시 보냅니다.',
+        }),
+      },
+      {
+        name: "DatabaseUnavailableErrorCode",
+        desc: l.trans({
+          en: "Has `databaseConflict` too: a `switch` that covers every code gains the case.",
+          ko: "`databaseConflict`가 더해졌습니다. 모든 코드를 다루는 `switch`에 추가합니다.",
+        }),
+      },
+      {
         name: "bun check",
         desc: l.trans({
           en: "Typechecks first now, in about a second. What it refuses and `tsc` lets pass is a warning.",
@@ -1212,6 +1226,13 @@ export default page()
         }),
       },
       {
+        name: ["{ tags: q.eq(tag) }", "{ tags: q.ne(tag) }"],
+        desc: l.trans({
+          en: "On a list, `q.eq` matches no row and `q.ne` every row, as before. The log names it; a later version refuses it.",
+          ko: "배열 필드에서 `q.eq`는 아무 행도, `q.ne`는 모든 행을 찾습니다. 전과 같지만 로그가 알려 주고, 이후 버전에서는 거부합니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "A required date in a new form", ko: "새 폼의 필수 날짜" }),
         desc: l.trans({
           en: "Starts empty, and the form waits for it. With no field on screen it is saved as before, and the console names it.",
@@ -1240,6 +1261,13 @@ export default page()
         desc: l.trans({
           en: '`fetch.uploadFiles(fileList, "<model>", parentId?)`. A `libs/shared` older than 4.0.1 calls it too: update it as well.',
           ko: '`fetch.uploadFiles(fileList, "<model>", parentId?)`를 씁니다. 4.0.1보다 오래된 `libs/shared`도 부르니 함께 올립니다.',
+        }),
+      },
+      {
+        name: "removeMany({ tags: q.ne(tag) })",
+        desc: l.trans({
+          en: "Refused: it removed rows with the tag too. Write `q.not({ tags: q.has(tag) })`. Also `removeOne` and `purgeMany`.",
+          ko: "그 태그가 있는 행까지 지우던 조건이라 거부합니다. `q.not({ tags: q.has(tag) })`로 씁니다. `removeOne`, `purgeMany`도 같습니다.",
         }),
       },
       {

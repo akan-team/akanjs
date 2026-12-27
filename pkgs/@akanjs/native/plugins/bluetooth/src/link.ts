@@ -66,6 +66,13 @@ export class BluetoothLink {
     this.#open();
   }
 
+  /** In place of `start`, for a device the app keeps: it is waited for as long as it takes. `radio`: Bluetooth is on. */
+  resume(radio: boolean) {
+    this.#answered = true;
+    this.#radio = radio;
+    this.#open();
+  }
+
   /** A second connect of the same device that wants it to come back. */
   keep() {
     this.#reconnect = true;

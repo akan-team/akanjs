@@ -246,7 +246,7 @@ class BluetoothPlugin(private val context: AkanNativePluginContext) : BluetoothP
             return@allowed reply.reject(AkanNativeErrorCode.NOT_FOUND, "no device with this id was found on this phone")
         }
         val device = seen[args.id] ?: adapter.getRemoteDevice(args.id)
-        val session = BluetoothSession(activity.applicationContext, device, main, args.bond, args.reconnect, events) { hub.ended(args.id) }
+        val session = BluetoothSession(activity.applicationContext, device, main, args.bond, args.reconnect, events::connection, events::values) { hub.ended(args.id) }
         session.connect(reply)
         hub.open(args.id, session)
     }
