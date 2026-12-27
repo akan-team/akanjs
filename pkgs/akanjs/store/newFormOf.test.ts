@@ -254,6 +254,29 @@ describe("a default the app gave", () => {
     expect(visits.shown()).toEqual(set);
   });
 
+  const inPlace: [string, (visits: Visits, fields: object) => unknown][] = [
+    ["by assigning to it", (visits, fields) => Object.assign(visits.held(), fields)],
+    [
+      "by its own `set`, handed back to `setDefault<Model>`",
+      (visits, fields) => {
+        const held = visits.held() as unknown as { set: (fields: object) => object };
+        return visits.do.setDefaultBlankVisit(held.set(fields));
+      },
+    ],
+  ];
+  test.each(inPlace)("by changing `default<Model>` in place, %s, counts for the fields changed", async (_, change) => {
+    const visits = makeVisits();
+    await change(visits, { title: "changed", day, token: "mine" });
+    await visits.do.newBlankVisit();
+    expect(visits.form()).toMatchObject({ title: "changed", token: "mine", count: 3 });
+    expect(visits.form().day.valueOf()).toBe(day.valueOf());
+    expect([visits.shown()[0], visits.shown()[2]]).toEqual([asked.at, asked.serial]);
+    await visits.do.newBlankVisit({ count: 5 }, { setDefault: true });
+    await visits.do.resetBlankVisit();
+    expect(visits.form()).toMatchObject({ title: "changed", token: "mine", count: 5 });
+    expect([visits.shown()[0], visits.shown()[2]]).toEqual([asked.at, asked.serial]);
+  });
+
   test("to the `init` of a named slice is what a form opened with no slice name begins with", async () => {
     const visits = makeVisits();
     await visits.do.initBlankVisitInPublic({ default: { title: "public" } });
