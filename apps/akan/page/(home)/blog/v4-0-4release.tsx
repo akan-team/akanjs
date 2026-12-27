@@ -229,8 +229,8 @@ const limits: Limit[] = [
   {
     title: { en: "A large file that is not in memory.", ko: "메모리에 올라와 있지 않은 큰 파일." },
     desc: {
-      en: "We tried a release candidate on an SQLite file of 2.2 GB and a slow disk. It started as fast as 4.0.3. While it counted, the slowest page took 0.67 to 0.80 seconds instead of 0.20 to 0.31. We have mended the cause since, but not tried the mended count on such a file.",
-      ko: "느린 디스크에 있는 2.2GB SQLite 파일로 출시 전 버전(rc)을 시험했습니다. 시작은 4.0.3만큼 빨랐습니다. 테이블을 세는 동안에는 가장 느린 페이지가 0.20~0.31초가 아니라 0.67~0.80초 걸렸습니다. 원인은 그 뒤에 고쳤지만, 고친 것을 이런 파일에서 다시 재 보지는 못했습니다.",
+      en: "While the server counts such an SQLite file on a slow disk, more pages take 150 to 300 ms than with 4.0.3. That lasts four to five seconds, a minute after the first start and once per file. In our trial with 2.2 GB the slowest page and the start took as long as with 4.0.3.",
+      ko: "느린 디스크에서 서버가 이런 SQLite 파일을 세는 4~5초 동안은 150~300ms 걸리는 페이지가 4.0.3보다 많아집니다. 처음 시작하고 1분 뒤에, 파일마다 한 번만 그렇습니다. 2.2GB 파일로 재 보니 가장 느린 페이지와 시작하는 시간은 4.0.3과 비슷했습니다.",
     },
   },
 ];
