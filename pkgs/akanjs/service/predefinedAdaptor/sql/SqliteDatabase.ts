@@ -139,6 +139,7 @@ export class SqliteDatabase
     );
     //? The scheduler runs an interval on one of the servers that share a cache, and each keeps figures of its own.
     this.#catchUpTimer = setInterval(() => void this.#counting.catchUp(), SqliteStatistics.intervalMs);
+    this.#catchUpTimer.unref();
   }
 
   async #open() {
