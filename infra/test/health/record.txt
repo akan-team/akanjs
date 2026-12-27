@@ -383,13 +383,11 @@ pkgs/@akanjs/native/packages/desktop/test/commands.test.ts
 pkgs/@akanjs/native/packages/desktop/test/dispatcher.test.ts
   clocks 1 -- held when the count came in
 pkgs/@akanjs/native/packages/desktop/test/host.test.ts
-  waits 1 -- held when the count came in
 pkgs/@akanjs/native/packages/desktop/test/lifecycle.test.ts
   clocks 1 -- held when the count came in
 pkgs/@akanjs/native/packages/desktop/test/relaunch.test.ts
   waits 2 -- held when the count came in
 pkgs/@akanjs/native/packages/desktop/test/server.test.ts
-  waits 1 -- held when the count came in
   clocks 2 -- held when the count came in
 pkgs/@akanjs/native/plugins/accessibility/src/announce.ts
   casts 1
@@ -436,7 +434,6 @@ pkgs/@akanjs/native/plugins/share/src/web.ts
 pkgs/@akanjs/native/plugins/single-instance/src/index.ts
   suppressions 1
 pkgs/@akanjs/native/plugins/single-instance/test/single-instance.test.ts
-  waits 1 -- held when the count came in
   clocks 2 -- held when the count came in
 pkgs/@akanjs/native/plugins/sqlite/src/common.ts
   casts 4

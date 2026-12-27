@@ -203,11 +203,12 @@ try {
   await goLive();
   await fillIn();
   const filled = await shown();
+  await view.evaluate("void (window.isWhole = true)");
   await view.navigate(`http://127.0.0.1:${server.port}/elsewhere`);
   await view.evaluate("setTimeout(() => history.back())");
   await until("document.getElementById('state') !== null");
   await goLive();
-  const cameBack = await shown();
+  const cameBack = { ...(await shown()), isWhole: await view.evaluate<boolean>("!!window.isWhole") };
 
   process.stdout.write(
     JSON.stringify({
