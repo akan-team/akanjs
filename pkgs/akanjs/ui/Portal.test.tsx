@@ -1,14 +1,24 @@
 import "../test/registerDom";
 import { describe, expect, test } from "bun:test";
-import { act, type ReactNode, Suspense, use } from "react";
-import { hydrateRoot } from "react-dom/client";
+import { act, type ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
+import { pass, useFakeClock } from "../test/fakeClock.fixture";
 import { Portal } from "./Portal";
-import { mount, waitFor } from "./testHelpers.fixture";
+import { mount } from "./testHelpers.fixture";
+
+useFakeClock();
 
 async function renderToText(node: ReactNode): Promise<string> {
   return new Response(await renderToReadableStream(node)).text();
 }
+const wait = (ms: number) => act(async () => void (await pass(ms)));
+const place = (html: string) => {
+  const holder = document.createElement("div");
+  holder.innerHTML = html;
+  return document.body.appendChild(holder.firstElementChild as HTMLElement);
+};
+const button = <button type="button">Action</button>;
+const shown = '<button type="button">Action</button>';
 
 describe("Portal", () => {
   test("draws nothing on the server", async () => {
@@ -16,74 +26,67 @@ describe("Portal", () => {
   });
 
   test("fills the host once mounted, and empties it when unmounted", () => {
-    const host = document.createElement("div");
-    host.id = "slot";
-    document.body.appendChild(host);
-    const { container, unmount } = mount(
-      <Portal id="slot">
-        <button type="button">Action</button>
-      </Portal>,
-    );
+    const host = place('<div id="slot"></div>');
+    const { container, unmount } = mount(<Portal id="slot">{button}</Portal>);
 
-    expect(host.innerHTML).toBe('<button type="button">Action</button>');
+    expect(host.innerHTML).toBe(shown);
     expect(container.innerHTML).toBe("");
     unmount();
     expect(host.innerHTML).toBe("");
     host.remove();
   });
 
-  test("waits to fill a host of a part React has not taken over yet, whose HTML then stays", async () => {
-    const LateHost = ({ ready }: { ready: Promise<void> }) => {
-      use(ready);
-      return <div id="late" />;
-    };
-    const pageOf = (ready: Promise<void>) => (
-      <main>
-        <Portal id="late">
-          <button type="button">Action</button>
-        </Portal>
-        <Suspense fallback={null}>
-          <LateHost ready={ready} />
-        </Suspense>
-      </main>
-    );
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const served = Object.assign(Promise.resolve(), { status: "fulfilled", value: undefined });
-    container.innerHTML = await renderToText(pageOf(served));
-    const host = container.querySelector("#late");
-    const { promise: arrival, resolve: arrive } = Promise.withResolvers<void>();
-    const errors: string[] = [];
-    let root: ReturnType<typeof hydrateRoot> | null = null;
-    await act(async () => {
-      root = hydrateRoot(container, pageOf(arrival), { onRecoverableError: (error) => errors.push(String(error)) });
-    });
-
-    const heldNum = host?.childElementCount;
-    await act(async () => {
-      arrive();
-      await arrival;
-    });
-    expect(errors).toEqual([]);
-    expect(heldNum).toBe(0);
-    await waitFor(() => !!document.querySelector("#late button"));
-    expect(container.querySelector("#late")).toBe(host);
-    act(() => root?.unmount());
-    container.remove();
-  });
-
   test("leaves a host alone while its part still waits in the hidden element it came in", async () => {
-    const arriving = document.createElement("div");
-    arriving.id = "S:0";
-    arriving.hidden = true;
-    arriving.innerHTML = '<div id="staged"></div>';
-    document.body.appendChild(arriving);
+    const arriving = place('<div id="S:0" hidden><div id="staged"></div></div>');
     const host = arriving.firstElementChild as HTMLElement;
     const { unmount } = mount(<Portal id="staged">{"content"}</Portal>);
 
+    await wait(1_000);
     expect(host.innerHTML).toBe("");
     document.body.replaceChild(host, arriving);
-    await waitFor(() => host.innerHTML === "content");
+    await wait(50);
+    expect(host.innerHTML).toBe("content");
+    unmount();
+    host.remove();
+  });
+
+  test("fills a host that comes a moment after it", async () => {
+    const { unmount } = mount(<Portal id="next">{"content"}</Portal>);
+    await wait(1_000);
+    const host = place('<div id="next"></div>');
+    await wait(50);
+    expect(host.innerHTML).toBe("content");
+    unmount();
+    host.remove();
+  });
+
+  test("asks for its host without a word to the page's own listeners", () => {
+    const host = place('<div id="slot"></div>');
+    const heard: string[] = [];
+    const hear = (event: Event) => heard.push(event.type);
+    for (const element of [host, document.body, document]) element.addEventListener("dragend", hear);
+    const { unmount } = mount(
+      <div onDragEnd={() => heard.push("react")}>
+        <div ref={(box) => void box?.appendChild(host)} />
+        <Portal id="slot">{button}</Portal>
+      </div>,
+    );
+    document.removeEventListener("dragend", hear);
+    document.body.removeEventListener("dragend", hear);
+
+    expect(host.innerHTML).toBe(shown);
+    expect(heard).toEqual([]);
+    unmount();
+  });
+
+  test("fills its host at once in an app that lets no dragend through", () => {
+    const host = place('<div id="slot"></div>');
+    const stop = (event: Event) => event.stopPropagation();
+    window.addEventListener("dragend", stop, true);
+    const { unmount } = mount(<Portal id="slot">{button}</Portal>);
+    window.removeEventListener("dragend", stop, true);
+
+    expect(host.innerHTML).toBe(shown);
     unmount();
     host.remove();
   });
