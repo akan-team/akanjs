@@ -144,6 +144,39 @@ const breaking: BreakingRow[] = [
     },
   },
   {
+    name: { en: "A filter with $gte or $in", ko: "$gte나 $in을 쓴 필터" },
+    change: {
+      en: "On a field inside a value object such a MongoDB operator found no row. Now it fails and names the right one.",
+      ko: "값 객체 안의 필드에 MongoDB 연산자를 쓰면 아무 행도 찾지 못했습니다. 이제 실패하면서 맞는 연산자를 알려 줍니다.",
+    },
+    action: {
+      en: 'Write { "span.from": q.gte(day) }.',
+      ko: '{ "span.from": q.gte(day) }처럼 씁니다.',
+    },
+  },
+  {
+    name: "latestPer",
+    change: {
+      en: "It answers the same fields as find, so a field.secret is not among them.",
+      ko: "find와 같은 필드를 돌려줍니다. 그래서 field.secret은 들어 있지 않습니다.",
+    },
+    action: {
+      en: "Read such a field with find(query, { select: { token: true } }).",
+      ko: "그런 필드는 find(query, { select: { token: true } })로 읽습니다.",
+    },
+  },
+  {
+    name: { en: "A global shortcut of one key", ko: "키 하나로 된 전역 단축키" },
+    change: {
+      en: "A desktop app can no longer take a key such as K for itself in every program.",
+      ko: "데스크톱 앱이 K 같은 키 하나를 모든 프로그램에서 가로챌 수 없습니다.",
+    },
+    action: {
+      en: "Add CmdOrCtrl, Cmd, Ctrl or Alt, or take a key from F1 to F20.",
+      ko: "CmdOrCtrl, Cmd, Ctrl, Alt 중 하나를 더하거나 F1~F20을 씁니다.",
+    },
+  },
+  {
     name: { en: "Scrollbars in Firefox", ko: "Firefox의 스크롤바" },
     change: {
       en: "They are hidden, as in Chrome and Safari.",
@@ -155,10 +188,10 @@ const breaking: BreakingRow[] = [
     },
   },
   {
-    name: { en: "print in a phone app", ko: "폰 앱의 print" },
+    name: { en: "print or http in a phone app", ko: "폰 앱의 print나 http" },
     change: {
-      en: "Phones can print now, and that is native code. An installed phone app that lists print takes no web updates until it has a new build.",
-      ko: "이제 폰에서도 인쇄할 수 있고, 그만큼 네이티브 코드가 늘었습니다. print를 쓰는 폰 앱은 새 빌드를 설치하기 전까지 웹 업데이트를 받지 못합니다.",
+      en: "Both work on phones now, and that takes native code. An installed phone app that lists one of them takes no web updates until it has a new build.",
+      ko: "이제 둘 다 폰에서 됩니다. 그만큼 네이티브 코드가 늘어서, 둘 중 하나를 쓰는 폰 앱은 새 빌드를 설치하기 전까지 웹 업데이트를 받지 못합니다.",
     },
     action: { en: "Hand such an app in to the stores again.", ko: "그런 앱은 스토어에 새 빌드를 냅니다." },
   },
