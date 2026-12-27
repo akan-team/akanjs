@@ -46,6 +46,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
   type RefObject,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -412,7 +413,9 @@ interface ClientInnerProps {
 export const ClientInner = ({ notices }: ClientInnerProps) => (
   <>
     <div key="modal-root" id="modal-root" />
-    <Messages key="messages" notices={notices} />
+    <Suspense key="messages" fallback={null}>
+      <Messages notices={notices} />
+    </Suspense>
   </>
 );
 Client.Inner = ClientInner;
