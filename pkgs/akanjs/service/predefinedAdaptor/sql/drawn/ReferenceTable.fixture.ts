@@ -11,6 +11,7 @@ import type {
   Plain,
   PlainObject,
 } from "./drawnCase.fixture";
+import { DrawnPaths } from "./DrawnPaths.fixture";
 import { NamedDifferences } from "./NamedDifferences.fixture";
 import { ReferenceQuery } from "./ReferenceQuery.fixture";
 import { ReferenceUpdate } from "./ReferenceUpdate.fixture";
@@ -91,7 +92,7 @@ export class ReferenceTable {
 
   create(records: DrawnRecord[], now: number) {
     return this.atomic(() => {
-      const docs = records.map(({ doc }) => this.#created(doc));
+      const docs = records.map(({ doc }) => this.#created(doc)).map((doc) => this.#dated(doc));
       for (const [idx, { id, createdAt = now, updatedAt = now, removedAt = null }] of records.entries()) {
         if (this.#rows.has(id)) throw new Refusal("duplicateKey");
         this.#put({ id, createdAt, updatedAt, removedAt, doc: docs[idx] ?? {} });
@@ -112,11 +113,12 @@ export class ReferenceTable {
       doc[name] = isGiven ? ReferenceValues.written(value, field) : ReferenceValues.read(value, field);
     }
     const removedAt = removes ? now : null;
-    this.atomic(() => this.#put({ ...row, doc, updatedAt: touch === false ? row.updatedAt : now, removedAt }));
+    const dated = this.#dated(doc);
+    this.atomic(() => this.#put({ ...row, doc: dated, updatedAt: touch === false ? row.updatedAt : now, removedAt }));
   }
 
-  updateOne(query: DrawnQuery, changes: DrawnChange[], now: number, options: UpdateOptions, insertedId: string | null) {
-    this.#assertChanges(changes);
+  updateOne(query: DrawnQuery, given: DrawnChange[], now: number, options: UpdateOptions, insertedId: string | null) {
+    const changes = this.#writable(given);
     const [row] = this.query.inOrder(this.matches(query, options.withRemoved), undefined);
     if (row) return this.#update([row], changes, now, options);
     if (!options.upsert) return { matchedCount: 0, modifiedCount: 0, upsertedId: null };
@@ -126,8 +128,8 @@ export class ReferenceTable {
     return { matchedCount: 0, modifiedCount: 1, upsertedId: String(id) };
   }
 
-  updateMany(query: DrawnQuery, changes: DrawnChange[], now: number, options: UpdateOptions) {
-    this.#assertChanges(changes);
+  updateMany(query: DrawnQuery, given: DrawnChange[], now: number, options: UpdateOptions) {
+    const changes = this.#writable(given);
     return this.#update(this.matches(query, options.withRemoved), changes, now, options);
   }
 
@@ -140,7 +142,7 @@ export class ReferenceTable {
 
   upsertById({ record, where, withRemoved, preserveTimestamps }: Upsert, now: number): WriteCounts {
     const { id, removedAt = null } = record;
-    const doc = this.#created(record.doc);
+    const doc = this.#dated(this.#created(record.doc));
     const stored = this.#rows.get(id);
     const isReached =
       stored && where && this.query.matches(where, stored) && (withRemoved || stored.removedAt === null);
@@ -244,12 +246,28 @@ export class ReferenceTable {
   }
 
   /** A field of the document itself is held to having a value; one inside an object is not. */
-  #assertChanges(changes: DrawnChange[]) {
-    for (const { path, op, value } of changes) {
+  #writable(changes: DrawnChange[]): DrawnChange[] {
+    return changes.map((change) => {
+      const { path, op, value } = change;
       const field = this.#fields[path];
       const isCleared = (op === "is" || op === "set") && value === null;
       if (field && isCleared && !ReferenceValues.mayBeNull(field)) throw new Refusal("invalidDocument");
-    }
+      if (value === undefined) return change;
+      const to = DrawnPaths.fieldOf(path, this.#fields);
+      return { ...change, value: ReferenceValues.withDates(value, to, path, ReferenceTable.#noDate) };
+    });
+  }
+
+  #dated(doc: PlainObject): PlainObject {
+    const dated = ([name, value]: [string, Plain]) => [
+      name,
+      ReferenceValues.withDates(value, this.#fields[name], name, ReferenceTable.#noDate),
+    ];
+    return Object.fromEntries(Object.entries(doc).map(dated));
+  }
+
+  static #noDate(path: string): never {
+    throw new Refusal(`invalidField ${path}`);
   }
 
   #mayMeet(before: ReferenceRow[], after: ReferenceRow[]) {

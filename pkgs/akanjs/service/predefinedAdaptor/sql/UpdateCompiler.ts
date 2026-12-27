@@ -9,7 +9,7 @@ import {
 } from "akanjs/document";
 import { ModelPath, type ModelPathRef } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
-import type { SqlDialect } from "./types";
+import type { SqlDialect, SqlFrag } from "./types";
 import { encodeSqlValue, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
@@ -60,13 +60,18 @@ export class UpdateCompiler {
       );
       const stored = this.dialect.docColumn();
       const opened = [...new Map(parents.map((parent) => [JSON.stringify(parent), parent])).values()];
-      let acc = opened.length ? (this.dialect.openParents?.(opened) ?? stored) : stored;
-      for (const { op, at, value } of jsonOps) {
-        const frag = this.dialect.applyUpdate(acc, op, at, value);
-        acc = frag.sql;
-        params.push(...frag.params);
-      }
-      assignments.push(`${this.dialect.docColumn()} = ${acc}`);
+      const start = opened.length ? (this.dialect.openParents?.(opened) ?? stored) : stored;
+      const written =
+        this.dialect.applyUpdates?.(start, jsonOps) ??
+        jsonOps.reduce<SqlFrag>(
+          (acc, { op, at, value }) => {
+            const next = this.dialect.applyUpdate(acc.sql, op, at, value);
+            return { sql: next.sql, params: [...acc.params, ...next.params] };
+          },
+          { sql: start, params: [] },
+        );
+      params.push(...written.params);
+      assignments.push(`${this.dialect.docColumn()} = ${written.sql}`);
     }
     return { assignments, params, setOnInsert };
   }

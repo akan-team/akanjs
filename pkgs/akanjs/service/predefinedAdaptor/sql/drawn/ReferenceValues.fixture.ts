@@ -105,6 +105,22 @@ export class ReferenceValues {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, one(item)]));
   }
 
+  /** `value` with the date for each text that names one, and `refuse` told where something else stands for a date. */
+  static withDates(value: Plain, field: DrawnField | undefined, path: string, refuse: (path: string) => never): Plain {
+    if (!field || value === null) return value;
+    const inside = (item: Plain, each: DrawnField | undefined, name: string | number) =>
+      ReferenceValues.withDates(item, each, `${path}.${name}`, refuse);
+    const single = { ...field, many: undefined };
+    if (Array.isArray(value)) return value.map((item, idx) => inside(item, single, idx));
+    if (isObject(value) && (field.many === "map" || field.fields)) {
+      const fieldOf = (key: string) => (field.many === "map" ? single : field.fields?.[key]);
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, inside(item, fieldOf(key), key)]));
+    }
+    if (field.kind !== "Date" || typeof value === "number") return value;
+    const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
+    return Number.isNaN(at) ? refuse(path) : at;
+  }
+
   /** `value` with each date in it as `dateOf` writes one: a document and an answer tell it apart from a number. */
   static dated(value: Plain, field: DrawnField, dateOf: (at: number) => Plain): Plain {
     const { many, kind, fields } = field;
