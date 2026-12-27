@@ -10,7 +10,7 @@ import { LiveReads, type LiveRoomReads, type LiveSubscribePolicy } from "../fetc
 import { ReadRound } from "../fetch/client/readRound";
 import type { RootStoreCls } from "./rootStore";
 import { store, type StoreCls } from "./store";
-import { MemoryStorage, setTestEnv } from "./store.fixture";
+import { laterMoment, MemoryStorage, setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
 import { StoreRegistry } from "./storeRegistry";
 
@@ -1294,7 +1294,7 @@ describe("signal generated store contract", () => {
     Object.values(signal.calls).forEach((call) => {
       call.mockClear();
     });
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await laterMoment();
 
     await instance.do.invalidateStoreTestItem();
     ["storeTestItemStaleAt", "storeTestItemStaleAtByTitle", "storeTestItemStaleAtByTags"].forEach((key) => {
@@ -2619,7 +2619,7 @@ describe("live sync store action", () => {
   test("a room reopened over rows it stopped covering reads the list again", async () => {
     const { instance, signal } = await arrange();
     await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await laterMoment();
     await instance.do.watchLiveStoreTestItemByTitle(null);
 
     signal.calls.storeTestItemListByTitle.mockClear();
@@ -2632,13 +2632,13 @@ describe("live sync store action", () => {
     const { instance } = await arrange();
     await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
     await instance.do.watchLiveStoreTestItemByTitle(null);
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await laterMoment();
     await instance.do.refreshStoreTestItemByTitle({ invalidate: true });
     await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
     expect(liveState(instance).staleAt).toBe(0);
 
     await instance.do.watchLiveStoreTestItemByTitle(null);
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await laterMoment();
     await instance.do.watchLiveStoreTestItemByTitle(["Ben"]);
     expect(liveState(instance).staleAt).toBe(0);
   });
@@ -2880,7 +2880,7 @@ describe("live sync store action", () => {
         }),
     );
     const refetch = instance.do.refreshStoreTestItemByTitle({ invalidate: true });
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await laterMoment(() => releases[0]);
     await instance.do.applyLiveStoreTestItemByTitle({ op: "enter", id: cyd.id, light: cyd });
     expect(liveState(instance).ids).not.toContain(cyd.id);
 
@@ -2908,7 +2908,7 @@ describe("live sync store action", () => {
     );
     const refetch = instance.do.refreshStoreTestItemByTitle({ invalidate: true });
     for (const round of [0, 1]) {
-      await new Promise((resolve) => setTimeout(resolve, 2));
+      await laterMoment(() => releases[round]);
       await instance.do.applyLiveStoreTestItemByTitle({ op: "invalidate", id: "cccccccccccccccccccccccc" });
       releases[round]?.();
     }
