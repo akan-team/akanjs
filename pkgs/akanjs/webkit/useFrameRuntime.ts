@@ -22,6 +22,7 @@ import {
 } from "akanjs/client";
 import { st } from "akanjs/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isAndroidBrowser } from "./isAndroidBrowser";
 import { prefersReducedMotion } from "./prefersReducedMotion";
 
 export type FrameSlotMap = Record<string, Record<string, FrameSlotRegistration>>;
@@ -310,14 +311,14 @@ export function resolveKeyboardFrame({
       : visualFallbackHeight > 0
         ? "visualViewport"
         : "fallback";
-  const visualCompensation =
-    platformProfile === "web" || platformProfile === "mobileWeb"
-      ? Math.min(visualViewportKeyboardHeight, effectiveKeyboardHeight)
-      : 0;
+  const isBrowser = platformProfile === "web" || platformProfile === "mobileWeb";
+  const visualCompensation = isBrowser ? Math.min(visualViewportKeyboardHeight, effectiveKeyboardHeight) : 0;
   const offset = sticky && !freeze ? Math.max(0, effectiveKeyboardHeight - visualCompensation) : 0;
   const isShowing = effectiveKeyboardHeight > 0 && !freeze;
   const avoidsContent = (platformProfile === "ios" || platformProfile === "android") && pageAvoidsKeyboard;
   const followsKeyboard = avoidsContent && nativeAnimationDuration > 0;
+  //? Chrome on Android looks for the field right after its keys are up, and moves its view for one still on its way.
+  const placesAtOnce = isBrowser && isAndroidBrowser();
   return {
     height: effectiveKeyboardHeight,
     offset,
@@ -327,9 +328,11 @@ export function resolveKeyboardFrame({
     source,
     animationDuration: followsKeyboard
       ? nativeAnimationDuration
-      : isShowing
-        ? KEYBOARD_SHOW_ANIMATION_DURATION_MS
-        : KEYBOARD_HIDE_ANIMATION_DURATION_MS,
+      : placesAtOnce
+        ? 0
+        : isShowing
+          ? KEYBOARD_SHOW_ANIMATION_DURATION_MS
+          : KEYBOARD_HIDE_ANIMATION_DURATION_MS,
     animationEasing: followsKeyboard
       ? platformProfile === "android"
         ? ANDROID_KEYBOARD_ANIMATION_EASING

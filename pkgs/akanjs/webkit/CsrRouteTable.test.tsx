@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { type Device, layout as layoutChain, page as pageChain, type PathRoute, type RouteRender } from "akanjs/client";
 import type { ReactElement, ReactNode } from "react";
 import { RouteTreeBuilder } from "../server/worker/routeTreeBuilder";
+import { until } from "../test/until";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 
 const device = { info: { platform: "web" }, topSafeArea: 0, bottomSafeArea: 0 } as unknown as Device;
@@ -278,6 +279,67 @@ describe("CsrRouteTable as the window resizes", () => {
     expect(missing()?.transition).toBe("stack");
     resizeTo(window, 1100);
     expect(missing()?.transition).toBe("none");
+  });
+
+  test("follows the space Chrome on Android gives the gesture bar while its address bar is away", async () => {
+    const window = installWindow(411);
+    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+    let gestureBar = 24;
+    let tellSafeArea = () => undefined as void;
+    const probe = () => ({ style: {}, remove: () => undefined });
+    Object.defineProperty(globalThis, "document", {
+      value: { documentElement: { appendChild: () => undefined }, createElement: probe },
+      configurable: true,
+    });
+    Object.assign(window, {
+      getComputedStyle: () => ({ top: "0px", bottom: `${gestureBar}px`, getPropertyValue: () => "" }),
+    });
+    const originalObserver = globalThis.ResizeObserver;
+    class FakeResizeObserver {
+      constructor(tell: () => void) {
+        tellSafeArea = tell;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    Object.assign(globalThis, { ResizeObserver: FakeResizeObserver });
+    try {
+      const table = await CsrRouteTable.boot(
+        {
+          ...context,
+          "./tabs.tsx": async () => ({
+            default: pageChain()
+              .config({ safeArea: true, bottomInset: 64 })
+              .render(() => "tabs"),
+          }),
+        },
+        { device, basePaths: null },
+      );
+      let published = 0;
+      table.subscribe(() => {
+        published += 1;
+      });
+      const routeOf = (path: string) => table.snapshot().pathRoutes.find((route) => route.path.endsWith(path));
+      const about = routeOf("/about");
+      expect(routeOf("/tabs")?.pageState.bottomSafeArea).toBe(24);
+      for (gestureBar of [16, 8, 0]) tellSafeArea();
+      await until(() => published > 0);
+      expect(routeOf("/tabs")?.pageState.bottomSafeArea).toBe(0);
+      expect(published).toBe(1);
+
+      gestureBar = 24;
+      resizeTo(window, 411);
+      expect(routeOf("/tabs")?.pageState).toMatchObject({ bottomSafeArea: 24, bottomInset: 64 });
+      expect(routeOf("/about")).toBe(about);
+      gestureBar = 0;
+      resizeTo(window, 411);
+      expect(routeOf("/tabs")?.pageState.bottomSafeArea).toBe(0);
+    } finally {
+      globalThis.ResizeObserver = originalObserver;
+      if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
+      else Reflect.deleteProperty(globalThis, "document");
+    }
   });
 });
 

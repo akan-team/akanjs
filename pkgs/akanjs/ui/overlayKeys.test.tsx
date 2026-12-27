@@ -317,4 +317,48 @@ describe("a dialog with a keyboard", () => {
       },
     );
   });
+
+  test("an open drawer keeps the page behind it still, until it closes or the window grows past it", async () => {
+    await shown(
+      <Sider>
+        <button type="button">Orders</button>
+      </Sider>,
+      async () => {
+        await press(byRole("button", "base.openMenu"), "Enter");
+        expect(document.body.style.overflow).toBe("hidden");
+        await press(byRole("button", "Orders"), "Escape");
+        expect(document.body.style.overflow).toBe("");
+
+        await press(byRole("button", "base.openMenu"), "Enter");
+        const drawer = byRole("dialog", "base.menu");
+        let isDrawn = true;
+        Object.assign(drawer, { checkVisibility: () => isDrawn });
+        window.dispatchEvent(new Event("resize"));
+        await frames();
+        expect(document.body.style.overflow).toBe("hidden");
+        isDrawn = false;
+        window.dispatchEvent(new Event("resize"));
+        await frames();
+        expect(allByRole("dialog")).toHaveLength(0);
+        expect(document.body.style.overflow).toBe("");
+      },
+    );
+  });
+
+  test("a sheet keeps a pull down from reloading the page, and gives the page its own way back", async () => {
+    const pull = () => document.documentElement.style.getPropertyValue("overscroll-behavior-y");
+    document.documentElement.style.setProperty("overscroll-behavior-y", "contain");
+    await shown(
+      <BottomSheet type="half" trigger={<button type="button">Filter</button>}>
+        <button type="button">Newest</button>
+      </BottomSheet>,
+      async () => {
+        await press(byRole("button", "Filter"), "Enter");
+        expect(pull()).toBe("none");
+        await press(byRole("button", "Newest"), "Escape");
+        expect(pull()).toBe("contain");
+      },
+    );
+    document.documentElement.style.removeProperty("overscroll-behavior-y");
+  });
 });

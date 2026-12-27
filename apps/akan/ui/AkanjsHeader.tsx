@@ -1,8 +1,9 @@
 "use client";
 
 import { usePage } from "@apps/akan/client";
-import { cn } from "akanjs/client";
+import { breakpointQuery, cn } from "akanjs/client";
 import { Link, SelectLanguage } from "akanjs/ui";
+import { useBodyScrollLock, useEscapeKey } from "akanjs/webkit";
 import { useEffect, useState } from "react";
 import { BsArrowUpRight } from "react-icons/bs";
 import { FaBars, FaDiscord, FaGithub, FaTimes } from "react-icons/fa";
@@ -73,6 +74,17 @@ export const AkanjsHeader = ({
   const { l } = usePage();
   const [isMobileSubMenuVisible, setIsMobileSubMenuVisible] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  useEscapeKey(isMobileMenuOpen, () => setIsMobileMenuOpen(false));
+  useBodyScrollLock(isMobileMenuOpen);
+
+  useEffect(() => {
+    const wide = window.matchMedia(breakpointQuery("lg"));
+    const closeMobileMenu = () => setIsMobileMenuOpen(false);
+    wide.addEventListener("change", closeMobileMenu);
+    return () => {
+      wide.removeEventListener("change", closeMobileMenu);
+    };
+  }, []);
 
   useEffect(() => {
     if (!collapseMobileSubMenuOnScroll) return;

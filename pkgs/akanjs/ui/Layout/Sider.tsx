@@ -2,7 +2,7 @@
 import { useSpring } from "@react-spring/web";
 import { cn, usePage } from "akanjs/client";
 import { st } from "akanjs/store";
-import { useEscapeKey } from "akanjs/webkit";
+import { useBodyScrollLock, useEscapeKey } from "akanjs/webkit";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { AiOutlineClose, AiOutlineMenu } from "react-icons/ai";
 import { BiX } from "react-icons/bi";
@@ -48,7 +48,19 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
   useEffect(() => {
     setIsOpen(false);
   }, [path]);
+  //? An app that hides the drawer on a wide window would leave the page locked under a drawer nobody can close.
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeOnceHidden = () => {
+      if (drawerRef.current?.checkVisibility?.() === false) setIsOpen(false);
+    };
+    window.addEventListener("resize", closeOnceHidden);
+    return () => {
+      window.removeEventListener("resize", closeOnceHidden);
+    };
+  }, [isOpen]);
   useEscapeKey(isOpen, () => setIsOpen(false));
+  useBodyScrollLock(isOpen);
   useFocusInside(isOpen, drawerRef);
   const motion = { immediate: prefersReducedMotion(), config: { tension: 300, friction: 30 } };
   const siderAnimation = useSpring({ translateX: isOpen ? "0%" : "-100%", ...motion });

@@ -259,6 +259,16 @@ describe("Select value", () => {
     unmount();
   });
 
+  test("the arrow is centred on the box, whatever label stands above it", async () => {
+    const { container, unmount } = await hydrate(
+      <Select<"a" | "b"> label="Status" value="a" options={["a", "b"]} onChange={() => undefined} />,
+    );
+    const placedIn = triggerOf(container).querySelector("svg.absolute")?.closest(".relative");
+    expect(placedIn?.contains(triggerOf(container))).toBe(true);
+    expect(placedIn?.textContent).not.toContain("Status");
+    unmount();
+  });
+
   test("offers the clear button only when it is nullable", async () => {
     const plain = await hydrate(field());
     expect(allByRole("button", plain.container)).toHaveLength(0);
