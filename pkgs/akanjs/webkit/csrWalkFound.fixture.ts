@@ -630,4 +630,21 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 450, does: "push", to: "/b", by: "timer" },
     ],
   },
+  "a link the page on screen asks for as well while a navigation guard thinks": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: 200, does: "push", to: "/c" },
+      { after: 100, does: "link", to: "/d" },
+      { after: 0, does: "push", to: "/d", by: "timer" },
+    ],
+    asksMs: 5,
+  },
 };

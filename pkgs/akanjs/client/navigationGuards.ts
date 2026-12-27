@@ -54,6 +54,11 @@ export class NavigationGuards {
     return !!this.#asking && !this.#isNewestWrite;
   }
 
+  /** Whether a guard still thinks about this very move, which is then made once for both. */
+  isAsked(navigation: NavigationAttempt) {
+    return !!this.#asking && !!this.#newest && isSameMove(this.#newest, navigation);
+  }
+
   add(guard: NavigationGuard) {
     this.#guards.add(guard);
     return () => {

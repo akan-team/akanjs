@@ -77,8 +77,7 @@ export class RouterMoves {
     move: () => void | Promise<void>,
     { isBack = kind === "back", isWrite = false }: { isBack?: boolean; isWrite?: boolean } = {},
   ) {
-    const { press } = VisitorMove;
-    if (press) this.pressed += 1;
+    if (VisitorMove.isPressed) this.pressed += 1;
     if (!this.asks(href)) return this.track(move());
     const { address } = this.owner;
     const navigation: NavigationAttempt = {
@@ -87,6 +86,7 @@ export class RouterMoves {
       from: address.routeShown(csrLocation.href),
       to: href === null ? null : joinHref(address.pathInfo(href)),
     };
+    const press = VisitorMove.press ?? (this.guards.isAsked(navigation) ? this.#pressAsked : null);
     const isLater = !!press && press !== this.#pressAsked;
     //? Like `history.replaceState`, a page that writes its address stops no move that a guard still thinks about.
     const isBehind = isWrite && !isLater && this.guards.isThinking;
