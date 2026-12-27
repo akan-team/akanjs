@@ -18,7 +18,7 @@ describe("the docs as text", () => {
     const script = path.join(import.meta.dir, "generateLlms.ts");
     for (const args of [["--check"], ["-h"], [path.join(root, "again"), "--check"]]) {
       const run = Bun.spawn(["bun", script, ...args], { cwd: root, stdout: "ignore", stderr: "pipe" });
-      expect(await run.stderr.text()).toContain("takes no option");
+      expect(await new Response(run.stderr).text()).toContain("takes no option");
       expect(await run.exited).toBe(1);
     }
     for (const folder of ["--check", "-h", "again"]) expect(existsSync(path.join(root, folder))).toBe(false);
