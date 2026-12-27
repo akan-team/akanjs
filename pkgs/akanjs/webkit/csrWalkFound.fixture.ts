@@ -647,4 +647,19 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     asksMs: 5,
   },
+  "a link pressed while the browser's own back waits for a navigation guard": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "c", transition: "none" },
+      { name: "d", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/c" },
+      { after: "rest", does: "browserBack" },
+      { after: 0, does: "link", to: "/e" },
+    ],
+    asksMs: 0,
+  },
 };

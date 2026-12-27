@@ -112,7 +112,8 @@ export class RouterHistory {
     if (verdict === false) return;
     //? A traversal started before the last one lands may cancel it, so the replay waits for the undo.
     void Promise.all([verdict, reverted]).then(([isAllowed]) => {
-      if (isAllowed) void this.#traverse(csrLocation.entry().idx ?? leftIdx, landed, true);
+      if (isAllowed && this.owner.guards.isNewest(navigation))
+        void this.#traverse(csrLocation.entry().idx ?? leftIdx, landed, true);
     });
   }
 

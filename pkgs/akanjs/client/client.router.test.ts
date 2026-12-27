@@ -1769,6 +1769,22 @@ describe("router navigation guards", () => {
       expect(calls).toEqual([["replace", "/en/admin/doc/1?tab=1", { shallow: true }]]);
     });
 
+    test("a page pressed once the browser's back was let through is made in the place of that one", async () => {
+      const { router, session, calls, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
+      router.push("/doc/1");
+      calls.length = 0;
+      holdMoves();
+      session.browserBack();
+      answers[0]?.(true);
+      await settleMicrotasks();
+      router.push("/other");
+      await session.settle();
+      expect(session.at()).toBe("/en/admin/doc/1");
+      answers[1]?.(true);
+      await router.navigation();
+      expect([asked, calls]).toEqual([["/list", "/other"], [["push", "/en/admin/other"]]]);
+    });
+
     test("the browser's back asked for meanwhile is made in its place", async () => {
       const { router, session, calls, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
       router.push("/doc/1");

@@ -59,6 +59,11 @@ export class NavigationGuards {
     return !!this.#asking && !!this.#newest && isSameMove(this.#newest, navigation);
   }
 
+  /** Whether no other move has been asked about since. */
+  isNewest(navigation: NavigationAttempt) {
+    return this.#newest === navigation;
+  }
+
   add(guard: NavigationGuard) {
     this.#guards.add(guard);
     return () => {
