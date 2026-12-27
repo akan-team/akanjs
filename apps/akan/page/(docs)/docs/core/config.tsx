@@ -286,7 +286,7 @@ const nativeFields = [
   {
     key: "sounds",
     type: "string[]",
-    en: 'The app's .wav files under 30 seconds. A push or a local notification plays sounds/ding.wav by sound: "ding".',
+    en: 'Notification sounds, .wav under 30 seconds. A push or a local notification plays sounds/ding.wav by sound: "ding".',
     ko: '앱의 알림 소리입니다. sounds/ding.wav처럼 30초보다 짧은 .wav 파일을 적고, 푸시나 로컬 알림에서 sound: "ding"으로 고릅니다.',
   },
   {
