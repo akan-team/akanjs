@@ -224,7 +224,8 @@ export class FilterWalk {
   }
 
   static #unwrapped(expr: string) {
-    let text = expr.trim();
+    //? The condition an update by id asks once more stands behind a `+` that keeps it from SQLite's planner.
+    let text = expr.trim().replace(/^\+(?=\()/, "");
     while (text.startsWith("(") && FilterWalk.#closes(text) === text.length - 1) text = text.slice(1, -1).trim();
     return text;
   }
