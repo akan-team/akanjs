@@ -137,16 +137,16 @@ export default page()
       {
         name: "q.eq",
         desc: l.trans({
-          en: "Equals, spelled out. Same as a plain value.",
-          ko: "같음을 명시해서 쓴 형태로, 값을 그대로 쓴 것과 같습니다.",
+          en: "Equals, spelled out. On an array field it compares the whole array, so ask for one item with `q.has`.",
+          ko: "같음을 명시한 형태입니다. 배열 field에서는 배열 전체와 비교하므로, 항목 하나는 `q.has`로 찾습니다.",
         }),
         example: sqlOf(`{ priority: q.eq("high") }`, `json_extract(_doc, '$.priority') = ?`),
       },
       {
         name: "q.ne",
         desc: l.trans({
-          en: "Not equal. A row without a value is left out.",
-          ko: "같지 않습니다. 값이 없는 행은 빠집니다.",
+          en: "Not equal. A row without a value is left out. For an array without an item, write `q.not` and `q.has`.",
+          ko: "같지 않습니다. 값이 없는 행은 빠집니다. 항목이 없는 배열은 `q.not`과 `q.has`로 찾습니다.",
         }),
         example: sqlOf(`{ status: q.ne("archived") }`, `json_extract(_doc, '$.status') != ?`),
       },
@@ -247,6 +247,17 @@ export default page()
         example: sqlOf(
           `{ watchers: userId }`,
           `EXISTS (SELECT 1 FROM json_each(json_extract(_doc, '$.watchers')) WHERE json_each.value = ?)`,
+        ),
+      },
+      {
+        name: <span className="font-sans">{l.trans({ en: "without an item", ko: "항목이 없는 배열" })}</span>,
+        desc: l.trans({
+          en: "Never `q.ne`: no array equals one value, so it matches every row. A removal by it is refused.",
+          ko: "`q.ne`를 쓰지 않습니다. 배열은 값 하나와 같을 수 없어 모든 행이 나옵니다. 그런 조건의 삭제는 거절됩니다.",
+        }),
+        example: sqlOf(
+          `q.not({ tags: q.has("urgent") })`,
+          `NOT EXISTS (SELECT 1 FROM json_each(json_extract(_doc, '$.tags')) WHERE json_each.value = ?)`,
         ),
       },
       {

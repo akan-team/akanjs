@@ -524,11 +524,15 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     expect(await linesOf(false)).toEqual([]);
   }, 60_000);
 
-  test("warns of a changed method whose save can lose a write, in a line that shows the whole call to write instead", async () => {
+  test("warns of a changed method whose save can lose a write or whose filter reaches every row, with what to write instead", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
     await linted(root);
     const service = "apps/demo/lib/order/order.service.ts";
+    await writeText(
+      path.join(root, "apps/demo/lib/order/order.constant.ts"),
+      "export class OrderInput extends via((field) => ({ tags: field([String]) })) {}\n",
+    );
     await writeText(
       path.join(root, "apps/demo/lib/order/order.document.ts"),
       `export class Order extends by(cnst.Order) {
@@ -546,6 +550,9 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
   async processOrder(orderId: string) {
     const order = await this.getOrder(orderId);
     return await order.process().save();
+  }
+  async untagged(tag: string) {
+    return await this.orderModel.Order.find({ tags: q.ne(tag) });
   }
 }
 `,
@@ -570,9 +577,10 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     expect(
       VerifyReport.text(result)
         .split("\n")
-        .filter((line) => line.includes("akan.save")),
+        .filter((line) => /akan\.(?:save|query)/.test(line)),
     ).toEqual([
       `${service}:4 warning akan.save.lost-write order.process() checks status before it writes it, so of two at once one is lost fix: this.changeOrder(orderId, (order) => order.process())`,
+      `${service}:7 warning akan.query.list-equal tags is a list, and q.ne(tag) compares the whole of it with one value, which matches every row fix: q.not({ tags: q.has(tag) })`,
     ]);
   }, 60_000);
 
