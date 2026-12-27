@@ -14,12 +14,14 @@ type SeedStore = Record<string, (...args: unknown[]) => Promise<void>>;
 
 let New: typeof import("./New").default;
 let EditModal: typeof import("./EditModal").default;
+let Edit: typeof import("../Load/Edit").default;
 let st: typeof import("akanjs/store").st;
 let makeStore: () => void;
 let asked = 0;
 let unmount: (() => void) | null = null;
 
 const slice = { refName: "seedTestItem", sliceName: "seedTestItem", argLength: 0 };
+const inProject = { refName: "seedTestItem", sliceName: "seedTestItemInProject", argLength: 1 };
 const day = dayjs("2026-03-15");
 const formNow = () => (st.get() as unknown as { seedTestItemForm: SeedForm }).seedTestItemForm;
 const isOpen = () => (st.get() as unknown as { seedTestItemModal: string | null }).seedTestItemModal === "edit";
@@ -39,14 +41,17 @@ beforeAll(async () => {
   } as never);
   makeStore = storeMaker({
     root: "newFormSeedRoot",
+    namedSlices: { InProject: { args: [{ type: "param", name: "projectId", refName: "String" }] } },
     calls: {
       seedTestItemList: mock(async () => []),
+      seedTestItemListInProject: mock(async () => []),
       createSeedTestItem: mock(async (input: object) => ({ ...input, id: "s1" })) as never,
     },
   });
   ({ st } = await import("akanjs/store"));
   ({ default: New } = await import("./New"));
   ({ default: EditModal } = await import("./EditModal"));
+  ({ default: Edit } = await import("../Load/Edit"));
 });
 beforeEach(() => {
   makeStore();
@@ -64,13 +69,13 @@ const show = async (node: ReactNode) => {
   unmount = mounted.unmount;
   return mounted.container;
 };
-const press = async (partial?: Partial<SeedForm>) => {
+const press = async (partial?: Partial<SeedForm>, of = slice) => {
   const container = await show(
-    <New slice={slice} partial={partial} draft={false}>
+    <New slice={of} partial={partial} draft={false}>
       <div>form</div>
     </New>,
   );
-  await act(async () => container.querySelector<HTMLElement>('[data-akan-action="newSeedTestItem"]')?.click());
+  await act(async () => container.querySelector<HTMLElement>('[data-akan-action^="newSeedTestItem"]')?.click());
   await waitFor(isOpen);
   const form = formNow();
   await act(async () => seedDo().resetSeedTestItem());
@@ -117,5 +122,36 @@ describe("a new form a page opens from its own seed", () => {
     expect((await openPage({ token: "first page" })).token).toBe("first page");
     act(() => st.set({ seedTestItemModal: null } as never));
     expect((await openPage({ title: "second" })).token).toBe(`token-${asked}`);
+  });
+});
+
+describe("the page of every item, after the page of one project gave its slice a default", () => {
+  const project = { title: "project A", day, token: "project A", at: day };
+  const shownIn = ({ title, day, at, token }: SeedForm) => [title, day.valueOf(), at.valueOf(), token];
+  const ofProject = ["project A", day.valueOf(), day.valueOf(), "project A"];
+  beforeEach(async () => {
+    await act(async () => seedDo().initSeedTestItemInProject("A", { default: project }));
+  });
+
+  test("opens by Model.New a form without it, and the project's own button one with it", async () => {
+    expect(shownIn(await press())).toEqual(["", -1, 1000, `token-${asked}`]);
+    expect(shownIn(await press({ title: "seeded", day: undefined }))).toEqual(["seeded", -1, 1000, `token-${asked}`]);
+    expect(shownIn(await press({}, inProject))).toEqual(ofProject);
+    await act(async () => seedDo().newSeedTestItem());
+    expect(shownIn(formNow())).toEqual(ofProject);
+  });
+
+  test("opens by Load.Edit a form without it, also after a save", async () => {
+    await show(
+      <Edit slice={slice} edit={{ title: "seeded" } as never} type="form" draft={false}>
+        <div>form</div>
+      </Edit>,
+    );
+    await waitFor(isOpen);
+    expect(shownIn(formNow())).toEqual(["seeded", -1, 1000, `token-${asked}`]);
+    await act(async () => seedDo().createSeedTestItemInForm());
+    expect(shownIn(formNow())).toEqual(["seeded", -1, 1000, `token-${asked}`]);
+    await act(async () => seedDo().newSeedTestItem());
+    expect(shownIn(formNow())).toEqual(["seeded", -1, 1000, `token-${asked}`]);
   });
 });

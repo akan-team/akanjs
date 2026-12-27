@@ -195,10 +195,11 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
   const defaultPatchOf = (state: { [key: string]: unknown }, given?: object) => {
     const [own, root] = [namesOfSlice.defaultModel, names.defaultModel];
     if (own === root) return { [root]: FormDefaults.ofRoot(modelRef, given) };
-    const defaults = [own, root].map(
-      (key) => [key, FormDefaults.ofSlice(modelRef, state[key] as object, given)] as const,
-    );
-    return Object.fromEntries(defaults.filter(([key, defaultModel]) => defaultModel !== state[key]));
+    const defaults = {
+      [own]: FormDefaults.ofSlice(modelRef, "slice", state[own] as object, given),
+      [root]: FormDefaults.ofSlice(modelRef, "guest", state[root] as object, given),
+    };
+    return Object.fromEntries(Object.entries(defaults).filter(([key, defaultModel]) => defaultModel !== state[key]));
   };
   return {
     [namesOfSlice.initModel]: async function (

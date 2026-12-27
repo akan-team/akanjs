@@ -98,6 +98,10 @@ beforeEach(() => {
   Object.assign(asked, { at: 0, token: 0, serial: 0 });
 });
 
+/** Opens a new form from a whole model, as a button or a page does. */
+const open = async (visits: Visits, seed: Partial<VisitForm>, option: object = {}) =>
+  visits.do.newDefaultVisit(new VisitFull().set(seed as never), { ...option, seeded: Object.keys(seed) });
+
 /** Every way a blank form begins. */
 const beginnings: [string, (visits: Visits) => Promise<void>][] = [
   ["new<Model>", async (visits) => visits.do.newDefaultVisit()],
@@ -219,9 +223,6 @@ describe("a default the app gave", () => {
 });
 
 describe("a new form filled from a whole model, as the shell opens one", () => {
-  const open = async (visits: Visits, seed: Partial<VisitForm>, option: object = {}) =>
-    visits.do.newDefaultVisit(new VisitFull().set(seed as never), { ...option, seeded: Object.keys(seed) });
-
   test("asks each default once, and shows a date its seed named", async () => {
     const visits = makeVisits();
     const before = asked.token;
@@ -245,6 +246,14 @@ describe("a new form filled from a whole model, as the shell opens one", () => {
     visits.set({ defaultDefaultVisit: new VisitFull({ id: VISIT_ID, title: "copied" } as never) });
     await open(visits, { tags: ["seed"] });
     expect(visits.form()).toMatchObject({ id: new VisitFull().id, title: "copied", tags: ["seed"] });
+  });
+
+  test("fills from the model what the app left out as it set `default<Model>` itself", async () => {
+    const visits = makeVisits();
+    visits.set({ defaultDefaultVisit: { title: "set" } });
+    await open(visits, { tags: ["seed"] });
+    expect(visits.form()).toMatchObject({ title: "set", tags: ["seed"], count: 3 });
+    expect(visits.shown()).toEqual([asked.at, `token-${asked.token}`, asked.serial]);
   });
 
   test("with `setDefault` begins again with its seed after a save, and asks the rest anew", async () => {
@@ -333,5 +342,52 @@ describe("a default given to the `init` of a named slice", () => {
     await visits.do.initDefaultVisit({ default: { count: 8 } });
     expect(await begun(visits)).toEqual(["", 8]);
     expect(await begun(visits, inPublic)).toEqual(["public", 3]);
+  });
+
+  test("reaches a button or a page of that slice, and none of the root", async () => {
+    const visits = makeVisits();
+    const given = { title: "public", count: 8, at: dayjs(5000), token: "public", tags: ["public"] };
+    await visits.do.initDefaultVisitInPublic({ default: given });
+    await open(visits, {});
+    expect(visits.form()).toMatchObject({ title: "", count: 3, tags: [] });
+    expect(visits.shown()).toEqual([asked.at, `token-${asked.token}`, asked.serial]);
+    await open(visits, {}, inPublic);
+    expect(visits.form()).toMatchObject({ title: "public", count: 8, tags: ["public"] });
+    expect(visits.shown()).toEqual([5, "public", asked.serial]);
+  });
+
+  test("leaves a button of the root what the root was given, which comes back once it is taken away", async () => {
+    const visits = makeVisits();
+    await visits.do.initDefaultVisit({ default: { title: "root" } });
+    await visits.do.initDefaultVisitInPublic({ default: { title: "public", count: 8 } });
+    await open(visits, {});
+    expect(visits.form()).toMatchObject({ title: "root", count: 3 });
+    await visits.do.initDefaultVisitInSelf({ default: { title: "self" } });
+    expect(await begun(visits)).toEqual(["self", 3]);
+    await visits.do.initDefaultVisitInSelf();
+    expect(await begun(visits)).toEqual(["root", 3]);
+  });
+
+  test("does not stay in the root by a page's seed, neither after a save nor for the next form", async () => {
+    const visits = makeVisits();
+    await visits.do.initDefaultVisitInPublic({ default: { title: "public", token: "public" } });
+    await open(visits, { count: 5 }, { setDefault: true });
+    expect(visits.form()).toMatchObject({ title: "", count: 5 });
+    await visits.do.createDefaultVisitInForm();
+    expect(visits.form()).toMatchObject({ title: "", count: 5, token: `token-${asked.token}` });
+    expect(await begun(visits)).toEqual(["", 5]);
+    await visits.do.initDefaultVisitInPublic();
+    expect(await begun(visits)).toEqual(["", 5]);
+  });
+
+  test("does not become the root's own by a `setDefault` with no slice name", async () => {
+    const visits = makeVisits();
+    await visits.do.initDefaultVisitInPublic({ default: { title: "public" } });
+    await visits.do.newDefaultVisit({ count: 5 }, { setDefault: true });
+    expect(await begun(visits)).toEqual(["public", 5]);
+    await open(visits, {});
+    expect(visits.form()).toMatchObject({ title: "", count: 5 });
+    await visits.do.initDefaultVisitInPublic();
+    expect(await begun(visits)).toEqual(["", 5]);
   });
 });
