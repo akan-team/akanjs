@@ -680,8 +680,8 @@ export default page()
         : "Akan.js 4.0.3: your app goes on when the screen is off | Akan.js Blog";
     const description =
       lang === "ko"
-        ? "Akan.js 4.0.3에서는 화면이 꺼져도 앱이 일하고, 다른 앱에서 공유한 것을 받고, 알림에서 바로 답합니다. 무엇을 얻고 무엇을 해야 하는지 정리했습니다."
-        : "With Akan.js 4.0.3 an app works while the screen is off, takes what other apps share, and people answer from its notifications. What you get, and what you have to do.";
+        ? "Akan.js 4.0.3에서는 화면이 꺼져도 소리와 업로드가 이어지고, 다른 앱에서 공유한 것을 받습니다. 무엇을 얻고 무엇을 해야 하는지, 아직 무엇을 해 보지 못했는지 정리했습니다."
+        : "With Akan.js 4.0.3 an app plays and uploads on while the screen is off, and takes what other apps share. What you get, what you have to do, and what we have not tried.";
     return (
       <>
         <title>{title}</title>
@@ -732,16 +732,24 @@ export default page()
             </h1>
             <p className="mt-6 text-lg leading-8 text-foreground/70">
               {l.trans({
-                en: "Somebody starts a podcast in your app, locks the phone, and it plays on. A photo shared from another app lands in yours, and a reply goes out from the notification. 4.0.3 is mostly about phone and desktop apps. Every app also comes through an outage and a deploy better, and can keep one time zone.",
-                ko: "앱에서 팟캐스트를 틀고 폰을 잠가도 소리가 이어집니다. 다른 앱에서 공유한 사진이 내 앱으로 들어오고, 답장은 알림에서 바로 보냅니다. 4.0.3의 새 기능은 대부분 폰 앱과 데스크톱 앱의 것입니다. 웹 앱도 장애와 배포를 전보다 잘 견디고, 모든 날짜를 한 시간대에 맞출 수 있습니다.",
+                en: "Akan.js is a TypeScript framework: one code base becomes your web app, your phone and desktop apps, and the server behind them. With 4.0.3 a podcast in your app plays on after the phone is locked, a video goes on uploading, and a photo shared from another app lands in yours. Every app also comes through an outage and a deploy better, and can keep one time zone.",
+                ko: "Akan.js는 코드 하나로 웹, 폰 앱, 데스크톱 앱과 그 뒤의 서버까지 만드는 TypeScript 프레임워크입니다. 4.0.3에서는 폰을 잠가도 앱에서 튼 팟캐스트가 이어지고, 앱을 떠나도 동영상이 끝까지 올라가고, 다른 앱에서 공유한 사진이 내 앱으로 들어옵니다. 웹 앱도 장애와 배포를 전보다 잘 견디고, 모든 날짜를 한 시간대에 맞출 수 있습니다.",
               })}
             </p>
-            <Link
-              href={upgradeHref}
-              className="mt-4 inline-flex items-center gap-2 font-semibold text-primary hover:underline"
-            >
-              {l.trans({ en: "Read the upgrade guide", ko: "업그레이드 가이드 읽기" })} <BsArrowRight />
-            </Link>
+            <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+              <Link
+                href={upgradeHref}
+                className="inline-flex items-center gap-2 font-semibold text-primary hover:underline"
+              >
+                {l.trans({ en: "Read the upgrade guide", ko: "업그레이드 가이드 읽기" })} <BsArrowRight />
+              </Link>
+              <a
+                href="#v403-untried"
+                className="inline-flex items-center gap-2 font-semibold text-primary hover:underline"
+              >
+                {l.trans({ en: "What we have not tried", ko: "아직 해 보지 못한 것" })} <BsArrowRight />
+              </a>
+            </p>
             <div className="mt-8 grid gap-3 sm:grid-cols-3">
               {glance.map((item) => (
                 <a
