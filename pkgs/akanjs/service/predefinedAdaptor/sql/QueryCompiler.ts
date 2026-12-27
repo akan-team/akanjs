@@ -25,6 +25,7 @@ import type {
   AskedList,
   CompileContext,
   CompiledQuery,
+  HiddenConditions,
   NewestHits,
   PathKind,
   QueryLeafOps,
@@ -78,14 +79,13 @@ export class QueryCompiler {
     return baseDocumentColumns.has(path) ? BASE_COLUMN_LEAF : this.dialect;
   }
 
-  /** No index is read for the conditions on a path of `unindexed`. */
-  compile(query?: DocumentQuery, { unindexed }: { unindexed?: ReadonlySet<string> } = {}): CompiledQuery {
-    return this.#compile(query, { unindexed });
+  compile(query?: DocumentQuery, hidden: HiddenConditions = {}): CompiledQuery {
+    return this.#compile(query, hidden);
   }
 
   #compile(
     query: DocumentQuery | undefined,
-    { writtenLists = false, unindexed }: Partial<Pick<CompileContext, "writtenLists" | "unindexed">>,
+    { writtenLists = false, unindexed, passedOver }: HiddenConditions & { writtenLists?: boolean },
   ): CompiledQuery {
     const joins: SearchJoin[] = [];
     const memberTests: string[] = [];
@@ -100,6 +100,7 @@ export class QueryCompiler {
       conjunctive: true,
       writtenLists,
       unindexed,
+      passedOver,
       root: query,
       matchesNone: false,
     };
@@ -227,15 +228,20 @@ export class QueryCompiler {
         throw new DocumentStoreError("invalidQuery", `Undefined query value is not allowed: ${path}`);
       const part = this.compileField(path, value, ctx);
       if (ctx.conjunctive && part.sql === NO_ROW) ctx.matchesNone = true;
-      if (!ctx.unindexed?.has(path)) return [part];
-      const expr = this.fieldExpr(path);
-      return [{ ...part, sql: part.sql.replaceAll(expr, () => QueryCompiler.#unindexed(path, expr)) }];
+      return [{ ...part, sql: this.#hidden(path, part.sql, ctx) }];
     });
     if (!parts.length) return { sql: "1 = 1", params: [] };
     return {
       sql: `(${parts.map((part) => part.sql).join(" AND ")})`,
       params: parts.flatMap((part) => part.params),
     };
+  }
+
+  #hidden(path: string, sql: string, { unindexed, passedOver }: HiddenConditions) {
+    const isUnindexed = unindexed?.has(path);
+    if (!isUnindexed && !passedOver?.has(path)) return sql;
+    const expr = this.fieldExpr(path);
+    return sql.replaceAll(isUnindexed ? expr : `${expr} IS NULL`, (found) => QueryCompiler.#unindexed(path, found));
   }
 
   #searchRows(node: Extract<DocumentQueryNode, { kind: "search" }>, within: DocumentQuery): SearchFound | null {

@@ -20,7 +20,15 @@ import { MemberRoutes } from "./members/MemberRoutes";
 import { NewestMatches } from "./NewestMatches";
 import { QueryCompiler } from "./QueryCompiler";
 import { SearchRace } from "./SearchRace";
-import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
+import type {
+  DeepPageSql,
+  FindManyOptions,
+  HiddenConditions,
+  SearchJoin,
+  SortOption,
+  SqlDialect,
+  SqlFrag,
+} from "./types";
 import { quoteIdent } from "./values";
 import type { WholeRead } from "./WholeRead";
 
@@ -171,7 +179,7 @@ export class QueryScope {
   }
 
   liveFilter(query: DocumentQuery): SqlFrag {
-    return this.#filterOf(query, { unindexed: this.passedOver(query) });
+    return this.#filterOf(query, { passedOver: this.passedOver(query) });
   }
 
   /** The fields whose emptiness is left to be tested on the rows another index gives. */
@@ -244,17 +252,21 @@ export class QueryScope {
     }
     const sorted = QueryScope.pageOf(options.sort, limit && limit + skip);
     const passedOver = this.#emptyFields?.passedOver(query, { isLive: true, page: sorted, isFound: true });
-    const contested = QueryScope.#pathsOf(routes).union(passedOver ?? new Set<string>());
+    const contested = QueryScope.#pathsOf(routes);
     return new ListRace({
       ...race(terms),
       walk: ({ paths, known }) => {
-        const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(paths) });
+        const { sql, params } = this.#filterOf(query, {
+          unindexed: contested.difference(paths),
+          passedOver: passedOver?.difference(paths),
+        });
         return readBy({ sql: known ? `${known} AND ${sql}` : sql, params });
       },
       through: (route) => {
         const found = ListRoutes.rowsOf(route, table, "rowid");
         const { sql, params } = this.#filterOf(route.rest, {
           unindexed: contested,
+          passedOver,
           live: QueryScope.#liveUnindexed,
         });
         return readBy({
@@ -314,12 +326,9 @@ export class QueryScope {
     return new Set([...walks, ...narrow].flatMap(({ paths }) => [...paths]));
   }
 
-  #filterOf(
-    query: DocumentQuery | undefined,
-    { unindexed, live }: { unindexed?: ReadonlySet<string>; live?: string } = {},
-  ): SqlFrag {
+  #filterOf(query: DocumentQuery | undefined, { live, ...hidden }: HiddenConditions & { live?: string } = {}): SqlFrag {
     const isLive = live ? documentQueryHelper.raw(live) : documentQueryHelper.empty("removedAt");
-    const { where, params } = this.#compiler.compile(documentQueryHelper.all(isLive, query), { unindexed });
+    const { where, params } = this.#compiler.compile(documentQueryHelper.all(isLive, query), hidden);
     return { sql: where, params };
   }
 
@@ -393,9 +402,9 @@ export class QueryScope {
     operation: string,
     { withRemoved = false, isWhole = false, found, ...read }: ReadScope,
   ) {
-    const unindexed = this.passedOver(query, { withRemoved, ...read });
+    const passedOver = this.passedOver(query, { withRemoved, ...read });
     if (withRemoved) {
-      const compiled = this.#compiler.compile(query ?? {}, { unindexed });
+      const compiled = this.#compiler.compile(query ?? {}, { passedOver });
       // The search mirror drops a row when it is removed, so the join would silently leave every removed row out.
       if (compiled.joins.length)
         throw new DocumentStoreError("invalidQuery", `q.search() cannot see removed rows on "${this.#table}"`);
@@ -408,7 +417,7 @@ export class QueryScope {
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
     const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}), {
-      unindexed,
+      passedOver,
     });
     if (compiled.joins.length)
       return { ...compiled, joins: compiled.joins.map((join) => this.#withinIndexes(query ?? {}, join)) };

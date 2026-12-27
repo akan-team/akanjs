@@ -128,8 +128,47 @@ describe("SqliteStatistics", () => {
     expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
     db.run(`UPDATE "sqlite_stat1" SET "stat" = replace("stat", 'share=', 'live=')`);
     expect(statistics.dueOf(db)).toEqual(["line"]);
+  });
+
+  test("what 4.0.3 told of holds, and its tables are named as counted by half", async () => {
+    fill(5000);
+    const statistics = await gather();
+    expect(statistics.halfCountedOf(db)).toEqual([]);
     db.run(`UPDATE "sqlite_stat1" SET "stat" = '5000 1000 2 1 share=80' WHERE "idx" LIKE 'line_%'`);
-    expect(statistics.dueOf(db)).toEqual(["line"]);
+    expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
+    expect(statistics.halfCountedOf(db)).toEqual(["line"]);
+    statistics.recall(db);
+    expect(statistics.liveShareOf("line")).toBe(0.8);
+    expect(statistics.indexesOf("line")).toEqual([]);
+  });
+
+  test("a count that ends late leaves what was told meanwhile of an index built since", async () => {
+    fill(5000);
+    const slow = new SqliteStatistics();
+    const late = await slow.gather(["line"], async (read) => read(db));
+    db.run(`CREATE INDEX "line_both" ON "line" ("removedAt", ${field("owner")}, ${field("parent")})`);
+    db.run(`DROP INDEX "line_score"`);
+    db.run(`CREATE INDEX "line_score" ON "line" ("removedAt", ${field("parent")}, ${field("score")})`);
+    db.run(`DROP INDEX "line_parent"`);
+    await gather();
+    const [both, score, owner] = ["line_both", "line_score", "line_owner"].map(statOf);
+    db.run(`UPDATE "sqlite_stat1" SET "stat" = '1 1' WHERE "idx" = 'line_owner'`);
+    slow.write(db, late);
+    expect(["line_both", "line_score", "line_owner", "line_parent"].map(statOf)).toEqual([both, score, owner, ""]);
+    expect(slow.indexesOf("line").map(({ name }) => name)).toContain("line_both");
+  });
+
+  test("a table that was empty when the count began keeps what was told since it filled", async () => {
+    fill(1);
+    db.run(`DELETE FROM "line"`);
+    const slow = new SqliteStatistics();
+    const late = await slow.gather(["line"], async (read) => read(db));
+    db.run(`INSERT INTO "line" VALUES ('a', 1, NULL, '{}')`);
+    await gather();
+    const told = statOf("line_owner");
+    expect(told).toContain("each=");
+    slow.write(db, late);
+    expect(statOf("line_owner")).toBe(told);
   });
 
   test("a server of 4.0.3 on the same file leaves what this one told of", async () => {
@@ -157,6 +196,37 @@ describe("SqliteStatistics", () => {
       expect(some?.empty).toBeWithin(...near(0.28));
       const counted = statistics.indexesOf("line").find(({ columns }) => columns[0] === field("parent"));
       expect(counted).toEqual(expect.objectContaining({ isLed: true, where: null, empty: parent?.empty }));
+      db.close();
+    }
+  });
+
+  test("a table whose empty rows are gone, or many by now, is told from one that holds what was counted", async () => {
+    for (const [rows, empty] of [
+      [60_000, 8],
+      [60_000, 60],
+      [5000, 60],
+    ] as const) {
+      const parentOf = (percent: number) => `iif(i % 100 < ${percent}, NULL, 'u' || (i % 3000))`;
+      fill(rows, { ownerOf: parentOf(empty), removedOf: "0" });
+      const statistics = await gather();
+      const countAgain = async () => statistics.write(db, await statistics.gather(["line"], async (read) => read(db)));
+      const hasMoved = () => statistics.counted.some(([table, index]) => statistics.hasMoved(db, table, index));
+      const counted = statistics.indexesOf("line").find(({ columns }) => columns[0] === field("owner"));
+      if (rows * empty <= 2_000_000) expect(counted?.empty).toBe((rows * empty) / 100);
+      expect(hasMoved()).toBe(false);
+      const fillAll = (left: number) =>
+        db.run(
+          `UPDATE "line" SET "_doc" = json_set("_doc", '$.owner', 'x') WHERE "id" IN (SELECT "id" FROM "line" WHERE ${field("owner")} IS NULL LIMIT -1 OFFSET ${left})`,
+        );
+      fillAll((rows * empty) / 300);
+      expect(hasMoved()).toBe(false);
+      fillAll((rows * empty) / 500);
+      expect(hasMoved()).toBe(true);
+      fillAll(30);
+      await countAgain();
+      expect(hasMoved()).toBe(false);
+      db.run(`UPDATE "line" SET "_doc" = json_remove("_doc", '$.owner') WHERE "createdAt" <= 1100`);
+      expect(hasMoved()).toBe(true);
       db.close();
     }
   });

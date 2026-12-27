@@ -308,6 +308,39 @@ const describeSqlite = ({ open, bootOn, planOf, opened }: Bench) => {
     await look();
     expect(await versionOf()).toEqual(before);
   });
+
+  test("an index dropped while the tables are looked at keeps none from being counted", async () => {
+    const { booted, look } = await everyMinuteOf(open);
+    const { driver, store } = booted;
+    await store.importRows(rowsOf(1200));
+    await look();
+    await store.importRows(rowsOf(12_000, 1200));
+    const { hasMoved } = SqliteStatistics.prototype;
+    const dropped: string[] = [];
+    const spy = spyOn(SqliteStatistics.prototype, "hasMoved").mockImplementation(function (
+      this: SqliteStatistics,
+      db,
+      table,
+      index,
+    ) {
+      if (!dropped.length && index.name !== ownerIndex) {
+        dropped.push(index.name);
+        db.run(`DROP INDEX "${index.name}"`);
+      }
+      return hasMoved.call(this, db, table, index);
+    });
+    try {
+      await look();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(dropped).toHaveLength(1);
+    const told = await driver.database
+      .getConnection()
+      .prepare(`SELECT "stat" FROM "sqlite_stat1" WHERE "idx" = ?`)
+      .get<{ stat: string }>(ownerIndex);
+    expect(told?.stat).toMatch(/^13200 /);
+  });
 };
 
 const describePostgres = ({

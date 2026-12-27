@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
@@ -12,9 +12,12 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { sqliteSince } from "../../../test/sqliteSince";
+import { Scheduler } from "../schedule.adaptor";
 import { firstSent, queryPlanOf } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { SqliteDatabase } from "./SqliteDatabase";
+import { SqliteStatistics } from "./SqliteStatistics";
 
 const q = createDocumentQueryHelper();
 
@@ -24,6 +27,7 @@ class VoidInput extends via((f) => ({
   parent: f(ID).optional(),
   assignee: f(ID).optional(),
   gone: f(String).optional(),
+  mark: f(String).optional(),
   kind: f(String),
   score: f(Int),
   note: f(String),
@@ -66,7 +70,7 @@ const byEach = () =>
     .index({ removedAt: 1, gone: 1, ...at });
 
 const rowCount = 6000;
-/** 30 rows to a room, and a parent in three of a hundred; an assignee is missing from one of a hundred. */
+/** 30 rows to a room, a parent and a mark in three of a hundred; an assignee is missing from one of a hundred. */
 const rowOf = (idx: number) => ({
   room: `r${idx % 200}`,
   phase: idx % 5 < 3 ? "open" : "done",
@@ -76,6 +80,7 @@ const rowOf = (idx: number) => ({
   ...((idx * 13) % 100 < 3 && { parent: `p${idx % 900}` }),
   ...((idx * 29) % 100 >= 1 && { assignee: `a${idx % 40}` }),
   ...(idx % 1000 === 0 && { gone: "g" }),
+  ...((idx * 17) % 100 < 3 && { mark: `m${idx % 700}` }),
 });
 const isRemoved = (idx: number) => idx % 40 === 39;
 const idOf = (idx: number) => idx.toString(16).padStart(24, "0");
@@ -86,7 +91,7 @@ const bootOn = async (driver: SqlDriver, schema: DocumentSchema) => {
   return store;
 };
 const fill = async (driver: SqlDriver, rows = rowCount) => {
-  const batch = 500;
+  const batch = Math.min(500, rows);
   const values = new Array(batch).fill("(?, ?, ?, ?, ?)").join(", ");
   await driver.database.transaction(async () => {
     const insert = driver.database
@@ -203,6 +208,15 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     driver = opened.driver;
     return opened.store;
   };
+  /** Beside `openWith`, the look a server takes every minute. */
+  const openWatched = async (schema: DocumentSchema) => {
+    const registered = spyOn(Scheduler.prototype, "registerInterval");
+    const store = await openWith(schema);
+    const look = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
+    registered.mockRestore();
+    if (!look) throw new Error("no look is registered");
+    return { store, look };
+  };
   const statisticsOf = async () =>
     await driver.database
       .getConnection()
@@ -265,6 +279,53 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     }
   });
 
+  test("a field one side of an any() asks empty is still found by the value another side asks of it", async () => {
+    const store = await openWith(byBoth().index({ removedAt: 1, assignee: 1, ...at }));
+    const thread = (side: DocumentQuery) =>
+      q.all({ assignee: "a12" }, q.any(side, q.all({ room: "r12" }, q.empty("parent"))));
+    const sides: DocumentQuery[] = [
+      { parent: "p312" },
+      { parent: q.oneOf(["p312", "p852"]) },
+      { parent: q.between("p312", "p313") },
+      q.all({ parent: "p312" }, { kind: "k4" }),
+    ];
+    for (const side of sides)
+      for (const [read, run] of readsOf(store, thread(side)).slice(4))
+        expect([read, await readBy(driver, run)]).toEqual([read, ["parent", "room"]]);
+  });
+
+  test("a stretch of the empty rows is read, whatever else is to be empty that no index told of", async () => {
+    const byParent = new DocumentSchema().index({ removedAt: 1, parent: 1, createdAt: -1 });
+    const store = await openWith(byParent.index({ removedAt: 1, gone: 1, mark: 1 }));
+    const query = q.all(q.empty("parent"), q.empty("mark"), q.empty("gone"), { createdAt: q.gte(rowCount - 60) });
+    for (const run of [() => store.count(query), () => store.find(query, page)])
+      expect(await readBy(driver, run)).toEqual(["parent"]);
+  });
+
+  test("a page in order goes on past an index that holds the value behind an empty field", async () => {
+    const schema = new DocumentSchema().index({ removedAt: 1, parent: 1, phase: 1 });
+    const store = await openWith(schema.index({ removedAt: 1, mark: 1, createdAt: 1 }));
+    const query = q.all({ phase: "open" }, q.empty("parent"), q.empty("mark"));
+    expect(await readBy(driver, () => store.find(query, page))).toEqual(["mark"]);
+  });
+
+  test("a page in the order of the empty rows goes by them where it is full sooner", async () => {
+    const byScore = new DocumentSchema().index({ removedAt: 1, parent: 1, score: 1, createdAt: 1 });
+    const store = await openWith(byScore.index({ removedAt: 1, kind: 1 }));
+    const query = q.all({ kind: "k3" }, q.empty("parent"));
+    expect(await readBy(driver, () => store.find(query, { ...page, sort: { score: -1 } }))).toEqual(["parent_score"]);
+    expect(await readBy(driver, () => store.find(query))).toEqual(["kind"]);
+  });
+
+  test("an index of the empty rows alone is found by its own value beside another empty field", async () => {
+    const schema = new DocumentSchema().index({ removedAt: 1, room: 1, ...at }, { where: { gone: q.eq(null) } });
+    schema.index({ removedAt: 1, parent: 1, ...at }).index({ removedAt: 1, assignee: 1, ...at });
+    const store = await openWith(schema.index({ removedAt: 1, kind: 1, gone: 1 }));
+    const query = q.all({ room: "r7", assignee: "a7" }, q.empty("gone"), q.empty("parent"));
+    for (const run of [() => store.count(query), () => store.find(query, page)])
+      expect(await readBy(driver, run)).toEqual(["room"]);
+  });
+
   test("the field alone, or beside conditions no index answers, leads to its own as before", async () => {
     const store = await openWith(byBoth());
     for (const query of [q.empty("parent"), q.all(q.empty("parent"), { kind: "k3" }, { note: q.contains("9") })])
@@ -313,10 +374,16 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     expect(await readBy(driver, () => store.count(q.all({ phase: "open" }, query)))).toEqual(["room"]);
   });
 
-  test("one row is changed by its id, whatever index found it", async () => {
-    const store = await openWith(byBoth());
-    const [changed] = await firstSent(driver, () => store.updateOneByQuery(q.empty("parent"), { note: "x" }));
-    expect((await queryPlanOf(driver, changed)).split("\n")[0]).toMatch(/sqlite_autoindex_voidRow_1 \(id=\?\)$/);
+  test("one row is changed by its id, whatever index found it and however few rows were counted", async () => {
+    for (const rows of [40, rowCount]) {
+      driver = await ConformanceEnv.openSqlDriver("sqlite");
+      const store = await bootOn(driver, byBoth());
+      await fill(driver, rows);
+      await count(driver);
+      const [changed] = await firstSent(driver, () => store.updateOneByQuery(q.empty("parent"), { note: "x" }));
+      expect((await queryPlanOf(driver, changed)).split("\n")[0]).toMatch(/sqlite_autoindex_voidRow_1 \(id=\?\)$/);
+      if (rows < rowCount) await driver.close();
+    }
   });
 
   test("what was counted of the empty rows holds across a restart, and in a server beside this one", async () => {
@@ -332,7 +399,7 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     await beside.close();
   });
 
-  test("before anything was counted, on an empty table and after an earlier release, a filter is read as it was", async () => {
+  test("before anything was counted, and on an empty table, a filter is read as it was", async () => {
     driver = await ConformanceEnv.openSqlDriver("sqlite");
     const store = await bootOn(driver, byBoth());
     const plain = async () => (await firstSent(driver, () => store.count(inRoom))).at(-1)?.sql ?? "";
@@ -343,16 +410,94 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
 
     await count(driver);
     expect(await plain()).toContain("+json_extract");
+  });
+
+  test("a file 4.0.3 counted opens with what that told, and is counted once more after the start", async () => {
+    await openWith(byBoth());
     const gathered = await statisticsOf();
     await driver.database
       .getConnection()
       .execute(
         `UPDATE "sqlite_stat1" SET "stat" = replace("stat", substr("stat", instr("stat", ' each=')), ' share=98') WHERE "stat" LIKE '% each=%'`,
       );
-    expect(await statisticsOf()).not.toEqual(gathered);
+    const earlier = await statisticsOf();
+    expect(earlier).not.toEqual(gathered);
+
+    const registered = spyOn(Scheduler.prototype, "registerInterval");
     driver = await driver.restart();
-    const later = await bootOn(driver, byBoth());
-    expect(await readBy(driver, () => later.find(inRoom, page))).toEqual(["room"]);
+    const everyMinute = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
+    registered.mockRestore();
+    const store = await bootOn(driver, byBoth());
+    //? Before 3.46 every boot counts (`SqliteStatistics`).
+    if (sqliteSince("3.46.0")) {
+      expect(await statisticsOf()).toEqual(earlier);
+      expect((await firstSent(driver, () => store.count(inRoom))).at(-1)?.sql).not.toContain("+json_extract");
+    }
+    await everyMinute?.();
     expect(await statisticsOf()).toEqual(gathered);
+    expect(await readBy(driver, () => store.find(inRoom, page))).toEqual(["room"]);
+  });
+
+  test("a field filled since it was counted leads to the few rows still empty, and to the value once many are", async () => {
+    const { store, look } = await openWatched(byBoth().index({ removedAt: 1, kind: 1, ...at }));
+    const connection = driver.database.getConnection();
+    const waiting = q.all({ kind: "k1" }, q.empty("parent"));
+    const reads = [
+      () => store.find(waiting, page),
+      () => store.count(waiting),
+      () => store.updateOneByQuery(waiting, { note: "x" }),
+    ];
+    const gathered = await statisticsOf();
+    await look();
+    expect(await statisticsOf()).toEqual(gathered);
+    for (const run of reads) expect(await readBy(driver, run)).toEqual(["kind"]);
+
+    await connection.execute(
+      `UPDATE "voidRow" SET "_doc" = json_set("_doc", '$.parent', 'at' || "createdAt") WHERE "createdAt" < ${rowCount - 40}`,
+    );
+    await look();
+    for (const run of reads) expect(await readBy(driver, run)).toEqual(["parent"]);
+    expect(await store.count(waiting)).toBeWithin(1, 10);
+    const emptied = await statisticsOf();
+    expect(emptied).not.toEqual(gathered);
+    await look();
+    expect(await statisticsOf()).toEqual(emptied);
+
+    await connection.execute(`UPDATE "voidRow" SET "_doc" = json_remove("_doc", '$.parent')`);
+    await look();
+    for (const run of reads) expect(await readBy(driver, run)).toEqual(["kind"]);
+  });
+
+  test("a table found empty keeps what was told of it, and is counted once it holds rows again", async () => {
+    const { store, look } = await openWatched(byBoth());
+    const connection = driver.database.getConnection();
+    const numbersOf = async () => (await statisticsOf()).map(({ stat }) => stat.replace(/ [a-z].*$/, ""));
+    const versionOf = async () => await connection.prepare("PRAGMA schema_version").get<{ schema_version: number }>();
+    //? As 4.0.3 told of it, which is why the next look counts.
+    await connection.execute(
+      `UPDATE "sqlite_stat1" SET "stat" = replace("stat", substr("stat", instr("stat", ' each=')), ' share=98') WHERE "stat" LIKE '% each=%'`,
+    );
+    const numbers = await numbersOf();
+    await connection.execute(`DELETE FROM "voidRow"`);
+    await look();
+    expect(numbers.length).toBeGreaterThan(0);
+    expect(await numbersOf()).toEqual(numbers);
+    const looked = await versionOf();
+    await look();
+    expect(await versionOf()).toEqual(looked);
+
+    await fill(driver);
+    await look();
+    expect((await statisticsOf()).filter(({ stat }) => / each=\d+ empty=\d+ share=98$/.test(stat))).toHaveLength(2);
+    expect(await readBy(driver, () => store.find(inRoom, page))).toEqual(["room"]);
+  });
+
+  test("a filter of very many conditions is compiled as it was, at no cost of its own", async () => {
+    const store = await openWith(byBoth());
+    const sides = (many: number) =>
+      q.all(inRoom, q.any(...Array.from({ length: many }, (_, score) => q.all({ score }, q.empty("parent")))));
+    const sent = async (many: number) => (await firstSent(driver, () => store.count(sides(many)))).at(-1)?.sql;
+    expect(await sent(20)).toContain("+json_extract");
+    expect(await sent(200)).not.toContain("+json_extract");
   });
 });

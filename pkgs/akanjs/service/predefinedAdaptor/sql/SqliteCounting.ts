@@ -1,9 +1,9 @@
-import type { Database } from "bun:sqlite";
+import { type Database, SQLiteError } from "bun:sqlite";
 import type { Logger } from "akanjs/common";
 import { BulkWrites } from "./BulkWrites";
 import type { SqliteWait } from "./driver/sqliteWriteLine";
 import type { ReadInTurn, SqliteIndex } from "./SqliteSampler";
-import { SqliteStatistics } from "./SqliteStatistics";
+import { type CountedIndex, SqliteStatistics } from "./SqliteStatistics";
 import type { DocumentDatabaseOwner } from "./types";
 
 export interface SqliteCountingOptions {
@@ -81,12 +81,27 @@ export class SqliteCounting {
     });
   }
 
-  /** Counts the tables that are of another size by now than when they were counted, by whichever process. */
+  /** Counts the tables whose size or empty fields are others by now than were counted, and those that lack a figure. */
   async keepUp() {
     const { read } = this.#options;
     await this.catchUp();
-    const grown = await read((db) => [...this.#statistics.filledOf(db), ...this.#statistics.grownOf(db)]);
-    if (grown.length) await this.rowsWritten(new Map(grown.map((table) => [table, Number.POSITIVE_INFINITY])));
+    const due = await read((db) => [
+      ...this.#statistics.filledOf(db),
+      ...this.#statistics.grownOf(db),
+      ...this.#statistics.halfCountedOf(db),
+    ]);
+    for (const [table, index] of this.#statistics.counted) if (await this.#hasMoved(table, index)) due.push(table);
+    if (due.length) await this.rowsWritten(new Map(due.map((table) => [table, Number.POSITIVE_INFINITY])));
+  }
+
+  async #hasMoved(table: string, index: CountedIndex) {
+    try {
+      return await this.#options.read((db) => this.#statistics.hasMoved(db, table, index));
+    } catch (error) {
+      //? Another server dropped the index since its figures were taken over, and the tables that are due still count.
+      if (error instanceof SQLiteError) return false;
+      throw error;
+    }
   }
 
   async #assume(untold: SqliteIndex[]) {

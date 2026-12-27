@@ -54,6 +54,8 @@ interface TableCount {
 export class SqliteSampler {
   /** A table of no more rows is counted whole. */
   static readonly #countedRows = 20_000;
+  /** Of the entries with an empty first column, no more are passed to tell their number: about a millisecond. */
+  static readonly emptiesPassed = 20_000;
   static readonly #probesAtLeast = 512;
   static readonly #probesAtMost = 4096;
   static readonly #hitsEnough = 256;
@@ -163,14 +165,24 @@ export class SqliteSampler {
   async #emptyIn(index: SqliteIndex, key: SqliteIndexKey, { empty, places }: TableCount): Promise<number | null> {
     const condition = SqliteSampler.#emptyOf(index, key);
     if (!condition) return null;
-    if (places.length) return Math.max(SqliteSampler.#pieceRows, empty.get(condition) ?? 0);
-    const sql = `SELECT count(*) FROM ${quoteIdent(index.table)} INDEXED BY ${quoteIdent(index.name)} WHERE ${condition}`;
-    return Number((await this.#read((db) => SqliteSampler.#values(db, sql)))[0]?.[0]);
+    const entries = `SELECT 1 FROM ${quoteIdent(index.table)} INDEXED BY ${quoteIdent(index.name)} WHERE ${condition}`;
+    const sql = `SELECT count(*) FROM (${entries} LIMIT ${SqliteSampler.emptiesPassed})`;
+    const passed = Number((await this.#read((db) => SqliteSampler.#values(db, sql)))[0]?.[0]);
+    if (passed < SqliteSampler.emptiesPassed || !places.length) return passed;
+    return Math.max(passed, empty.get(condition) ?? 0);
   }
 
   static #emptyOf({ table, definition }: SqliteIndex, { columns, where }: SqliteIndexKey): string | null {
     const isLed = SqliteIndexKey.leadsWithRemoval(table, definition);
-    const lead = columns[isLed ? 1 : 0];
+    return SqliteSampler.emptyOf({ columns: columns.slice(isLed ? 1 : 0), isLed, where });
+  }
+
+  /** What the entries of an index with an empty first column have in common, `columns` without a leading `removedAt`. */
+  static emptyOf({
+    columns: [lead],
+    isLed,
+    where,
+  }: Pick<SqliteIndexKey, "columns" | "where"> & { isLed: boolean }): string | null {
     if (!lead) return null;
     return [...(isLed ? [`"removedAt" IS NULL`] : []), ...(where ? [`(${where})`] : []), `${lead} IS NULL`].join(
       " AND ",

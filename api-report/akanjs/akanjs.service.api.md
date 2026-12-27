@@ -3052,6 +3052,11 @@ declare class HeldWrites {
     send(): Promise<void>;
 }
 
+interface HiddenConditions {
+    unindexed?: ReadonlySet<string>;
+    passedOver?: ReadonlySet<string>;
+}
+
 interface IndexColumn {
     path: string;
     expr: string;
@@ -3355,9 +3360,7 @@ declare const ProtobufCompressor_base: import("..").AdaptorCls<{}, {}>;
 declare class QueryCompiler {
     readonly listEquals: ListEquals;
     constructor(fields: FieldObject, dialect: SqlDialect, ref: string, searchIndex: () => SearchIndex | null, schema?: DocumentSchema | undefined);
-    compile(query?: DocumentQuery, { unindexed }?: {
-        unindexed?: ReadonlySet<string>;
-    }): CompiledQuery;
+    compile(query?: DocumentQuery, hidden?: HiddenConditions): CompiledQuery;
     orderBy(sort?: Record<string, -1 | 1>): string;
     static termsOf(sort: Record<string, -1 | 1>): SortTerms;
     termsBy(terms: SortTerms): string;
