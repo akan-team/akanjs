@@ -40,12 +40,19 @@ export class WalkModel {
   /** Pages the visitor has left or given up on the way, whose own `replace` moves them all the same. */
   readonly #left = new Set<string>();
   #hasSwitched = false;
+  /** A change of server asked for during another waits for that one, and is asked about after what was pressed since. */
+  #switchesNext: string[] = [];
+  /** Behind a guard a page's own move may take the place of a press, and the one before that is made after all. */
+  #beforePress: World[] = [];
   /** A page not yet asked again of the server now called is left for the same address too: it may be opened over it. */
   #mayStack = false;
   /** The browser's own back is taking a page away, and what that one writes on its address goes with it. */
   #isTakenAway = false;
   /** Pages an act met as they left, or wrote their address, by their own `replace`: given up, it is not asked again. */
   readonly #held = new Set<string>();
+
+  /** Where a page a link is opened over asked to be left for: it leaves once the visitor is back on it. */
+  readonly #owed = new Map<string, string[]>();
 
   /** A navigation guard of the app thinks about each move, and a newer one takes the place of the one it thinks about. */
   readonly #isGuarded: boolean;
@@ -67,7 +74,11 @@ export class WalkModel {
   /** Where a visitor of `address` may come to rest. */
   #endsOf(address: string): string[] {
     const chain = this.chainOf(address);
-    return chain.filter((each, idx) => idx === chain.length - 1 || this.#held.has(pathOf(each)));
+    const owed = chain.flatMap((each) => this.#owed.get(pathOf(each)) ?? []);
+    //? Made only once a guard has thought, the `replace` of a page a link opened is taken for that of the page under it.
+    const mayEnd = (path: string) => this.#held.has(path) || (this.#isGuarded && this.#leavesByItself(path));
+    const ends = chain.filter((each, idx) => idx === chain.length - 1 || mayEnd(pathOf(each)));
+    return [...ends, ...owed.flatMap((to) => this.chainOf(to))];
   }
 
   #hold() {
@@ -122,7 +133,13 @@ export class WalkModel {
       const back = { ...world, at: Math.max(at - 1, 0) };
       return [back, ...this.#leavesInstead(world).map((to) => withTop(back, to))];
     }
-    if (act.does === "browserForward") return [{ ...world, at: Math.min(at + 1, entries.length - 1) }];
+    if (act.does === "browserForward") {
+      const ahead = [topOf(world), ...this.#endsOf(topOf(world))].map((left) => ({
+        ...withTop(world, left),
+        at: Math.min(at + 1, entries.length - 1),
+      }));
+      return [...ahead, ...this.#leavesInstead(world).map((to) => withTop(ahead[0], to))];
+    }
     if (!("to" in act)) return [world];
     return this.#stagesOf(world).flatMap((stage) => [
       ...this.#opens(stage, act),
@@ -142,6 +159,11 @@ export class WalkModel {
     return leaving.flatMap((each) => this.#pages.get(each)?.sends?.to ?? []);
   }
 
+  /** Whether the page on top may leave by itself in the place of a back. */
+  #mayLeave(world: World): boolean {
+    return this.#endsOf(topOf(world)).length > 1 || (this.#isGuarded && this.#leavesInstead(world).length > 0);
+  }
+
   /** The pages `act` lays under the one it opens, bottom first. */
   #laidBy(act: OpenAct): string[] {
     if (act.under) return act.under;
@@ -157,7 +179,11 @@ export class WalkModel {
     if (act.does === "replace") return [withTop(stage, act.to)];
     if (act.does === "push") return this.#opened(stage, act.to);
     const laid = this.#laidBy(act);
-    if (act.does === "link") return this.#opened(stage, act.to, laid.slice(laid.indexOf(path) + 1));
+    if (act.does === "link") {
+      const opened = this.#opened(stage, act.to, laid.slice(laid.indexOf(path) + 1));
+      //? Pressed during a back, it asks for the pages the one under lacks, and a guard may think until that back is lost.
+      return this.#isGuarded ? [...opened, ...this.#opened(stage, act.to)] : opened;
+    }
     const opened = { ...stage, entries: [...entries.slice(0, at), ...laid, act.to], at: at + laid.length };
     const isOnIt = laid[0] === path ? [{ ...opened, entries: opened.entries.with(at, topOf(stage)) }] : [];
     return [opened, ...isOnIt, ...this.#turnedBack(stage, act.to)];
@@ -217,7 +243,11 @@ export class WalkModel {
     this.#meet();
     this.#become(
       this.#worlds.flatMap((world) => {
-        const written = this.#writtenOn([world, ...this.#made(world)], query, shown);
+        const written = [
+          ...this.#writtenOn([world, ...this.#made(world)], query, shown),
+          ...this.#writtenLate(world, query, shown),
+          ...this.#writtenGone(world, query, shown),
+        ];
         //? A page on its way that sends on may have led to one that is drawn already: what the page writes may be lost.
         const { open } = world;
         const isLed = !!open && "to" in open && this.chainOf(open.to).length > 1;
@@ -236,22 +266,52 @@ export class WalkModel {
       .map((each) => withTop(each, query ? `${path}?${query}` : path));
   }
 
+  #owe(shown: string, to: string) {
+    this.#owed.set(pathOf(shown), [...(this.#owed.get(pathOf(shown)) ?? []), to]);
+  }
+
+  /** A page the visitor has gone back from, or that was left at once, writes on its own entry or on none. */
+  #writtenGone(world: World, query: string, shown: string): World[] {
+    const address = query ? `${pathOf(shown)}?${query}` : pathOf(shown);
+    const isKept = !!world.open && "to" in world.open && !!this.#pages.get(pathOf(world.open.to))?.cache;
+    const ways = [world, ...this.#made(world)];
+    const ahead = ways.filter(({ entries, at }) => pathOf(entries[at + 1] ?? "") === pathOf(shown));
+    const written = ahead.map((each) => ({ ...each, entries: each.entries.with(each.at + 1, address) }));
+    return isKept ? [...written, ...this.#made(world)] : written;
+  }
+
+  /** What a page writes just after it has gone may bring it back over the page there: whether it should is open. */
+  #writtenLate(world: World, query: string, shown: string): World[] {
+    const isLate = this.#isTakenAway && (this.#isGuarded || this.#hasSwitched);
+    if (!isLate && this.chainOf(pathOf(shown)).length === 1) return [];
+    const address = query ? `${pathOf(shown)}?${query}` : pathOf(shown);
+    return this.#made(world).map((made) => withTop(made, address));
+  }
+
   /** A move the page at `shown` makes by itself, which takes the place of no press but `inPress`, whose own it may be. */
   #moveOn(act: WalkAct, shown: string, inPress = false) {
     if (act.does === "switch") return;
     this.#meet();
     const own: OpenAct = { ...act, isOwn: true };
+    const isUnderLink = this.#worlds.some(({ open }) => open?.does === "link" || open?.does === "launch");
+    if (act.does === "replace" && isUnderLink) this.#owe(shown, act.to);
     this.#become(
       this.#worlds.flatMap((world) => {
         const { open } = world;
         const isOver = !open || open.isOwn || inPress || mayOvertake;
-        const over = this.#made(world).map((made) => ({ ...made, open: own }));
+        const made = this.#made(world);
+        const over: World[] = made.map((each) => ({ ...each, open: own }));
+        //? A page being left asks for nothing with its own address.
+        const isOnIt = "to" in act && pathOf(act.to) === pathOf(shown);
+        const isGone = (each: World) => pathOf(topOf(each)) !== pathOf(shown);
+        if (isOnIt) over.push(...[{ ...world, open: null }, ...made].filter(isGone));
         if (!open) return over;
-        const under = [world, ...this.#makes({ ...world, open: null }, own).map((made) => ({ ...made, open }))];
+        const under = [world, ...this.#makes({ ...world, open: null }, own).map((each) => ({ ...each, open }))];
         if (isOver) return [...over, ...under, ...this.#insteadOf(world, own)];
         return [...under, ...over.filter((each) => pathOf(topOf(each)) === pathOf(shown))];
       }),
     );
+    if (this.#isGuarded && mayOvertake) this.#become([...this.#worlds, ...this.#beforePress]);
   }
 
   /** The visitor asks for `act`, on a page at `shown`. */
@@ -260,6 +320,12 @@ export class WalkModel {
     if (asked.does === "switch") return this.#switch(asked.to, shown);
     const act = asked;
     const isAtRest = this.#meet();
+    this.#beforePress = isAtRest ? [] : this.#worlds;
+    if (this.#isGuarded && (act.does === "link" || act.does === "launch"))
+      for (const each of this.chainOf(act.to)) {
+        const { sends } = this.#pages.get(pathOf(each)) ?? {};
+        if (sends?.how === "replace") this.#owe(shown, sends.to);
+      }
     if (act.does === "back" || act.does === "browserBack") this.#leave(this.#worlds.map(topOf));
     this.#isTakenAway ||= act.does === "browserBack";
     if (act.does === "browserBack" || act.does === "browserForward") {
@@ -270,8 +336,13 @@ export class WalkModel {
       this.#become(
         this.#worlds.flatMap((world) => {
           const written = this.#writtenOn([{ ...world, open: null }, ...this.#made(world)], act.query, shown);
-          const isBack = world.open?.does === "back" || this.#isTakenAway;
-          return written.length && !isBack && !this.#isGuarded ? written : [world, ...written];
+          //? A press on the page a back takes away is the last one, and what it writes goes with that page.
+          const isOnTop = pathOf(topOf(world)) === pathOf(shown);
+          const gone = this.#writtenGone(world, act.query, shown);
+          const late = [...this.#writtenLate(world, act.query, shown), ...gone];
+          if (world.open?.does === "back" || this.#isTakenAway || !isOnTop)
+            return [world, { ...world, open: null }, ...this.#made(world), ...written, ...late];
+          return [...(written.length && !this.#hasSwitched && !this.#isGuarded ? [] : [world]), ...written, ...gone];
         }),
       );
       return;
@@ -280,7 +351,7 @@ export class WalkModel {
       this.#worlds.flatMap((world) => [
         ...this.#made(world).flatMap((made) => [
           { ...made, open: act },
-          ...(act.does === "back" && this.#endsOf(topOf(made)).length > 1 ? [made] : []),
+          ...(act.does === "back" && this.#mayLeave(made) ? [made] : []),
         ]),
         ...(world.open ? this.#insteadOf(world, act) : []),
         ...(this.#isAsked(world, act) ? [world] : []),
@@ -293,6 +364,7 @@ export class WalkModel {
    * `replace` does, or under the page pressed before, or is refused.
    */
   #switch(to: string | undefined, shown: string) {
+    if (to && this.#isGuarded && this.#hasSwitched && !this.#isAtRest) this.#switchesNext.push(to);
     this.#hasSwitched = true;
     this.#mayStack = true;
     if (!to) return;
@@ -305,7 +377,10 @@ export class WalkModel {
   #traversed(world: World, act: OpenAct, isAtRest: boolean): World[] {
     const steps = act.does === "browserBack" ? -1 : 1;
     const asked = (each: World) => (each.entries[each.at + steps] ? { ...each, open: act } : each);
-    const ways = [...this.#made(world).map(asked), asked(world)];
+    //? Behind a guard, a page that leaves by itself while it thinks takes the place of the back.
+    const mayStay = this.#isGuarded && mayOvertake;
+    const stays = [world, ...this.#made(world)].filter((each) => mayStay && this.#endsOf(topOf(each)).length > 1);
+    const ways = [...this.#made(world).map(asked), asked(world), ...stays];
     //? Nor has it anything ahead before a back on its way has landed.
     return isAtRest || act.does === "browserBack" ? ways : [...ways, world];
   }
@@ -318,6 +393,7 @@ export class WalkModel {
   rest(stack: string[]): string | null {
     const ends = this.#worlds
       .flatMap((world) => this.#made(world))
+      .flatMap((world) => [world, ...this.#switchesNext.map((to) => withTop(world, to))])
       .flatMap((world) => this.#endsOf(topOf(world)).map((address) => withTop(world, address)));
     const fits = ends.filter(
       ({ entries, at }) =>
@@ -329,6 +405,7 @@ export class WalkModel {
     this.#isAtRest = true;
     this.#mayStack = false;
     this.#isTakenAway = false;
+    this.#switchesNext = [];
     this.#left.clear();
     if (fits.length) {
       this.#become(fits.map((world) => ({ ...world, entries: [...stack, ...world.entries.slice(world.at + 1)] })));

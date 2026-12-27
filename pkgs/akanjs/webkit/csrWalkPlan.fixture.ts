@@ -154,8 +154,13 @@ export const walkOf = (seed: number): Walk => {
     return moveOf(dice, after);
   });
   const launch: WalkMove[] = chance(0.1) ? [{ after: pick([0, 20, 100]), does: "launch", to: `/${pick(names)}` }] : [];
-  const asked = chance(0.12) ? { asksMs: pick(waits) } : {};
-  return { opensOn: `/${pick(names)}`, pages, moves: [...launch, ...moves], ...asked };
+  const walk = { opensOn: `/${pick(names)}`, pages, moves: [...launch, ...moves] };
+  if (!chance(0.12)) return walk;
+  //? A `replace` a render asks for draws nothing, and nothing asks again where a press takes its place meanwhile.
+  const unasked = pages.map((page): WalkPage =>
+    page.sends?.by === "render" ? { ...page, sends: { ...page.sends, how: "redirect" } } : page,
+  );
+  return { ...walk, pages: unasked, asksMs: pick(waits) };
 };
 
 const omit = <Item extends object, Key extends keyof Item>(item: Item, key: Key) =>
