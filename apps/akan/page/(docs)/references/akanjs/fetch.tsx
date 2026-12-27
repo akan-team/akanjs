@@ -396,8 +396,8 @@ export default page()
         type: "Partial<DefaultOf<Input>>",
         tags: ["st.do.init*"],
         desc: l.trans({
-          en: "Values the slice's form starts from, and returns to after each save.",
-          ko: "slice의 form이 처음에 채우는 값이며, 저장할 때마다 이 값으로 돌아갑니다.",
+          en: "Values put in `default<Model>`: `new<Model>()` with no `sliceName` begins with them, again after a save.",
+          ko: "`default<Model>`에 넣는 값입니다. `sliceName` 없는 `new<Model>()`이 이 값으로 시작하고, 저장 뒤에도 돌아갑니다.",
         }),
       },
       {
