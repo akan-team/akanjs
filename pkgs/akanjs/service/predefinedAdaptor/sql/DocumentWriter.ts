@@ -270,15 +270,7 @@ export class DocumentWriter {
     //? and one that moves the field moves that instead. One its own field refuses would refuse the next save as well.
     const left = new Set([...UnsetFields.of(doc), ...refused.filter((field) => doc[field] === originalData[field])]);
     const row = this.#rowOf(doc, originalData);
-    const read = (originalData as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
-    const stored = await this.#writeChanges(
-      id,
-      read && !("columns" in read) ? read : this.#codec.toRow(originalData),
-      row,
-      left,
-      touch,
-      expected,
-    );
+    const stored = await this.#writeChanges(id, originalData, row, left, { touch, expected });
     this.#adoptConcurrent(doc, row, { ...stored, id }, left);
     await this.#written(doc, previous);
     await this.#runHooks(crudType, crudType, doc, "post", previous);
@@ -298,18 +290,22 @@ export class DocumentWriter {
   /**
    * Merges only the fields that changed into the stored `_doc`, so a concurrent write to another field survives. A key
    * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by,
-   * except the stand-in of a field in `left`: the row goes on without a value there.
+   * except the stand-in of a field in `left`: the row goes on without a value there. What nobody assigned is written
+   * out only while the row still lacks the key.
    * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
   async #writeChanges(
     id: string,
-    read: StoredRow,
+    original: DocumentRecord,
     written: StoredRow,
     left: ReadonlySet<string>,
-    touch: boolean,
-    expected?: ReadValues,
+    { touch, expected }: { touch: boolean; expected?: ReadValues },
   ) {
+    const held = (original as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
+    const readAs = this.#codec.toRow(original);
+    const read = held && !("columns" in held) ? held : readAs;
     const before = StoredRows.encodedFields(read);
+    const standIns = StoredRows.encodedFields(readAs);
     const after = StoredRows.encodedFields(written);
     //? Self-assigned untouched, so a write that landed after the read keeps the updatedAt it stamped.
     const assignments = [touch ? `"updatedAt" = ?` : `"updatedAt" = "updatedAt"`];
@@ -321,15 +317,18 @@ export class DocumentWriter {
     }
     const payload = JSON.parse(written._doc) as Record<string, unknown>;
     const set: [string, string][] = [];
+    const missing: [string, string][] = [];
     const removed: string[] = [];
     for (const field of new Set([...before.keys(), ...after.keys()])) {
       if (baseDocumentColumns.has(field) || before.get(field) === after.get(field)) continue;
       if (left.has(field) && after.get(field) !== "null") continue;
-      if (after.has(field)) set.push([field, JSON.stringify(payload[field])]);
+      const isUnassigned =
+        !before.has(field) && (left.has(field) || (standIns.get(field) ?? "null") === after.get(field));
+      if (after.has(field)) (isUnassigned ? missing : set).push([field, JSON.stringify(payload[field])]);
       else removed.push(field);
     }
-    if (set.length || removed.length) {
-      const merged = this.#dialect.mergeDocument(set, removed);
+    if (set.length || missing.length || removed.length) {
+      const merged = this.#dialect.mergeDocument(set, removed, missing);
       assignments.push(`"_doc" = ${merged.sql}`);
       params.push(...merged.params);
     }

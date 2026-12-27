@@ -1672,7 +1672,10 @@ export declare class PostgresDialect implements SqlDialect {
     mergeDocument(set: [
         field: string,
         json: string
-    ][], removed: string[]): SqlFrag;
+    ][], removed: string[], missing?: [
+        field: string,
+        json: string
+    ][]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
     lockInTransaction(key: string): SqlFrag;
@@ -2114,7 +2117,10 @@ export interface SqlDialect {
     mergeDocument(set: [
         field: string,
         json: string
-    ][], removed: string[]): SqlFrag;
+    ][], removed: string[], missing?: [
+        field: string,
+        json: string
+    ][]): SqlFrag;
     affectedRows(result: unknown): number;
     lockInTransaction?(key: string): SqlFrag;
 }
@@ -2282,7 +2288,10 @@ export declare class SqliteDialect implements SqlDialect {
     mergeDocument(set: [
         field: string,
         json: string
-    ][], removed: string[]): SqlFrag;
+    ][], removed: string[], missing?: [
+        field: string,
+        json: string
+    ][]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
 }
