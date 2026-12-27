@@ -12,9 +12,11 @@ import { PendingNavigation } from "../../client/pendingNavigation";
 import { RedirectCircle } from "../../client/redirectCircle";
 import { router } from "../../client/router";
 import { RouterHistory } from "../../client/routerHistory";
+import { navigateRsc } from "../../client/rscNavigation";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { Translator } from "../../client/translator";
 import { TranslatorState } from "../../client/translatorState";
+import { VisitorMove } from "../../client/visitorMove";
 import { StaleReads } from "../../fetch/staleReads";
 import {
   AKAN_RSC_CURRENT_ROUTE_HEADER,
@@ -476,6 +478,49 @@ describe("rscClient overtaken navigation", () => {
       await sleep(30);
     });
     expect(`${window.location.pathname}${window.location.search}`).toBe("/porch");
+  });
+
+  test("a shallow replace the visitor pressed after a page calls that page off, on the address on screen as well", async () => {
+    await navigate("/panel");
+    await navigate("/panel/one");
+    const entries = window.history.length;
+    const { held, respond } = heldUntilReleased("/panel/two");
+    served.set("/panel/two", respond);
+    const turnTo = (href: string) =>
+      act(async () => {
+        void VisitorMove.make(() => navigateRsc(href, { shallow: true, replace: true }));
+        await sleep(10);
+      });
+    for (const back of ["/panel/one", "/panel/one?tab=2"]) {
+      await turnTo("/panel/two");
+      expect(PendingNavigation.target()).toBe(`${origin}/panel/two`);
+      await turnTo(back);
+      expect(PendingNavigation.target()).toBeNull();
+      await act(async () => {
+        held.release();
+        await sleep(30);
+      });
+      expect([shown(), `${window.location.pathname}${window.location.search}`]).toEqual(["/panel/one", back]);
+    }
+    expect(window.history.length).toBe(entries);
+    served.delete("/panel/two");
+  });
+
+  test("a shallow replace made in the very press that asked for a page lets that page open", async () => {
+    await navigate("/sheet?view=1");
+    const { held, respond } = heldUntilReleased("/sheet/next");
+    served.set("/sheet/next", respond);
+    await act(async () => {
+      VisitorMove.make(() => {
+        void navigateRsc("/sheet/next");
+        void navigateRsc("/sheet", { shallow: true, replace: true });
+      });
+      await sleep(10);
+    });
+    expect(PendingNavigation.target()).toBe(`${origin}/sheet/next`);
+    await act(async () => held.release());
+    await waitFor(() => shown() === "/sheet/next");
+    expect(window.location.pathname).toBe("/sheet/next");
   });
 
   test("a shallow replace made while a Back loads ends that Back, which has moved the address already", async () => {

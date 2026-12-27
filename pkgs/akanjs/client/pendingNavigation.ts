@@ -7,6 +7,8 @@ export interface PendingNavigationEntry {
   from: string | null;
   //? Back or Forward, which a `.loading()` shown at the press leaves to the page on screen.
   traversal: boolean;
+  /** What the visitor pressed to ask for it; see `VisitorMove.press`. */
+  press: object | null;
   //? False while nothing is asked of the server: a page replayed from the client cache, or a prefetch that has arrived.
   waits: boolean;
   /** Gives up a push that has no history entry yet, as its page has not come: Back then means the page on screen. */
@@ -40,9 +42,13 @@ export class PendingNavigation {
 
   static begin(
     href: string,
-    { from = null, traversal = false }: { from?: string | null; traversal?: boolean } = {},
+    {
+      from = null,
+      traversal = false,
+      press = null,
+    }: Partial<Pick<PendingNavigationEntry, "from" | "traversal" | "press">> = {},
   ): PendingNavigationEntry {
-    const entry: PendingNavigationEntry = { href, from, traversal, waits: false };
+    const entry: PendingNavigationEntry = { href, from, traversal, press, waits: false };
     PendingNavigation.#set(entry);
     return entry;
   }
