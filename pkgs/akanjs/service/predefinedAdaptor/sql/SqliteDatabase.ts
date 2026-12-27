@@ -162,6 +162,7 @@ export class SqliteDatabase
       ...MigrationTables.schema(this.dialect),
     ])
       await this.#client.execute(statement);
+    this.#line.followLog(db, this.logger);
     this.#steadyCounts = new SteadyCounts(db);
     await this.#counting.analyzeAtBoot(this.config.busyTimeoutMs ?? 5000);
     this.#reader = await this.#line.outwaitRead(() => this.#openReader());
@@ -178,6 +179,7 @@ export class SqliteDatabase
     await LoopTurn.quiet(SqliteDatabase.#closeWaitMs, () => !!this.#line?.turn());
     this.#reader?.close();
     this.#plans?.close();
+    await this.#line?.close();
     if (this.#db) closeFile(this.#db, this.logger);
   }
 
@@ -300,6 +302,7 @@ export class SqliteDatabase
             const committedFrom = performance.now();
             const committed = this.#line.run(() => this.#db.run("COMMIT"), { owner: context, askedAt: committedFrom });
             if (committed) await committed;
+            this.#line.wrote();
             StatementProbe.sent(SqliteDatabase.#commit, [], performance.now() - committedFrom, 0, 0);
             return value;
           } catch (err) {

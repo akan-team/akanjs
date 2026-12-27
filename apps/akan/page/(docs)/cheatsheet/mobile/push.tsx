@@ -1296,6 +1296,36 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>The picture is a file of the page.</strong> <code>image</code> takes what a picker or the camera
+            gave you, <code>imageUrl</code> a path of the app or an address your page may <code>fetch</code>. It is read
+            as you call <code>schedule</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>사진은 페이지가 가진 파일입니다.</strong> <code>image</code>에는 파일 선택기나 카메라가 준 파일을,{" "}
+            <code>imageUrl</code>에는 앱 안의 경로나 페이지가 <code>fetch</code>할 수 있는 주소를 적습니다. 사진은{" "}
+            <code>schedule</code>을 부를 때 읽습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Its own sound.</strong> <code>sound</code> names a file of <code>native.sounds</code>, as in a push.
+            Windows and browsers play their own.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>앱의 소리를 냅니다.</strong> <code>sound</code>는 푸시처럼 <code>native.sounds</code>의 파일
+            이름입니다. Windows와 브라우저는 자기 소리를 냅니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>Small data on Windows.</strong> A notification there holds about 2 KB of <code>data</code>, or 500
             bytes with buttons, and <code>schedule</code> refuses more. Send an id and load the rest.
           </>
@@ -2696,14 +2726,15 @@ useEffect(
                 en: (
                   <span>
                     A reminder needs no server. <code>localNotifications</code> shows one now or <code>at</code> a time,
-                    and on phones, macOS and Windows also while the app is closed. It takes a set of the same buttons:
+                    and on phones, macOS and Windows also while the app is closed. It takes a push&apos;s names, and a
+                    set of the same buttons:
                   </span>
                 ),
                 ko: (
                   <span>
                     알림을 예약하는 데는 서버가 필요 없습니다. <code>localNotifications</code>는 알림을 바로, 또는{" "}
                     <code>at</code>에 정한 때에 보여 주고, 폰과 macOS, Windows에서는 앱이 닫혀 있어도 보여 줍니다.
-                    버튼은 푸시와 같은 묶음을 씁니다:
+                    푸시와 같은 이름에 같은 버튼 묶음을 씁니다:
                   </span>
                 ),
               })}
@@ -2723,6 +2754,8 @@ if (display === "granted")
         title: "Mina is still waiting",
         at: Date.now() + 3_600_000,
         group: \`chat-\${chat.id}\`,
+        image: photo,
+        sound: "ding",
         buttons: pushButtons.chat,
         data: { chatId: chat.id },
       },

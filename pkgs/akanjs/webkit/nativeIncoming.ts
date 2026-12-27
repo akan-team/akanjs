@@ -1,17 +1,18 @@
-import { isNativeApp } from "akanjs/client";
+import { isNativeShell } from "akanjs/client";
+import { isCompanionWindow } from "./companionWindow";
 import { IncomingInbox } from "./incomingInbox";
 
-/** Opens the page the app names for what other apps send, once for each item. */
+/** Opens the page the app names for what other apps send and for the files opened with it, once for each item. */
 export class NativeIncoming {
   constructor(readonly open: (page: string) => void) {}
 
   listen() {
     const page = window.__AKAN_MOBILE_TARGET__?.incomingPage;
-    if (!page || !isNativeApp()) return () => undefined;
+    if (!page || !isNativeShell()) return () => undefined;
     let live = true;
     const ask = (incoming: { takeArrived: () => Promise<{ count: number }> }) => {
-      void incoming
-        .takeArrived()
+      void isCompanionWindow()
+        .then((companion) => (companion || !live ? { count: 0 } : incoming.takeArrived()))
         .then(({ count }) => {
           if (live && count > 0) this.open(page);
         })

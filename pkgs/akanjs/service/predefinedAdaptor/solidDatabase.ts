@@ -24,6 +24,7 @@ export class SolidDatabase {
   private constructor(db: Database, line: SqliteWriteLine) {
     this.#db = db;
     this.#line = line;
+    line.followLog(db, SolidDatabase.#logger);
   }
 
   static async open(config: Required<SolidConfig>, schema: readonly string[] = []) {
@@ -49,7 +50,11 @@ export class SolidDatabase {
 
   /** Runs `attempt` now, or again once another process's lock is free: SQLite refused it whole until then. */
   async write<T>(attempt: SolidAttempt<T>, patienceMs?: number): Promise<T> {
-    const write = () => attempt(this.#db, Date.now());
+    const write = () => {
+      const written = attempt(this.#db, Date.now());
+      this.#line.wrote();
+      return written;
+    };
     const loopTurn = LoopTurn.before("write");
     if (loopTurn) await loopTurn;
     const askedAt = performance.now();
@@ -91,6 +96,7 @@ export class SolidDatabase {
 
   async close() {
     await LoopTurn.quiet(SolidDatabase.#closeWaitMs);
+    await this.#line.close();
     closeFile(this.#db, SolidDatabase.#logger);
   }
 }

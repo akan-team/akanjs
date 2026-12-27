@@ -60,6 +60,14 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
       ko: "Safari와 Firefox에는 `getBattery`가 없습니다",
     },
   ],
+  documents: [
+    {
+      platforms: ["web"],
+      state: "partly",
+      en: "Chrome and Edge on a computer",
+      ko: "컴퓨터의 Chrome과 Edge에서만",
+    },
+  ],
   dock: [
     {
       platforms: ["linux"],
@@ -126,7 +134,7 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
     },
   ],
   "local-notifications": [
-    { platforms: ["windows"], state: "partly", en: "without `group`", ko: "`group`이 없습니다" },
+    { platforms: ["windows"], state: "partly", en: "without `group` and `sound`", ko: "`group`과 `sound`가 없습니다" },
     {
       platforms: ["linux"],
       state: "partly",
@@ -136,8 +144,8 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
     {
       platforms: ["web"],
       state: "partly",
-      en: "while the page is open, without `buttons` and `group`",
-      ko: "페이지가 열려 있는 동안만. `buttons`와 `group`이 없습니다",
+      en: "while the page is open, its picture in Chrome and Edge alone, without `buttons`, `group` and `sound`",
+      ko: "페이지가 열려 있는 동안만. 사진은 Chrome과 Edge만 보여 주고, `buttons`, `group`, `sound`는 없습니다",
     },
   ],
   "media-session": [

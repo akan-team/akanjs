@@ -7,7 +7,8 @@
 import { base64ToBytes, checkFlag, checkObject } from "../../../packages/core/src/args.ts";
 import { download } from "../../../packages/core/src/download.ts";
 import { errorName } from "../../../packages/core/src/errors.ts";
-import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
+import { AkanNativeError, defineWebPlugin, mimeFor } from "../../../packages/core/src/index.ts";
+import { type FileHandle, hasFileHandles, webDocuments } from "../../documents/src/webDocuments.ts";
 import { checkLimit, checkMime, checkName, checkSaveSource, checkTypes, isHidden, type SaveSource } from "./common.ts";
 import type { DirectoryFile, FilePickerApi, PickDirectoryResult, PickedFile, SaveFileResult } from "./index.ts";
 
@@ -43,6 +44,43 @@ function chooseFiles(setup: (input: HTMLInputElement) => void): Promise<File[]> 
     input.click();
   });
 }
+
+interface OpenPickerWindow {
+  showOpenFilePicker(options: {
+    multiple: boolean;
+    types?: { accept: Record<string, string[]> }[];
+  }): Promise<FileHandle[]>;
+}
+
+/** The types as showOpenFilePicker takes them. */
+export function acceptedTypes(types: string[]): { accept: Record<string, string[]> }[] {
+  if (!types.length) return [];
+  const accept: Record<string, string[]> = {};
+  for (const type of types) {
+    const mime = type.includes("/") ? type : mimeFor(`file.${type}`);
+    accept[mime] = [...(accept[mime] ?? []), ...(type.includes("/") ? [] : [`.${type}`])];
+  }
+  return [{ accept }];
+}
+
+/** Files of the person's own, which an <input> hands over as copies. */
+function chooseHandles(types: string[], multiple: boolean): Promise<FileHandle[]> {
+  const { showOpenFilePicker } = globalThis as typeof globalThis & OpenPickerWindow;
+  const choose = (accepted: { accept: Record<string, string[]> }[]) =>
+    showOpenFilePicker.call(globalThis, { multiple, ...(accepted.length ? { types: accepted } : {}) });
+  return choose(acceptedTypes(types)).catch((error: unknown) => {
+    const kind = errorName(error);
+    if (kind === "AbortError") return [];
+    if (kind === "TypeError" && types.length) return choose([]); // an ending the browser does not take as one
+    throw AkanNativeError.from(error);
+  });
+}
+
+const pickedHandle = async (handle: FileHandle): Promise<PickedFile> => {
+  const file = await handle.getFile();
+  const document = await webDocuments.keep(handle, file);
+  return { ...picked(file), ...(document ? { document } : {}) };
+};
 
 /** What pickDirectory makes of the files an <input webkitdirectory> returns. */
 export function directoryResult(files: File[], limit: number): PickDirectoryResult {
@@ -97,6 +135,10 @@ export const web = defineWebPlugin<FilePickerApi>({
       const o = checkObject(options ?? {});
       const types = checkTypes(o.types);
       const multiple = checkFlag(o.multiple, "multiple");
+      if (checkFlag(o.keep, "keep") && hasFileHandles())
+        return chooseHandles(types, multiple).then(async (handles) => ({
+          files: await Promise.all(handles.map(pickedHandle)),
+        }));
       return chooseFiles((input) => {
         if (types.length) input.accept = acceptAttribute(types);
         input.multiple = multiple;

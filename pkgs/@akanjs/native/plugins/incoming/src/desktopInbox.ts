@@ -6,6 +6,8 @@ export interface OpenedFile {
   path: string;
   name: string;
   mime: string;
+  /** Its id in the documents plugin. */
+  document?: string;
 }
 
 export interface OpenedItem {

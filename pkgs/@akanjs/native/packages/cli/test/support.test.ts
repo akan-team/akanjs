@@ -114,8 +114,8 @@ describe("what the page is told a phone can do (PL-4)", () => {
       const leaving: string[] = [];
       for (const plugin of plugins.filter(({ manifest }) => manifest.id !== "app"))
         if ((await hashes([plugin])).some((hash, index) => hash === without[index])) leaving.push(plugin.manifest.id);
-      expect(leaving).toEqual(["barcode"]);
-      expect(await hashes(only("barcode"))).toEqual(without);
+      expect(leaving.sort()).toEqual(["barcode", "documents"]);
+      for (const id of leaving) expect(await hashes(only(id)), id).toEqual(without);
     });
 
     test("counts again with a method that is not optional, or with an event", async () => {

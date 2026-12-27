@@ -2341,6 +2341,25 @@ describe("rscClient patch cache", () => {
     expect(requestsOf("/lsh/b")).toEqual([true, false]);
   });
 
+  test("a redirect a patch's stream carries while a pressed page loads is followed once that page is given up", async () => {
+    const redirect = lateRow("AKAN_REDIRECT;replace;307;%2Flgu%2Flogin");
+    const release = servedWithLateRows("lgu", [redirect], preStreamRedirectTo("/lgu/login"));
+    await navigate("/lgu/a");
+    await navigate("/lgu/b");
+    served.set("/lgu/slow", () => new Promise<Response>(() => undefined));
+    await act(async () => {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/lgu/slow");
+      release();
+      await sleep(20);
+    });
+    expect([shown(), requestsOf("/lgu/b")]).toEqual(["/lgu/b patched", [true]]);
+
+    await act(async () => PendingNavigation.entry()?.drop?.());
+    await waitFor(() => shown() === "/lgu/login");
+
+    expect(window.location.pathname).toBe("/lgu/login");
+  });
+
   test("a redirect a patch's stream carries after it was laid moves nothing while a document load takes over", async () => {
     const redirect = lateRow("AKAN_REDIRECT;replace;307;%2Fldf%2Flogin");
     const release = servedWithLateRows("ldf", [redirect], preStreamRedirectTo("/ldf/login"));

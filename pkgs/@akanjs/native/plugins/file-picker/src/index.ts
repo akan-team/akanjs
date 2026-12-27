@@ -13,6 +13,7 @@ import {
 } from "../../../packages/core/src/index.ts";
 import { markedOptions, restoreMark } from "../../../packages/core/src/restored.ts";
 import { useRestoreKey } from "../../../packages/react/src/index.ts";
+import type { ReadDocument } from "../../documents/src/common.ts";
 import { isFileRef } from "./common.ts";
 import { web } from "./web.ts";
 
@@ -22,6 +23,8 @@ export interface PickedFile extends FileRef {
   name: string;
   /** With forServer: what the app's server exchanges for the file's path (akanjs `NativeFile`). */
   grant?: string;
+  /** With `keep`: what `documents` saves the file by, and finds it by again. Left out where no app can keep it. */
+  document?: ReadDocument;
 }
 
 export interface DirectoryFile extends PickedFile {
@@ -43,6 +46,11 @@ export interface PickFilesOptions {
    * originals and each result carries a `grant`; nothing is copied, whatever the file's size.
    */
   forServer?: boolean;
+  /**
+   * The files stay the person's own, to be saved in place and opened again with the `documents` plugin, which the app
+   * has to have: each result carries a `document`. Default false: the page gets copies.
+   */
+  keep?: boolean;
   /** Names the call for takeRestored(), e.g. "contract". Default: the files are lost when Android ends the app. */
   restoreKey?: string;
 }

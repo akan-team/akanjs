@@ -11,6 +11,7 @@ import android.webkit.MimeTypeMap
 import com.akanjs.runtime.AkanNativeBase64
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativeFileRef
+import com.akanjs.runtime.AkanNativeKeptFiles
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeRestored
@@ -126,6 +127,7 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
     override fun pickFiles(args: FilePickerPickFilesOptions, reply: AkanNativeReply<FilePickerPickFilesResult>) = attempt(reply) {
         val filter = mimeFilter(types(args.types ?: emptyList()))
         val multiple = args.multiple ?: false
+        val keep = args.keep ?: false
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
         when {
             filter == null -> intent.type = "*/*"
@@ -134,13 +136,14 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
         }
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
         busy = true
-        context.startActivityForResult(restorable(FilePickerRestoredFilesMethod.PICK_FILES, args.restoreKey), intent) { code, data ->
+        context.startActivityForResult(restorable(FilePickerRestoredFilesMethod.PICK_FILES, args.restoreKey, keep = keep), intent) { code, data ->
             busy = false
             val uris = if (code == Activity.RESULT_OK) resultUris(data) else emptyList()
             if (uris.isEmpty()) return@startActivityForResult reply.resolve(FilePickerPickFilesResult(files = emptyList()))
+            val right = if (keep) Right(data) else null
             worker.execute {
                 try {
-                    val files = uris.map(::pickedFile)
+                    val files = uris.map { pickedFile(it, right) }
                     reply.resolve(FilePickerPickFilesResult(files = files))
                 } catch (e: Exception) {
                     Log.e("AkanNative", "file-picker: copying picked files failed", e)
@@ -150,7 +153,23 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
         }
     }
 
-    private fun pickedFile(uri: Uri): FilePickerPickedFile = queryName(uri).let { name -> FilePickerPickedFile(copy(uri, name, null), name = name) }
+    /** What the documents plugin keeps of an answer to `keep`, and for whom: a copy out of a cloud may take minutes. */
+    private class Right(answer: Intent?) {
+        private val flags = answer?.flags ?: 0
+        private val keeper = AkanNativeKeptFiles.keeper
+        private val account = keeper?.signedIn
+
+        fun keep(uri: Uri, copy: File, mime: String) = keeper?.keep(uri, flags, copy, mime, account)?.let {
+            FilePickerReadDocument(id = it.id, name = it.name, writable = it.writable, lasting = it.lasting, version = it.version)
+        }
+    }
+
+    private fun pickedFile(uri: Uri, right: Right?): FilePickerPickedFile {
+        val name = queryName(uri)
+        val ref = copy(uri, name, null)
+        val document = right?.let { context.file(ref.url)?.let { (copy, mime) -> it.keep(uri, copy, mime) } }
+        return FilePickerPickedFile(ref, name = name, document = document)
+    }
 
     private fun resultUris(data: Intent?): List<Uri> {
         if (data == null) return emptyList()
@@ -304,8 +323,8 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
     // ------------------------------------------------------------------ takeRestored
 
     /** What a call leaves with the dialog as its key, so that a new process can finish it (onRestoredActivityResult). */
-    private fun restorable(method: FilePickerRestoredFilesMethod, mark: String?, limit: Int? = null): String =
-        JSONObject().put("method", method.json).put("mark", mark).put("limit", limit).toString()
+    private fun restorable(method: FilePickerRestoredFilesMethod, mark: String?, limit: Int? = null, keep: Boolean = false): String =
+        JSONObject().put("method", method.json).put("mark", mark).put("limit", limit).put("keep", keep).toString()
 
     /** The app was ended behind the dialog: finish the call, for the page that comes to take it. */
     override fun onRestoredActivityResult(key: String, resultCode: Int, data: Intent?) {
@@ -317,10 +336,11 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
         }
         restored.expect(mark)
         if (resultCode != Activity.RESULT_OK) return restored.arrived(null)
+        val right = if (call.optBoolean("keep")) Right(data) else null
         worker.execute {
             val files = try {
                 if (call.optString("method") == FilePickerRestoredFilesMethod.PICK_DIRECTORY.json) data?.data?.let { restoredFolder(walk(it, call.getInt("limit"))) }
-                else restoredFiles(resultUris(data).map(::pickedFile))
+                else restoredFiles(resultUris(data).map { pickedFile(it, right) })
             } catch (e: Exception) {
                 Log.e("AkanNative", "file-picker: copying picked files failed", e)
                 null
@@ -331,7 +351,7 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
 
     private fun restoredFiles(files: List<FilePickerPickedFile>) =
         if (files.isEmpty()) null
-        else FilePickerRestoredFiles(method = FilePickerRestoredFilesMethod.PICK_FILES, files = files.map { FilePickerRestoredFile(url = it.url, mime = it.mime, size = it.size, name = it.name) })
+        else FilePickerRestoredFiles(method = FilePickerRestoredFilesMethod.PICK_FILES, files = files.map { FilePickerRestoredFile(url = it.url, mime = it.mime, size = it.size, name = it.name, document = it.document) })
 
     private fun restoredFolder(folder: FilePickerPickDirectoryResult) = FilePickerRestoredFiles(
         method = FilePickerRestoredFilesMethod.PICK_DIRECTORY,

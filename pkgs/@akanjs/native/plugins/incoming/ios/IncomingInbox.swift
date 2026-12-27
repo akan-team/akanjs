@@ -4,6 +4,13 @@ struct StoredFile {
     let file: URL
     let name: String
     let mime: String
+    /// Its id and version in the documents plugin.
+    var document: StoredDocument?
+}
+
+struct StoredDocument: Equatable {
+    let id: String
+    let version: String
 }
 
 struct StoredPart {
@@ -143,8 +150,9 @@ struct IncomingInbox {
     }
 
     /// Takes in a file the system opened the app with, as `mime`; nil: the app takes none like it. `account`: who was
-    /// signed in then, a file from iCloud may take minutes.
-    func open(_ url: URL, as mime: String?, for account: String?) throws {
+    /// signed in then, a file from iCloud may take minutes. `keep`: the documents plugin takes the sender's own file, whose
+    /// copy the page reads.
+    func open(_ url: URL, as mime: String?, for account: String?, keep: ((URL, _ copy: URL) -> StoredDocument?)? = nil) throws {
         let id = UUID().uuidString.lowercased()
         let folder = root.appendingPathComponent(Self.tmp + id, isDirectory: true)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -154,8 +162,10 @@ struct IncomingInbox {
             let ending = url.pathExtension.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8)
             let file = ending.isEmpty ? "0" : "0.\(ending)"
             do {
-                try take(url, to: folder.appendingPathComponent(file), within: room())
-                item["files"] = [["file": file, "name": name, "mime": mime]]
+                let kept = try take(url, to: folder.appendingPathComponent(file), within: room(), keep: keep)
+                var stored = ["file": file, "name": name, "mime": mime]
+                if let kept { stored.merge(["document": kept.id, "version": kept.version]) { $1 } }
+                item["files"] = [stored]
             } catch {
                 if Self.isHandedOver(url) { try? files.removeItem(at: url) }
                 item["skipped"] = [["name": name, "reason": Self.isFull(error) ? "size" : "unreadable"]]
@@ -169,11 +179,12 @@ struct IncomingInbox {
 
     //? iOS hands over the sender's own file, readable between these two calls, or a copy it puts into the app's
     //? Documents/Inbox, which only the app empties.
-    private func take(_ url: URL, to target: URL, within room: Int64) throws {
+    private func take(_ url: URL, to target: URL, within room: Int64, keep: ((URL, URL) -> StoredDocument?)?) throws -> StoredDocument? {
         let fits = { (file: URL) in if Self.size(file) > room { throw CocoaError(.fileWriteOutOfSpace) } }
         if Self.isHandedOver(url) {
             try fits(url)
-            return try files.moveItem(at: url, to: target)
+            try files.moveItem(at: url, to: target)
+            return nil
         }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -186,6 +197,7 @@ struct IncomingInbox {
             } catch { failure = error }
         }
         if let error = failure ?? refused { throw error }
+        return keep?(url, target)
     }
 
     private static func isHandedOver(_ url: URL) -> Bool {
@@ -234,7 +246,8 @@ struct IncomingInbox {
             url: item["url"] as? String,
             files: files.compactMap { file in
                 guard let path = file["file"], let name = file["name"], let mime = file["mime"] else { return nil }
-                return StoredFile(file: folder.appendingPathComponent(path), name: name, mime: mime)
+                let document = file["document"].flatMap { id in file["version"].map { StoredDocument(id: id, version: $0) } }
+                return StoredFile(file: folder.appendingPathComponent(path), name: name, mime: mime, document: document)
             },
             skipped: skipped.compactMap { part in
                 guard let name = part["name"], let reason = part["reason"] else { return nil }

@@ -11,11 +11,19 @@ let page = new EventTarget();
 const original = globalThis.window;
 const inbox = { arrived: 0, calls: [] as string[] };
 
-const install = ({ incomingPage, supported = true }: { incomingPage?: string; supported?: boolean }) => {
+interface Installed {
+  incomingPage?: string;
+  supported?: boolean;
+  /** A desktop app instead of a phone's, in its own window or in one beside it. */
+  desktop?: "main" | "companion";
+}
+
+const install = ({ incomingPage, supported = true, desktop }: Installed) => {
   host = installMockHost({
-    platform: "android",
+    platform: desktop ? "linux" : "android",
     plugins: supported
       ? {
+          ...(desktop ? { window: { methods: { list: () => [{ id: 1, auxiliary: desktop === "companion" }] } } } : {}),
           incoming: {
             methods: {
               list: () => ({ items: [], receiving: 0 }),
@@ -83,6 +91,23 @@ describe("NativeIncoming", () => {
     await until(() => opened.length > 1);
     expect(takes()).toBe(3);
     expect(opened).toEqual(["/incoming", "/incoming"]);
+    stop();
+  });
+
+  test("a file opened with a desktop app opens the page too, in the app's own window alone", async () => {
+    install({ incomingPage: "/incoming", desktop: "companion" });
+    inbox.arrived = 1;
+    const beside = await listen();
+    await until(() => host?.requests.some(({ method }) => method === "list") ?? false);
+    host?.emit("incoming", "changed", {});
+    await until(() => (host?.requests.filter(({ method }) => method === "list").length ?? 0) > 1);
+    beside.stop();
+    expect([takes(), beside.opened]).toEqual([0, []]);
+    host?.uninstall();
+    install({ incomingPage: "/incoming", desktop: "main" });
+    const { opened, stop } = await listen();
+    await until(() => opened.length === 1);
+    expect(opened).toEqual(["/incoming"]);
     stop();
   });
 

@@ -332,6 +332,14 @@ export const useTicketScan = () => {
                 desc: l.trans({ en: "The windows to open and save a file.", ko: "파일 열기·저장 창입니다." }),
               },
               {
+                id: "documents",
+                name: l.trans({ en: "Documents", ko: "원본 파일" }),
+                desc: l.trans({
+                  en: "Saves into the person's own file.",
+                  ko: "사용자의 원본 파일에 저장합니다.",
+                }),
+              },
+              {
                 id: "transfers",
                 name: l.trans({ en: "Transfers", ko: "파일 전송" }),
                 desc: l.trans({

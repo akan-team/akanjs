@@ -84,6 +84,7 @@ export class RscMove {
     caches.prefetches.prune();
     this.#navId = requests.supersedeForMove();
     this.#signal = requests.signalOf(this.#navId, target);
+    if (!options.traversal && PendingNavigation.entry()?.traversal) entries.traversalCut();
     const shownHref = RscMoveLine.shownHref(entries.renderedHref);
     this.#pending = beginMove(target, shownHref, options, () => navigation.keepPage());
     this.#line = new RscMoveLine(this.#pending, { scroll, retry, isCurrent: () => this.#isCurrent() });
@@ -97,19 +98,17 @@ export class RscMove {
   }
 
   async #run() {
-    const { caches, screen } = this.#navigation;
+    const { caches } = this.#navigation;
     try {
       this.#kept = caches.keptHrefOf(this.#target, this.#options.rendered);
       const replayed = caches.replayedPageOf(this.#kept, this.#options);
       if (!replayed && this.#laysKeptPatch()) return;
-      const page = replayed ? { node: replayed, fromCache: true, isReplay: true } : await this.#askedPage();
+      const kept = replayed && (await this.#readied({ node: replayed, fromCache: true, isReplay: true }));
+      if (!this.#isCurrent()) return;
+      //? A redirect that came meanwhile has let go of the kept page, with nobody on it to be sent on.
+      const page = kept && caches.keeps(kept.node) ? kept : await this.#askedPage();
       if (!page) return;
-      const { node, notFound } = page;
-      this.#watchRender(node);
-      // Awaited before committing so use() never suspends the root transition (see trackRscThenable).
-      await node.thenable;
-      if (!notFound && mountsNewRouteLevels(screen.frame?.routerState ?? null, node.routerState))
-        await settledOrAfter(node.streamed, NEW_ROUTE_LEVEL_WAIT_MS);
+      if (page !== kept) await this.#readied(page);
       //? Nothing awaited from here to `#end`: a move started in between would cut the stream of the page just laid.
       this.#lay(page);
     } catch (error) {
@@ -117,6 +116,16 @@ export class RscMove {
     } finally {
       this.#end();
     }
+  }
+
+  async #readied(page: MovePage): Promise<MovePage> {
+    const { node, notFound } = page;
+    this.#watchRender(node);
+    // Awaited before committing so use() never suspends the root transition (see trackRscThenable).
+    await node.thenable;
+    if (!notFound && mountsNewRouteLevels(this.#navigation.screen.frame?.routerState ?? null, node.routerState))
+      await settledOrAfter(node.streamed, NEW_ROUTE_LEVEL_WAIT_MS);
+    return page;
   }
 
   #laysKeptPatch(): boolean {
@@ -246,12 +255,16 @@ export class RscMove {
       throw error;
     }
     this.#endsPending = false;
+    this.#navigation.parked.ended(this.#navId);
     if (RscDocumentLoad.start(this.#target, this.#options.replace, error)) this.#navigation.keepAskedPage();
   }
 
   #end() {
     this.#navigation.requests.settle(this.#navId);
-    if (this.#endsPending) RscMoveLine.endedWithoutPage(this.#pending);
+    if (this.#endsPending) {
+      RscMoveLine.endedWithoutPage(this.#pending);
+      if (!this.#options.traversal && this.#isCurrent()) this.#navigation.openAddress();
+    }
     if (!this.#replay || !this.#isCurrent()) return;
     if (this.#isBaseOutdated || this.#navigation.caches.isOutdated(this.#replay))
       void globalThis.__AKAN_RSC_REFRESH__?.({ replayed: true });
