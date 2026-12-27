@@ -1256,6 +1256,13 @@ export default page()
           ko: "`spans.2.from`처럼 위치를 알려 주는 400으로 실패합니다. 날짜, 밀리초, 날짜를 나타내는 문자열 중 하나를 넘깁니다.",
         }),
       },
+      {
+        name: l.trans({ en: "A secret field read from latestPer", ko: "latestPer에서 읽던 secret 필드" }),
+        desc: l.trans({
+          en: "`latestPer` answers the fields that `find` answers. Read the field with `find(query, { select: { token: true } })`.",
+          ko: "`latestPer`는 `find`가 답하는 필드를 답합니다. 그 필드는 `find(query, { select: { token: true } })`로 읽습니다.",
+        }),
+      },
     ];
 
     const besideRows = [

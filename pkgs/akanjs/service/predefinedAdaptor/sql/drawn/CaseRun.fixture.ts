@@ -89,11 +89,7 @@ export class CaseRun {
     if (step.do === "latestPer") {
       const { query, by, at } = step;
       const docs = await this.#answered(step, () => store.latestPer(this.#of(query), { by, ...(at ? { at } : {}) }));
-      const names = Object.keys(this.#case.fields).filter((name) => !this.#case.fields[name]?.secret);
-      const held = docs.map((doc: object) =>
-        Object.fromEntries(Object.entries(doc).filter(([name]) => !this.#case.fields[name]?.secret)),
-      );
-      return this.#compareDocs(step, "latestPer", held, this.#reference.latestPer(query, by, at), names);
+      return this.#compareDocs(step, "latestPer", docs, this.#reference.latestPer(query, by, at));
     }
     if (step.do === "transaction") return await this.#transaction(store, step);
     const actual = await outcomeOf(() => this.#write(store, step));
