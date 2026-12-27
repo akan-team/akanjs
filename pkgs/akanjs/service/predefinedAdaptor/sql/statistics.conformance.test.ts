@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
@@ -177,6 +177,39 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     const added = (await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_code");
     expect(added?.stat).toBe("4000 736 1 share=100");
     expect(await planOf(() => store.find({}, { limit: 20 }))).toContain("statRow_removedAt_createdAt");
+  });
+
+  test("a server beside a new release never sees the index that one adds without its statistics", async () => {
+    const store = await openStore(() => false);
+    const [page] = await sentQueries(driver, () => store.find({}, { limit: 20 }));
+    const database = driver.database as SqliteDatabase;
+    const beside = new Database(database.config.filePath, { readonly: true, strict: true });
+    const rowsOf = (sql: string) => {
+      const statement = beside.prepare(sql);
+      const rows = statement.values(...((page?.params ?? []) as SQLQueryBindings[]));
+      statement.finalize();
+      return rows;
+    };
+    const planBeside = () => {
+      //? A connection sees that the schema changed when it runs a statement, not when it explains one.
+      rowsOf(`${page?.sql}`);
+      return String(rowsOf(`EXPLAIN QUERY PLAN ${page?.sql}`).at(0)?.at(3));
+    };
+    expect(planBeside()).toContain("statRow_removedAt_createdAt");
+    const plans: string[] = [];
+    const lockSchema = database.lockSchema.bind(database);
+    const spy = spyOn(database, "lockSchema").mockImplementation(async (change) => {
+      const changed = await lockSchema(change);
+      plans.push(planBeside());
+      return changed;
+    });
+    await bootOn(driver, schemaOf().index({ removedAt: 1, code: 1 }));
+    await bootOn(driver, schemaOf().index({ phase: 1, code: 1 }));
+    spy.mockRestore();
+    plans.push(planBeside());
+    beside.close();
+    expect(plans.length).toBeGreaterThan(2);
+    for (const plan of plans) expect(plan).toContain("statRow_removedAt_createdAt");
   });
 
   test("a boot asks for the statistics of one table at a time, never with the indexes of all of them", async () => {

@@ -100,7 +100,21 @@ const renderHeadSnapshot = (snapshot: AkanHeadSnapshotV1): ReactNode =>
 
 //? Rendered by React rather than written into the DOM: React owns these hoisted tags, so a node swapped behind its
 //? back is one the next full commit updates or removes while detached, leaving the old page's head on screen.
-export function AkanRouteHead({ layouts, page }: { layouts: AkanHeadSnapshotV1; page: AkanHeadSnapshotV1 }): ReactNode {
+export function AkanRouteHead({
+  layouts,
+  page,
+  children,
+}: {
+  layouts: AkanHeadSnapshotV1;
+  page: AkanHeadSnapshotV1;
+  /** The scripts and styles of the page's own head, which go with it. */
+  children?: ReactNode;
+}): ReactNode {
   const patch = useTransitionStore(subscribeRouteHead, readRscRoutePatch);
-  return renderHeadSnapshot(RouteHead.mergeSnapshots([layouts.nodes, (patch?.head ?? page).nodes]));
+  return (
+    <>
+      {renderHeadSnapshot(RouteHead.mergeSnapshots([layouts.nodes, (patch?.head ?? page).nodes]))}
+      {patch ? null : children}
+    </>
+  );
 }
