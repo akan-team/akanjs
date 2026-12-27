@@ -1652,6 +1652,7 @@ export declare class PostgresDialect implements SqlDialect {
     sumOf(path: ModelPathRef): string;
     numberOf(path: ModelPathRef): string;
     projectExpr(path: ModelPathRef): string;
+    docWithout(fields: readonly string[]): string;
     decodeProjected(value: unknown): any;
     eq(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
     ne(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
@@ -2100,6 +2101,7 @@ export interface SqlDialect {
     indexedSum?(path: ModelPathRef): IndexedSum;
     numberOf?(path: ModelPathRef): string;
     projectExpr(path: ModelPathRef): string;
+    docWithout(fields: readonly string[]): string;
     decodeProjected(value: unknown): unknown;
     packExpr?(paths: readonly string[]): string;
     eq(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
@@ -2278,6 +2280,7 @@ export declare class SqliteDialect implements SqlDialect {
     indexedSum(path: ModelPathRef): IndexedSum;
     numberOf(path: ModelPathRef): string;
     projectExpr(path: ModelPathRef): string;
+    docWithout(fields: readonly string[]): string;
     decodeProjected(value: unknown): any;
     packExpr(paths: readonly string[]): string;
     eq(path: ModelPathRef, value: unknown): SqlFrag;
@@ -2906,6 +2909,7 @@ interface CompiledQuery {
     joins: SearchJoin[];
     memberTests: string[];
     raws: string[];
+    matchesNone: boolean;
 }
 
 interface ConcurrentIndexBuild {
@@ -3330,6 +3334,7 @@ declare class QueryCompiler {
         unindexed?: ReadonlySet<string>;
     }): CompiledQuery;
     orderBy(sort?: Record<string, -1 | 1>): string;
+    static termsOf(sort: Record<string, -1 | 1>): SortTerms;
     termsBy(terms: SortTerms): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;

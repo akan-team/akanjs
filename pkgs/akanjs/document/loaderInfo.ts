@@ -41,6 +41,8 @@ export class LoaderInfo<Doc = any, Key extends keyof Doc = keyof Doc, QueryArg =
   }
 }
 
+type ElementOf<Value> = Value extends readonly (infer Element)[] ? Element : Value;
+
 export const makeLoaderBuilder = <Doc>() => ({
   byField: <Key extends keyof Doc & string>(
     fieldName: Key,
@@ -51,7 +53,7 @@ export const makeLoaderBuilder = <Doc>() => ({
     fieldName: Key,
     defaultQuery: QueryOf<unknown> = {},
     option: LoaderOption = {},
-  ) => new LoaderInfo<Doc, Key>("arrayField", fieldName, defaultQuery, option),
+  ) => new LoaderInfo<Doc, Key, ElementOf<Doc[Key]>>("arrayField", fieldName, defaultQuery, option),
   byQuery: <Key extends keyof Doc & string>(
     queryKeys: readonly Key[],
     defaultQuery: QueryOf<unknown> = {},

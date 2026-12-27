@@ -1285,6 +1285,13 @@ export default page()
         }),
       },
       {
+        name: "byArrayField",
+        desc: l.trans({
+          en: 'The key of its loader is one element, as it always matched: `load("poetry")`, not `load(["poetry"])`.',
+          ko: '로더의 키는 늘 비교하던 대로 요소 하나입니다. `load(["poetry"])`가 아니라 `load("poetry")`입니다.',
+        }),
+      },
+      {
         name: l.trans({ en: "A write that gives a date field no date", ko: "날짜 필드에 날짜가 아닌 값을 쓰는 코드" }),
         desc: l.trans({
           en: "Fails with a 400 that names the place, like `spans.2.from`. Give a date, its milliseconds or a text that names it.",

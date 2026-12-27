@@ -1,4 +1,5 @@
 import {
+  baseDocumentColumns,
   type DocumentQuery,
   documentQueryHelper,
   type DocumentScopeOptions,
@@ -8,13 +9,15 @@ import {
 import { DocumentStoreError } from "../../documentStoreError";
 import { PLANNED_PER_RUN } from "./driver/postgres";
 import { FilterParts } from "./FilterParts";
+import type { SortTerms } from "./IndexOrder";
 import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
-import { ListRoutes, type Routes } from "./ListRoutes";
+import { type IndexRoute, ListRoutes, type Routes } from "./ListRoutes";
+import { ListWays } from "./ListWays";
 import type { FoundMatches, FoundRows } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
 import { NewestMatches } from "./NewestMatches";
-import type { QueryCompiler } from "./QueryCompiler";
+import { QueryCompiler } from "./QueryCompiler";
 import { SearchRace } from "./SearchRace";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
@@ -57,6 +60,7 @@ export class QueryScope {
   readonly #leadingNulls: LeadingNulls | null;
   readonly #listRoutes: ListRoutes | null;
   readonly #wholeRead: WholeRead | null;
+  readonly #ways = new ListWays();
 
   constructor({
     table,
@@ -85,7 +89,7 @@ export class QueryScope {
   }
 
   listQuery(query: DocumentQuery | undefined, options: FindManyOptions, operation = "find") {
-    const { where, params, joins, raws } = this.safeQuery(query, operation, options);
+    const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, options);
     const limitValue = Number(options.limit ?? 0);
     const skipValue = Number(options.skip ?? 0);
     const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#pageOrder(query, options, joins)}`;
@@ -95,9 +99,9 @@ export class QueryScope {
     const each = options.sample || joins.length ? null : this.#eachValuePage(query, options, operation);
     if (each)
       return {
+        matchesNone,
         race: null,
         deep: null,
-        star: "*",
         tail: `${each.sql} ${order}${page.sql}`,
         args: [...each.params, ...page.params],
       };
@@ -117,10 +121,9 @@ export class QueryScope {
       });
     };
     return {
-      race: raws.length ? null : raceOf(),
+      matchesNone,
+      race: raws.length || matchesNone ? null : raceOf(),
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
-      // A bare `*` would drag the join subquery's `rid`/`score` into the row.
-      star: joins.length ? `${quoteIdent(this.#table)}.*` : "*",
       tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(joins)} WHERE ${where} ${order}${page.sql}`,
       args: [...this.joinParams(joins), ...params, ...page.params],
     };
@@ -178,13 +181,25 @@ export class QueryScope {
       this.#listRoutes?.of(query, keys) ??
       (this.#dialect.name === "postgres" ? this.#listRoutes?.unserved(query, keys) : null);
     if (!routes) return null;
-    const race = { table: this.#table, routes, rows: limit && limit + skip };
     const page = this.#page(limit, skip);
-    const order = this.#compiler.orderBy(keys);
+    const terms = QueryCompiler.termsOf(keys);
+    const order = this.#compiler.termsBy(terms);
     const table = quoteIdent(this.#table);
     const readBy = ({ sql, params }: SqlFrag, by = order, from: SqlFrag = { sql: table, params: [] }) => ({
       tail: `FROM ${from.sql} WHERE ${sql} ORDER BY ${by}${page.sql}`,
       args: [...from.params, ...params, ...page.params],
+    });
+    const race = (sorted: SortTerms) => ({
+      table: this.#table,
+      routes,
+      rows: limit && limit + skip,
+      ways: this.#ways,
+      filter: this.#filterOf(query),
+      order: this.#compiler.termsBy(sorted),
+      within: ({ held, rest }: IndexRoute, reach: number) => {
+        const { walked, by } = this.#firstOf(held, sorted, reach);
+        return { ...readBy(this.#filterOf(rest), by, { sql: walked, params: held.params }), rows: limit };
+      },
     });
     if (this.#dialect.name === "postgres") {
       //? Postgres walks along the sort only for one that names `removedAt`.
@@ -192,10 +207,9 @@ export class QueryScope {
       const isServed = !limit || limit + skip > QueryScope.#ledRows || others.some(({ isExact }) => isExact);
       const lead = this.#leadingNulls?.of({}, keys);
       if (isServed || !lead || this.#leadingNulls?.of(query, keys)) return null;
-      const led = this.#ledBy(lead, keys);
-      const filter = this.#filterOf(query);
+      const { filter, order: led, ...asked } = race([...Object.entries(lead), ...terms]);
       return new ListRace({
-        ...race,
+        ...asked,
         filter,
         order: led,
         looksOnce: QueryScope.#ledRows * QueryScope.#passedPerLed,
@@ -209,9 +223,7 @@ export class QueryScope {
     }
     const contested = QueryScope.#pathsOf(routes);
     return new ListRace({
-      ...race,
-      filter: this.#filterOf(query),
-      order,
+      ...race(terms),
       walk: ({ paths, known }) => {
         const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(paths) });
         return readBy({ sql: known ? `${known} AND ${sql}` : sql, params });
@@ -228,6 +240,17 @@ export class QueryScope {
         });
       },
     });
+  }
+
+  /** The first `reach` rows of an index in the order of its sort, and that order for a read of them. */
+  #firstOf({ sql }: SqlFrag, terms: SortTerms, reach: number) {
+    //? Neither database sees that a path into the document of such a row is what the rows are in the order of.
+    const keys = terms.map(([path], idx) => (baseDocumentColumns.has(path) ? null : quoteIdent(`_key${idx}`)));
+    const named = keys.flatMap((key, idx) => (key ? [`, ${this.#compiler.fieldExpr(terms[idx][0])} AS ${key}`] : []));
+    return {
+      walked: `(SELECT *${named.join("")} FROM ${quoteIdent(this.#table)} WHERE ${sql} ORDER BY ${this.#compiler.termsBy(terms)} LIMIT ${reach}) AS "walk"`,
+      by: terms.map(([path, way], idx) => this.#dialect.orderTerm(keys[idx] ?? quoteIdent(path), way)).join(", "),
+    };
   }
 
   /** How to read a page of a text search in the order of a sort that an index gives; null for any other. */

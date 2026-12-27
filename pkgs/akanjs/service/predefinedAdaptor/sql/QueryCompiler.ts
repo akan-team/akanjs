@@ -30,7 +30,16 @@ import type {
   SqlDialect,
   SqlFrag,
 } from "./types";
-import { BASE_COLUMN_LEAF, halvedSql, holdsObject, isJsonRecord, isUnstorable, joinedSql, quoteIdent } from "./values";
+import {
+  BASE_COLUMN_LEAF,
+  halvedSql,
+  holdsObject,
+  isJsonRecord,
+  isUnstorable,
+  joinedSql,
+  NO_ROW,
+  quoteIdent,
+} from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
 
@@ -77,9 +86,9 @@ export class QueryCompiler {
     const memberTests: string[] = [];
     const raws: string[] = [];
     if (!query || (typeof query === "object" && !Array.isArray(query) && Object.keys(query).length === 0)) {
-      return { where: "1 = 1", params: [], joins, memberTests, raws };
+      return { where: "1 = 1", params: [], joins, memberTests, raws, matchesNone: false };
     }
-    const compiled = this.compileNode(query, {
+    const ctx: CompileContext = {
       joins,
       memberTests,
       raws,
@@ -87,16 +96,22 @@ export class QueryCompiler {
       writtenLists,
       unindexed,
       root: query,
-    });
-    return { where: compiled.sql || "1 = 1", params: compiled.params, joins, memberTests, raws };
+      matchesNone: false,
+    };
+    const { sql, params } = this.compileNode(query, ctx);
+    return { where: sql || "1 = 1", params, joins, memberTests, raws, matchesNone: ctx.matchesNone };
   }
 
   // Rows the keys tie on would come back in plan order, which varies per query: a row repeats or vanishes across
   // `loadMore` pages, and a live client has no order to reproduce. `id` last, in the last key's direction, settles it.
   orderBy(sort: Record<string, 1 | -1> = { createdAt: -1 }) {
+    return this.termsBy(QueryCompiler.termsOf(sort));
+  }
+
+  /** The keys of a sort, the id last where it names none: rows of one time stay in one order. */
+  static termsOf(sort: Record<string, 1 | -1>): SortTerms {
     const terms = Object.entries(sort);
-    if (!terms.some(([path]) => path === "id")) terms.push(["id", terms.at(-1)?.[1] ?? -1]);
-    return this.termsBy(terms);
+    return "id" in sort ? terms : [...terms, ["id", terms.at(-1)?.[1] ?? -1]];
   }
 
   /** An order by these keys alone, as that of an index is. */
@@ -171,7 +186,10 @@ export class QueryCompiler {
           );
         const found = this.#searchRows(query, ctx.root);
         // Blank input matches nothing: an unscoped fallthrough would turn a search endpoint into a full listing.
-        if (!found) return { sql: "0 = 1", params: [] };
+        if (!found) {
+          ctx.matchesNone = true;
+          return { sql: NO_ROW, params: [] };
+        }
         // Only the first gives the order.
         if (ctx.joins.length)
           return {
@@ -203,6 +221,7 @@ export class QueryCompiler {
       if (value === undefined)
         throw new DocumentStoreError("invalidQuery", `Undefined query value is not allowed: ${path}`);
       const part = this.compileField(path, value, ctx);
+      if (ctx.conjunctive && part.sql === NO_ROW) ctx.matchesNone = true;
       if (!ctx.unindexed?.has(path)) return [part];
       const expr = this.fieldExpr(path);
       return [{ ...part, sql: part.sql.replaceAll(expr, () => QueryCompiler.#unindexed(path, expr)) }];
@@ -282,7 +301,7 @@ export class QueryCompiler {
       if (!ctx.writtenLists) this.listEquals.tell(path, value);
       switch (value.op) {
         case "eq":
-          return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.eq(at, value.value, kind);
+          return isUnstorable(value.value) ? { sql: NO_ROW, params: [] } : leaf.eq(at, value.value, kind);
         case "ne":
           return leaf.ne(at, isUnstorable(value.value) ? null : value.value, kind);
         case "oneOf":
@@ -320,7 +339,7 @@ export class QueryCompiler {
         case "has":
           return this.#arrayHas(leaf, path, value.value, ctx);
         case "contains":
-          return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.contains(at, value.value);
+          return isUnstorable(value.value) ? { sql: NO_ROW, params: [] } : leaf.contains(at, value.value);
       }
     }
     const shorthand = operatorShorthandOf(value);
@@ -339,7 +358,7 @@ export class QueryCompiler {
     this.#assertNoList(path, value, field);
     this.#assertNoWholeObject(path, value, ctx);
     if (field?.isArray && !Array.isArray(value)) return this.#arrayHas(leaf, path, value, ctx);
-    return isUnstorable(value) ? { sql: "0 = 1", params: [] } : leaf.eq(at, value, kind);
+    return isUnstorable(value) ? { sql: NO_ROW, params: [] } : leaf.eq(at, value, kind);
   }
 
   //? Both read as NULL or as a whole list in SQL, so they match no row, and the opposite condition every row.
@@ -426,7 +445,7 @@ export class QueryCompiler {
   #arrayHas(leaf: QueryLeafOps, path: string, value: unknown, ctx: CompileContext) {
     //? No element equals a null, which on Postgres a stored one would: `@>` compares it as a value.
     const items = Array.isArray(value) ? value : [value];
-    if (isUnstorable(value) || items.some(isNoValue)) return { sql: "0 = 1", params: [] };
+    if (isUnstorable(value) || items.some(isNoValue)) return { sql: NO_ROW, params: [] };
     if (!ctx.memberTests.includes(path)) ctx.memberTests.push(path);
     return leaf.arrayHas(this.placeOf(path), value);
   }

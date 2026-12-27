@@ -387,6 +387,8 @@ export interface CompiledQuery {
   memberTests: string[];
   /** Its `q.raw()` fragments, which may read the clock: its answer can change with nothing written. */
   raws: string[];
+  /** Whether no row can meet it, whatever is stored, as with a list of no values. */
+  matchesNone: boolean;
 }
 
 export interface AggregateSql extends SqlFrag {
@@ -394,6 +396,8 @@ export interface AggregateSql extends SqlFrag {
   isSteady: boolean;
   /** The same numbers from an index that holds the added field; its row says in `exact` whether they are. */
   indexed?: IndexedAggregate;
+  /** Whether it adds up no row, whatever is stored. */
+  matchesNone?: boolean;
 }
 
 export interface IndexedAggregate extends SqlFrag {
@@ -419,6 +423,8 @@ export interface CompileContext {
   writtenLists: boolean;
   /** The paths whose conditions SQLite must not choose an index by. */
   unindexed?: ReadonlySet<string>;
+  /** Whether a condition every match has to meet is one no row does. */
+  matchesNone: boolean;
 }
 
 /**
@@ -466,6 +472,8 @@ export interface SqlDialect {
   /** The stored number at `path`, NULL for any other value; absent where rows cannot be grouped. */
   numberOf?(path: ModelPathRef): string;
   projectExpr(path: ModelPathRef): string;
+  /** The stored document as JSON, without these fields of it. */
+  docWithout(fields: readonly string[]): string;
   decodeProjected(value: unknown): unknown;
   /** The stored values at `paths` as one JSON array, a missing one `null`; absent where a list always reads documents. */
   packExpr?(paths: readonly string[]): string;

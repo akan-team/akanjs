@@ -22,7 +22,7 @@ import type {
   SqliteDocumentRow,
   TransferRow,
 } from "./types";
-import { decodeDateValue, quoteIdent } from "./values";
+import { decodeDateValue, quoteIdent, WHOLE_ROW } from "./values";
 
 export interface DocumentReaderOptions {
   owner: DocumentDatabaseOwner;
@@ -70,25 +70,25 @@ export class DocumentReader {
 
   async find(query: DocumentQuery | undefined, options: FindManyOptions) {
     const list = await this.#listOf(query, options);
-    const projection = this.#codec.resolveProjection(options.select);
-    if (projection) {
-      const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
+    const columns = this.#codec.projectionOf(options.select);
+    if (columns) {
+      const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(columns.sql, list);
       return this.#lists.map(rows, (row) =>
         this.#rows.readAs(
           this.#rows.withStoredRow(
-            this.#store.hydrate(this.#codec.fromProjectedRow(row, projection), undefined, { track: false }),
-            { row, fields: projection },
+            this.#store.hydrate(this.#codec.fromProjectedRow(row, columns), undefined, { track: false }),
+            { row, columns },
           ),
           row,
         ),
       );
     }
-    return this.#documentsOf(await this.#lists.read<SqliteDocumentRow>(list.star, list));
+    return this.#documentsOf(await this.#lists.read<SqliteDocumentRow>(WHOLE_ROW, list));
   }
 
   async #listOf(query: DocumentQuery | undefined, options: FindManyOptions, operation?: string) {
     const list = this.#scope.listQuery(query, options, operation);
-    const found = await this.#members.list(query, options);
+    const found = list.matchesNone ? null : await this.#members.list(query, options);
     return found ? { ...list, ...found, race: null, deep: null } : list;
   }
 
@@ -114,7 +114,7 @@ export class DocumentReader {
 
   async findIds(query: DocumentQuery | undefined, options: Omit<FindManyOptions, "select">) {
     const list = await this.#listOf(query, options, "findIds");
-    const rows = await this.#lists.read<{ id: string }>(`${quoteIdent(this.#store.table)}."id"`, list);
+    const rows = await this.#lists.read<{ id: string }>(quoteIdent("id"), list);
     return rows.map((row) => row.id);
   }
 
@@ -122,7 +122,7 @@ export class DocumentReader {
     const rows = await this.#owner
       .getConnection()
       .prepare(
-        `SELECT "id", "createdAt", "updatedAt", "removedAt", "_doc" FROM ${quoteIdent(this.#store.table)} WHERE "id" > ? ORDER BY "id" LIMIT ${Math.trunc(limit)}`,
+        `SELECT ${WHOLE_ROW} FROM ${quoteIdent(this.#store.table)} WHERE "id" > ? ORDER BY "id" LIMIT ${Math.trunc(limit)}`,
       )
       .all<SqliteDocumentRow>(after);
     const epoch = (value: unknown) => decodeDateValue(value)?.valueOf() ?? null;
@@ -185,12 +185,14 @@ export class DocumentReader {
   }
 
   async group(query: DocumentQuery | undefined, options: GroupOptions) {
-    const { sql, params, rowOf } = this.#groups.group(query, options, await this.#members.matches(query));
-    return (await this.#statements.of(sql).all(...params)).map(rowOf);
+    const grouped = this.#groups.group(query, options, await this.#members.matches(query));
+    if (!grouped) return [];
+    return (await this.#statements.of(grouped.sql).all(...grouped.params)).map(grouped.rowOf);
   }
 
   async latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
-    const { sql, params } = this.#groups.latestPer(query, options);
-    return this.#documentsOf(await this.#statements.of(sql).all<SqliteDocumentRow>(...params));
+    const latest = this.#groups.latestPer(query, options);
+    if (!latest) return [];
+    return this.#documentsOf(await this.#statements.of(latest.sql).all<SqliteDocumentRow>(...latest.params));
   }
 }

@@ -15,7 +15,7 @@ import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../tes
 import { ListRace } from "./ListRace";
 import { otherValuesOf } from "./otherValues";
 import { QueryScope } from "./QueryScope";
-import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
+import { firstSent, queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { FindManyOptions } from "./types";
 
@@ -336,7 +336,7 @@ const describeDriver = (kind: SqlDriverKind) => {
           [{ org: "late", level: q.ne(0) }, "byOrgLevelDown"],
           [{ org: "late", level: q.gt(0) }, "byOrgLevelDown"],
         ] as const) {
-          const [look] = await sentQueries(driver, async () => await store.find(query, { sort: latest, limit: 20 }));
+          const [look] = await firstSent(driver, async () => await store.find(query, { sort: latest, limit: 20 }));
           const explained = driver.database.getConnection().prepare(`EXPLAIN ${look.sql}`);
           const plan = (await explained.all(...look.params)).map((row) => String(row["QUERY PLAN"])).join("\n");
           expect([query, plan]).toEqual([query, expect.not.stringMatching(/Seq Scan|Sort|Bitmap/)]);

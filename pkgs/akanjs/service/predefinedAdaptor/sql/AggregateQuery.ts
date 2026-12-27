@@ -126,6 +126,7 @@ export class AggregateQuery {
       sql: `SELECT ${select.join(", ")}${from}`,
       params: [...columns, ...exact, ...(rows ? [rows] : [])].flatMap(({ params }) => params),
       isSteady: columns.every((column) => column.isSteady),
+      matchesNone: columns.every((column) => column.matchesNone),
       reads: [
         ...(shared.length ? [`SELECT ${shared.join(", ")}${from}`] : []),
         ...columns.flatMap(({ read }) => read ?? []),
@@ -144,7 +145,15 @@ export class AggregateQuery {
     if (!field.condition) {
       const isCount = field.sum === undefined && !readsDocuments;
       const rows = isCount ? this.#counted(query, options) : this.#rows(query, operation, options);
-      return { sql: aggregate, params: [], isSteady: rows.isSteady, rows, exact: this.#exactOf(field, rows, options) };
+      const { isSteady, matchesNone } = rows;
+      return {
+        sql: aggregate,
+        params: [],
+        isSteady,
+        matchesNone,
+        rows,
+        exact: this.#exactOf(field, rows, options),
+      };
     }
     const rows = this.#rows(documentQueryHelper.all(query ?? {}, field.condition), operation, options);
     const condition = this.#compiler.compile(field.condition);
@@ -177,7 +186,7 @@ export class AggregateQuery {
     options: AggregateOptions = {},
     isSearch = false,
   ): AggregateSql {
-    const { where, params, joins, raws } = this.#scope.safeQuery(query, operation, {
+    const { where, params, joins, raws, matchesNone } = this.#scope.safeQuery(query, operation, {
       ...options,
       isWhole: !options.isIndexed,
     });
@@ -187,6 +196,7 @@ export class AggregateQuery {
       sql: `FROM ${quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
       params: [...this.#scope.joinParams(joins), ...params],
       isSteady: QueryScope.isSteady(raws),
+      matchesNone,
     };
   }
 }

@@ -112,6 +112,9 @@ export class PostgresDialect implements SqlDialect {
   projectExpr(path: ModelPathRef) {
     return this.#jsonb(path);
   }
+  docWithout(fields: readonly string[]) {
+    return `(${this.docColumn()} - ARRAY[${fields.map((field) => `'${field.replaceAll("'", "''")}'`).join(", ")}]::text[])`;
+  }
   // jsonb arrives as its text (`PostgresDatabase` parses it no further), so a stored string stays a string.
   decodeProjected(value: unknown) {
     return typeof value === "string" ? JSON.parse(value) : value;
