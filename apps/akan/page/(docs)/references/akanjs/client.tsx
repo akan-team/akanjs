@@ -3209,6 +3209,26 @@ export const getSelf = (option?: { unauthorize: string }) => {
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A first drawing takes its cookie from the server.</strong> The browser's may have changed
+                      while the page was on its way, and React then throws the server's HTML away. Read it in a server
+                      component and pass it down as a prop. In a client component, call <code>getCookie</code> from a
+                      handler or an effect, not in <code>useState</code> or the render.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>처음 그릴 때 쓰는 cookie는 서버에서 받습니다.</strong> 페이지가 오는 동안 브라우저의
+                      cookie가 바뀔 수 있고, 그러면 React가 서버의 HTML을 버리고 다시 그립니다. 서버 컴포넌트에서 읽어
+                      prop으로 내려 주세요. 클라이언트 컴포넌트에서는 <code>getCookie</code>를 <code>useState</code>나
+                      렌더링이 아니라 이벤트 핸들러나 effect에서 부릅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>getAccount reads what the server honors.</strong> It decodes the app's cookie or an{" "}
                       <code>Authorization: Bearer</code> header, the same two credentials the server accepts.
                     </span>
