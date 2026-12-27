@@ -578,4 +578,16 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 0, does: "shallow", query: "q=2" },
     ],
   },
+  "a page pressed twice, with an address written in the second press": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "replace", to: "/c" },
+      { after: 1, does: "push", to: "/c", and: { does: "shallow", query: "q=2", by: "effect" } },
+    ],
+  },
 };

@@ -223,6 +223,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       const isLedBack = !!pending && asker === pending.to.entryId;
       const isStale = isRedirectMove(options) && !isLedBack && !!pending && sentByRedirect.has(pending);
       const isAsked = !!pending && pending.to.href === href && !CsrServer.isElsewhere(pending.to.entryId);
+      if (isAsked) CsrPendingNavigation.askedAgain();
       if (pending && (isAsked || (location.href === href && isStale))) return CsrMoves.of(pending);
       const held = kind === "replace" ? CsrLinkOpening.hold(pending?.to ?? location, href, options) : null;
       if (held === "again") return openAgain(navigation);
