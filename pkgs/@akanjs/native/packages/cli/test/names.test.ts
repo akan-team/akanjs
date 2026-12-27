@@ -155,10 +155,13 @@ describe("plugin manifests", () => {
     expect(() => resolvePlugins(dir, [plugin("one-system", oneSystem)])).toThrow(refused);
   });
 
-  test("optional lists methods of the plugin", () => {
-    expect(resolvePlugins(dir, [plugin("later", { optional: ["go"] })])[0]?.manifest.optional).toEqual(["go"]);
+  test("optional lists methods of the plugin, and events as the grant of one is named", () => {
+    const members = ["go", "listen:gone"];
+    const later = plugin("later", { optional: members, events: ["gone"] });
+    expect(resolvePlugins(dir, [later])[0]?.manifest.optional).toEqual(members);
     for (const [id, optional] of [
       ["later-name", ["went"]],
+      ["later-event", ["listen:went"]],
       ["later-list", "go"],
     ] as const)
       expect(() => resolvePlugins(dir, [plugin(id, { optional })])).toThrow(/optional must list methods of the plugin/);
