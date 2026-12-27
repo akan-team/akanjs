@@ -1,3 +1,4 @@
+import { DocumentQueryEvaluator, type DocumentRowView } from "akanjs/document";
 import type { LiveRoomTarget, LiveSyncHub } from "./liveSyncHub";
 
 type Row = Record<string, unknown>;
@@ -20,15 +21,21 @@ interface ToldRoom {
   text: string | null;
 }
 
+interface HeardRow {
+  /** The row as it is stored, as text, as a document may change. */
+  text: string;
+  at: number;
+}
+
 interface HeardDocument {
   since: number;
-  /** The row as the write heard last left it, where the next one began; as text, as a document may change. */
-  last: { text: string; at: number } | null;
+  /** The row every list went on from, and those heard since that did not: a list opened meanwhile may show any. */
+  rows: HeardRow[];
+  /** How many rooms were opened by then; one opened since shows the last of `rows`, whatever the next began from. */
+  openings: number;
   latest: number;
   /** From the end of a write to that of a later one heard before it: more than one row may have a time in between. */
   blurred: { from: number; until: number } | null;
-  /** The row the first write heard of began from: what a list held that was told nothing yet. */
-  base: Row | undefined;
   told: Map<string, ToldRoom>;
   settling: Promise<void> | null;
   isOwed: boolean;
@@ -59,11 +66,12 @@ export class LiveOrder {
   async hear(next: Row, previous: Row | undefined, send: Send): Promise<void> {
     if (!this.#hub.roomCountOf(this.#refName)) return;
     const id = String(next.id);
-    const heard = this.#heardOf(id, previous);
-    const goesOn = LiveOrder.#goesOn(heard, next, previous);
-    const telling = this.#tell(heard, next, this.#hub.route(this.#refName, next, previous), send);
+    const heard = this.#heardOf(id);
     //? One heard while the document is read may be newer than what that read brings.
-    if (goesOn && !heard.settling) return await telling;
+    const isNext = this.#goesOn(heard, next, previous) && !heard.settling;
+    this.#remember(heard, next, isNext);
+    const telling = this.#tell(heard, next, this.#hub.route(this.#refName, next, previous), send);
+    if (isNext) return await telling;
     heard.isOwed = true;
     heard.settling ??= this.#settle(id, heard, next, send);
     await Promise.all([telling, heard.settling]);
@@ -75,10 +83,15 @@ export class LiveOrder {
         heard.isOwed = false;
         const row = (await this.#read(id)) ?? { ...last, removedAt: new Date() };
         if (heard.isOwed) continue;
-        await this.#tell(heard, row, this.#settledTargets(heard, row), send);
+        const targets = this.#settledTargets(heard, row);
+        this.#remember(heard, row, true);
+        await this.#tell(heard, row, targets, send);
       }
     } catch (error) {
-      const touched = this.#touchedBy(heard, this.#hub.route(this.#refName, last, heard.base));
+      const touched = this.#touchedBy(
+        heard,
+        heard.rows.map(({ text }) => this.#roomsWith(text)),
+      );
       if (touched.length)
         await send(
           last,
@@ -91,7 +104,7 @@ export class LiveOrder {
   }
 
   async #tell(heard: HeardDocument, row: Row, targets: LiveRoomTarget[], send: Send) {
-    const { text } = this.#remember(heard, row);
+    const text = heard.rows.at(-1)?.text ?? null;
     const saying = targets.map((target): LiveRoomTarget => {
       if (target.invalidate) return target;
       const isHolding = this.#toldIn(heard, target.roomId)?.isHolding ?? null;
@@ -108,24 +121,32 @@ export class LiveOrder {
   }
 
   #settledTargets(heard: HeardDocument, row: Row): LiveRoomTarget[] {
-    const { base, last } = heard;
-    const isSaid = !!last && LiveOrder.#isSame(last.text, row);
-    return this.#touchedBy(heard, this.#hub.route(this.#refName, row, base)).flatMap((target): LiveRoomTarget[] => {
-      if (target.op === "leave") return [{ ...target, payload: "id" }];
-      const before = this.#toldIn(heard, target.roomId);
-      const isShown = isSaid && before?.text === last.text && (before.isHolding ?? target.op === "update");
-      return isShown ? [] : [target];
+    const { text } = LiveOrder.#rowOf(row);
+    const settled = this.#roomsWith(text);
+    const byRow = heard.rows.map((held) => this.#roomsWith(held.text));
+    return this.#touchedBy(heard, [...byRow, settled]).flatMap((target): LiveRoomTarget[] => {
+      const { roomId } = target;
+      const told = this.#toldIn(heard, roomId);
+      const times = byRow.filter((rooms) => rooms.has(roomId)).length;
+      const isHolding = told?.isHolding ?? (times === byRow.length || (times ? null : false));
+      if (!settled.has(roomId)) return isHolding === false ? [] : [{ ...target, op: "leave", payload: "id" }];
+      if (isHolding === null) return [{ ...target, invalidate: true }];
+      if (isHolding && told?.text && LiveOrder.#isSame(told.text, text)) return [];
+      return [{ ...target, op: isHolding ? "update" : "enter" }];
     });
   }
 
-  /** Those with the row by `routed`, and `leave` for every other that may hold it. */
-  #touchedBy(heard: HeardDocument, routed: LiveRoomTarget[]): LiveRoomTarget[] {
-    const known = new Set(routed.map(({ roomId }) => roomId));
-    const others = [...heard.told.keys()].flatMap((roomId) => {
-      const room = known.has(roomId) ? undefined : this.#toldIn(heard, roomId);
-      return room && room.isHolding !== false ? [{ ...room.target, op: "leave" as const }] : [];
-    });
-    return [...routed.filter(({ invalidate }) => !invalidate), ...others];
+  #touchedBy(heard: HeardDocument, byRow: Map<string, LiveRoomTarget>[]) {
+    const told = [...heard.told].flatMap(([roomId, { target }]) => (this.#toldIn(heard, roomId) ? [target] : []));
+    return [...new Map([...LiveOrder.#byRoom(told), ...byRow.flatMap((rooms) => [...rooms])]).values()];
+  }
+
+  #roomsWith(text: string) {
+    return LiveOrder.#byRoom(this.#hub.roomsWith(this.#refName, LiveOrder.#viewOf(text)));
+  }
+
+  static #byRoom(targets: LiveRoomTarget[]) {
+    return new Map(targets.map((target) => [target.roomId, target]));
   }
 
   #toldIn({ told }: HeardDocument, roomId: string): ToldRoom | undefined {
@@ -134,63 +155,72 @@ export class LiveOrder {
   }
 
   //? Begun anew after a while: a row that is written all day would collect every room that ever held it.
-  #heardOf(id: string, previous: Row | undefined): HeardDocument {
+  #heardOf(id: string): HeardDocument {
     const now = performance.now();
     const known = this.#heard.get(id);
     if (known && (known.settling || now - known.since < LiveOrder.#keepMs)) return known;
     const heard: HeardDocument = {
       since: now,
-      last: known?.last ?? null,
+      rows: known?.rows ?? [],
+      openings: known?.openings ?? 0,
       latest: Number.NEGATIVE_INFINITY,
       blurred: null,
-      base: previous,
       told: new Map(),
       settling: null,
       isOwed: false,
     };
     this.#heard.delete(id);
     this.#heard.set(id, heard);
-    for (const [oldest, { since, last }] of this.#heard) {
+    for (const [oldest, { since, rows }] of this.#heard) {
       const isMuch = this.#heard.size > LiveOrder.#maxDocuments || this.#characters > LiveOrder.#maxCharacters;
       if (oldest === id || (!isMuch && now - since < 2 * LiveOrder.#keepMs)) break;
       this.#heard.delete(oldest);
-      this.#characters -= last?.text.length ?? 0;
+      this.#characters -= LiveOrder.#lengthOf(rows);
     }
     return heard;
   }
 
-  #remember(heard: HeardDocument, row: Row) {
-    const last = LiveOrder.#lastOf(row);
+  #remember(heard: HeardDocument, row: Row, isNext: boolean) {
+    const rows = [...(isNext ? [] : heard.rows), LiveOrder.#rowOf(row)];
     //? One forgotten while it is read again is counted no more.
     if (this.#heard.get(String(row.id)) === heard)
-      this.#characters += last.text.length - (heard.last?.text.length ?? 0);
-    heard.last = last;
-    return last;
+      this.#characters += LiveOrder.#lengthOf(rows) - LiveOrder.#lengthOf(heard.rows);
+    heard.rows = rows;
+    heard.openings = this.#hub.openings;
   }
 
-  static #goesOn(heard: HeardDocument, next: Row, previous: Row | undefined) {
+  static #lengthOf(rows: HeardRow[]) {
+    return rows.reduce((length, { text }) => length + text.length, 0);
+  }
+
+  #goesOn(heard: HeardDocument, next: Row, previous: Row | undefined) {
     const [beganAt, endedAt] = [LiveOrder.#writtenAt(previous), LiveOrder.#writtenAt(next)];
     const latest = Math.max(beganAt, heard.latest);
     if (endedAt <= latest) heard.blurred = { from: Math.min(endedAt, heard.blurred?.from ?? endedAt), until: latest };
     heard.latest = Math.max(endedAt, latest);
-    if (!heard.last) return true;
-    if (heard.last.at !== beganAt) return false;
-    return !LiveOrder.#isBlurred(heard, previous) || LiveOrder.#isSame(heard.last.text, previous);
+    const last = heard.rows.at(-1);
+    if (!last) return true;
+    if (last.at !== beganAt) return false;
+    const isKnown = heard.openings === this.#hub.openings && !LiveOrder.#isBlurred(heard, previous);
+    return isKnown || LiveOrder.#isSame(last.text, LiveOrder.#textOf(previous));
   }
 
-  static #lastOf(row: Row) {
+  static #rowOf(row: Row): HeardRow {
     return { text: LiveOrder.#textOf(row), at: LiveOrder.#writtenAt(row) };
   }
 
-  static #isSame(text: string, row: Row | undefined) {
-    return Bun.deepEquals(JSON.parse(text), JSON.parse(LiveOrder.#textOf(row)));
+  static #isSame(text: string, other: string) {
+    return text === other || Bun.deepEquals(JSON.parse(text), JSON.parse(other));
   }
 
   //? A field without a value is `null` in one document and missing in another of the same row.
   static #textOf(row: Row | undefined) {
-    const held = (_: string, value: unknown) =>
-      value instanceof Map ? Object.fromEntries(value) : (value ?? undefined);
-    return JSON.stringify(row ?? null, held) ?? "null";
+    const held = (_: string, value: unknown) => value ?? undefined;
+    return JSON.stringify(row ? DocumentQueryEvaluator.rowViewOf(row) : null, held) ?? "null";
+  }
+
+  static #viewOf(text: string) {
+    return JSON.parse(text) as DocumentRowView;
   }
 
   static #isBlurred({ blurred }: HeardDocument, row: Row | undefined) {
