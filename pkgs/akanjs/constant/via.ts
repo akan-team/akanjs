@@ -118,8 +118,6 @@ const getBaseConstantClass = (modelType: ConstantType) => {
   return BaseConstant as unknown as ConstantCls;
 };
 
-const modelDefaults = new FieldObjectCache((fieldObj) => getDefault<unknown>(fieldObj));
-
 interface ModelBuild {
   modelType: ConstantType;
   fields: () => FieldObject;
@@ -141,10 +139,7 @@ const buildModel = ({ modelType, fields, extend, libRefs = [], cls, mixins = [] 
   const declaredFields = () => (declared ??= fields());
   const model = cls ?? getBaseConstantClass(modelType);
   // Lazy: a `default: () => getEnv()...` thunk needs the runtime env, which `akan build` has not injected.
-  Object.assign(model, {
-    purify: makePurify(model),
-    getDefault: () => ({ ...(modelDefaults.of(model[FIELD_META]) as object) }),
-  });
+  Object.assign(model, { purify: makePurify(model), getDefault: () => getDefault<unknown>(model[FIELD_META]) });
   if (cls) {
     FieldObjectCache.extend(cls[FIELD_META], declaredFields());
     applyMixins(cls, mixins);

@@ -5,9 +5,9 @@ import type { DefaultOf } from "./types";
 
 /** @internal */
 export interface DefaultPlan {
-  /** Fields whose default is a value that can be shared: a primitive, `null`, or the field's own literal. */
+  /** Fields whose default is a value that can be shared: a primitive, `null`, or an instance such as a `Dayjs`. */
   shared: Record<string, unknown>;
-  /** Fields produced per call: a thunk, a fresh array, a nested scalar record, or a primitive's structured default. */
+  /** Fields produced per call: a thunk, an array, an embedded value, or a primitive's structured default. */
   perCall: Map<string, (thunkArg?: unknown) => unknown>;
 }
 
@@ -28,7 +28,7 @@ export const missingFieldRules = {
 /** @internal */
 export type MissingFieldUse = keyof typeof missingFieldRules;
 
-/** A thunk default runs per call and an array or nested-scalar default is fresh, so no two results share one. */
+/** A thunk default runs per call and an array or embedded default is fresh, so no two results share one. */
 export const getDefault = <T>(fieldObj: FieldObject): DefaultOf<T> => {
   const plan = defaultPlanOf(fieldObj);
   const result: Record<string, unknown> = { ...plan.shared };
@@ -62,6 +62,22 @@ export const missingFieldValue = (plan: DefaultPlan, key: string, thunkArg?: unk
   return make ? make(thunkArg) : plan.shared[key];
 };
 
+/** @internal Fields whose default a function works out: their own, or one inside the value they embed. */
+export const workedOutFieldsOf = (fieldObj: FieldObject, inside: readonly FieldObject[] = []): string[] => {
+  if (inside.includes(fieldObj)) return [];
+  const { perCall } = defaultPlanOf(fieldObj);
+  return Object.entries(fieldObj)
+    .filter(([key, field]) => {
+      if (!perCall.has(key)) return false;
+      if (typeof field.default === "function") return true;
+      const embedsNone = !field.isClass || !field.isScalar || (field.isArray && !hasItems(field.default));
+      return !embedsNone && workedOutFieldsOf(field.modelRef[FIELD_META], [...inside, fieldObj]).length > 0;
+    })
+    .map(([key]) => key);
+};
+
+const hasItems = (value: unknown) => Array.isArray(value) && value.length > 0;
+
 const copiedArray = (value: unknown) => (Array.isArray(value) ? [...(value as unknown[])] : value);
 
 const planField = (plan: DefaultPlan, key: string, field: ConstantField, rule: MissingFieldRule) => {
@@ -72,13 +88,11 @@ const planField = (plan: DefaultPlan, key: string, field: ConstantField, rule: M
       const thunk = field.default as (thunkArg?: unknown) => unknown;
       perCall.set(key, rule.copiesThunkArrays ? (thunkArg) => copiedArray(thunk(thunkArg)) : thunk);
     }
-    // An array default is the field's own array, so a shared reference would let one object's `push` reach the rest.
-    else if (Array.isArray(field.default)) {
-      const items = field.default as unknown[];
-      perCall.set(key, () => [...items]);
-    }
-    // Any other literal default is the field's own object, shared by reference as it always was.
-    else shared[key] = field.default as object;
+    // A literal default is the field's own object, so a shared reference would let one object's change reach the rest.
+    else if (isStructured(field.default) || isConstantInstance(field.default)) {
+      const literal: unknown = field.default;
+      perCall.set(key, () => copiedLiteral(literal));
+    } else shared[key] = field.default as object;
   } else if (field.isArray) perCall.set(key, () => []);
   else if (field.nullable) {
     if (!rule.declaredOnly) shared[key] = null;
@@ -102,6 +116,16 @@ const isStructured = (value: unknown): value is object =>
   typeof value === "object" &&
   value !== null &&
   (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+
+const isConstantInstance = (value: unknown): value is object & { constructor: new (obj: object) => object } =>
+  typeof value === "object" && value !== null && FIELD_META in value.constructor;
+
+const copiedLiteral = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(copiedLiteral);
+  if (isStructured(value))
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copiedLiteral(item)]));
+  return isConstantInstance(value) ? new value.constructor(value) : value;
+};
 
 const plans = {
   form: new FieldObjectCache(planBuilderOf(missingFieldRules.form)),

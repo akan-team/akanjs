@@ -53,6 +53,7 @@ export {
   type MissingFieldUse,
   missingFieldRules,
   missingFieldValue,
+  workedOutFieldsOf,
 } from "./getDefault";
 export { HydrationPlan } from "./hydrationPlan";
 export { immerify } from "./immerify";
