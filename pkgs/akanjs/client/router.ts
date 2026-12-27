@@ -13,7 +13,7 @@ import { type PendingLocation, pendingLocationOf } from "./pendingLocation";
 import { redirectMoveOptions } from "./redirectMove";
 import { getRequestScope } from "./requestRoute";
 import { AkanNotFoundError, AkanRedirectError, type RedirectOptions } from "./routeControl";
-import { getPathInfo, joinHref } from "./routePath";
+import { getPathInfo, joinHref, splitHref } from "./routePath";
 import { RouterAddress } from "./routerAddress";
 import { RouterHistory } from "./routerHistory";
 import { RouterMoves } from "./routerMoves";
@@ -104,6 +104,7 @@ class Router {
     address: this.#address,
     isInitialized: () => this.isInitialized,
     undoing: () => this.#history.undoing,
+    shownHref: () => this.#history.shownHref,
   });
   #deepLinks = new DeepLinks({
     address: this.#address,
@@ -330,7 +331,7 @@ class Router {
     return (
       !!routeOptions?.shallow &&
       getEnv().side === "client" &&
-      this.#address.pathInfo(href).pathname === csrLocation.pathname
+      this.#address.pathInfo(href).pathname === splitHref(this.#history.shownHref).path
     );
   }
   /**

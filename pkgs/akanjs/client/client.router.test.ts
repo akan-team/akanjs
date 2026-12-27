@@ -1785,6 +1785,23 @@ describe("router navigation guards", () => {
       expect([asked, calls]).toEqual([["/list", "/other"], [["push", "/en/admin/other"]]]);
     });
 
+    test("a guard is told of the page on screen while the browser undoes a back", async () => {
+      const { router, session } = await decidingRouter("/en/admin/list");
+      router.push("/doc/1");
+      const asked: (string | null)[][] = [];
+      router.addNavigationGuard(async ({ from, to }) => {
+        asked.push([from, to]);
+        return false;
+      });
+      session.browserBack();
+      router.push("/other");
+      await session.settle();
+      expect(asked).toEqual([
+        ["/doc/1", "/list"],
+        ["/doc/1", "/other"],
+      ]);
+    });
+
     test("the browser's back asked for meanwhile is made in its place", async () => {
       const { router, session, calls, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
       router.push("/doc/1");

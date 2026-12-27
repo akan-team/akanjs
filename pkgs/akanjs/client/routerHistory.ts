@@ -36,6 +36,11 @@ export class RouterHistory {
     return this.#idx;
   }
 
+  /** The address of the page on screen, which the browser has left for a moment while it undoes a pop. */
+  get shownHref() {
+    return this.undoing ? csrLocation.entry().href : csrLocation.href;
+  }
+
   awaitBack() {
     this.#backsAwaitingPopstate += 1;
   }

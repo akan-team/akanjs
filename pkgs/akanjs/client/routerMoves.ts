@@ -1,7 +1,6 @@
 import { getEnv } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ClientRuntimeError } from "./clientRuntimeError";
-import { csrLocation } from "./csrLocation";
 import { type NavigationAttempt, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { joinHref } from "./routePath";
 import type { RouterAddress } from "./routerAddress";
@@ -12,6 +11,7 @@ interface RouterMovesOwner {
   isInitialized: () => boolean;
   /** Settles once the browser stands on the entry on screen again, after a pop a guard was asked about. */
   undoing: () => Promise<void> | null;
+  shownHref: () => string;
 }
 
 /** What stands between a move asked for and the move made: the router's init, the origin and the navigation guards. */
@@ -85,7 +85,7 @@ export class RouterMoves {
     const navigation: NavigationAttempt = {
       kind,
       isBack,
-      from: address.routeShown(csrLocation.href),
+      from: address.routeShown(this.owner.shownHref()),
       to: href === null ? null : joinHref(address.pathInfo(href)),
     };
     const press = VisitorMove.press ?? (this.guards.isAsked(navigation) ? this.#pressAsked : null);

@@ -676,4 +676,20 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     asksMs: 0,
   },
+  "an address written in a press while the browser undoes its step forward": {
+    opensOn: "/b",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "none" },
+      { name: "c", transition: "stack" },
+      { name: "e", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/c" },
+      { after: "rest", does: "back" },
+      { after: "rest", does: "browserForward" },
+      { after: 1, does: "replace", to: "/e", and: { does: "shallow", query: "q=2", by: "effect" } },
+    ],
+    asksMs: 0,
+  },
 };
