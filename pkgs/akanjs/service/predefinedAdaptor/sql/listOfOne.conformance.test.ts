@@ -305,6 +305,7 @@ for (const kind of ConformanceEnv.sqlDrivers("a list field that holds one value"
         expect(await store.count(q.not(both))).toBe(3 * objects.length + 1 - 6);
       }
       expect(await store.count({ parts: q.oneOf(objects) })).toBe(3 * objects.length);
+      expect(await store.count({ parts: q.oneOf([...objects, { file: "none" }]) })).toBe(3 * objects.length);
     });
 
     test("an insight counts it, and a sort takes it", async () => {

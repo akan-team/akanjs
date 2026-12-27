@@ -9,6 +9,7 @@ export class PostgresDialect implements SqlDialect {
   static readonly #setFunction = "akan_jsonb_set";
   // Postgres cuts an identifier at 63 bytes, and two index names cut to one prefix make `IF NOT EXISTS` skip the second.
   static readonly #identifierBytes = 63;
+  static readonly #mostPaths = 10;
 
   /**
    * `jsonb_set` drops a nested write whose parent is missing, where SQLite's `json_set` creates it. A function, since
@@ -180,10 +181,12 @@ export class PostgresDialect implements SqlDialect {
       params: [...contains.params, ...items.map(jsonStr)],
     };
   }
-  //? A jsonpath reads one value as the list of it, in one lookup of a GIN index where `@>` takes two. Without an index it
-  //? takes half as long again as `@>`. It is asked by `@@`, as the `?` of `@?` would be taken for a parameter.
+  //? A jsonpath reads one value as the list of it, in one lookup of a GIN index where `@>` takes two. To test a row by it
+  //? takes half as long again, which counts without an index and for many values. It is asked by `@@`, as the `?` of `@?`
+  //? would be taken for a parameter.
   static #containsAny(list: string, values: unknown[], { isList, isIndexed }: AskedList): SqlFrag {
-    const paths = isList && isIndexed ? values.map((value) => PostgresDialect.#jsonPathTo(value)) : [null];
+    const isPath = isList && isIndexed && values.length <= PostgresDialect.#mostPaths;
+    const paths = isPath ? values.map((value) => PostgresDialect.#jsonPathTo(value)) : [null];
     if (paths.every((path) => path !== null))
       return paths.length === 1
         ? { sql: `${list} @@ ?::text::jsonpath`, params: paths }
