@@ -325,6 +325,10 @@ const changes: Change[] = [
         en: "People can also open files with your app, even files of a type you made up. A desktop app gets the file where it lies, and a phone gets a copy. A long press on the icon, or a right click on a computer, offers screens such as a new note.",
         ko: "앱으로 파일을 열 수도 있고, 직접 만든 형식의 파일도 됩니다. 데스크톱 앱은 있던 자리의 파일을 그대로 받고, 폰은 사본을 받습니다. 아이콘을 길게 누르거나 컴퓨터에서 오른쪽 클릭하면 새 메모 같은 화면을 바로 고릅니다.",
       },
+      {
+        en: "An app saves into the file that somebody opened or picked, and finds it again after a restart. This works in phone and desktop apps, and in Chrome and Edge on a computer. A save that fails leaves the file as it was and says why.",
+        ko: "사용자가 열거나 고른 파일에 앱이 바로 저장하고, 다시 켠 뒤에도 그 파일을 찾습니다. 폰 앱과 데스크톱 앱, 컴퓨터의 Chrome과 Edge에서 됩니다. 저장에 실패하면 파일은 그대로 두고 이유를 알려 줍니다.",
+      },
     ],
     snippet: {
       title: "akan.config.ts",
@@ -340,6 +344,7 @@ const changes: Change[] = [
       { href: "/cheatsheet/mobile/incoming#share-setup", label: { en: "The share sheet", ko: "공유 목록" } },
       { href: "/cheatsheet/mobile/incoming#share-targets", label: { en: "Straight to a chat", ko: "대화로 바로" } },
       { href: "/cheatsheet/mobile/incoming#open-files", label: { en: "Open files", ko: "파일 열기" } },
+      { href: "/cheatsheet/mobile/incoming#save-in-place", label: { en: "Save in place", ko: "원본에 저장" } },
       { href: "/cheatsheet/mobile/links#icon-shortcuts", label: { en: "Shortcuts", ko: "아이콘 바로가기" } },
     ],
   },
@@ -576,6 +581,13 @@ const untried: Untried[] = [
     desc: {
       en: "Nobody has shared to a Mac app from the real share sheet, or to an installed web app on a phone. Opening files and shortcuts on the icon have run on no real phone and not on Windows.",
       ko: "Mac의 실제 공유 목록에서도, 폰에 설치한 웹 앱으로도 공유해 보지 못했습니다. 파일 열기와 아이콘 바로가기는 실제 폰과 Windows에서 실행해 보지 못했습니다.",
+    },
+  },
+  {
+    title: { en: "Saving into a person's file.", ko: "사용자의 파일에 저장하기." },
+    desc: {
+      en: "It ran on a simulator, an emulator and a Mac, not on a real phone, not on Windows, and not with iCloud or Google Drive.",
+      ko: "시뮬레이터와 에뮬레이터, Mac에서만 확인했습니다. 실제 폰과 Windows, iCloud와 Google Drive의 파일로는 해 보지 못했습니다.",
     },
   },
   {
