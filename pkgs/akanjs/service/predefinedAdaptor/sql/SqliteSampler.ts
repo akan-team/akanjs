@@ -1,4 +1,4 @@
-import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { type Database, SQLiteError, type SQLQueryBindings } from "bun:sqlite";
 import { SqliteIndexKey } from "./SqliteIndexKey";
 import { SqliteRunLengths } from "./SqliteRunLengths";
 import { quoteIdent } from "./values";
@@ -19,7 +19,7 @@ export interface TableFigures {
   /** Null for a table whose rows are not removed softly. */
   live: number | null;
   indexes: IndexFigures[];
-  /** The indexes whose definition `SqliteIndexKey` does not read. */
+  /** The indexes whose definition `SqliteIndexKey` does not read, and those SQLite does not read by their name. */
   unread: SqliteIndex[];
 }
 
@@ -262,11 +262,24 @@ export class SqliteSampler {
     const unread: SqliteIndex[] = [];
     for (const index of indexes) {
       const key = SqliteSampler.#keyOf(db, index);
-      if (key) keyed.push({ index, key });
+      if (key && SqliteSampler.#isReadable(db, index, key)) keyed.push({ index, key });
       else unread.push(index);
     }
     const soft = SqliteSampler.#values(db, `SELECT 1 FROM pragma_table_info(?) WHERE "name" = 'removedAt'`, table);
     return { keyed, unread, isSoft: soft.length > 0 };
+  }
+
+  //? SQLite leaves out a condition that always holds, as `IS NOT NULL` of a column that is never empty, and then finds
+  //? nothing in the statement that would allow the index.
+  static #isReadable(db: Database, { table, name }: SqliteIndex, { where }: SqliteIndexKey) {
+    if (where === null) return true;
+    try {
+      db.prepare(`SELECT 1 FROM ${quoteIdent(table)} INDEXED BY ${quoteIdent(name)} WHERE ${where}`).finalize();
+      return true;
+    } catch (error) {
+      if (error instanceof SQLiteError) return false;
+      throw error;
+    }
   }
 
   static #keyOf(db: Database, { table, name, definition }: SqliteIndex) {

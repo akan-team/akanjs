@@ -103,6 +103,20 @@ describe("SqliteStatistics", () => {
     expect(statOf("line_some")).toStartWith("1500 ");
   });
 
+  test("an index SQLite refuses to read by its name keeps no table from being counted", async () => {
+    for (const rows of [30_000, 5000]) {
+      fill(rows);
+      db.run(`CREATE INDEX "line_dated" ON "line" ("removedAt", ${field("owner")}) WHERE "createdAt" IS NOT NULL`);
+      db.run(`CREATE INDEX "line_removed" ON "line" ("removedAt") WHERE "createdAt" IS NOT NULL`);
+      db.run(`CREATE INDEX "line_day" ON "line" ("createdAt") WHERE 5 < "createdAt"`);
+      const statistics = await gather();
+      expect(statOf("line_owner")).toEndWith("share=80");
+      for (const index of ["line_dated", "line_removed", "line_day"]) expect(statOf(index)).not.toBe("");
+      expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
+      db.close();
+    }
+  });
+
   test("rows deleted since leave no more in the count than there are", async () => {
     fill(100_000);
     db.run(`DELETE FROM "line" WHERE "createdAt" < 70000`);
