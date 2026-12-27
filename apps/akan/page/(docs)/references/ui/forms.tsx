@@ -271,8 +271,8 @@ export default page()
             name: "Field.Date",
             type: "{ value: Dayjs | null, min?, max?, showTime? }",
             desc: l.trans({
-              en: "One date on the browser's native input. `showTime` adds the time; a `nullable` one can be emptied.",
-              ko: "브라우저 네이티브 입력으로 받는 날짜 하나입니다. `showTime`을 켜면 시각까지 받고, `nullable`이면 비울 수 있습니다.",
+              en: "One date on the native input; `showTime` adds the time. A required one starts empty, a `nullable` one can be emptied.",
+              ko: "네이티브 입력으로 받는 날짜 하나이며, `showTime`이면 시각까지 받습니다. 필수 날짜는 빈 칸으로 시작하고, `nullable`이면 비울 수 있습니다.",
             }),
           },
           {
