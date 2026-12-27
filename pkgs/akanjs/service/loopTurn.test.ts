@@ -108,6 +108,35 @@ describe("LoopTurn", () => {
     expect(seen.indexOf("transaction")).toBeLessThan(6);
   });
 
+  test.each([1, 2, 4].flatMap((readers) => [0.1, 1, 6, 25].map((ms) => [readers, ms] as const)))(
+    "gives an open transaction its turn each time those before it had theirs: %i that read on and on, %d ms each",
+    async (readers, ms) => {
+      LoopTurn.before("read");
+      hold(101);
+      let isOver = false;
+      let reads = 0;
+      const crowd = Array.from({ length: readers }, async () => {
+        for (; !isOver && reads < 5_000; reads++) {
+          await LoopTurn.before("read");
+          hold(ms);
+        }
+      });
+      const readsBefore: number[] = [];
+      for (let statement = 0; statement < 12; statement++) {
+        //? A caller is called two rounds after it asked, so who goes first depends on the round each of them asked in.
+        for (let round = 0; round < statement % 4; round++) await new Promise((resolve) => setImmediate(resolve));
+        hold(101);
+        const from = reads;
+        await LoopTurn.before("read", () => true);
+        readsBefore.push(reads - from);
+      }
+      isOver = true;
+      await Promise.all(crowd);
+      //? A reader goes on for 2 ms, or for one read that takes longer.
+      expect(Math.max(...readsBefore)).toBeLessThanOrEqual(2 * readers * Math.ceil(2 / ms + 1));
+    },
+  );
+
   test("makes every statement of a test wait when asked to, and no statement of a server", async () => {
     const waitsUnder = async (env: Record<string, string>) => {
       const code = `import { LoopTurn } from ${JSON.stringify(import.meta.resolve("./loopTurn"))};
