@@ -35,14 +35,19 @@ const decodeNestedValue = (value: unknown, embedded: ConstantModelRef | null): u
   return result;
 };
 
-export const decodeFieldValue = (value: unknown, entry: FieldPlanEntry): unknown => {
-  if (value === undefined || value === null) return value;
+//? A row written before the field became a list holds one value, which every filter and update takes as a list of it.
+const listOf = (stored: unknown): unknown[] => (Array.isArray(stored) ? stored : [stored]);
+
+export const decodeFieldValue = (stored: unknown, entry: FieldPlanEntry): unknown => {
+  if (stored === undefined || stored === null) return stored;
+  const value = entry.arrDepth ? listOf(stored) : stored;
   if (entry.isMap) {
     const entries = value instanceof Map ? [...value.entries()] : Object.entries(value as Record<string, unknown>);
     const embedded = embeddedOf(entry);
-    const isDate = getNonArrayModel(entry.of)[0] === Date;
-    const decode = isDate ? decodeDateValue : (item: unknown) => decodeNestedValue(item, embedded);
-    return new Map(entries.map(([key, item]) => [key, applyFnToArrayObjects(item, decode)]));
+    const [held, listDepth] = getNonArrayModel(entry.of);
+    const decode = held === Date ? decodeDateValue : (item: unknown) => decodeNestedValue(item, embedded);
+    const itemOf = (item: unknown) => (listDepth && item !== null ? listOf(item) : item);
+    return new Map(entries.map(([key, item]) => [key, applyFnToArrayObjects(itemOf(item), decode)]));
   }
   if ((entry.primitive as unknown) === Date) {
     if (Array.isArray(value)) return value.map((item) => (item === null ? item : decodeDateValue(item)));

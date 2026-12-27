@@ -1,6 +1,6 @@
 import type { DocumentUpdateOperator } from "akanjs/document";
 import { ModelPath, type ModelPathRef } from "../../../../document/modelPath";
-import type { CreateIndexProps, DocumentChange, IndexedSum, SqlDialect, SqlFrag } from "../types";
+import type { AskedList, CreateIndexProps, DocumentChange, IndexedSum, SqlDialect, SqlFrag } from "../types";
 import {
   encodeSqlValue,
   halvedSql,
@@ -19,6 +19,9 @@ import {
 export class SqliteDialect implements SqlDialect {
   readonly name = "sqlite" as const;
   static readonly #mostNested = 16;
+  static readonly #mostTexts = 8;
+  //? `json_each` goes through an object as through a list, by its keys.
+  static readonly #isInList = "typeof(json_each.key) <> 'text'";
   timestampType() {
     return "INTEGER";
   }
@@ -83,8 +86,9 @@ export class SqliteDialect implements SqlDialect {
   }
   static #isElement(value: unknown): SqlFrag {
     if (!holdsObject(value)) return { sql: "json_each.value = ?", params: [encodeSqlValue(value)] };
+    //? Of an `AND` that is not a whole condition SQLite reads both sides, and a text is no JSON.
     return {
-      sql: `(json_each.type IN ('object', 'array') AND ${SqliteDialect.#whole("json_each.value")} = ${SqliteDialect.#whole("?")})`,
+      sql: `CASE WHEN json_each.type IN ('object', 'array') THEN ${SqliteDialect.#whole("json_each.value")} = ${SqliteDialect.#whole("?")} ELSE 0 END`,
       params: [jsonStr(value)],
     };
   }
@@ -142,20 +146,58 @@ export class SqliteDialect implements SqlDialect {
     return this.eq(path, null);
   }
   // A list is held when each of its values is, as Postgres's `@>` answers it.
-  arrayHas(path: ModelPathRef, value: unknown): SqlFrag {
+  arrayHas(path: ModelPathRef, value: unknown, asked: AskedList = {}): SqlFrag {
     if (Array.isArray(value)) {
-      const isList = { sql: `json_type(${this.#at(path)}) IS 'array'`, params: [] };
-      return halvedSql([isList, ...value.map((item) => this.arrayHas(path, item))], "AND");
+      const each = value.map((item) => this.arrayHas(path, item, asked));
+      if (!asked.isList) each.unshift({ sql: `json_type(${this.#at(path)}) IS 'array'`, params: [] });
+      return each.length ? halvedSql(each, "AND") : this.ne(path, null);
     }
-    const { sql, params } = SqliteDialect.#isElement(value);
-    return { sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE ${sql})`, params };
-  }
-  arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null {
-    if (values.some(holdsObject)) return null;
+    if (!holdsObject(value)) return this.#holdsAny(path, [value], asked);
+    const isElement = SqliteDialect.#isElement(value);
+    const at = this.#at(path);
+    if (!asked.isList)
+      return { sql: `EXISTS (SELECT 1 FROM json_each(${at}) WHERE ${isElement.sql})`, params: isElement.params };
+    //? A key is a text where one object stands in the place of the list, which is then compared itself.
+    const isAlone = `${SqliteDialect.#whole(this.projectExpr(path))} = ${SqliteDialect.#whole("?")}`;
     return {
-      sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE json_each.value IN (${values.map(() => "?").join(", ")}))`,
-      params: values.map(encodeSqlValue),
+      sql: `EXISTS (SELECT 1 FROM json_each(${at}) WHERE CASE typeof(json_each.key) WHEN 'text' THEN ${isAlone} ELSE ${isElement.sql} END)`,
+      params: [jsonStr(value), ...isElement.params],
     };
+  }
+  arrayHasAny(path: ModelPathRef, values: unknown[], asked: AskedList = {}): SqlFrag | null {
+    return values.some(holdsObject) ? null : this.#holdsAny(path, values, asked);
+  }
+  // The elements are read out of the document: `json_extract` hands a text over bare, which is no JSON or another value.
+  #holdsAny(path: ModelPathRef, values: unknown[], { isList, isIndexed }: AskedList): SqlFrag {
+    const params = values.map(encodeSqlValue);
+    const isOne = values.length > 1 ? `IN (${values.map(() => "?").join(", ")})` : "= ?";
+    if (isList && isIndexed) return this.#holdsAnyInIndex(path, isOne, params);
+    const isElement = `json_each.value ${isOne}${isList ? ` AND ${SqliteDialect.#isInList}` : ""}`;
+    return { sql: `EXISTS (SELECT 1 FROM json_each(${this.#at(path)}) WHERE ${isElement})`, params };
+  }
+  //? An index holds what `json_extract` gives, and what is asked of that alone is answered without opening the row. The
+  //? JSON of a list spells a text one way where it has no backslash: looking for that costs half of reading the list.
+  #holdsAnyInIndex(path: ModelPathRef, isOne: string, params: unknown[]): SqlFrag {
+    const held = this.extract(path);
+    const element = `CASE typeof(json_each.key) WHEN 'integer' THEN json_each.value WHEN 'null' THEN ${held} END`;
+    const isRead = `EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(${held}) THEN ${held} ELSE '0' END) WHERE ${element} ${isOne})`;
+    if (params.length > SqliteDialect.#mostTexts || !params.every(SqliteDialect.#isSpelledOneWay))
+      return { sql: isRead, params };
+    const isSpelled = params.map(() => `instr(${held}, ?)`).join(" OR ");
+    //? A text found in a list that holds objects or lists may be of one of those.
+    const isNested = `instr(${held}, '{') OR instr(substr(${held}, 2), '[')`;
+    return {
+      sql: `COALESCE(CASE WHEN instr(${held}, '\\') THEN ${isRead} WHEN ${held} ${isOne} THEN 1 WHEN substr(${held}, 1, 1) = '[' AND (${isSpelled}) THEN CASE WHEN ${isNested} THEN ${isRead} ELSE 1 END END, 0)`,
+      params: [...params, ...params, ...params.map((text) => `"${text}"`), ...params],
+    };
+  }
+  /** False too for a text that may stand between two others in the JSON of a list, as a comma does. */
+  static #isSpelledOneWay(value: unknown) {
+    return typeof value === "string" && !/^[\s,:[\]{}]/.test(value) && JSON.stringify(value) === `"${value}"`;
+  }
+  /** The list at `path` where the model declares one: a value in its place is the one element of it. */
+  #listAt(path: ModelPathRef) {
+    return `CASE COALESCE(json_type(${this.#at(path)}), 'null') WHEN 'null' THEN json('[]') WHEN 'array' THEN ${this.extract(path)} ELSE json_array(json(${this.projectExpr(path)})) END`;
   }
   contains(path: ModelPathRef, value: unknown): SqlFrag {
     return { sql: `${this.extract(path)} LIKE ? ESCAPE '\\'`, params: [likePattern(value)] };
@@ -183,9 +225,9 @@ export class SqliteDialect implements SqlDialect {
   //? The SQLite of a Mac reads some 25 calls inside each other and no more, so many changes go one after the other.
   applyUpdates(start: string, changes: DocumentChange[]): SqlFrag | null {
     if (changes.length <= SqliteDialect.#mostNested && !changes.some(({ at }) => isSpelled(at))) return null;
-    const written = changes.flatMap(({ op, at, value }) => [
+    const written = changes.flatMap(({ op, at, value, isList }) => [
       ...(isSpelled(at) && op !== "unset" ? [{ sql: this.#withKey(op, at), params: [] }] : []),
-      this.applyUpdate('"doc"', op, at, value),
+      this.applyUpdate('"doc"', op, at, value, isList),
     ]);
     const steps = [{ sql: spelledJson(start), params: [] }, ...written].map(({ sql, params }, idx) => ({
       sql: `"step${idx}"("doc") AS MATERIALIZED (SELECT ${sql}${idx ? ` FROM "step${idx - 1}"` : ""})`,
@@ -210,11 +252,11 @@ export class SqliteDialect implements SqlDialect {
     if (op === "pull") above.push(`json_type(${this.#at(steps.slice(0, last))}) = 'object'`);
     return `json_patch("doc", CASE WHEN ${above.join(" AND ")} THEN '${text}' ELSE '{}' END)`;
   }
-  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag {
+  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown, isList = false): SqlFrag {
     const p = jsonPathSql(path);
     // Reads target the param-free original `_doc`, so every operator of one update sees the pre-update document.
     const cur = this.extract(path);
-    const arr = `COALESCE(${cur}, json('[]'))`;
+    const arr = isList ? this.#listAt(path) : `COALESCE(${cur}, json('[]'))`;
     // `json_each.value` is 1 or 0 for a boolean.
     const element = `CASE json_each.type WHEN 'true' THEN json('true') WHEN 'false' THEN json('false') ELSE json_each.value END`;
     switch (op) {

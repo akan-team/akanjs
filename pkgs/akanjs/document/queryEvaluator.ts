@@ -208,10 +208,10 @@ export class DocumentQueryEvaluator {
     switch (op) {
       case "eq":
         if (operand === null) return isEmpty;
-        return isEmpty ? null : DocumentQueryEvaluator.#equals(read.value, operand);
+        return isEmpty ? null : this.#equalsAt(path, read.value, operand);
       case "ne":
         if (operand === null) return !isEmpty;
-        return isEmpty ? null : !DocumentQueryEvaluator.#equals(read.value, operand);
+        return isEmpty ? null : !this.#equalsAt(path, read.value, operand);
       case "gt":
       case "gte":
       case "lt":
@@ -247,7 +247,7 @@ export class DocumentQueryEvaluator {
         // A stored JSON null is present but empty, which is why this is not the same question as `missing`.
         return isBase ? isEmpty : !read.present || isEmpty;
       case "has":
-        return this.#has(read, operand);
+        return this.#has(path, read, operand);
       case "contains":
         // SQLite's `LIKE` folds ASCII letters only, so "É" and "é" stay apart; `%` and `_` are escaped, not wildcards.
         if (isEmpty) return null;
@@ -258,22 +258,29 @@ export class DocumentQueryEvaluator {
   }
 
   #isListed(path: string, values: unknown[], read: PathValue): boolean | null {
-    if (this.#isArrayField(path)) return values.some((item) => this.#has(read, item));
+    if (this.#isArrayField(path)) return values.some((item) => this.#has(path, read, item));
     if (read.value === null) return values.every(isNoValue) ? false : null;
-    return values.some((item) => DocumentQueryEvaluator.#equals(read.value, item));
+    return values.some((item) => this.#equalsAt(path, read.value, item));
+  }
+
+  #equalsAt(path: string, value: unknown, operand: unknown) {
+    const spelled = ModelPath.isList(this.#fields, path) ? ModelPath.spelledList(operand) : [operand];
+    return spelled.some((each) => DocumentQueryEvaluator.#equals(value, each));
   }
 
   /**
-   * `EXISTS (SELECT 1 FROM json_each(<extract>) WHERE value = ?)` — an object iterates its values, a scalar itself. A
-   * list asks for a list that holds each of its values.
+   * One value in the place of a list is a list of it. Where the model declares no list, an object is asked by its values.
+   * A list asks for a list that holds each of its values.
    */
-  #has(read: PathValue, operand: unknown): boolean {
+  #has(path: string, read: PathValue, operand: unknown): boolean {
     const { raw } = read;
     if (raw === null || raw === undefined) return false;
-    if (Array.isArray(operand)) return Array.isArray(raw) && operand.every((item) => this.#has(read, item));
+    const isList = ModelPath.isList(this.#fields, path);
+    if (Array.isArray(operand))
+      return (isList || Array.isArray(raw)) && operand.every((item) => this.#has(path, read, item));
     const items = Array.isArray(raw)
       ? raw
-      : typeof raw === "object"
+      : typeof raw === "object" && !isList
         ? Object.values(raw as Record<string, unknown>)
         : [raw];
     return items.some((item) => DocumentQueryEvaluator.#equals(DocumentQueryEvaluator.#extract(item), operand));

@@ -4,6 +4,7 @@ import {
   baseDocumentColumns,
   type DocumentQuery,
   type DocumentQueryNode,
+  type DocumentSchema,
   fieldValueProblem,
   isDocumentQueryNode,
   isNoValue,
@@ -18,8 +19,10 @@ import { BoundList } from "./BoundList";
 import type { SortTerms } from "./IndexOrder";
 import { listCondition } from "./listCondition";
 import { ListEquals } from "./ListEquals";
+import { DeclaredMembers } from "./members/DeclaredMembers";
 import { nestedListOf } from "./nestedList";
 import type {
+  AskedList,
   CompileContext,
   CompiledQuery,
   NewestHits,
@@ -48,6 +51,7 @@ let compileWrittenOut: (compiler: QueryCompiler, where: DocumentQuery) => Compil
 export class QueryCompiler {
   readonly #lists: BoundList;
   readonly listEquals: ListEquals;
+  #indexedLists: ReadonlySet<string> | null = null;
 
   //? SQLite: a `+` hides a column from its index and takes its affinity as well, so that no "createdAt" equals '5'. A
   //? CAST turns the ISO text of an old row into its year. The subquery changes neither the value nor the affinity.
@@ -64,6 +68,7 @@ export class QueryCompiler {
     private readonly dialect: SqlDialect,
     private readonly ref: string,
     private readonly searchIndex: () => SearchIndex | null,
+    private readonly schema?: DocumentSchema,
   ) {
     this.#lists = new BoundList(dialect);
     this.listEquals = new ListEquals(ref, fields);
@@ -301,9 +306,9 @@ export class QueryCompiler {
       if (!ctx.writtenLists) this.listEquals.tell(path, value);
       switch (value.op) {
         case "eq":
-          return isUnstorable(value.value) ? { sql: NO_ROW, params: [] } : leaf.eq(at, value.value, kind);
+          return this.#equals(leaf, path, value.value, kind);
         case "ne":
-          return leaf.ne(at, isUnstorable(value.value) ? null : value.value, kind);
+          return this.#differs(leaf, path, value.value, kind);
         case "oneOf":
         case "notOneOf": {
           const negated = value.op === "notOneOf";
@@ -313,7 +318,11 @@ export class QueryCompiler {
             negated,
             isList,
             holds: (values) => {
-              if (!isList) return this.#inList(leaf, at, values, kind, ctx, negated);
+              if (!isList) {
+                const spelled = values.flatMap((each) => this.#spelledOf(path, each));
+                if (!spelled.length) return this.#isListOfNone(leaf, at, kind, negated);
+                return this.#inList(leaf, at, spelled, kind, ctx, negated);
+              }
               const { sql, params } = this.#arrayHasAny(leaf, path, values, ctx);
               return { sql: negated ? `NOT ${sql}` : sql, params };
             },
@@ -358,7 +367,32 @@ export class QueryCompiler {
     this.#assertNoList(path, value, field);
     this.#assertNoWholeObject(path, value, ctx);
     if (field?.isArray && !Array.isArray(value)) return this.#arrayHas(leaf, path, value, ctx);
-    return isUnstorable(value) ? { sql: NO_ROW, params: [] } : leaf.eq(at, value, kind);
+    return this.#equals(leaf, path, value, kind);
+  }
+
+  #equals(leaf: QueryLeafOps, path: string, value: unknown, kind: PathKind): SqlFrag {
+    if (isUnstorable(value)) return { sql: NO_ROW, params: [] };
+    const [at, spelled] = [this.placeOf(path), this.#spelledOf(path, value)];
+    if (!spelled.length) return this.#isListOfNone(leaf, at, kind, false);
+    return spelled.length > 1 ? leaf.inList(at, spelled, kind) : leaf.eq(at, value, kind);
+  }
+
+  #differs(leaf: QueryLeafOps, path: string, value: unknown, kind: PathKind): SqlFrag {
+    const other = isUnstorable(value) ? null : value;
+    const [at, spelled] = [this.placeOf(path), this.#spelledOf(path, other)];
+    if (!spelled.length) return this.#isListOfNone(leaf, at, kind, true);
+    return spelled.length > 1 ? leaf.notInList(at, spelled, kind) : leaf.ne(at, other, kind);
+  }
+
+  //? No list equals one value, though a row may hold just that in its place. Without a value a comparison says neither.
+  #isListOfNone(leaf: QueryLeafOps, at: ModelPathRef, kind: PathKind, negated: boolean): SqlFrag {
+    const { sql } = negated ? leaf.ne(at, null, kind) : leaf.empty(at, kind);
+    return { sql: `(${sql} ${negated ? "OR" : "AND"} NULL)`, params: [] };
+  }
+
+  /** What a row may hold for the whole list `value`: for one of a single value, that value by itself as well. */
+  #spelledOf(path: string, value: unknown): unknown[] {
+    return ModelPath.isList(this.fields, path) ? ModelPath.spelledList(value) : [value];
   }
 
   //? Both read as NULL or as a whole list in SQL, so they match no row, and the opposite condition every row.
@@ -435,7 +469,8 @@ export class QueryCompiler {
       single.filter(holdsObject),
       ...values.filter(Array.isArray).map((value) => [value]),
     ].flatMap((asked) => {
-      const together = asked.length > 1 ? this.dialect.arrayHasAny?.(this.placeOf(path), asked) : null;
+      const together =
+        asked.length > 1 ? this.dialect.arrayHasAny?.(this.placeOf(path), asked, this.#askedList(path)) : null;
       if (together && !ctx.memberTests.includes(path)) ctx.memberTests.push(path);
       return together ? [together] : asked.map(alone);
     });
@@ -447,7 +482,17 @@ export class QueryCompiler {
     const items = Array.isArray(value) ? value : [value];
     if (isUnstorable(value) || items.some(isNoValue)) return { sql: NO_ROW, params: [] };
     if (!ctx.memberTests.includes(path)) ctx.memberTests.push(path);
-    return leaf.arrayHas(this.placeOf(path), value);
+    return leaf.arrayHas(this.placeOf(path), value, this.#askedList(path));
+  }
+
+  #askedList(path: string): AskedList {
+    const isList = ModelPath.isList(this.fields, path);
+    if (!isList || !this.schema) return { isList };
+    this.#indexedLists ??= DeclaredMembers[this.dialect.name === "sqlite" ? "heldWhole" : "heldAlone"](
+      this.schema,
+      this,
+    );
+    return { isList, isIndexed: this.#indexedLists.has(path) };
   }
 
   /**

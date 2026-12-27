@@ -1665,14 +1665,14 @@ export declare class PostgresDialect implements SqlDialect {
     exists(path: ModelPathRef): SqlFrag;
     missing(path: ModelPathRef): SqlFrag;
     empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
-    arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
-    arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+    arrayHas(path: ModelPathRef, value: unknown, asked?: AskedList): SqlFrag;
+    arrayHasAny(path: ModelPathRef, values: unknown[], asked?: AskedList): SqlFrag | null;
     contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
     createIndex({ name, table, unique, columns, concurrently, where }: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
-    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown, isList?: boolean): SqlFrag;
     openParents(parents: ModelPathRef[]): string;
     mergeDocument(set: [
         field: string,
@@ -2115,15 +2115,15 @@ export interface SqlDialect {
     exists(path: ModelPathRef): SqlFrag;
     missing(path: ModelPathRef): SqlFrag;
     empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
-    arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
-    arrayHasAny?(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+    arrayHas(path: ModelPathRef, value: unknown, asked?: AskedList): SqlFrag;
+    arrayHasAny?(path: ModelPathRef, values: unknown[], asked?: AskedList): SqlFrag | null;
     contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
     createIndex(props: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
     indexDefinition?(props: CreateIndexProps): string;
-    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown, isList?: boolean): SqlFrag;
     openParents?(parents: ModelPathRef[]): string;
     applyUpdates?(start: string, changes: DocumentChange[]): SqlFrag | null;
     upsertRow(table: string, conflict: string): string;
@@ -2294,8 +2294,8 @@ export declare class SqliteDialect implements SqlDialect {
     exists(path: ModelPathRef): SqlFrag;
     missing(path: ModelPathRef): SqlFrag;
     empty(path: ModelPathRef): SqlFrag;
-    arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
-    arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+    arrayHas(path: ModelPathRef, value: unknown, asked?: AskedList): SqlFrag;
+    arrayHasAny(path: ModelPathRef, values: unknown[], asked?: AskedList): SqlFrag | null;
     contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
@@ -2303,7 +2303,7 @@ export declare class SqliteDialect implements SqlDialect {
     indexesOf(table: string): SqlFrag;
     indexDefinition(props: CreateIndexProps): string;
     applyUpdates(start: string, changes: DocumentChange[]): SqlFrag | null;
-    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown, isList?: boolean): SqlFrag;
     openParents(parents: ModelPathRef[]): string;
     mergeDocument(set: [
         field: string,
@@ -2860,6 +2860,11 @@ interface AnthropicUsage {
     cache_creation_input_tokens?: null | number;
 }
 
+interface AskedList {
+    isList?: boolean;
+    isIndexed?: boolean;
+}
+
 declare const BaseService_base: import("./serve").ServiceCls<"base", {}, {
     onCleanup: import("./injectInfo").InjectInfo<"env", (() => Promise<void>) | undefined, {
         onCleanup?: () => Promise<void>;
@@ -2944,6 +2949,7 @@ interface DocumentChange {
     op: DocumentUpdateOperator;
     at: ModelPathRef;
     value: unknown;
+    isList?: boolean;
 }
 
 interface DocumentDatabaseOwner {
@@ -3331,7 +3337,7 @@ declare const ProtobufCompressor_base: import("..").AdaptorCls<{}, {}>;
 
 declare class QueryCompiler {
     readonly listEquals: ListEquals;
-    constructor(fields: FieldObject, dialect: SqlDialect, ref: string, searchIndex: () => SearchIndex | null);
+    constructor(fields: FieldObject, dialect: SqlDialect, ref: string, searchIndex: () => SearchIndex | null, schema?: DocumentSchema | undefined);
     compile(query?: DocumentQuery, { unindexed }?: {
         unindexed?: ReadonlySet<string>;
     }): CompiledQuery;

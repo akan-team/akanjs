@@ -36,6 +36,8 @@ export class MemberTables {
   readonly #options: MemberTablesOptions;
   readonly #ready = new Set<string>();
   #indexes: MemberIndex[] = [];
+  /** Tables in use with the rows an earlier release took other elements from, each with the key of that filling. */
+  #renewed: MemberIndex[] = [];
   #filling: Promise<void> | null = null;
   #isClosed = false;
   readonly #closed = Promise.withResolvers<void>();
@@ -57,6 +59,7 @@ export class MemberTables {
   async make() {
     const { owner, engine, table } = this.#options;
     const client = owner.getConnection();
+    this.#renewed = [];
     for (const { name, metaKey, ...spec } of this.#indexes) {
       const reached = (await engine.isWhole(client, name, table)) ? await owner.getMeta(metaKey) : undefined;
       if (reached === MemberTables.#done) this.#ready.add(name);
@@ -65,7 +68,10 @@ export class MemberTables {
           await client.execute(statement);
         await owner.setMeta(metaKey, MemberTables.#from);
       }
-      await engine.renew?.(client, name);
+      const renewedKey = DeclaredMembers.renewedKey(table, name);
+      if (await engine.renew?.(client, name, spec)) await owner.setMeta(renewedKey, MemberTables.#from);
+      if (engine.leftOut && (await owner.getMeta(renewedKey))?.startsWith(MemberTables.#from))
+        this.#renewed.push({ ...engine.leftOut(spec), name, metaKey: renewedKey, isRefilled: true });
     }
   }
 
@@ -78,11 +84,13 @@ export class MemberTables {
     for (const index of this.#indexes)
       if (!this.#ready.has(index.name) && !(await this.#fillWhile(index, left))) unfilled.push(index);
     MemberTables.#spentAtStart.set(owner, performance.now() - startedAt);
-    if (!unfilled.length || this.#isClosed) return;
-    this.#options.logger.info(
-      `The rows of ${this.#options.table} are being indexed by ${unfilled.map(({ list }) => list).join(", ")} in the background; until that is done a filter on an element reads them all`,
-    );
-    this.#filling = MemberTables.#outside(async () => await this.#fillLater(unfilled));
+    const later = [...unfilled, ...this.#renewed];
+    if (!later.length || this.#isClosed) return;
+    if (unfilled.length)
+      this.#options.logger.info(
+        `The rows of ${this.#options.table} are being indexed by ${unfilled.map(({ list }) => list).join(", ")} in the background; until that is done a filter on an element reads them all`,
+      );
+    this.#filling = MemberTables.#outside(async () => await this.#fillLater(later));
   }
 
   async close() {
@@ -107,6 +115,7 @@ export class MemberTables {
       const drop = async () => {
         for (const statement of engine.drop(index.name, table)) await owner.getConnection().execute(statement);
         await owner.deleteMeta(metaKey);
+        await owner.deleteMeta(DeclaredMembers.renewedKey(table, index.name));
       };
       try {
         await (owner.lockSchema ? owner.lockSchema(drop) : drop());
@@ -162,7 +171,7 @@ export class MemberTables {
   }
 
   /** One step and the place it reached, in one transaction: of two processes the second goes on where the first ended. */
-  async #step({ name, metaKey, ...spec }: MemberIndex, rows: number): Promise<boolean> {
+  async #step({ name, metaKey, isRefilled, ...spec }: MemberIndex, rows: number): Promise<boolean> {
     const { owner, engine, dialect } = this.#options;
     const isPostgres = dialect.name === "postgres";
     const step = async () => {
@@ -179,7 +188,9 @@ export class MemberTables {
           `SELECT max("id") AS "last", count(*) AS "found" FROM (SELECT "id" FROM ${quoteIdent(spec.table)} WHERE "id" > ? ORDER BY "id" LIMIT ${rows}) AS "_next"`,
         )
         .get<{ last: string | null; found: number }>(after);
-      if (next?.last) await client.prepare(engine.fill(name, spec)).run(after, next.last);
+      if (next?.last)
+        for (const statement of [isRefilled ? engine.takeOut?.(name, spec) : null, engine.fill(name, spec)])
+          if (statement) await client.prepare(statement).run(after, next.last);
       const isDone = Number(next?.found ?? 0) < rows;
       await owner.setMeta(metaKey, isDone ? MemberTables.#done : `${MemberTables.#from}${next?.last}`);
       if (isDone && isPostgres) await client.execute(`ANALYZE ${quoteIdent(name)}`);

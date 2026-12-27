@@ -9,7 +9,7 @@ import {
 } from "akanjs/document";
 import { ModelPath, type ModelPathRef } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
-import type { SqlDialect, SqlFrag } from "./types";
+import type { DocumentChange, SqlDialect, SqlFrag } from "./types";
 import { encodeSqlValue, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
@@ -26,7 +26,7 @@ export class UpdateCompiler {
     const baseAssignments: string[] = [];
     const baseParams: unknown[] = [];
     const setOnInsert: Record<string, unknown> = {};
-    const jsonOps: { op: DocumentUpdateOperator; path: string; at: ModelPathRef; value: unknown }[] = [];
+    const jsonOps: (DocumentChange & { path: string })[] = [];
     for (const [path, raw] of Object.entries(update)) {
       if (raw === undefined) continue;
       const node: DocumentUpdateNode = isDocumentUpdateNode(raw) ? raw : { kind: "update", op: "set", value: raw };
@@ -50,7 +50,7 @@ export class UpdateCompiler {
         }
         continue;
       }
-      jsonOps.push({ op: node.op, path, at, value: node.value });
+      jsonOps.push({ op: node.op, path, at, value: node.value, isList: ModelPath.isList(this.fields, path) });
     }
     const assignments = [...baseAssignments];
     const params = [...baseParams];
@@ -64,8 +64,8 @@ export class UpdateCompiler {
       const written =
         this.dialect.applyUpdates?.(start, jsonOps) ??
         jsonOps.reduce<SqlFrag>(
-          (acc, { op, at, value }) => {
-            const next = this.dialect.applyUpdate(acc.sql, op, at, value);
+          (acc, { op, at, value, isList }) => {
+            const next = this.dialect.applyUpdate(acc.sql, op, at, value, isList);
             return { sql: next.sql, params: [...acc.params, ...next.params] };
           },
           { sql: start, params: [] },

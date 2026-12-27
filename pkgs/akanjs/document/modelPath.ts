@@ -78,10 +78,37 @@ export class ModelPath {
 
   /** The class of the one value at `path`: none for a list, a whole `Map` and what no field declares. */
   static typeOf(fields: FieldObject, path: string): ConstantModelRef | null {
+    const held = ModelPath.#heldAt(fields, path);
+    return held && !held.arrDepth && !held.of ? held.modelRef : null;
+  }
+
+  /** Whether the model declares a list at `path`: a field's, one inside an object or one under a key of a `Map`. */
+  static isList(fields: FieldObject, path: string) {
+    return !!ModelPath.#heldAt(fields, path)?.arrDepth;
+  }
+
+  /** What a row may hold for the list `value`: one of a single value is also that value alone. One value is no list. */
+  static spelledList(value: unknown): unknown[] {
+    if (!Array.isArray(value)) return (value ?? null) === null ? [value] : [];
+    const isSingle = value.length === 1 && value[0] !== null && !Array.isArray(value[0]);
+    return isSingle && !ModelPath.#isJsonOfMore(value[0]) ? [value, value[0]] : [value];
+  }
+
+  //? A whole list is compared by its JSON on SQLite, where the text `[]` and an empty list are the same.
+  static #isJsonOfMore(value: unknown) {
+    if (typeof value !== "string" || !/^[[{]/.test(value)) return false;
+    try {
+      return typeof JSON.parse(value) === "object";
+    } catch {
+      return false;
+    }
+  }
+
+  static #heldAt(fields: FieldObject, path: string) {
     const [root = "", ...steps] = ModelPath.stepsOf(ModelPath.read(fields, path).at);
     let held: HeldValue | undefined = Object.hasOwn(fields, root) ? fields[root] : undefined;
     for (const step of steps) held = held && ModelPath.#within(held, step);
-    return held && !held.arrDepth && !held.of ? held.modelRef : null;
+    return held;
   }
 
   static #within({ modelRef, arrDepth, of }: HeldValue, step: string | number): HeldValue | undefined {

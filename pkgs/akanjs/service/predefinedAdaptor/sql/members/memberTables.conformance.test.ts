@@ -276,6 +276,70 @@ for (const kind of kinds)
       }
     });
 
+    if (kind === "sqlite")
+      test("a table 4.0.2 made stays in use, and takes in the single values that release left out", async () => {
+        let driver = await open();
+        const rows = rowsOf(0, 30);
+        const store = storeOn(driver);
+        await store.ensure();
+        const [side] = await sideTables(driver);
+        expect(side).toBe("_has_heldRow_members_createdAt_fe07b407");
+        const connection = driver.database.getConnection();
+        const triggersOf = async ({ database }: SqlDriver) =>
+          await database
+            .getConnection()
+            .prepare(
+              `SELECT "name", "sql" FROM "sqlite_master" WHERE "type" = 'trigger' AND "tbl_name" = 'heldRow' ORDER BY "name"`,
+            )
+            .all<{ name: string; sql: string }>();
+        const made = await triggersOf(driver);
+        expect(made).toHaveLength(3);
+        for (const { name, sql } of made) {
+          const earlier = sql
+            .replaceAll(`"_doc" -> '$.members'`, `json_extract("_doc", '$.members')`)
+            .replaceAll(
+              `CASE substr("_r"."_list", 1, 1) WHEN '[' THEN "_r"."_list" ELSE json_array(json("_r"."_list")) END`,
+              `CASE WHEN json_valid("_r"."_list") THEN "_r"."_list" ELSE '[]' END`,
+            );
+          expect(earlier).not.toBe(sql);
+          await connection.execute(`DROP TRIGGER "${name}"`);
+          await connection.execute(earlier);
+        }
+        const single = { ...rows[3], id: "f".repeat(24), createdAt: 99, _doc: { ...docOf([]), members: "m3" } };
+        //? That release took a text which is JSON itself for the list in it.
+        const [spelled, changed] = ["d", "e"].map((digit) => ({
+          ...single,
+          id: digit.repeat(24),
+          _doc: { ...docOf([]), members: '["m3","m4"]' },
+        }));
+        await store.importRows([...rows, spelled, changed, single]);
+        expect(await store.count({ members: "m3" })).toBe(heldBy(rows, "m3").length + 2);
+
+        const fill = spyOn(SqliteMembers.prototype, "fill").mockImplementation(() => {
+          throw new Error("not yet");
+        });
+        driver = opened[0] = await driver.restart();
+        const early = storeOn(driver);
+        await early.ensure();
+        await early.updateOneByQuery({ id: changed.id }, { members: ["x"] });
+        await early.close();
+        fill.mockRestore();
+        expect(await early.count({ members: "m3" })).toBe(heldBy(rows, "m3").length + 1);
+
+        for (let start = 0; start < 2; start += 1) {
+          driver = opened[0] = await driver.restart();
+          const next = storeOn(driver);
+          await next.ensure();
+          expect([await sideTables(driver), await states(driver)]).toEqual([[side], ["done"]]);
+          expect((await driver.database.listMeta("renewed:")).map(({ value }) => value)).toEqual(["done"]);
+          expect(await isServed(driver, next)).toBe(true);
+          expect(await next.findIds({ members: "m3" })).toEqual([single.id, ...heldBy(rows, "m3")]);
+          expect(await next.count({ members: "m3" })).toBe(heldBy(rows, "m3").length + 1);
+          expect(await next.findIds({ members: '["m3","m4"]' })).toEqual([spelled.id]);
+        }
+        expect(await triggersOf(driver)).toEqual(made);
+      });
+
     test("an insight query reads nothing of the lists", async () => {
       const driver = await open();
       const store = storeOn(driver);
