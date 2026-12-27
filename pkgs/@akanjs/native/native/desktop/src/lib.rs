@@ -1775,6 +1775,8 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   };
   #[cfg(target_os = "macos")]
   let builder = if unattended() { builder.with_initialization_script_for_main_only(KIOSK_SCRIPT, false) } else { builder };
+  #[cfg(target_os = "linux")]
+  let builder = builder.with_initialization_script_for_main_only(include_str!("linux/videos.js"), true);
   // SH-4: pages never leave the app origin (navigation.rs). Linux decides in its own signal handlers.
   #[cfg(not(target_os = "linux"))]
   let builder = builder.with_navigation_handler(move |url| navigation::allow(&url, id));
