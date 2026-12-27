@@ -60,7 +60,6 @@ import { NativeThemeColor } from "../../client/nativeThemeColor";
 import type { PageNotices } from "../../client/pageNotices";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { readRscRoutePatch, subscribeRscRoutePatch } from "../../client/rscRoutePatch";
-import { CsrSlide } from "../../webkit/csrSlide";
 import { FrameRootVars } from "../../webkit/FrameRootVars";
 import { useTransitionStore } from "../../webkit/useTransitionStore";
 import { getFrameCssVars, isResponsiveFrame } from "./Common";
@@ -126,6 +125,8 @@ interface ClientPathWrapperProps extends Omit<HTMLAttributes<HTMLDivElement>, "s
   //? react-spring in the bundle every page loads.
   frame?: ElementType;
   bind?: () => HTMLAttributes<HTMLDivElement>;
+  //? Asked of the CSR frame: importing the slide here would load it into every page a server draws, which never slides.
+  swipesBack?: () => boolean;
   wrapperRef?: RefObject<HTMLDivElement | null> | null;
   pageType?: CsrPageType;
   pageKey?: string;
@@ -156,6 +157,7 @@ export const ClientPathWrapper = ({
   className,
   frame: Frame = "div",
   bind,
+  swipesBack,
   wrapperRef,
   pageType = "current",
   pageKey,
@@ -226,8 +228,8 @@ export const ClientPathWrapper = ({
   useLayoutEffect(() => {
     if (activity === "current") FrameRootVars.mirror(frameCssVars, responsiveFrame);
   }, [activity, frameCssKey, responsiveFrame]);
-  const swipesBack = location ? CsrSlide.swipesBack(location) : pathRoute.pageState.gesture;
-  const bindProps = bind && pageType !== "pending" && swipesBack && gestureEnabled ? bind() : {};
+  const swipes = swipesBack ? swipesBack() : pathRoute.pageState.gesture;
+  const bindProps = bind && pageType !== "pending" && swipes && gestureEnabled ? bind() : {};
   useEffect(() => {
     debugFrame("pathWrapper.mount", { path: pathRoute.path, pageType, href });
     return () => debugFrame("pathWrapper.unmount", { path: pathRoute.path, pageType, href });

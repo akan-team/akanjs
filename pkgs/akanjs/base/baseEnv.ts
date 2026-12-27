@@ -234,8 +234,9 @@ const homeEnv = (): ClientEnv => {
     appName,
     environment,
     operationMode,
+    //? Bun writes `true` for `process.browser` in a browser's bundle, which so carries no table of the modes.
     databaseMode:
-      typeof window === "undefined"
+      typeof window === "undefined" && !process.browser
         ? DatabaseModes.settle({
             requested: process.env.AKAN_DATABASE_MODE,
             declared: process.env.AKAN_DATABASE_MODES,

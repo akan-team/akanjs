@@ -532,6 +532,7 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
             frame={animated.div}
             wrapperRef={pageContentRef}
             bind={pageBind}
+            swipesBack={() => CsrSlide.swipesBack(location)}
             className={cn(
               "akan-page-content relative isolate w-full overflow-x-hidden bg-background shadow-inner",
               pageType === "current" && "relative isolate overflow-x-hidden bg-background shadow-inner",
