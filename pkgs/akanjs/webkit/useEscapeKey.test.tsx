@@ -1,6 +1,6 @@
 import "../test/registerDom";
-import { describe, expect, mock, test } from "bun:test";
-import { act } from "react";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useEscapeKey } from "./useEscapeKey";
 
@@ -63,5 +63,83 @@ describe("useEscapeKey", () => {
       act(() => root.unmount());
       host.remove();
     }
+  });
+
+  describe("the back button of Chrome on Android", () => {
+    const watchers: { onclose: (() => void) | null }[] = [];
+    class CloseWatcher {
+      onclose: (() => void) | null = null;
+      constructor() {
+        watchers.push(this);
+      }
+      destroy() {
+        const index = watchers.indexOf(this);
+        if (index !== -1) watchers.splice(index, 1);
+      }
+    }
+    const back = () => {
+      const watcher = watchers.pop();
+      act(() => watcher?.onclose?.());
+      return watcher ? "surface" : "page";
+    };
+    const userAgent = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+    const browse = (agent: string) =>
+      Object.defineProperty(navigator, "userAgent", { value: agent, configurable: true });
+    const open = (surfaces: string[], { refuses = [] as string[], hints = [] as string[] } = {}) => {
+      const closed: string[] = [];
+      const Surface = ({ name }: { name: string }) => {
+        const [isOpen, setIsOpen] = useState(true);
+        const close = () => {
+          closed.push(name);
+          if (!refuses.includes(name)) setIsOpen(false);
+        };
+        useEscapeKey(isOpen, close, { back: !hints.includes(name) });
+        return null;
+      };
+      const root = createRoot(document.createElement("div"));
+      act(() => root.render(surfaces.map((name) => <Surface key={name} name={name} />)));
+      return { closed, leave: () => act(() => root.unmount()) };
+    };
+
+    beforeEach(() => {
+      Object.assign(globalThis, { CloseWatcher });
+      browse("Mozilla/5.0 (Linux; Android 10; K) Chrome/145.0.0.0 Mobile Safari/537.36");
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(globalThis, "CloseWatcher");
+      if (userAgent) Object.defineProperty(navigator, "userAgent", userAgent);
+      else Reflect.deleteProperty(navigator, "userAgent");
+      watchers.length = 0;
+    });
+
+    test("closes the surfaces one by one, the newest first, and then leaves the page", () => {
+      const { closed, leave } = open(["dialog", "sheet"]);
+      expect([back(), back(), back()]).toEqual(["surface", "surface", "page"]);
+      expect(closed).toEqual(["sheet", "dialog"]);
+      leave();
+    });
+
+    test("is the page's again once a surface closed another way, and under a hint alone", () => {
+      open(["dialog"]).leave();
+      expect(back()).toBe("page");
+      const { leave } = open(["tooltip"], { hints: ["tooltip"] });
+      expect(back()).toBe("page");
+      leave();
+    });
+
+    test("leaves the page at the second press when a dialog will not close", () => {
+      const { closed, leave } = open(["dialog"], { refuses: ["dialog"] });
+      expect([back(), back()]).toEqual(["surface", "page"]);
+      expect(closed).toEqual(["dialog"]);
+      leave();
+    });
+
+    test("is not watched on a desktop, where the watcher would hear Escape", () => {
+      browse("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/145.0.0.0 Safari/537.36");
+      const { leave } = open(["dialog"]);
+      expect(watchers).toHaveLength(0);
+      leave();
+    });
   });
 });

@@ -5,13 +5,25 @@ interface OpenSurface {
   takesBack: boolean;
 }
 
+interface BackWatcher {
+  onclose: (() => void) | null;
+  destroy: () => void;
+}
+
+const createBackWatcher = () => {
+  const { CloseWatcher } = globalThis as { CloseWatcher?: new () => BackWatcher };
+  //? On a desktop the watcher hears Escape and never Back, and it would hear the Escape an input method spends.
+  return CloseWatcher && /Android/.test(navigator.userAgent) ? new CloseWatcher() : null;
+};
+
 /**
- * The surfaces open on the page (dialogs, sheets, confirms), newest last. Escape and an app's back button close the
- * newest one only: per-component listeners would all hear one key and close nested surfaces together.
+ * The surfaces open on the page (dialogs, sheets, confirms), newest last. Escape and Android's back button, in an app
+ * and in Chrome, close the newest one only: per-component listeners would all hear one key and close nested surfaces together.
  */
 export class OpenSurfaces {
   static readonly #stack: OpenSurface[] = [];
   static readonly #listeners = new Set<() => void>();
+  static #backWatcher: BackWatcher | null = null;
 
   //? `takesBack: false` for a hint that shows by itself (a tooltip on a focused button): a tap focuses the button on
   //? Android, so its tooltip would otherwise swallow the next back press and keep back from the system.
@@ -45,7 +57,26 @@ export class OpenSurfaces {
     };
   }
 
+  static #watchBack() {
+    if (!OpenSurfaces.takesBack()) {
+      OpenSurfaces.#backWatcher?.destroy();
+      OpenSurfaces.#backWatcher = null;
+      return;
+    }
+    if (OpenSurfaces.#backWatcher) return;
+    const watcher = createBackWatcher();
+    if (!watcher) return;
+    OpenSurfaces.#backWatcher = watcher;
+    //? One press spends a watcher. The next comes with the next change of the stack only, so that a dialog that will
+    //? not close cannot keep a person from leaving the page.
+    watcher.onclose = () => {
+      OpenSurfaces.#backWatcher = null;
+      OpenSurfaces.closeForBack();
+    };
+  }
+
   static #notify() {
+    OpenSurfaces.#watchBack();
     for (const listener of OpenSurfaces.#listeners) listener();
   }
 
