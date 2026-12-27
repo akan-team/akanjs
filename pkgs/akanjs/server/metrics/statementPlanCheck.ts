@@ -130,14 +130,18 @@ export class StatementPlanCheck {
       const declares = (path: string) => planner.declaresPath?.(table, path) ?? !path.includes(".");
       const isHeld = (paths: readonly string[]) => planner.holdsFields?.(table, paths) ?? false;
       const summed = isSlow ? sumIndexOf(sql, declares, isHeld) : null;
+      const walk = new FilterWalk(
+        sql,
+        declares,
+        (path) => planner.leadsIndex?.(table, path) ?? false,
+        (path) => planner.listsValues?.(table, path) ?? false,
+      );
+      const emptyLeads = planner.emptyLeads?.(table, StatementPlanCheck.minRows);
       const walked = FilterWalk.walks(plan, table, await planner.partialIndexes?.(table))
-        ? new FilterWalk(
-            sql,
-            declares,
-            (path) => planner.leadsIndex?.(table, path) ?? false,
-            (path) => planner.listsValues?.(table, path) ?? false,
-          ).advice()
-        : null;
+        ? walk.advice()
+        : emptyLeads?.size
+          ? walk.emptyAdvice(plan, table, emptyLeads)
+          : null;
       const advice = summed ?? walked;
       //? An unfiltered count binds nothing (its filter compiles to `1 = 1`), and a count must read every row to answer.
       const answersByReading = !params.length && AGGREGATE_OPS.has(series.op);
@@ -153,10 +157,10 @@ export class StatementPlanCheck {
     }
   }
 
-  static #readBy(table: string, { fields, isSum }: IndexAdvice) {
+  static #readBy(table: string, { fields, isSum, isMost }: IndexAdvice) {
     return isSum
       ? `opens the documents of "${table}" to add up ${fields.join(", ")}`
-      : `reads every live row of "${table}" to filter on ${fields.join(", ")}`;
+      : `reads ${isMost ? "most live rows" : "every live row"} of "${table}" to filter on ${fields.join(", ")}`;
   }
 
   static findingOf(plan: readonly string[], table: string): PlanFinding {

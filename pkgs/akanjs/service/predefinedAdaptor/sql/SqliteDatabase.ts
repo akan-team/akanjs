@@ -25,7 +25,7 @@ import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
 import { closeFile, isWal, mainFileOf } from "./sqliteMain";
 import { SqliteSearchFile } from "./SqliteSearchFile";
-import { SqliteStatistics } from "./SqliteStatistics";
+import { type CountedIndex, SqliteStatistics } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
 import { StatementProbe } from "./statementProbe";
 import { SteadyCounts } from "./SteadyCounts";
@@ -143,7 +143,7 @@ export class SqliteDatabase
     this.#db = db;
     const file = await this.#line.outwaitRead(() => mainFileOf(this.#db));
     this.#inMemory = !file;
-    this.#plans = new SqlitePlans(file || db, this.#stores.byRefName);
+    this.#plans = new SqlitePlans(file || db, this.#stores.byRefName, (table) => this.#counting.indexesOf(table));
     this.#client = new BunSqliteClient(
       db,
       this.#line,
@@ -203,6 +203,11 @@ export class SqliteDatabase
 
   liveShareOf(table: string) {
     return this.#counting.liveShareOf(table);
+  }
+
+  /** @internal */
+  countedIndexesOf(table: string): readonly CountedIndex[] {
+    return this.#counting.indexesOf(table);
   }
 
   //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.

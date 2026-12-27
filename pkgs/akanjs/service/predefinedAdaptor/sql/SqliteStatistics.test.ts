@@ -103,7 +103,7 @@ describe("SqliteStatistics", () => {
     //? Under `analysis_limit` it estimates the rows before 3.46.
     const rows = sqliteSince("3.46.0") ? "30000" : "\\d{5}";
     expect(statOf("by_hand")).toMatch(new RegExp(`^${rows} 1 1$`));
-    expect(statOf("by_hand_live")).toMatch(/^30000 \d{4} share=80$/);
+    expect(statOf("by_hand_live")).toMatch(/^30000 \d{4} each=0 empty=0 share=80$/);
     expect(statistics.dueOf(db).sort()).toEqual(dueOnceGathered("line", "side"));
     expect(statOf("side")).toMatch(new RegExp(`^${rows} \\d{3} 1$`));
     expect(statOf("line_owner")).toEndWith("share=80");
@@ -115,7 +115,7 @@ describe("SqliteStatistics", () => {
       db.run(`CREATE INDEX "line_down" ON "line" ("removedAt", ${field("owner")}, "createdAt" DESC)`);
       await gather();
       const [down, up] = ["line_down", "line_owner"].map((name) => statOf(name).split(" "));
-      expect(down).toHaveLength(5);
+      expect(down).toHaveLength(7);
       expect(down?.slice(0, 2)).toEqual(up?.slice(0, 2) ?? []);
       expect(Number(down?.[2])).toBeWithin(Number(up?.[2]) / 2, Number(up?.[2]) * 2 + 1);
       db.close();
@@ -128,6 +128,46 @@ describe("SqliteStatistics", () => {
     expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
     db.run(`UPDATE "sqlite_stat1" SET "stat" = replace("stat", 'share=', 'live=')`);
     expect(statistics.dueOf(db)).toEqual(["line"]);
+    db.run(`UPDATE "sqlite_stat1" SET "stat" = '5000 1000 2 1 share=80' WHERE "idx" LIKE 'line_%'`);
+    expect(statistics.dueOf(db)).toEqual(["line"]);
+  });
+
+  test("a server of 4.0.3 on the same file leaves what this one told of", async () => {
+    fill(5000);
+    await gather();
+    for (const name of ["created", "owner", "score", "parent"])
+      expect(statOf(`line_${name}`)).toMatch(/^\d+(?: \d+)+ .* share=\d+$/);
+  });
+
+  test("the rows with no value in the first column are told of an index, by a sample and whole", async () => {
+    for (const rows of [60_000, 5000]) {
+      fill(rows, { ownerOf: "iif(i % 1000 = 1, NULL, 'u' || (i % 3000))" });
+      db.run(`CREATE INDEX "line_any" ON "line" (${field("parent")})`);
+      db.run(`CREATE INDEX "line_some" ON "line" ("removedAt", ${field("parent")}) WHERE ${field("score")} >= 50000`);
+      const statistics = await gather();
+      const [owner, parent, any, some] = ["line_owner", "line_parent", "line_any", "line_some"].map((name) => {
+        const [numbers = "", empty] = statOf(name).split(/ each=\d+ empty=(\d+)/);
+        const [entries, page, each] = numbers.split(" ").map(Number);
+        return { entries, page, each, empty: Number(empty) };
+      });
+      const near = (part: number) => [part * rows * 0.88, part * rows * 1.12 + 1] as const;
+      expect(owner?.empty).toBe(rows / 1000);
+      expect(parent?.empty).toBeWithin(...near(0.56));
+      expect(any?.empty).toBeWithin(...near(0.7));
+      expect(some?.empty).toBeWithin(...near(0.28));
+      const counted = statistics.indexesOf("line").find(({ columns }) => columns[0] === field("parent"));
+      expect(counted).toEqual(expect.objectContaining({ isLed: true, where: null, empty: parent?.empty }));
+      db.close();
+    }
+  });
+
+  test("a value shared by more rows than a page costs is told of in full beside what SQLite is told", async () => {
+    fill(60_000, { ownerOf: "'u' || (i % 3)" });
+    const statistics = await gather();
+    const counted = statistics.indexesOf("line").find(({ columns }) => columns[0] === field("owner"));
+    expect(counted?.matches[0]).toBeWithin(13_000, 19_001);
+    expect(counted?.told[0]).toBe(counted?.walk ?? 0);
+    expect(counted?.walk).toBeLessThan(4000);
   });
 });
 

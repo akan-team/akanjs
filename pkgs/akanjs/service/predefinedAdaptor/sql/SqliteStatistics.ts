@@ -7,6 +7,26 @@ interface IndexStatistics extends SqliteIndex {
   stat: string;
 }
 
+/** What was counted of an index whose rows an equality or an emptiness of its first columns leads to. */
+export interface CountedIndex {
+  name: string;
+  /** Without `removedAt` where that leads, each with its direction in `order`. */
+  columns: string[];
+  order: string[];
+  isLed: boolean;
+  where: string | null;
+  /** The rows a read of it can come to, live ones alone where it is led by `removedAt`. */
+  rows: number;
+  /** How many of them have no value in the first column. */
+  empty: number;
+  /** How many share a value of the first column, of the first two, and so on. */
+  matches: number[];
+  /** The same as SQLite was told. */
+  told: number[];
+  /** What SQLite was told that a read of all of it comes to, less than it does. */
+  walk: number;
+}
+
 export interface GatheredStatistics {
   tables: TableFigures[];
   /**
@@ -30,6 +50,8 @@ export class SqliteStatistics {
   //? SQLite skips an argument it does not know after the numbers, so the mark travels with the row it describes. An
   //? earlier release wrote `live=`: what it told of an uneven index was wrong, so its rows are counted once more.
   static readonly #mark = /^(.*) share=(\d+)$/;
+  //? Before the share, which 4.0.3 looks for at the end: it leaves such a row as it is, and one of its own lacks these.
+  static readonly #counted = /^([\d ]+) each=(\d+) empty=(\d+)/;
   static readonly #assumed = / assumed$/;
   //? What is told of an empty table: enough rows that a walk over all of them looks as dear as it becomes when it fills.
   static readonly #assumedRows = 10_000;
@@ -41,12 +63,18 @@ export class SqliteStatistics {
   static readonly #grownTimes = 10;
   static readonly #sign = quoteIdent("_akan_counted");
   readonly #liveShares = new Map<string, number>();
+  readonly #indexes = new Map<string, CountedIndex[]>();
   readonly #lastRows = new Map<string, number>();
   #recalledAt = -1;
 
   /** The part of `table`'s rows that is live, or undefined before it was counted. */
   liveShareOf(table: string) {
     return this.#liveShares.get(table);
+  }
+
+  /** The indexes of `table` that were counted, none before it was. */
+  indexesOf(table: string): readonly CountedIndex[] {
+    return this.#indexes.get(table) ?? [];
   }
 
   /**
@@ -104,14 +132,39 @@ export class SqliteStatistics {
     return SqliteStatistics.#versionOf(db) !== this.#recalledAt;
   }
 
-  /** Reads back what part of each table is live, as an earlier start may have counted it. */
+  /** Reads back what an earlier start or another process counted. */
   recall(db: Database) {
     this.#recalledAt = SqliteStatistics.#versionOf(db);
     this.#liveShares.clear();
-    for (const { table, stat } of SqliteStatistics.#read(db)) {
-      const share = SqliteStatistics.#mark.exec(stat)?.[2];
-      if (share !== undefined) this.#liveShares.set(table, Number(share) / 100);
+    this.#indexes.clear();
+    for (const index of SqliteStatistics.#read(db)) {
+      const share = SqliteStatistics.#mark.exec(index.stat)?.[2];
+      if (share !== undefined) this.#liveShares.set(index.table, Number(share) / 100);
+      const counted = SqliteStatistics.#countedOf(index, Number(share ?? 100) / 100);
+      if (counted) this.#indexes.set(index.table, [...(this.#indexes.get(index.table) ?? []), counted]);
     }
+  }
+
+  static #countedOf(index: IndexStatistics, share: number): CountedIndex | null {
+    const [, numbers = "", each, empty] = SqliteStatistics.#counted.exec(index.stat) ?? [];
+    const key = each === undefined ? null : SqliteIndexKey.of(index.table, index.definition ?? "");
+    if (!key) return null;
+    const isLed = SqliteStatistics.#leadsWithRemoval(index);
+    const from = isLed ? 1 : 0;
+    const [entries = 0, ...told] = numbers.split(" ").map(Number);
+    const most = isLed ? (told[0] ?? 0) : Number.POSITIVE_INFINITY;
+    return {
+      name: index.name,
+      columns: key.columns.slice(from),
+      order: key.order.slice(from),
+      isLed,
+      where: key.where,
+      rows: isLed ? Math.round(entries * share) : entries,
+      empty: Number(empty),
+      matches: told.slice(from).map((shared) => (shared < most ? shared : Number(each))),
+      told: told.slice(from),
+      walk: isLed ? most : entries,
+    };
   }
 
   static #tell(db: Database, { table, rows, live, indexes, unread }: TableFigures) {
@@ -120,13 +173,14 @@ export class SqliteStatistics {
     const page = SqliteStatistics.#pageCost(live ?? rows);
     //? Of the columns it is told nothing of, SQLite expects what it does without statistics.
     const removals = unread.flatMap((index) =>
-      SqliteStatistics.#leadsWithRemoval(index) ? [{ ...index, entries: rows, matches: [] }] : [],
+      SqliteStatistics.#leadsWithRemoval(index) ? [{ ...index, entries: rows, matches: [], empty: 0 }] : [],
     );
     for (const index of [...indexes, ...removals]) {
-      const { name, entries, matches } = index;
+      const { name, entries, matches, empty } = index;
+      const lead = index.definition && empty !== null ? ` each=${matches[0] ?? 0} empty=${empty}` : "";
       const stat = SqliteStatistics.#leadsWithRemoval(index)
-        ? `${entries} ${[page, ...matches.map((shared) => Math.min(page, shared))].join(" ")} share=${Math.round((100 * (live ?? 0)) / rows)}`
-        : `${entries} ${matches.join(" ")}`;
+        ? `${entries} ${[page, ...matches.map((shared) => Math.min(page, shared))].join(" ")}${lead} share=${Math.round((100 * (live ?? 0)) / rows)}`
+        : `${entries} ${matches.join(" ")}${lead}`;
       db.run(`INSERT INTO "sqlite_stat1" ("tbl", "idx", "stat") VALUES (?, ?, ?)`, [table, name, stat]);
     }
   }
@@ -220,7 +274,8 @@ export class SqliteStatistics {
   }
 
   static #isMarked({ stat }: IndexStatistics) {
-    return SqliteStatistics.#mark.test(stat) || SqliteStatistics.#assumed.test(stat);
+    const isCounted = SqliteStatistics.#mark.test(stat) && SqliteStatistics.#counted.test(stat);
+    return isCounted || SqliteStatistics.#assumed.test(stat);
   }
 
   static #keyedOf(db: Database): string[] {

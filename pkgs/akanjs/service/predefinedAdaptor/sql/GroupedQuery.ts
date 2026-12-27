@@ -11,10 +11,11 @@ import {
   operatorShorthandOf,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import type { SortedRead } from "./EmptyFields";
 import { IndexOrder } from "./IndexOrder";
 import type { FoundMatches } from "./members/MemberReads";
 import type { QueryCompiler } from "./QueryCompiler";
-import type { QueryScope } from "./QueryScope";
+import { QueryScope } from "./QueryScope";
 import type { DocumentRecord, SqlDialect, SqlFrag } from "./types";
 import { jsonStr, quoteIdent } from "./values";
 import { ZoneOffsets } from "./ZoneOffsets";
@@ -78,7 +79,8 @@ export class GroupedQuery {
       ...max.map((path) => this.#bound("max", path)),
     ];
     const columns = [...groups, ...totals];
-    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "group", { found });
+    const page = day ? undefined : GroupedQuery.#inOrderOf(by);
+    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "group", { found, page });
     if (matchesNone) return null;
     //? By place, as a zone's days take 20 KB of SQL, which naming each group again would write three times.
     const places = groups.map((_, idx) => `${idx + 1}`);
@@ -103,7 +105,9 @@ export class GroupedQuery {
   ): SqlFrag | null {
     this.#assertKey(by);
     if (!this.#isDate(at)) throw this.#refused(`"${String(at)}" is not a date the latest row can be told by`);
-    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "latestPer", {});
+    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "latestPer", {
+      page: GroupedQuery.#inOrderOf([by]),
+    });
     if (joins.length) throw this.#refused("q.search() cannot be used in latestPer");
     if (matchesNone) return null;
     const table = quoteIdent(this.#table);
@@ -121,7 +125,10 @@ export class GroupedQuery {
     const listed = pin && this.#valuesFrom(by, pin.values);
     const values = listed ?? { sql: `SELECT DISTINCT ${value} AS "value" FROM ${table} WHERE ${where}`, params };
     //? Left beside the value looked up, the list makes Postgres expect one row and sort them all to find it.
-    const rest = listed ? this.#scope.safeQuery(GroupedQuery.#without(query, pin), "latestPer", {}) : { where, params };
+    const rest = this.#scope.safeQuery(listed ? GroupedQuery.#without(query, pin) : query, "latestPer", {
+      page: QueryScope.pageOf({ [at]: -1 }, 1),
+      valued: [by],
+    });
     const order = [...lead.map(([path, way]) => this.#dialect.orderTerm(quoteIdent(path), way)), newest].join(", ");
     const one = (held: string) =>
       `(SELECT ${held} FROM ${table} WHERE ${rest.where} AND ${value} = "each"."value" ORDER BY ${order} LIMIT 1)`;
@@ -134,6 +141,11 @@ export class GroupedQuery {
           sql: `SELECT ${columns} FROM ${table} WHERE "id" IN (SELECT ${one(`"id"`)} FROM (${values.sql}) AS "each") ORDER BY ${newest}`,
           params: [...rest.params, ...values.params],
         };
+  }
+
+  /** All the rows, which an index in the order of the groups gives without a sort. */
+  static #inOrderOf(by: readonly string[]): SortedRead {
+    return { sort: by.map((path) => [path, 1]), rows: 0 };
   }
 
   #refused(problem: string) {

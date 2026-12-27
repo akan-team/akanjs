@@ -3,6 +3,7 @@ import type { DocumentSchema } from "akanjs/document";
 import type { Sql } from "postgres";
 import { DatabaseUnavailableError } from "../../databaseUnavailableError";
 import type { PostgresPool } from "./driver/postgresPool";
+import type { CountedIndex } from "./SqliteStatistics";
 import type { StatementPlanner } from "./statementProbe";
 import { quoteIdent, toPostgresSql } from "./values";
 
@@ -32,13 +33,19 @@ export class SqlitePlans implements StatementPlanner {
   readonly #judged = new Map<string, boolean>();
   readonly #source: string | Database;
   readonly #models: PlannedModels;
+  readonly #countedOf: (table: string) => readonly CountedIndex[];
   #db: Database | null = null;
   #copiedVersion = -1;
   #isClosed = false;
 
-  constructor(source: string | Database, models: PlannedModels) {
+  constructor(
+    source: string | Database,
+    models: PlannedModels,
+    countedOf: (table: string) => readonly CountedIndex[] = () => [],
+  ) {
     this.#source = source;
     this.#models = models;
+    this.#countedOf = countedOf;
   }
 
   async explain(sql: string): Promise<string[]> {
@@ -114,6 +121,13 @@ export class SqlitePlans implements StatementPlanner {
       `PRAGMA index_list(${quoteIdent(table)})`,
     );
     return new Set(indexes.flatMap(({ name, partial }) => (partial ? [name] : [])));
+  }
+
+  emptyLeads(table: string, least: number): ReadonlyMap<string, string> {
+    const led = this.#countedOf(table).filter(
+      ({ rows, empty, where }) => where === null && empty >= Math.max(least, rows / 2),
+    );
+    return new Map(led.map(({ name, columns: [lead = ""] }) => [name, lead]));
   }
 
   /** Called once statistics are gathered anew, which every plan read before them may differ from. */
