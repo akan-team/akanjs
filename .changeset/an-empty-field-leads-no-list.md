@@ -11,6 +11,13 @@ another one gives fewer rows. A condition that asks a value of the same field, a
 on using it. An index on a field that is seldom empty is used as before, and so is one that holds the value and the
 empty field together. A filter of more than 64 conditions is read as SQLite chooses.
 
+A sorted page is an exception, as the oldest 20 rows of one customer that still wait. Where the index of the empty field
+is in the order of the page, it may give the page at once, while the rows of the value that come first are all done. So
+it stays in use, as in 4.0.3, where more than 1,000 rows of the value are filled, and where SQLite would read the whole
+table in that order instead of the index of the value. Rows are counted for a value of average size. One that has many
+more is read by its own rows: the oldest 20 that wait of a customer with 40,000 rows, half of them done, where the
+average customer has 100, take 19 ms and took 0.3 ms in 4.0.3.
+
 Every minute the server looks whether those empty rows are still there, and counts the table again where most of them
 were filled or many more are empty, as in a queue whose `sentAt` is written when a row is done. Until that look, a list
 of the few rows still waiting reads all rows of its other value: 23 ms for a value that 25,000 rows share.

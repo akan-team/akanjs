@@ -366,6 +366,40 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     expect(await readBy(driver, () => store.find(seldomFilled, page))).toEqual(["parent"]);
   });
 
+  test("a page is not kept from the empty rows in order where SQLite would walk the table instead", async () => {
+    const schema = new DocumentSchema().index({ removedAt: 1, ...at });
+    for (const lead of ["kind", "room", "parent"]) schema.index({ removedAt: 1, [lead]: 1, createdAt: 1 });
+    const store = await openWith(schema);
+    const query = q.all({ kind: "k3" }, q.empty("parent"));
+    for (const sort of [{ createdAt: 1 }, { createdAt: -1 }] as const)
+      for (const limit of [20, 100]) {
+        expect(await readBy(driver, () => store.find(query, { limit, sort }))).toEqual(["parent"]);
+        expect(await readBy(driver, () => store.find(inRoom, { limit, sort }))).toEqual(["room"]);
+      }
+    expect(await readBy(driver, () => store.count(query))).toEqual(["kind"]);
+  });
+
+  test("a queue of a value many rows share is read from its oldest waiting row on", async () => {
+    driver = await ConformanceEnv.openSqlDriver("sqlite");
+    const store = await bootOn(driver, byBoth().index({ removedAt: 1, kind: 1, ...at }));
+    const [rows, sent] = [24_000, 12_000];
+    await driver.database.getConnection().execute(
+      `INSERT INTO "voidRow" ("id", "createdAt", "updatedAt", "_doc")
+        WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${rows - 1})
+        SELECT printf('%024x', i), i, i, json_patch('{}', json_object('kind', 'k' || (i % 10), 'room', 'r' || (i % 1000),
+          'parent', iif(i < ${sent}, 'p' || i, NULL))) FROM n`,
+    );
+    await count(driver);
+    const queue = q.all({ kind: "k3" }, q.empty("parent"));
+    const oldest = { ...page, sort: { createdAt: 1 } } as const;
+    expect(await readBy(driver, () => store.find(queue, oldest))).toEqual(["parent"]);
+    expect((await store.find(queue, oldest)).map(({ id }) => id)).toEqual(
+      Array.from({ length: page.limit }, (_, idx) => idOf(sent + 3 + idx * 10)),
+    );
+    expect(await readBy(driver, () => store.find(inRoom, oldest))).toEqual(["room"]);
+    expect(await readBy(driver, () => store.count(queue))).toEqual(["kind"]);
+  });
+
   test("of several empty fields none leads where the value gives fewer rows", async () => {
     const store = await openWith(byEach());
     const query = q.all(inRoom, q.empty("gone"));

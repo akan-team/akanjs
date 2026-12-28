@@ -77,6 +77,10 @@ export class EmptyFields {
   static readonly #ranged = 64;
   //? Measured on 3.43 and 3.51: above an eighth of a walk in order, SQLite takes that one over a few rows to sort.
   static readonly #sorted = 8;
+  //? Measured on both as well: above a quarter of it, for a page this short with the rows of one time alone to sort.
+  static readonly #shortPage = 20;
+  //? Passing so many takes up to 2 ms where they are far apart in the table.
+  static readonly #filledAtMost = 1000;
   //? Each is weighed against every index: with 30 of them, 64 take a quarter of a millisecond and a thousand take 13.
   static readonly #conditionsAtMost = 64;
   static readonly #nothing: Asked = { values: new Map(), empties: new Map(), ranges: new Set(), others: new Set() };
@@ -116,7 +120,11 @@ export class EmptyFields {
     const walked = this.#walkedInstead(taken, conjuncts, read, indexes);
     const passed = misled.filter((one) =>
       walked === null
-        ? [taken, ...rivals].every((other) => EmptyFields.#isLonger(one, other, indexes))
+        ? [taken, ...rivals].every(
+            (other) =>
+              EmptyFields.#isLonger(one, other, indexes) &&
+              (read.isFound || !EmptyFields.#mayFillLate(one, other, indexes)),
+          )
         : EmptyFields.#isLongerThanWalk(one, walked, indexes),
     );
     if (!passed.length) return undefined;
@@ -200,6 +208,15 @@ export class EmptyFields {
   }
 
   /**
+   * Whether both give their rows in the order of the page, and those `other` finds filled may all come before the empty
+   * ones, as in a queue read from its oldest row on. No figure tells where they are.
+   */
+  static #mayFillLate({ column, reads, page }: EmptyRead, other: IndexRead, indexes: readonly CountedIndex[]) {
+    if (!page?.rows || !other.isOrdered || !reads.some(({ isOrdered }) => isOrdered)) return false;
+    return other.rows * (1 - (EmptyFields.#shareOf(column, indexes) ?? 0)) > EmptyFields.#filledAtMost;
+  }
+
+  /**
    * Whether each read by an empty field sorts most of the table, and many times the rows that are passed in order until
    * the page is full.
    */
@@ -218,12 +235,17 @@ export class EmptyFields {
     { page, valued, isFound }: EmptyFieldRead,
     indexes: readonly CountedIndex[],
   ): number | null {
-    if (!page || isFound || (isOrdered && (page.rows || !isTied))) return null;
+    if (!page || isFound || (isOrdered && !isTied)) return null;
     //? The rows of one time alone are half the sorting.
-    const sorted = EmptyFields.#sorted / (isOrdered ? 2 : 1);
+    const sorted = EmptyFields.#sorted / (isOrdered && page.rows <= EmptyFields.#shortPage ? 2 : 1);
+    //? For a page, an index in order is only left for one that holds the id as well.
+    const isIdNeeded = isOrdered && page.rows > 0;
     const isWalked = indexes.some(
       ({ order, walk, where, isLed }) =>
-        where === null && this.#isOrdered(order, page.sort) && told * sorted > walk * EmptyFields.#removalOf(isLed),
+        where === null &&
+        this.#isOrdered(order, page.sort) &&
+        !(isIdNeeded && this.#isTied(order, page.sort)) &&
+        told * sorted > walk * EmptyFields.#removalOf(isLed),
     );
     if (!isWalked) return null;
     //? Two values may have no row in common, and the walk for a page that never fills ends with the table.
@@ -329,7 +351,7 @@ export class EmptyFields {
       columns,
       isValued,
       isOrdered: !page || (times === 1 && this.#isOrdered(order, page.sort)),
-      isTied: !!page && !order[page.sort.length - 1]?.startsWith(this.#compiler.fieldExpr("id")),
+      isTied: !!page && this.#isTied(order, page.sort),
       range,
       rows,
       isUnsure,
@@ -377,6 +399,11 @@ export class EmptyFields {
   static #looksShorter(one: IndexRead, other: IndexRead) {
     const told = other.columns.isSubsetOf(one.columns) ? Math.min(one.told, other.told) : one.told;
     return EmptyFields.#costOf({ ...one, told }) <= EmptyFields.#costOf(other);
+  }
+
+  /** Whether the index leaves the id out, by which rows of one time are sorted. */
+  #isTied(order: string[], sort: SortTerms) {
+    return !order[sort.length - 1]?.startsWith(this.#compiler.fieldExpr("id"));
   }
 
   #isOrdered(order: string[], sort: SortTerms) {
