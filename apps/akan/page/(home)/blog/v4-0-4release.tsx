@@ -30,46 +30,6 @@ const upgradeHref = "/docs/intro/upgrade#from-4-0-3";
 
 const changes: Change[] = [
   {
-    id: "lists",
-    nav: { en: "Lists on SQLite", ko: "SQLite의 목록" },
-    title: { en: "Lists that ask for an empty field get quick", ko: "빈 필드로 거르는 목록이 빨라집니다" },
-    lead: {
-      en: "A page of 20 out of 40,000 rows took 12 ms on SQLite. Now it takes 0.04.",
-      ko: "SQLite에서 40,000행 가운데 20개를 읽는 데 12ms 걸리던 목록이 이제 0.04ms 걸립니다.",
-    },
-    body: [
-      {
-        en: "Many apps have such a list: the messages of one room that answer no other, or one person's tasks that are not done. It asks for one value and for an empty field, and nearly every row leaves that field empty. SQLite took the empty field for the rare one and went through most of the table. Now the server counts the empty rows, and SQLite goes by the value. Counts, sums and updates do too.",
-        ko: "이런 목록은 많은 앱에 있습니다. 한 방에서 답글이 아닌 메시지나, 한 사람의 할 일 중 끝나지 않은 것이 그렇습니다. 값 하나와 빈 필드를 함께 찾는데, 그 필드는 거의 모든 행에서 비어 있습니다. SQLite는 빈 행이 드물다고 보고 테이블 대부분을 읽었습니다. 이제 서버가 빈 행을 세어 두고, SQLite는 값으로 찾습니다. 개수와 합계, 수정도 마찬가지입니다.",
-      },
-      {
-        en: "In the tests of one application with 86 models, the reads by all its declared filters took 25.4 seconds together with 4.0.3, and 17.0 with a release candidate of 4.0.4. They found the same rows.",
-        ko: "모델이 86개인 앱의 테스트에서 선언한 필터를 모두 써서 읽어 봤습니다. 모두 더해 4.0.3에서는 25.4초, 4.0.4의 출시 전 버전(rc)에서는 17.0초가 걸렸고, 찾은 행은 같았습니다.",
-      },
-      {
-        en: "The field of the value needs an index, room in the line below. Without one such a list stays as slow as it was, and the QueryPlan warning of local dev names the index to add.",
-        ko: "단, 값을 찾는 필드에 인덱스가 있어야 합니다. 아래 줄에서는 room입니다. 없으면 전과 똑같이 느리고, 로컬 개발에서 QueryPlan 경고가 추가할 인덱스를 알려 줍니다.",
-      },
-      {
-        en: "A queue is such a list as well: the jobs whose sentAt is still empty are many at first and few in the end. The server looks every minute whether what it counted still holds. For an index that holds only some rows it now reads that index to count, and no longer the whole table.",
-        ko: "대기열도 이런 목록입니다. sentAt이 비어 있는 일은 처음에 많다가 끝날 때쯤 얼마 남지 않습니다. 그래서 서버가 세어 둔 값이 아직 맞는지 1분마다 확인합니다. 일부 행만 담은 인덱스를 셀 때는 이제 테이블 전체가 아니라 그 인덱스만 읽습니다.",
-      },
-      {
-        en: "In the multiple mode several servers read one SQLite file, and what one of them counted now reaches the others within a minute. After an import or a migration they went on reading such lists the slow way until somebody started them again. On Postgres these lists were quick already.",
-        ko: "multiple 모드에서는 여러 서버가 SQLite 파일 하나를 읽습니다. 이제 한 서버가 센 값을 다른 서버도 1분 안에 받아 씁니다. 전에는 데이터를 들여오거나 마이그레이션한 뒤 다시 시작할 때까지 다른 서버의 목록이 느렸습니다. Postgres에서는 원래 빨랐습니다.",
-      },
-    ],
-    snippet: {
-      title: "message.document.ts",
-      language: "typescript",
-      code: `q.all({ room: roomId }, q.empty("parent"))`,
-    },
-    links: [
-      { href: "/cheatsheet/performance/query#sql", label: { en: "How a list is read", ko: "목록을 읽는 방법" } },
-      { href: "/docs/arch/infra#database-mode", label: { en: "Database modes", ko: "데이터베이스 모드" } },
-    ],
-  },
-  {
     id: "forms",
     nav: { en: "Forms", ko: "폼" },
     title: { en: "A form opened today shows today's date", ko: "오늘 연 폼에는 오늘 날짜가 나옵니다" },
@@ -79,18 +39,64 @@ const changes: Change[] = [
     },
     body: [
       {
-        en: "A field can start at the present time or at an id of its own, with default: () => dayjs(). For a date that ran once, as the page was loaded, so in a tab left open overnight today's form showed yesterday's. Other values were made anew by Model.New and Load.Edit, but not by new<Model>() or for the blank form after a save: two records made there could carry the same id. Now all of them ask again.",
-        ko: "필드의 기본값으로 default: () => dayjs()처럼 지금 시각이나 새로 만든 id를 줄 수 있습니다. 날짜는 페이지를 불러올 때 한 번만 정해져서, 밤새 열어 둔 탭에서 오늘 연 폼에 어제 날짜가 나왔습니다. 다른 값은 Model.New와 Load.Edit에서는 새로 만들었지만 new<Model>()이나 저장한 뒤의 빈 폼에서는 그러지 않아서, 두 기록이 같은 id를 갖기도 했습니다. 이제 모두 다시 실행합니다.",
+        en: "A field can start at the present time, as in the line below, or with an id made for it. A date was worked out once, as the page was loaded, so in a tab left open overnight today's form showed yesterday's. Other values were made anew by Model.New and Load.Edit, but not by new<Model>() or for the blank form after a save: two records made there could carry the same id. Now all of them ask again.",
+        ko: "필드의 기본값으로 아래 줄처럼 지금 시각을 주거나, 새로 만든 id를 줄 수 있습니다. 날짜는 페이지를 불러올 때 한 번만 정해져서, 밤새 열어 둔 탭에서 오늘 연 폼에 어제 날짜가 나왔습니다. 다른 값은 Model.New와 Load.Edit에서는 새로 만들었지만 new<Model>()이나 저장한 뒤의 빈 폼에서는 그러지 않아서, 두 기록이 같은 id를 갖기도 했습니다. 이제 모두 다시 계산합니다.",
       },
       {
         en: "A starting value your app gave itself stays as you gave it.",
         ko: "앱에서 직접 정한 시작 값은 그대로 둡니다.",
       },
     ],
+    snippet: {
+      title: "booking.constant.ts",
+      language: "typescript",
+      code: `date: field(Date, { default: () => dayjs() }),`,
+    },
     links: [
       { href: "/references/akanjs/constant#getDefault", label: { en: "Default values", ko: "기본값" } },
       { href: "/conventions/module/store#standard-api", label: { en: "Opening a form", ko: "폼 열기" } },
     ],
+  },
+  {
+    id: "styles",
+    nav: { en: "Missing styles", ko: "빠지던 스타일" },
+    title: { en: "md: and hover: styles no longer go missing", ko: "md:와 hover: 스타일이 빠지지 않습니다" },
+    lead: {
+      en: "One selector in the code could take them out of the stylesheet, and the theme with them.",
+      ko: "코드에 있는 선택자 하나 때문에 테마까지 빠지던 문제를 고쳤습니다.",
+    },
+    body: [
+      {
+        en: "Akan.js reads the files your app draws from to find class names. It took a selector of two attributes, one with a colon in its value, for a class too, and the rule made of it broke the stylesheet. What stood after it was gone, in dev and in the build: every md:, hover:, dark: and print: rule, and the colors, fonts and animations of the theme. They come back with the update. You have nothing to change.",
+        ko: "Akan.js는 앱이 쓰는 파일을 읽어 클래스 이름을 찾습니다. 그런데 속성 두 개를 이어 쓰고 값에 콜론이 든 선택자도 클래스로 잘못 읽었습니다. 그렇게 만든 규칙이 스타일시트를 망가뜨려서 그 뒤에 있던 것이 모두 빠졌습니다. md:, hover:, dark:, print: 규칙은 물론 테마의 색과 글꼴, 애니메이션까지입니다. 개발할 때도, 빌드한 앱에서도 그랬습니다. 이렇게 빠진 스타일은 업데이트하면 돌아옵니다. 코드는 고칠 것이 없습니다.",
+      },
+    ],
+    snippet: {
+      title: "Room.tsx",
+      language: "typescript",
+      code: `document.querySelector('[hidden][data-id="room:1"]');`,
+    },
+    links: [{ href: "/docs/arch/css", label: { en: "How styling works", ko: "스타일을 만드는 방법" } }],
+  },
+  {
+    id: "late",
+    nav: { en: "After a reload", ko: "새로고침 직후" },
+    title: { en: "What people do early is lost less often", ko: "일찍 누르고 입력한 것이 덜 사라집니다" },
+    lead: {
+      en: "A window opened right after a reload vanishes less often, and a part whose code comes late keeps what was typed into it.",
+      ko: "새로고침 직후에 연 창이 덜 사라지고, 코드가 늦게 오는 부분에 입력한 글도 남습니다.",
+    },
+    body: [
+      {
+        en: "A page can change before the browser has taken all of it over, as after a reload on a busy machine: somebody presses a button early, or the query in the address changes. React then drew a part of the page twice, and a window opened by that press, or what your app had put into a place with Portal, could vanish. This happens in fewer cases now; those that are left stand below.",
+        ko: "브라우저가 페이지를 다 이어받기 전에 페이지가 바뀌기도 합니다. 바쁜 기기에서 새로고침하자마자 버튼을 누르거나 주소의 쿼리가 바뀔 때입니다. 그러면 React가 페이지 일부를 두 번 그렸고, 방금 연 창이나 앱이 Portal로 넣은 내용이 사라지기도 했습니다. 이제 이런 일이 줄었고, 남은 경우는 아래에 적었습니다.",
+      },
+      {
+        en: "With lazy(…, { suspense: true }) the server draws a part, and its code follows. If the page around it changed meanwhile, the loading content came up for a moment as the code arrived, and what a visitor had typed was gone. Now the server's HTML and the text stay until the code has taken over.",
+        ko: "lazy(…, { suspense: true })를 쓰면 서버가 그 부분을 먼저 그리고 코드는 나중에 옵니다. 그사이 페이지의 다른 곳이 바뀌면, 코드가 도착할 때 로딩 화면이 잠깐 나오고 방문자가 입력한 글이 사라졌습니다. 이제 코드가 이어받을 때까지 서버가 그린 화면과 입력한 글이 모두 남습니다.",
+      },
+    ],
+    links: [{ href: "/references/akanjs/webkit#lazy", label: { en: "lazy", ko: "lazy" } }],
   },
   {
     id: "now",
@@ -122,47 +128,6 @@ return <p>{now.hour() < 18 ? "Open until 18:00" : "Closed"}</p>;`,
     ],
   },
   {
-    id: "late",
-    nav: { en: "Late parts", ko: "늦게 오는 부분" },
-    title: { en: "What the server drew stays", ko: "서버가 그린 화면이 그대로 남습니다" },
-    lead: {
-      en: "A part whose code comes later no longer blinks, and keeps what was typed into it.",
-      ko: "코드가 늦게 오는 부분이 깜빡이지 않고, 그사이 입력한 글도 남습니다.",
-    },
-    body: [
-      {
-        en: "With lazy(…, { suspense: true }) the server draws a part, and its code follows. If the page around it changed meanwhile, the loading content came up for a moment as the code arrived, and what a visitor had typed was gone. Now both stay until the code has taken over.",
-        ko: "lazy(…, { suspense: true })를 쓰면 서버가 그 부분을 먼저 그리고 코드는 나중에 옵니다. 그사이 페이지의 다른 곳이 바뀌면, 코드가 도착할 때 로딩 화면이 잠깐 나오고 방문자가 입력한 글이 사라졌습니다. 이제 코드가 이어받을 때까지 둘 다 남습니다.",
-      },
-      {
-        en: "A page could also change before the browser had taken all of it over, as after a reload on a busy machine: somebody pressed a button early, or the query in the address changed. React then drew a part of the page twice, and a window opened by that press, or what your app had put into a place with Portal, could vanish. This happens in fewer cases now; those that are left stand below.",
-        ko: "브라우저가 페이지를 다 이어받기 전에 페이지가 바뀌기도 합니다. 바쁜 기기에서 새로고침하자마자 버튼을 누르거나 주소의 쿼리가 바뀔 때입니다. 그러면 React가 페이지 일부를 두 번 그렸고, 방금 연 창이나 앱이 Portal로 넣은 내용이 사라지기도 했습니다. 이제 이런 일이 줄었고, 남은 경우는 아래에 적었습니다.",
-      },
-    ],
-    links: [{ href: "/references/akanjs/webkit#lazy", label: { en: "lazy", ko: "lazy" } }],
-  },
-  {
-    id: "styles",
-    nav: { en: "Missing styles", ko: "빠지던 스타일" },
-    title: { en: "md: and hover: styles no longer go missing", ko: "md:와 hover: 스타일이 빠지지 않습니다" },
-    lead: {
-      en: "One selector in the code could take them out of the stylesheet, and the theme with them.",
-      ko: "코드에 있는 선택자 하나 때문에 테마까지 빠지던 문제를 고쳤습니다.",
-    },
-    body: [
-      {
-        en: "Akan.js reads the files your app draws from to find class names. It took a selector of two attributes, one with a colon in its value, for a class too, and the rule made of it broke the stylesheet. What stood after it was gone, in dev and in the build: every md:, hover:, dark: and print: rule, and the colors, fonts and animations of the theme. They come back with the update. You have nothing to change.",
-        ko: "Akan.js는 앱이 쓰는 파일을 읽어 클래스 이름을 찾습니다. 그런데 속성 두 개를 이어 쓰고 값에 콜론이 든 선택자도 클래스로 잘못 읽었습니다. 그렇게 만든 규칙이 스타일시트를 망가뜨려서 그 뒤에 있던 것이 모두 빠졌습니다. md:, hover:, dark:, print: 규칙은 물론 테마의 색과 글꼴, 애니메이션까지입니다. 개발할 때도, 빌드한 앱에서도 그랬습니다. 이렇게 빠진 스타일은 업데이트하면 돌아옵니다. 코드는 고칠 것이 없습니다.",
-      },
-    ],
-    snippet: {
-      title: "Room.tsx",
-      language: "typescript",
-      code: `document.querySelector('[hidden][data-id="room:1"]');`,
-    },
-    links: [{ href: "/docs/arch/css", label: { en: "How styling works", ko: "스타일을 만드는 방법" } }],
-  },
-  {
     id: "linter",
     nav: { en: "The linter", ko: "린터" },
     title: { en: "The linter finds a clock that stands still", ko: "멈춰 있는 시계를 린터가 찾아 줍니다" },
@@ -185,31 +150,10 @@ return <p>{now.hour() < 18 ? "Open until 18:00" : "Closed"}</p>;`,
 
 const limits: Limit[] = [
   {
-    title: { en: "A queue can be slow for a minute.", ko: "대기열이 1분까지 느릴 수 있습니다." },
+    title: { en: "An id can still repeat.", ko: "id가 아직 겹칠 수 있습니다." },
     desc: {
-      en: "Right after most of its rows were filled, a list of the few still waiting reads more than it needs until the next look. In a trial that was 23 ms for a value that 25,000 rows share.",
-      ko: "대부분의 행을 막 채운 뒤에는, 다음에 확인할 때까지 남은 몇 행을 찾는 목록이 필요한 것보다 많이 읽습니다. 25,000행이 같은 값을 가진 시험에서 23ms 걸렸습니다.",
-    },
-  },
-  {
-    title: { en: "The first count comes a minute after the start.", ko: "처음 세는 것은 시작하고 1분 뒤입니다." },
-    desc: {
-      en: "After the update a server opens its SQLite file as fast as before and reads lists as 4.0.3 did. A minute later it counts the tables, in short reads that let requests through.",
-      ko: "업데이트한 서버는 SQLite 파일을 전처럼 빠르게 열고, 목록도 4.0.3처럼 읽습니다. 1분 뒤에 테이블을 세며, 짧게 나눠 읽어서 요청을 막지 않습니다.",
-    },
-  },
-  {
-    title: { en: "One value with far more rows than the rest.", ko: "한 값에만 행이 아주 많을 때." },
-    desc: {
-      en: "A list of the one very busy room can take longer than in 4.0.3. Of 520,000 reads we compared, 37 took clearly more work, nearly all of them of this kind.",
-      ko: "유난히 붐비는 방 하나의 목록은 4.0.3보다 오래 걸릴 수 있습니다. 읽기 520,000개를 비교했더니 37개가 눈에 띄게 더 읽었고, 거의 모두 이런 경우였습니다.",
-    },
-  },
-  {
-    title: { en: "A part beside useNow.", ko: "useNow 옆에서 늦게 오는 부분." },
-    desc: {
-      en: "It keeps the server's HTML for five seconds. If it is still not there by then, it shows its loading content, because the right time counts more.",
-      ko: "서버가 그린 화면을 5초 동안 남겨 둡니다. 그때까지 오지 않으면 로딩 화면이 나옵니다. 맞는 시각을 보여 주는 쪽이 더 중요하기 때문입니다.",
+      en: "After you save a page that was opened with values of its own, the next blank form repeats what a default function gave.",
+      ko: "값을 채워서 연 페이지를 저장하면, 다음에 나오는 빈 폼에서는 default 함수가 준 값이 되풀이됩니다.",
     },
   },
   {
@@ -220,17 +164,10 @@ const limits: Limit[] = [
     },
   },
   {
-    title: { en: "An id can still repeat.", ko: "id가 아직 겹칠 수 있습니다." },
+    title: { en: "A part beside useNow.", ko: "useNow 옆에서 늦게 오는 부분." },
     desc: {
-      en: "After you save a page that was opened with values of its own, the next blank form repeats what a default function gave.",
-      ko: "값을 채워서 연 페이지를 저장하면, 다음에 나오는 빈 폼에서는 default 함수가 준 값이 되풀이됩니다.",
-    },
-  },
-  {
-    title: { en: "A large file that is not in memory.", ko: "메모리에 올라와 있지 않은 큰 파일." },
-    desc: {
-      en: "While the server counts such an SQLite file on a slow disk, more pages take 150 to 300 ms than with 4.0.3. That lasts four to five seconds, a minute after the first start and once per file. In our trial with 2.2 GB the slowest page and the start took as long as with 4.0.3.",
-      ko: "느린 디스크에서 서버가 이런 SQLite 파일을 세는 4~5초 동안은 150~300ms 걸리는 페이지가 4.0.3보다 많아집니다. 처음 시작하고 1분 뒤에, 파일마다 한 번만 그렇습니다. 2.2GB 파일로 재 보니 가장 느린 페이지와 시작하는 시간은 4.0.3과 비슷했습니다.",
+      en: "It keeps the server's HTML for five seconds. If it is still not there by then, it shows its loading content, because the right time counts more.",
+      ko: "서버가 그린 화면을 5초 동안 남겨 둡니다. 그때까지 오지 않으면 로딩 화면이 나옵니다. 맞는 시각을 보여 주는 쪽이 더 중요하기 때문입니다.",
     },
   },
 ];
@@ -245,12 +182,12 @@ export default page()
   .head(({ lang }) => {
     const title =
       lang === "ko"
-        ? "Akan.js 4.0.4: 느리던 목록이 빨라지고, 날짜가 어제에 머물지 않습니다 | Akan.js 블로그"
-        : "Akan.js 4.0.4: quicker lists, and a date that is today's | Akan.js Blog";
+        ? "Akan.js 4.0.4: 날짜가 어제에 머물지 않고, 스타일이 빠지지 않습니다 | Akan.js 블로그"
+        : "Akan.js 4.0.4: a date that is today's, and styles that stay | Akan.js Blog";
     const description =
       lang === "ko"
-        ? "Akan.js 4.0.4에서는 빈 필드로 거르는 SQLite 목록이 빨라지고, 오늘 연 폼에 오늘 날짜가 나옵니다. 코드는 고칠 것이 없습니다. 달라진 것과 아직 남은 것을 정리했습니다."
-        : "With Akan.js 4.0.4 SQLite lists that ask for an empty field get quick, and a form opened today shows today's date. Nothing in your code has to change. What is new, and what is left.";
+        ? "Akan.js 4.0.4에서는 오늘 연 폼에 오늘 날짜가 나오고, 선택자 하나 때문에 빠지던 스타일이 돌아옵니다. 코드는 고칠 것이 없습니다. 달라진 것과 아직 남은 것을 정리했습니다."
+        : "With Akan.js 4.0.4 a form opened today shows today's date, and styles that a selector in the code had cost an app come back. Nothing in your code has to change. What is new, and what is left.";
     return (
       <>
         <title>{title}</title>
@@ -274,14 +211,14 @@ export default page()
             </p>
             <h1 className="text-4xl leading-[1.08] font-black md:text-[3.25rem]">
               {l.trans({
-                en: "Akan.js 4.0.4: quicker lists, and a date that is today's",
-                ko: "Akan.js 4.0.4: 느리던 목록이 빨라지고, 날짜가 어제에 머물지 않습니다",
+                en: "Akan.js 4.0.4: a date that is today's, and styles that stay",
+                ko: "Akan.js 4.0.4: 날짜가 어제에 머물지 않고, 스타일이 빠지지 않습니다",
               })}
             </h1>
             <p className="mt-6 text-lg leading-8 text-foreground/70">
               {l.trans({
-                en: "Akan.js is a TypeScript framework: one code base becomes your web app, your phone and desktop apps, and the server behind them. 4.0.4 is a small patch. Some lists on SQLite went through most of a table and no longer do, and what your app says about today is right, also in a tab left open overnight.",
-                ko: "Akan.js는 코드 하나로 웹, 폰 앱, 데스크톱 앱과 그 뒤의 서버까지 만드는 TypeScript 프레임워크입니다. 4.0.4는 작은 패치입니다. 테이블 대부분을 읽던 SQLite 목록이 필요한 행만 읽고, 밤새 열어 둔 탭에서도 앱이 오늘 날짜를 맞게 보여 줍니다.",
+                en: "With 4.0.4 a form that starts at today's date gets it right, also in a tab left open overnight. Styles that one selector in the code had cost your app come back, and a window opened right after a reload vanishes less often. It is a small patch, and nothing in your code has to change. Akan.js is a TypeScript framework: one code base becomes your web app, your phone and desktop apps, and the server behind them.",
+                ko: "4.0.4에서는 오늘 날짜로 시작하는 폼이 밤새 열어 둔 탭에서도 오늘 날짜를 보여 줍니다. 코드에 있는 선택자 하나 때문에 빠지던 스타일이 돌아오고, 새로고침 직후에 연 창이 사라지는 일도 줄었습니다. 작은 패치이고, 코드는 고칠 것이 없습니다. Akan.js는 코드 하나로 웹, 폰 앱, 데스크톱 앱과 그 뒤의 서버까지 만드는 TypeScript 프레임워크입니다.",
               })}
             </p>
             <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2">

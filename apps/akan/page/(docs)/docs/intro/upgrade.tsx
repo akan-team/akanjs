@@ -1438,10 +1438,10 @@ export default page()
         }),
       },
       {
-        name: "AKAN_QUERY_PLAN_IGNORE",
+        name: l.trans({ en: "Styles that were missing", ko: "빠져 있던 스타일" }),
         desc: l.trans({
-          en: "`updateOne` sends another statement: take the new fingerprint of its entry from the `QueryPlan` warning.",
-          ko: "`updateOne`이 보내는 문이 바뀌었습니다. 적어 둔 항목은 `QueryPlan` 경고에 나온 새 fingerprint로 바꿉니다.",
+          en: "A selector of two attributes in code could cost an app its `md:`, `hover:` and `dark:` rules. They are back.",
+          ko: "코드에 속성 두 개를 이은 선택자가 있으면 `md:`, `hover:`, `dark:` 규칙이 빠지기도 했습니다. 이제 다시 적용됩니다.",
         }),
       },
       {
@@ -2181,12 +2181,6 @@ akan verify <app>`}
               {l.trans({
                 en: "To go back to 4.0.3, `git revert` the commit of the update, run `bun install` and build again.",
                 ko: "4.0.3으로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
-              })}
-            </div>
-            <div>
-              {l.trans({
-                en: "On SQLite, lists that ask for one value and for an empty field get quick about a minute after the start, if the field of the value has an index. Without one they stay as slow as they were, and in local dev the `QueryPlan` warning names the index to add.",
-                ko: "SQLite에서 값 하나와 빈 필드를 함께 찾는 목록은 시작하고 1분쯤 뒤에 빨라집니다. 단, 값을 찾는 필드에 인덱스가 있어야 합니다. 없으면 전과 똑같이 느리고, 로컬 개발에서 `QueryPlan` 경고가 추가할 인덱스를 알려 줍니다.",
               })}
             </div>
             <Docs.IntroTable
