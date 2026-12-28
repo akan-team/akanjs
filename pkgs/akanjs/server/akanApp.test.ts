@@ -1103,6 +1103,12 @@ describe("AkanApp", () => {
       expect(htmlBody).toContain("Backend is starting");
       expect(htmlBody).toContain("location.reload()");
 
+      const koreanRes = await fetch(`http://127.0.0.1:${port}/ko/orders`, { headers: { accept: "text/html" } });
+      expect(koreanRes.status).toBe(503);
+      const koreanBody = await koreanRes.text();
+      expect(koreanBody).toContain('<html lang="ko">');
+      expect(koreanBody).toContain("<h1>서버를 시작하고 있습니다</h1>");
+
       const textRes = await fetch(`http://127.0.0.1:${port}/api/anything`);
       expect(textRes.status).toBe(503);
       expect(await textRes.text()).toContain("No healthy federation child is ready");

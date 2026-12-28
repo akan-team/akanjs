@@ -1,47 +1,9 @@
 import { getApiPrefix } from "akanjs/base";
-import { CookieJar, LangChoice, LocalePath, parseAkanI18nEnv } from "akanjs/common";
+import { LangChoice, LocalePath, parseAkanI18nEnv } from "akanjs/common";
 import { CsrOnlyPages } from "./csrOnlyPages";
 import { getPublicRequestUrl, isInternalProxyRequest, toProxyRequestUrl } from "./hostBasePathWebProxy";
 import { AkanResponse, type WebProxy } from "./types";
-
-function getKeptLocale(request: Bun.BunRequest) {
-  const kept = CookieJar.parse(request.headers.get("cookie")).read(LangChoice.cookie).value;
-  return LangChoice.known(kept, parseAkanI18nEnv().locales);
-}
-
-function getAcceptedLocale(request: Bun.BunRequest): string {
-  const i18n = parseAkanI18nEnv();
-  const acceptLanguage = request.headers.get("accept-language");
-  if (!acceptLanguage) return i18n.defaultLocale;
-  return matchAcceptedLocale(acceptLanguage, i18n.locales, i18n.defaultLocale);
-}
-
-function matchAcceptedLocale(acceptLanguage: string, locales: string[], defaultLocale: string): string {
-  const localeByLower = new Map(locales.map((locale) => [locale.toLowerCase(), locale]));
-  const acceptedLanguages = acceptLanguage
-    .split(",")
-    .map((part, index) => {
-      const [tag = "", ...params] = part.trim().split(";");
-      const quality = params
-        .map((param) => param.trim())
-        .find((param) => param.startsWith("q="))
-        ?.slice(2);
-      const q = quality === undefined ? 1 : Number(quality);
-      return { tag: tag.trim().toLowerCase(), q: Number.isFinite(q) ? q : 0, index };
-    })
-    .filter(({ tag, q }) => tag.length > 0 && q > 0)
-    .sort((a, b) => b.q - a.q || a.index - b.index);
-
-  for (const { tag } of acceptedLanguages) {
-    if (tag === "*") return defaultLocale;
-    const exact = localeByLower.get(tag);
-    if (exact) return exact;
-    const [language] = tag.split("-");
-    const baseMatch = locales.find((locale) => locale.toLowerCase().split("-")[0] === language);
-    if (baseMatch) return baseMatch;
-  }
-  return defaultLocale;
-}
+import { VisitorLocale } from "./visitorLocale";
 
 export class LocaleWebProxy implements WebProxy {
   static readonly refName = "LocaleWebProxy";
@@ -57,8 +19,8 @@ export class LocaleWebProxy implements WebProxy {
     const { locale, path, isPrefixed } = LocalePath.split(pathname, i18n);
 
     if (isPage && !locale) {
-      const kept = getKeptLocale(request);
-      const localized = `/${kept ?? getAcceptedLocale(request)}/${pathname.slice(1)}${targetUrl.search}`;
+      const kept = VisitorLocale.kept(request);
+      const localized = `/${kept ?? VisitorLocale.accepted(request)}/${pathname.slice(1)}${targetUrl.search}`;
       const headers = new Headers({ location: new URL(localized, getPublicRequestUrl(request)).href });
       //? Safari ends a cookie a script wrote after seven days, and one a server sent at the age it names.
       if (kept) headers.set("set-cookie", LangChoice.cookieLine(kept));

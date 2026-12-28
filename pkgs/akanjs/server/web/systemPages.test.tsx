@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { DictionaryRegistry } from "akanjs/dictionary";
-import { systemPageLanguages, systemPageTexts } from "../shared/systemPage.dictionary";
+import { frameworkLanguages } from "../../common/frameworkText";
+import { systemPageTexts } from "../shared/systemPage.dictionary";
 import {
   createSubRouteIndexResponse,
   createSystemPageFallbackText,
@@ -37,7 +38,7 @@ describe("system pages", () => {
 
   test("has its texts in every language the framework's own dictionary has, and English for any other", async () => {
     const languages = DictionaryRegistry.getModules().base?.languages;
-    expect([...systemPageLanguages] as string[]).toEqual(languages ?? []);
+    expect([...frameworkLanguages] as string[]).toEqual(languages ?? []);
     for (const texts of Object.values(systemPageTexts)) {
       expect(texts).toHaveLength(languages?.length ?? 0);
       expect(texts.every(Boolean)).toBe(true);

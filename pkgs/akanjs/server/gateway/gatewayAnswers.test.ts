@@ -3,8 +3,17 @@ import type { Logger } from "akanjs/common";
 import { GatewayAnswers } from "./gatewayAnswers";
 
 const { warnEveryMs } = GatewayAnswers;
+const i18nKeys = ["AKAN_PUBLIC_DEFAULT_LOCALE", "AKAN_PUBLIC_LOCALES", "AKAN_PUBLIC_LOCALE_PREFIX"] as const;
+const i18nEnv = i18nKeys.map((key) => [key, process.env[key]] as const);
+const speak = (...values: string[]) =>
+  i18nKeys.forEach((key, idx) => {
+    process.env[key] = values[idx];
+  });
 afterEach(() => {
   GatewayAnswers.warnEveryMs = warnEveryMs;
+  for (const [key, value] of i18nEnv)
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
 });
 
 const answersOf = () => {
@@ -35,6 +44,100 @@ describe("GatewayAnswers", () => {
     });
     expect([lost.status, await lost.json()]).toMatchObject([502, { error: "base.error.serverUnavailable" }]);
     expect([plain.status, await plain.text()]).toEqual([503, "No healthy federation child is ready"]);
+  });
+
+  describe("a page", () => {
+    const pageAt = (path: string, headers: Record<string, string> = {}) =>
+      new Request(`http://localhost${path}`, { headers: { accept: "text/html", ...headers } });
+    const wordsOf = async (response: Response | Promise<Response>) => {
+      const html = await (await response).text();
+      const textOf = (tag: string) => new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(html)?.[1];
+      return { lang: /<html lang="([^"]*)">/.exec(html)?.[1], title: textOf("title"), heading: textOf("h1") };
+    };
+    const languageOf = async (path: string, headers: Record<string, string> = {}) =>
+      (await wordsOf(answersOf().answers.replicaLost(pageAt(path, headers)))).lang;
+
+    test("comes in the language of its address, all of it", async () => {
+      speak("en", "en,ko", "always");
+      const { answers } = answersOf();
+      const asked = (path: string) => [
+        answers.noReplica(pageAt(path), supervisor),
+        answers.replicaLost(pageAt(path)),
+        answers.relayFailed(pageAt(path)),
+        answers.busy(pageAt(path), "limit"),
+        answers.busy(pageAt(path), "answer_limit"),
+        answers.busy(pageAt(path), "address_limit"),
+        answers.noReplica(pageAt(path), { crashLoopDetail: () => "boom" }),
+      ];
+      expect(await Promise.all(asked("/ko/orders").map(wordsOf))).toEqual(
+        [
+          "서버를 시작하고 있습니다",
+          "서버와의 연결이 끊겼습니다",
+          "서버가 응답하지 않습니다",
+          "서버가 혼잡합니다",
+          "서버가 혼잡합니다",
+          "서버가 혼잡합니다",
+          "서버를 시작하지 못했습니다",
+        ].map((heading) => ({ lang: "ko", title: heading, heading })),
+      );
+      for (const page of asked("/ko/orders")) {
+        const shown = (await (await page).text())
+          .replace(/<(script|style)>[\s\S]*?<\/\1>/g, "")
+          .replace(/<[^>]*>/g, "");
+        expect(shown.replace("boom", "").replace("IP", "")).not.toMatch(/[A-Za-z]/);
+      }
+      for (const page of asked("/en/orders")) {
+        const html = await (await page).text();
+        expect(html).toContain('<html lang="en">');
+        expect(html).not.toMatch(/[가-힣]/);
+      }
+    });
+
+    test("whose address names no language goes by the kept choice, then Accept-Language, as a page's redirect does", async () => {
+      speak("en", "en,ko", "always");
+      const korean = { "accept-language": "ko-KR,ko;q=0.9" };
+      expect(await languageOf("/orders", korean)).toBe("ko");
+      expect(await languageOf("/en/orders", korean)).toBe("en");
+      expect(await languageOf("/orders", { ...korean, cookie: "akan-lang=en" })).toBe("en");
+      expect(await languageOf("/orders", { cookie: "akan-lang=ko" })).toBe("ko");
+      expect(await languageOf("/orders")).toBe("en");
+    });
+
+    test("without a prefix is in the default language where the app leaves that one out of its addresses", async () => {
+      speak("ko", "ko,en", "as-needed");
+      expect(await languageOf("/orders", { "accept-language": "en" })).toBe("ko");
+      expect(await languageOf("/en/orders", { "accept-language": "ko" })).toBe("en");
+    });
+
+    test("in a language akanjs has no words in reads in the app's default one, else in English", async () => {
+      speak("ko", "ko,ja", "always");
+      expect(await languageOf("/ja/orders")).toBe("ko");
+      speak("ja", "ja,fr", "always");
+      expect(await languageOf("/ja/orders")).toBe("en");
+    });
+
+    test("is the only answer that changes: a program reads the same words in every language", async () => {
+      speak("ko", "ko,en", "always");
+      const { answers } = answersOf();
+      const program = (accept: string) =>
+        new Request("http://localhost/ko/orders", { headers: { accept, "accept-language": "ko" } });
+      const api = answers.noReplica(program("application/json"), supervisor);
+      expect(await api.json()).toEqual({
+        error: "base.error.serverUnavailable",
+        statusCode: 503,
+        data: { status: 503 },
+        details: "No healthy federation child is ready",
+      });
+      expect(await answers.relayFailed(program("*/*")).text()).toBe(
+        "The gateway could not hand the request to a replica.",
+      );
+      const busy = await answers.busy(pageAt("/ko/orders"), "limit");
+      expect([busy.status, busy.headers.get("retry-after"), busy.headers.get("cache-control")]).toEqual([
+        503,
+        "1",
+        "no-store",
+      ]);
+    });
   });
 
   test("refuses a part of a file after a second and without a text, which a player would take for a part of it", async () => {

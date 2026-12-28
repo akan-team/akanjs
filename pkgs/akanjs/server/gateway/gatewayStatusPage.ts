@@ -2,6 +2,13 @@
 import { applySecurityHeaders } from "../assetHeaders";
 import { ScriptPolicy } from "../scriptPolicy";
 
+interface GatewayStatusPageProps {
+  heading: string;
+  detail: string;
+  note: string;
+  lang?: string;
+}
+
 export class GatewayStatusPage {
   static readonly #pollScript = `
   const poll = async () => {
@@ -23,9 +30,9 @@ export class GatewayStatusPage {
     });
   }
 
-  static html({ heading, detail, note }: { heading: string; detail: string; note: string }) {
+  static html({ heading, detail, note, lang = "en" }: GatewayStatusPageProps) {
     return `<!doctype html>
-<html>
+<html lang="${lang}">
 <head>
 <meta charset="utf-8" />
 <title>${GatewayStatusPage.#escapeHtml(heading)}</title>

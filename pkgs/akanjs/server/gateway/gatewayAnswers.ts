@@ -1,8 +1,11 @@
 import type { Logger } from "akanjs/common";
 import type { AkanMetricFamily } from "akanjs/service";
+import { frameworkLanguageOf, frameworkTextIn } from "../../common/frameworkText";
+import { VisitorLocale } from "../proxy/visitorLocale";
 import { ServerLimits } from "../routing/serverLimits";
 import type { ChildSupervisor } from "./childSupervisor";
 import { GatewayConfig } from "./gatewayConfig";
+import { type GatewayPageTexts, gatewayPageTexts } from "./gatewayPage.dictionary";
 import { GatewayStatusPage } from "./gatewayStatusPage";
 
 /** Why the gateway answered a request itself, or how it lost the answer a replica had begun. */
@@ -18,12 +21,6 @@ export type GatewayAnswerReason =
   | "websocket_limit"
   | "websocket_address_limit"
   | "relay_failed";
-
-interface StatusPage {
-  heading: string;
-  detail: string;
-  note: string;
-}
 
 //? Counted here, since no replica saw these requests or finished them: the endpoint and page counters are theirs.
 export class GatewayAnswers {
@@ -104,44 +101,18 @@ export class GatewayAnswers {
   }
 
   replicaLost(req: Request): Response {
-    const detail = "The replica closed the connection before it finished answering.";
-    return this.counted(
-      "replica_lost",
-      GatewayAnswers.#answer(req, 502, {
-        heading: "Backend dropped the connection",
-        detail,
-        note: "The replica is restarting — this page reloads itself as soon as it answers.",
-      }),
-    );
+    return this.counted("replica_lost", GatewayAnswers.#answer(req, 502, gatewayPageTexts.replicaLost));
   }
 
   relayFailed(req: Request): Response {
-    return this.counted(
-      "relay_failed",
-      GatewayAnswers.#answer(req, 502, {
-        heading: "Backend did not answer",
-        detail: "The gateway could not hand the request to a replica.",
-        note: "This page reloads itself as soon as it answers.",
-      }),
-    );
+    return this.counted("relay_failed", GatewayAnswers.#answer(req, 502, gatewayPageTexts.relayFailed));
   }
 
   async busy(req: Request, reason: "limit" | "answer_limit" | "address_limit"): Promise<Response> {
     const response =
-      reason !== "address_limit"
-        ? GatewayAnswers.#answer(req, 503, {
-            heading: "The server is busy",
-            detail:
-              reason === "limit"
-                ? "The server has as many requests under way as it takes."
-                : "The server is sending as many long answers as it takes.",
-            note: "This page reloads itself as soon as there is room.",
-          })
-        : GatewayAnswers.#answer(req, 429, {
-            heading: "The server is busy",
-            detail: "Too many requests from this address are under way.",
-            note: "This page reloads itself as soon as there is room.",
-          });
+      reason === "address_limit"
+        ? GatewayAnswers.#answer(req, 429, gatewayPageTexts.addressLimit)
+        : GatewayAnswers.#answer(req, 503, gatewayPageTexts[reason === "limit" ? "limit" : "answerLimit"]);
     response.headers.set("retry-after", String(GatewayAnswers.#retryAfterSeconds));
     this.count(reason, response.status);
     if (!req.headers.has("range")) return response;
@@ -163,25 +134,24 @@ export class GatewayAnswers {
             req,
             503,
             {
-              heading: "Backend failed to start",
-              detail: crashDetail,
-              note: `The dev server stopped retrying after ${attempts} failed boots. Fix the error and save — this page reloads automatically.`,
+              heading: ["Backend failed to start", "서버를 시작하지 못했습니다"],
+              detail: [crashDetail, crashDetail],
+              note: [
+                `The dev server stopped retrying after ${attempts} failed boots. Fix the error and save — this page reloads automatically.`,
+                `개발 서버가 시작에 ${attempts}번 실패해 재시도를 멈췄습니다. 오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.`,
+              ],
             },
             `Backend failed to start after ${attempts} boot attempts: ${crashDetail}`,
           )
-        : GatewayAnswers.#answer(req, 503, {
-            heading: "Backend is starting",
-            detail: "No healthy federation child is ready",
-            note: "A replica is booting or restarting — this page reloads itself as soon as it answers.",
-          }),
+        : GatewayAnswers.#answer(req, 503, gatewayPageTexts.starting),
     );
   }
 
   // JSON callers get the payload `HttpClient` restores into an `Err`; bare text would surface as a JSON parse error.
-  static #answer(req: Request, status: 429 | 502 | 503, page: StatusPage, text = page.detail): Response {
+  static #answer(req: Request, status: 429 | 502 | 503, page: GatewayPageTexts, text = page.detail[0]): Response {
     const accept = req.headers.get("accept") ?? "";
     if (accept.includes("text/html"))
-      return new Response(GatewayStatusPage.html(page), {
+      return new Response(GatewayAnswers.#pageOf(req, page), {
         status,
         headers: GatewayStatusPage.headers("text/html; charset=utf-8"),
       });
@@ -193,5 +163,15 @@ export class GatewayAnswers {
       { error, statusCode: status, data, details: text },
       { status, headers: { "cache-control": "no-store" } },
     );
+  }
+
+  static #pageOf(req: Request, { heading, detail, note }: GatewayPageTexts): string {
+    const lang = frameworkLanguageOf(VisitorLocale.of(req));
+    return GatewayStatusPage.html({
+      heading: frameworkTextIn(lang, heading),
+      detail: frameworkTextIn(lang, detail),
+      note: frameworkTextIn(lang, note),
+      lang,
+    });
   }
 }
