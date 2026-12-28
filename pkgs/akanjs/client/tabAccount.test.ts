@@ -111,6 +111,15 @@ describe("a tab whose socket another tab's renewals have opened again", () => {
     expect(tab.handshakes()).toEqual(handshakes);
   });
 
+  test("is opened after each pause that a renewal falls into, though none comes after it", async () => {
+    using tab = new FollowingTab();
+    await tab.renew({ times: 2, everyMs: 500 });
+    await pass(100);
+    await tab.renew();
+    await pass(60_000);
+    expect(tab.handshakes()).toEqual([0, 1_000, 3_000]);
+  });
+
   test("begins the pause anew once no room is to be accepted", async () => {
     using tab = new FollowingTab();
     await tab.renew({ times: 100, everyMs: 100 });
