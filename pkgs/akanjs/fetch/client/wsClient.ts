@@ -1,5 +1,6 @@
 import {
   type BackoffPolicy,
+  decodeJwtPayload,
   isRecord,
   Logger,
   websocketAuthContract,
@@ -81,8 +82,8 @@ interface SubscribeOption {
   /** The socket that was asked for the room and has not accepted it, `null` too while a refusal's own wait runs. */
   askedOf: WebSocket | null;
   settled: boolean;
-  /** No new token has the room asked for before `until`; `waits` once one came and the room is to be asked for then. */
-  renewal: { pauseMs: number; until: number; waits: boolean };
+  /** No new token of the same `person` has the room asked for before `until`; `waits` once one came in between. */
+  renewal: { pauseMs: number; until: number; waits: boolean; person?: string | null };
 }
 interface Listener {
   callback: (data: unknown) => void;
@@ -166,7 +167,7 @@ export class WsClient {
    * For clients holding the token in memory (native, cross-origin): the handshake carries only a same-origin cookie.
    * `null` drops that cookie server-side and revokes the rooms it authorized. With a token, an open socket asks again for
    * the rooms not accepted yet, such as those refused for the token before: at once, then after a pause that grows from a
-   * second to a minute while no token has them accepted.
+   * second to a minute while no token of the same person has them accepted.
    */
   setJwt(jwt: string | null) {
     if (this.#jwt === jwt) return;
@@ -174,7 +175,11 @@ export class WsClient {
     if (this.#ws?.readyState !== WebSocket.OPEN) return;
     this.#sendAuth();
     if (!jwt) return;
-    for (const room of this.#rooms.all()) if (room.askedOf === this.#ws && !room.renewal.waits) this.#askRenewed(room);
+    const person = personOf(jwt);
+    for (const room of this.#rooms.all()) {
+      if (room.renewal.person !== person) room.renewal = { ...notRenewed(), person };
+      if (room.askedOf === this.#ws && !room.renewal.waits) this.#askRenewed(room);
+    }
   }
 
   /** @internal Whether a room is still to be accepted: refused, not answered yet, or asked for once the socket opens. */
@@ -194,12 +199,13 @@ export class WsClient {
       renewal.waits = true;
       askLater(this.#rooms, room, waitMs, () => {
         room.renewal.waits = false;
-        if (this.#jwt && this.#ws?.readyState === WebSocket.OPEN) this.#askRenewed(room);
+        const isOpen = this.#ws?.readyState === WebSocket.OPEN;
+        if (this.#jwt && isOpen && room.askedOf === this.#ws) this.#askRenewed(room);
       });
       return;
     }
     const pauseMs = Math.min(60_000, renewal.pauseMs * 2 || 1_000);
-    room.renewal = { pauseMs, until: performance.now() + pauseMs, waits: false };
+    room.renewal = { ...renewal, pauseMs, until: performance.now() + pauseMs };
     this.#sendSubscribe(room, true, { since: room.since, rejoin: room.joined });
   }
 
@@ -254,6 +260,7 @@ export class WsClient {
         //? Counted afresh: a replay starts right after `since`, and a restarted server numbers from 1 again.
         option.cursor = { roomId: null, epoch: null, seq: null };
         option.recovering = reconnected;
+        option.renewal = notRenewed();
       });
       const queued = this.#outbox;
       this.#outbox = [];
@@ -688,7 +695,19 @@ const roomIdOf = ({ key, data, roomId }: RoomSubscription) =>
 const lastSeqOf = ({ cursor }: SubscribeOption, serverRoomId: string) =>
   cursor.roomId === serverRoomId ? cursor.seq : null;
 
-const notRenewed = () => ({ pauseMs: 0, until: 0, waits: false });
+const notRenewed = (): SubscribeOption["renewal"] => ({ pauseMs: 0, until: 0, waits: false });
+
+//? Its ids alone: with a claim that each renewal rewrites, every token would look like another person's.
+const personOf = (jwt: string) => {
+  try {
+    const claims = Object.entries(decodeJwtPayload<Record<string, unknown>>(jwt));
+    const ids = claims.map(([claim, value]) => (isRecord(value) ? value.id : idClaims.test(claim) && value));
+    return JSON.stringify(ids.filter(Boolean));
+  } catch {
+    return null;
+  }
+};
+const idClaims = /^(sub|u?id|(user|account)_?id)$/i;
 
 const subscribeRetryLimit = 5;
 let lastFrameToken = 0;

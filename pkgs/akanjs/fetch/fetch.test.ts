@@ -4701,6 +4701,53 @@ describe("WsClient", () => {
       client.destroy();
     });
 
+    test.each([
+      ["a record", (id: string, name: string) => ({ self: { id, name } })],
+      ["a claim", (sub: string, name: string) => ({ sub, name })],
+    ])(
+      "the pause begins anew for another person, named by %s, and on a new socket, not for a sign-out between",
+      (_, naming) => {
+        using clock = holdClock();
+        let issued = 0;
+        const tokenOf = (id: string) => {
+          issued += 1;
+          const claims = { ...naming(id, `name ${issued}`), roles: ["user"], iat: issued, nonce: issued };
+          return `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
+        };
+        const { client, ws: first } = openWith("room");
+        const asksFor = (ws: FakeWebSocket, id: string) => {
+          refuse(ws, "room");
+          return sentBy(ws, () => client.setJwt(tokenOf(id))).filter((frame) => frame.startsWith("commandOfPc")).length;
+        };
+        const wearOut = (ws: FakeWebSocket) => {
+          expect(asksFor(ws, "ann")).toBe(1);
+          for (const seconds of [1, 2, 4]) {
+            expect(asksFor(ws, "ann")).toBe(0);
+            clock.pass(seconds * 1_000);
+          }
+        };
+        wearOut(first);
+        client.setJwt(null);
+        expect(asksFor(first, "ann")).toBe(0);
+        expect(asksFor(first, "bob")).toBe(1);
+        expect(asksFor(first, "bob")).toBe(0);
+
+        const ws = reopen(client);
+        wearOut(ws);
+        expect(asksFor(reopen(client), "ann")).toBe(1);
+        client.destroy();
+      },
+    );
+
+    test("a room accepted while it waits is not asked for again", () => {
+      using clock = holdClock();
+      const { client, ws } = openWith("held");
+      for (const jwt of ["first", "second"]) client.setJwt(jwt);
+      accept(ws, "held");
+      expect(sentBy(ws, () => clock.pass(60_000))).toEqual([]);
+      client.destroy();
+    });
+
     test("a room waiting to be asked for again is let be once it is left, asked for elsewhere, or has no token to be asked with", () => {
       using clock = holdClock();
       const { client, ws } = openWith("waiting");
