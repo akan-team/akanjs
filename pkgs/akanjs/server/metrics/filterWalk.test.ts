@@ -55,14 +55,6 @@ describe("filter walk advice", () => {
     );
   });
 
-  test("reads the condition an update by id asks once more", () => {
-    const again = `(("removedAt" IS NULL) AND (${extract("ownerId")} = ?))`;
-    for (const hidden of [again, `+(${again})`])
-      expect(
-        adviceOf(`UPDATE "memo" SET "updatedAt" = ? WHERE "id" = (SELECT "id" FROM (…) AS "newest") AND ${hidden}`),
-      ).toBe("schema.index({ removedAt: 1, ownerId: 1 });");
-  });
-
   test("advises an IN list for a count only", () => {
     expect(adviceOf(count(`${extract("ownerId")} IN (?, ?)`))).toBe("schema.index({ removedAt: 1, ownerId: 1 });");
     expect(adviceOf(list(`${extract("ownerId")} IN (?, ?)`))).toBeNull();
@@ -154,28 +146,6 @@ describe("filter walk advice", () => {
       false,
       true,
     ]);
-  });
-
-  test("finds the read of the rows that leave a field empty in a SQLite plan", () => {
-    const leads = new Map([["memo_parent", extract("parentId")]]);
-    const adviceBy = (index: string, filter: string, isIndexed = (path: string): boolean => path === "parentId") =>
-      new FilterWalk(list(filter), () => true, isIndexed).emptyAdvice(
-        [`SEARCH memo USING INDEX ${index} (removedAt=? AND <expr>=?)`],
-        "memo",
-        leads,
-      );
-    const top = `${extract("parentId")} IS NULL`;
-    const owner = `${extract("ownerId")} = ?`;
-    expect(adviceBy("memo_parent", `(${owner}) AND (${top})`)).toEqual({
-      fields: ["ownerId"],
-      isMost: true,
-      line: "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
-    });
-    expect(adviceBy("memo_parent", `(${owner}) AND (${extract("parentId")} = ?)`)).toBeNull();
-    expect(adviceBy("memo_owner", `(${owner}) AND (${top})`)).toBeNull();
-    expect(adviceBy("memo_parent", top)).toBeNull();
-    expect(adviceBy("memo_parent", `(${top}) AND (${extract("goneAt")} IS NULL)`)).toBeNull();
-    expect(adviceBy("memo_parent", `(${owner}) AND (${top})`, () => true)).toBeNull();
   });
 
   //? Plan text written after Postgres's EXPLAIN (COSTS OFF) output; no server produced it here.

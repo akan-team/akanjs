@@ -6,7 +6,6 @@ import { createDocumentQueryHelper, DocumentSchema } from "akanjs/document";
 import { StatementFingerprint, StatementProbe } from "akanjs/service";
 import { searchConfConstant, searchConfDatabase } from "../../service/predefinedAdaptor/search.conformance.fixture";
 import type { SqlDocumentStore } from "../../service/predefinedAdaptor/sql/SqlDocumentStore";
-import type { SqliteDatabase } from "../../service/predefinedAdaptor/sql/SqliteDatabase";
 import { SqlitePlans } from "../../service/predefinedAdaptor/sql/statementPlans";
 import { runTraced, SignalTrace } from "../../signal/trace";
 import { ConformanceEnv } from "../../test/conformance";
@@ -128,64 +127,6 @@ describe("dev query-plan check", () => {
     expect(records).toHaveLength(1);
     expect(records[0].message).toContain("sent by query:memoByOwner");
   });
-
-  test("tells of a filter read through the rows that leave a field empty, as most do, and not of one that is not", async () => {
-    const schema = new DocumentSchema()
-      .index({ removedAt: 1, parentId: 1, createdAt: 1, id: 1 })
-      .index({ removedAt: 1, title: 1, createdAt: 1, id: 1 });
-    const { driver, Memo } = await openStatementModel("sqlite", StatementPlanCheck.minRows + 200, schema);
-    try {
-      await (driver.database as SqliteDatabase).analyze();
-      statementMetrics.planCheck = new StatementPlanCheck();
-      await traced("memoByParent", async () => {
-        await Memo.find(q.empty("parentId") as never).limit(20);
-        await Memo.count({ parentId: "p100", ownerId: "u20" } as never);
-        await Memo.count(q.all({ title: "memo 5" }, q.empty("parentId")) as never);
-      });
-      expect(records).toEqual([]);
-      await traced("memoTop", async () => {
-        await Memo.count(q.all({ ownerId: "u1" }, q.empty("parentId")) as never);
-      });
-      expect(records).toHaveLength(1);
-      expect(records[0].message).toContain(`reads most live rows of "statMemo" to filter on ownerId`);
-      expect(records[0].message).toContain("schema.index({ removedAt: 1, ownerId: 1 });");
-    } finally {
-      await driver.close();
-    }
-  });
-
-  for (const kind of ConformanceEnv.sqlDrivers("plans of one update"))
-    test(`names the index an update of one row lacks, and none where it sorts the rows an index found (${kind})`, async () => {
-      const { driver, Memo } = await openStatementModel(
-        kind,
-        StatementPlanCheck.minRows + 200,
-        sorted().index({ removedAt: 1, title: 1 }),
-      );
-      try {
-        if (kind === "postgres") await driver.database.getConnection().execute(`ANALYZE "statMemo"`);
-        statementMetrics.reset();
-        statementMetrics.planCheck = new StatementPlanCheck();
-        await traced("memoRenamed", async () => {
-          await Memo.updateOne({ title: "memo 5" } as never, { score: 1 });
-          await Memo.updateOne({ title: "memo 5", ownerId: "u5" } as never, { score: 2 });
-        });
-        expect(records.map(({ message }) => message)).toEqual([]);
-        await traced("memoScored", async () => {
-          await Memo.updateOne({ ownerId: "nobody" } as never, { score: 3 });
-        });
-        //? Postgres reads a table this small without its index, and looks ahead before it does.
-        const told = records.map(({ message }) => message).filter((message) => message.includes(": UPDATE "));
-        expect(told).toHaveLength(1);
-        expect(told[0]).toContain("statMemo.updateOne statement");
-        if (kind === "postgres") expect(told[0]).toContain(`reads every row of "statMemo": UPDATE`);
-        else {
-          expect(told[0]).toContain(`reads every live row of "statMemo" to filter on ownerId`);
-          expect(told[0]).toContain("schema.index({ removedAt: 1, ownerId: 1 });");
-        }
-      } finally {
-        await driver.close();
-      }
-    });
 
   test("leaves a table under the row threshold alone", async () => {
     const small = await openStatementModel("sqlite", 30);

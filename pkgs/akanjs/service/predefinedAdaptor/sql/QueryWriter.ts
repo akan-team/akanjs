@@ -26,7 +26,7 @@ import type { ListReferee } from "./ListRace";
 import type { ListRoutes } from "./ListRoutes";
 import type { MemberReads } from "./members/MemberReads";
 import type { MemberRoutes } from "./members/MemberRoutes";
-import { QueryScope } from "./QueryScope";
+import type { QueryScope } from "./QueryScope";
 import { RowBatches, type RowBatchesOptions } from "./RowBatches";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 import type { DocumentDatabaseOwner, DocumentRecord, MutableDocumentRecord, SqlDialect, SqlFrag } from "./types";
@@ -100,12 +100,7 @@ export class QueryWriter {
   ) {
     const written = this.#writtenBy(resolveDocumentUpdate(update));
     const { assignments, params } = this.#compiledUpdate(written, options);
-    const {
-      where,
-      params: whereParams,
-      raws,
-      matchesNone,
-    } = this.#scope.writeQuery(query, operation, { ...options, page: QueryScope.pageOf(undefined, 1) });
+    const { where, params: whereParams, raws, matchesNone } = this.#scope.writeQuery(query, operation, options);
     const missed = { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
     if (matchesNone && !options.upsert) return missed;
     const race = raws.length ? null : this.#scope.raceOf(query, { ...options, limit: 1 });
@@ -114,16 +109,13 @@ export class QueryWriter {
         tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${where} ORDER BY ${this.#scope.newestOrder(query, options)} LIMIT 1`,
         args: whereParams,
       };
-    //? An `IN` SQLite takes for 25 ids, and reads all of a table it was told is small. Of the innermost SELECT of an `=`
-    //? it forgets the limit, and would rather read in order than sort a few rows.
-    const subquery = `SELECT ${quoteIdent("id")} FROM (SELECT ${quoteIdent("id")} ${newest.tail}) AS "newest"`;
+    const subquery = `SELECT ${quoteIdent("id")} ${newest.tail}`;
     //? Postgres re-checks a row another write changed meanwhile against the outer WHERE only, never the subquery's,
     //? so the condition is repeated there or two racing writes both apply it (READ COMMITTED's EvalPlanQual).
-    const again = this.#testedAgain({ where, params: whereParams });
-    const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} = (${subquery}) AND ${again.sql}`;
+    const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND (${where})`;
     const isUpdated = async () => {
       const statement = this.#owner.getConnection().prepare(sql);
-      const result = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...again.params));
+      const result = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...whereParams));
       return this.#dialect.affectedRows(result) > 0;
     };
     const updated = { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
@@ -251,7 +243,7 @@ export class QueryWriter {
 
   /** The condition of a look, for the write of what it found: another write may have changed a row meanwhile. */
   #testedAgain({ where, params }: { where: string; params: unknown[] }): SqlFrag {
-    //? Hidden from SQLite's planner, which would rather read every match again through an index than look up the ids.
+    //? Hidden from SQLite's planner, which would rather read every match again through an index than a thousand ids.
     return { sql: this.#dialect.name === "sqlite" ? `+(${where})` : `(${where})`, params };
   }
 
@@ -262,9 +254,7 @@ export class QueryWriter {
         "invalidQuery",
         `purgeManyByQuery on "${this.#store.table}" matches every row; a purge cannot be undone, so name a condition`,
       );
-    const { where, params, joins, matchesNone } = this.#store.compiler.compile(query, {
-      passedOver: this.#scope.passedOver(query, { withRemoved: true }),
-    });
+    const { where, params, joins, matchesNone } = this.#store.compiler.compile(query);
     if (joins.length)
       throw new DocumentStoreError(
         "invalidQuery",

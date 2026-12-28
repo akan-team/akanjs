@@ -82,41 +82,6 @@ describe("SqliteStatistics", () => {
     expect(planOf(`${field("owner")} = 'u1'`)).toContain("line_score");
   });
 
-  test("the entries of an index that holds only some rows are counted in it, not in the table", async () => {
-    fill(5000);
-    const some = `${field("parent")} IS NOT NULL AND "removedAt" IS NULL`;
-    db.run(`CREATE INDEX "line_some" ON "line" (${field("parent")}) WHERE ${some}`);
-    const counts: string[] = [];
-    const seen = new Proxy(db, {
-      get: (target, key) => (sql: string) => {
-        if (key !== "prepare") throw new Error(`reads by ${String(key)}`);
-        if (sql.includes("count(*)") && sql.includes(some)) counts.push(sql);
-        return target.prepare(sql);
-      },
-    });
-    const statistics = new SqliteStatistics();
-    statistics.write(db, await statistics.gather(["line"], async (read) => read(seen)));
-
-    const plans = counts.map((sql) => db.query<{ detail: string }, []>(`EXPLAIN QUERY PLAN ${sql}`).all());
-    expect(plans.length).toBeGreaterThan(0);
-    for (const plan of plans) expect(plan.map(({ detail }) => detail).join()).toContain("line_some");
-    expect(statOf("line_some")).toStartWith("1500 ");
-  });
-
-  test("an index SQLite refuses to read by its name keeps no table from being counted", async () => {
-    for (const rows of [30_000, 5000]) {
-      fill(rows);
-      db.run(`CREATE INDEX "line_dated" ON "line" ("removedAt", ${field("owner")}) WHERE "createdAt" IS NOT NULL`);
-      db.run(`CREATE INDEX "line_removed" ON "line" ("removedAt") WHERE "createdAt" IS NOT NULL`);
-      db.run(`CREATE INDEX "line_day" ON "line" ("createdAt") WHERE 5 < "createdAt"`);
-      const statistics = await gather();
-      expect(statOf("line_owner")).toEndWith("share=80");
-      for (const index of ["line_dated", "line_removed", "line_day"]) expect(statOf(index)).not.toBe("");
-      expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
-      db.close();
-    }
-  });
-
   test("rows deleted since leave no more in the count than there are", async () => {
     fill(100_000);
     db.run(`DELETE FROM "line" WHERE "createdAt" < 70000`);
@@ -138,7 +103,7 @@ describe("SqliteStatistics", () => {
     //? Under `analysis_limit` it estimates the rows before 3.46.
     const rows = sqliteSince("3.46.0") ? "30000" : "\\d{5}";
     expect(statOf("by_hand")).toMatch(new RegExp(`^${rows} 1 1$`));
-    expect(statOf("by_hand_live")).toMatch(/^30000 \d{4} each=0 empty=0 share=80$/);
+    expect(statOf("by_hand_live")).toMatch(/^30000 \d{4} share=80$/);
     expect(statistics.dueOf(db).sort()).toEqual(dueOnceGathered("line", "side"));
     expect(statOf("side")).toMatch(new RegExp(`^${rows} \\d{3} 1$`));
     expect(statOf("line_owner")).toEndWith("share=80");
@@ -150,7 +115,7 @@ describe("SqliteStatistics", () => {
       db.run(`CREATE INDEX "line_down" ON "line" ("removedAt", ${field("owner")}, "createdAt" DESC)`);
       await gather();
       const [down, up] = ["line_down", "line_owner"].map((name) => statOf(name).split(" "));
-      expect(down).toHaveLength(7);
+      expect(down).toHaveLength(5);
       expect(down?.slice(0, 2)).toEqual(up?.slice(0, 2) ?? []);
       expect(Number(down?.[2])).toBeWithin(Number(up?.[2]) / 2, Number(up?.[2]) * 2 + 1);
       db.close();
@@ -163,116 +128,6 @@ describe("SqliteStatistics", () => {
     expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
     db.run(`UPDATE "sqlite_stat1" SET "stat" = replace("stat", 'share=', 'live=')`);
     expect(statistics.dueOf(db)).toEqual(["line"]);
-  });
-
-  test("what 4.0.3 told of holds, and its tables are named as counted by half", async () => {
-    fill(5000);
-    const statistics = await gather();
-    expect(statistics.halfCountedOf(db)).toEqual([]);
-    db.run(`UPDATE "sqlite_stat1" SET "stat" = '5000 1000 2 1 share=80' WHERE "idx" LIKE 'line_%'`);
-    expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
-    expect(statistics.halfCountedOf(db)).toEqual(["line"]);
-    statistics.recall(db);
-    expect(statistics.liveShareOf("line")).toBe(0.8);
-    expect(statistics.indexesOf("line")).toEqual([]);
-  });
-
-  test("a count that ends late leaves what was told meanwhile of an index built since", async () => {
-    fill(5000);
-    const slow = new SqliteStatistics();
-    const late = await slow.gather(["line"], async (read) => read(db));
-    db.run(`CREATE INDEX "line_both" ON "line" ("removedAt", ${field("owner")}, ${field("parent")})`);
-    db.run(`DROP INDEX "line_score"`);
-    db.run(`CREATE INDEX "line_score" ON "line" ("removedAt", ${field("parent")}, ${field("score")})`);
-    db.run(`DROP INDEX "line_parent"`);
-    await gather();
-    const [both, score, owner] = ["line_both", "line_score", "line_owner"].map(statOf);
-    db.run(`UPDATE "sqlite_stat1" SET "stat" = '1 1' WHERE "idx" = 'line_owner'`);
-    slow.write(db, late);
-    expect(["line_both", "line_score", "line_owner", "line_parent"].map(statOf)).toEqual([both, score, owner, ""]);
-    expect(slow.indexesOf("line").map(({ name }) => name)).toContain("line_both");
-  });
-
-  test("a table that was empty when the count began keeps what was told since it filled", async () => {
-    fill(1);
-    db.run(`DELETE FROM "line"`);
-    const slow = new SqliteStatistics();
-    const late = await slow.gather(["line"], async (read) => read(db));
-    db.run(`INSERT INTO "line" VALUES ('a', 1, NULL, '{}')`);
-    await gather();
-    const told = statOf("line_owner");
-    expect(told).toContain("each=");
-    slow.write(db, late);
-    expect(statOf("line_owner")).toBe(told);
-  });
-
-  test("a server of 4.0.3 on the same file leaves what this one told of", async () => {
-    fill(5000);
-    await gather();
-    for (const name of ["created", "owner", "score", "parent"])
-      expect(statOf(`line_${name}`)).toMatch(/^\d+(?: \d+)+ .* share=\d+$/);
-  });
-
-  test("the rows with no value in the first column are told of an index, by a sample and whole", async () => {
-    for (const rows of [60_000, 5000]) {
-      fill(rows, { ownerOf: "iif(i % 1000 = 1, NULL, 'u' || (i % 3000))" });
-      db.run(`CREATE INDEX "line_any" ON "line" (${field("parent")})`);
-      db.run(`CREATE INDEX "line_some" ON "line" ("removedAt", ${field("parent")}) WHERE ${field("score")} >= 50000`);
-      const statistics = await gather();
-      const [owner, parent, any, some] = ["line_owner", "line_parent", "line_any", "line_some"].map((name) => {
-        const [numbers = "", empty] = statOf(name).split(/ each=\d+ empty=(\d+)/);
-        const [entries, page, each] = numbers.split(" ").map(Number);
-        return { entries, page, each, empty: Number(empty) };
-      });
-      const near = (part: number) => [part * rows * 0.88, part * rows * 1.12 + 1] as const;
-      expect(owner?.empty).toBe(rows / 1000);
-      expect(parent?.empty).toBeWithin(...near(0.56));
-      expect(any?.empty).toBeWithin(...near(0.7));
-      expect(some?.empty).toBeWithin(...near(0.28));
-      const counted = statistics.indexesOf("line").find(({ columns }) => columns[0] === field("parent"));
-      expect(counted).toEqual(expect.objectContaining({ isLed: true, where: null, empty: parent?.empty }));
-      db.close();
-    }
-  });
-
-  test("a table whose empty rows are gone, or many by now, is told from one that holds what was counted", async () => {
-    for (const [rows, empty] of [
-      [60_000, 8],
-      [60_000, 60],
-      [5000, 60],
-    ] as const) {
-      const parentOf = (percent: number) => `iif(i % 100 < ${percent}, NULL, 'u' || (i % 3000))`;
-      fill(rows, { ownerOf: parentOf(empty), removedOf: "0" });
-      const statistics = await gather();
-      const countAgain = async () => statistics.write(db, await statistics.gather(["line"], async (read) => read(db)));
-      const hasMoved = () => statistics.counted.some(([table, index]) => statistics.hasMoved(db, table, index));
-      const counted = statistics.indexesOf("line").find(({ columns }) => columns[0] === field("owner"));
-      if (rows * empty <= 2_000_000) expect(counted?.empty).toBe((rows * empty) / 100);
-      expect(hasMoved()).toBe(false);
-      const fillAll = (left: number) =>
-        db.run(
-          `UPDATE "line" SET "_doc" = json_set("_doc", '$.owner', 'x') WHERE "id" IN (SELECT "id" FROM "line" WHERE ${field("owner")} IS NULL LIMIT -1 OFFSET ${left})`,
-        );
-      fillAll((rows * empty) / 300);
-      expect(hasMoved()).toBe(false);
-      fillAll((rows * empty) / 500);
-      expect(hasMoved()).toBe(true);
-      fillAll(30);
-      await countAgain();
-      expect(hasMoved()).toBe(false);
-      db.run(`UPDATE "line" SET "_doc" = json_remove("_doc", '$.owner') WHERE "createdAt" <= 1100`);
-      expect(hasMoved()).toBe(true);
-      db.close();
-    }
-  });
-
-  test("a value shared by more rows than a page costs is told of in full beside what SQLite is told", async () => {
-    fill(60_000, { ownerOf: "'u' || (i % 3)" });
-    const statistics = await gather();
-    const counted = statistics.indexesOf("line").find(({ columns }) => columns[0] === field("owner"));
-    expect(counted?.matches[0]).toBeWithin(13_000, 19_001);
-    expect(counted?.told[0]).toBe(counted?.walk ?? 0);
-    expect(counted?.walk).toBeLessThan(4000);
   });
 });
 

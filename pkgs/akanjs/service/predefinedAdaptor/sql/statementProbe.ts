@@ -28,8 +28,6 @@ export interface StatementPlanner {
   holdsFields?(table: string, paths: readonly string[]): boolean;
   /** The indexes of `table` that hold only the rows meeting a condition. */
   partialIndexes?(table: string): Promise<ReadonlySet<string>>;
-  /** The indexes of `table` whose first field most rows and no fewer than `least` leave empty, with that field in SQL. */
-  emptyLeads?(table: string, least: number): ReadonlyMap<string, string>;
 }
 
 /** @internal */
