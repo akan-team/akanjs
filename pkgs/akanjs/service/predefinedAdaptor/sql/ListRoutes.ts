@@ -62,22 +62,14 @@ export class ListRoutes {
     this.#compiler = compiler;
   }
 
-  /**
-   * Null where one index is known to be the shorter: no range and no list in the filter, or a value one row has. An
-   * index of the rows that leave a field of `passedOver` empty is no route: SQLite would read them all by that field.
-   */
-  of(
-    query: DocumentQuery | undefined,
-    sort: Record<string, 1 | -1>,
-    passedOver?: () => ReadonlySet<string> | undefined,
-  ): Routes | null {
+  /** Null where one index is known to be the shorter: no range and no list in the filter, or a value one row has. */
+  of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query ?? {});
     const held = this.#withOtherValues(this.#heldOf(conjuncts), conjuncts);
     if (!held || ![...held.values()].some(({ hold }) => hold !== "one")) return null;
-    const indexes = this.#indexesBesides(passedOver);
-    const walks = this.#walksOf(conjuncts, held, sort, indexes);
+    const walks = this.#walksOf(conjuncts, held, sort);
     if (!walks.length) return null;
-    const narrow = this.#narrowOf(conjuncts, held, walks, indexes);
+    const narrow = this.#narrowOf(conjuncts, held, walks);
     const walked = new Set(walks.flatMap(({ paths }) => [...paths]));
     const isUncertain = narrow.some(({ paths }) =>
       [...paths].some((path) => !walked.has(path) && held.get(path)?.hold !== "one"),
@@ -136,25 +128,13 @@ export class ListRoutes {
     };
   }
 
-  #indexesBesides(passedOver?: () => ReadonlySet<string> | undefined) {
-    const paths = this.#indexes.some(({ where }) => where) ? passedOver?.() : undefined;
-    if (!paths) return this.#indexes;
-    const isPassedOver = (part: Conjunct) => "path" in part && paths.has(part.path);
-    return this.#indexes.filter(({ where }) => !where || !FilterParts.of(where).some(isPassedOver));
-  }
-
-  #walksOf(
-    conjuncts: Conjunct[],
-    held: Map<string, Held>,
-    sort: Record<string, 1 | -1>,
-    indexes = this.#indexes,
-  ): IndexRoute[] {
+  #walksOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute[] {
     const keys = Object.keys(sort);
     if (!keys.length) return [];
     const last = keys[keys.length - 1];
     const terms = Object.entries(sort);
     const ordered = ListRoutes.#untied.has(last) ? terms : [...terms, ["id", sort[last]] as const];
-    const walks = indexes.flatMap((index) => {
+    const walks = this.#indexes.flatMap((index) => {
       const at = IndexOrder.placeOf(index, ordered);
       if (at < 0 || !IndexOrder.wayOf(index, ordered)) return [];
       const lead = Object.keys(index.fields).slice(0, at);
@@ -165,13 +145,8 @@ export class ListRoutes {
     return ListRoutes.#widest(walks);
   }
 
-  #narrowOf(
-    conjuncts: Conjunct[],
-    held: Map<string, Held>,
-    walks: Pick<IndexRoute, "paths">[],
-    indexes = this.#indexes,
-  ): IndexRoute[] {
-    const narrow = indexes.flatMap((index) => {
+  #narrowOf(conjuncts: Conjunct[], held: Map<string, Held>, walks: Pick<IndexRoute, "paths">[]): IndexRoute[] {
+    const narrow = this.#indexes.flatMap((index) => {
       const columns = ListRoutes.#narrowed(Object.keys(index.fields), held);
       const isNarrowed = columns.some((column) => column !== "removedAt");
       return (isNarrowed && this.#routeOf(index, columns, conjuncts, held)) || [];
@@ -265,7 +240,7 @@ export class ListRoutes {
       if (!("path" in conjunct)) continue;
       const { path, node } = conjunct;
       if (path === "id" || FilterParts.isEmptyList(conjunct)) return null;
-      const hold = path === "removedAt" ? null : this.holdOf(path, node);
+      const hold = path === "removedAt" ? null : this.#holdOf(path, node);
       if (!hold) continue;
       const known = held.get(path);
       const isTighter = !known || hold === "one" || (hold === "several" && known.hold === "stretch");
@@ -291,8 +266,7 @@ export class ListRoutes {
     return held;
   }
 
-  /** Null for a condition that leads to no index. */
-  holdOf(path: string, { op, value }: DocumentOperatorNode): Hold | null {
+  #holdOf(path: string, { op, value }: DocumentOperatorNode): Hold | null {
     if (this.#compiler.isArrayPath(path)) return null;
     if (op === "empty" || (op === "eq" && value === null)) return "one";
     if (holdsObject(value)) return null;

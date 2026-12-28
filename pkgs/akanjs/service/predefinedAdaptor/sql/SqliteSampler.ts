@@ -1,4 +1,4 @@
-import { type Database, SQLiteError, type SQLQueryBindings } from "bun:sqlite";
+import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { SqliteIndexKey } from "./SqliteIndexKey";
 import { SqliteRunLengths } from "./SqliteRunLengths";
 import { quoteIdent } from "./values";
@@ -19,7 +19,7 @@ export interface TableFigures {
   /** Null for a table whose rows are not removed softly. */
   live: number | null;
   indexes: IndexFigures[];
-  /** The indexes whose definition `SqliteIndexKey` does not read, and those SQLite does not read by their name. */
+  /** The indexes whose definition `SqliteIndexKey` does not read. */
   unread: SqliteIndex[];
 }
 
@@ -27,8 +27,6 @@ export interface IndexFigures extends SqliteIndex {
   entries: number;
   /** How many entries share a value of the first column, of the first two, and so on; after `removedAt` where that leads. */
   matches: number[];
-  /** How many of the live entries have no value in the first of those columns, null where nothing tells. */
-  empty: number | null;
 }
 
 interface KeyedIndex {
@@ -41,8 +39,6 @@ interface TableCount {
   live: number | null;
   /** By the `WHERE` of an index that holds only some rows. */
   held: Map<string, number>;
-  /** By the condition for an empty first column, of a table counted by a sample. */
-  empty: Map<string, number>;
   /** Where in the table the probes found rows. */
   places: number[];
 }
@@ -54,8 +50,6 @@ interface TableCount {
 export class SqliteSampler {
   /** A table of no more rows is counted whole. */
   static readonly #countedRows = 20_000;
-  /** Of the entries with an empty first column, no more are passed to tell their number: about a millisecond. */
-  static readonly emptiesPassed = 20_000;
   static readonly #probesAtLeast = 512;
   static readonly #probesAtMost = 4096;
   static readonly #hitsEnough = 256;
@@ -74,21 +68,16 @@ export class SqliteSampler {
 
   async figuresOf(table: string): Promise<TableFigures> {
     const { keyed, unread, isSoft } = await this.#read((db) => SqliteSampler.#shapeOf(db, table));
-    const count = await this.#countOf(
-      table,
-      isSoft,
-      new Map(keyed.flatMap(({ index, key }) => (key.where ? [[key.where, index.name] as const] : []))),
-      [...new Set(keyed.flatMap(({ index, key }) => SqliteSampler.#emptyOf(index, key) ?? []))],
-    );
+    const count = await this.#countOf(table, isSoft, [
+      ...new Set(keyed.flatMap(({ key }) => (key.where ? [key.where] : []))),
+    ]);
     const indexes: IndexFigures[] = [];
     if (count.rows) for (const { index, key } of keyed) indexes.push(await this.#figuresOfIndex(index, key, count));
     return { table, rows: count.rows, live: count.live, indexes, unread };
   }
 
-  /** `holders` names an index that holds only some rows by its `WHERE`. */
-  async #countOf(table: string, isSoft: boolean, holders: Map<string, string>, empties: string[]): Promise<TableCount> {
+  async #countOf(table: string, isSoft: boolean, wheres: string[]): Promise<TableCount> {
     const name = quoteIdent(table);
-    const wheres = [...holders.keys()];
     const tests = [...(isSoft ? [`"removedAt" IS NULL`] : []), ...wheres];
     const { isLarge, first, last } = await this.#read((db) => ({
       isLarge: !!SqliteSampler.#values(db, `SELECT 1 FROM ${name} LIMIT 1 OFFSET ${SqliteSampler.#countedRows}`).length,
@@ -96,28 +85,21 @@ export class SqliteSampler {
       last: Number(SqliteSampler.#values(db, `SELECT max(rowid) FROM ${name}`)[0]?.[0]),
     }));
     const { rows, passed, places } = isLarge
-      ? await this.#probe(name, [...tests, ...empties], first, last - first + 1)
-      : { ...(await this.#countWhole(name, tests, holders)), places: [] };
+      ? await this.#probe(name, tests, first, last - first + 1)
+      : { ...(await this.#countWhole(name, tests)), places: [] };
     const live = isSoft ? (passed[0] ?? 0) : null;
     const held = passed.slice(isSoft ? 1 : 0);
-    const empty = passed.slice(tests.length);
-    return {
-      rows,
-      live,
-      held: new Map(wheres.map((where, idx) => [where, held[idx] ?? 0])),
-      empty: new Map(empty.map((hits, idx) => [empties[idx] ?? "", hits])),
-      places,
-    };
+    return { rows, live, held: new Map(wheres.map((where, idx) => [where, held[idx] ?? 0])), places };
   }
 
-  //? SQLite left to choose may take another index and read every row of the table to test it.
-  async #countWhole(name: string, tests: string[], holders: Map<string, string>) {
+  async #countWhole(name: string, tests: string[]) {
     const counts: number[] = [];
-    for (const test of [null, ...tests]) {
-      const holder = test === null ? undefined : holders.get(test);
-      const rows = `${name}${holder ? ` INDEXED BY ${quoteIdent(holder)}` : ""}${test ? ` WHERE ${test}` : ""}`;
-      counts.push(await this.#read((db) => Number(SqliteSampler.#values(db, `SELECT count(*) FROM ${rows}`)[0]?.[0])));
-    }
+    for (const test of [null, ...tests])
+      counts.push(
+        await this.#read((db) =>
+          Number(SqliteSampler.#values(db, `SELECT count(*) FROM ${name}${test ? ` WHERE ${test}` : ""}`)[0]?.[0]),
+        ),
+      );
     const [rows = 0, ...passed] = counts;
     return { rows, passed };
   }
@@ -156,39 +138,10 @@ export class SqliteSampler {
     const columns = key.columns.slice(isLed ? 1 : 0);
     const order = key.order.slice(isLed ? 1 : 0);
     const runs = new SqliteRunLengths(columns.length);
-    const { read, isWhole, led } = await this.#readPieces(index, key, { columns, order }, isLed, runs, count.places);
+    const { read, isWhole } = await this.#readPieces(index, key, { columns, order }, isLed, runs, count.places);
     //? Few rows of an index that holds only some are hit by a probe, and none of a rare one.
     const entries = isWhole && !isLed ? read : Math.max(held, read);
-    const matches = runs.matchesOf(isWhole ? read : Math.max(live, read));
-    return { ...index, entries, matches, empty: led ?? (await this.#emptyIn(index, key, count)) };
-  }
-
-  /** How many entries begin with an empty column, where those go on past the first piece. */
-  async #emptyIn(index: SqliteIndex, key: SqliteIndexKey, { empty, places }: TableCount): Promise<number | null> {
-    const condition = SqliteSampler.#emptyOf(index, key);
-    if (!condition) return null;
-    const entries = `SELECT 1 FROM ${quoteIdent(index.table)} INDEXED BY ${quoteIdent(index.name)} WHERE ${condition}`;
-    const sql = `SELECT count(*) FROM (${entries} LIMIT ${SqliteSampler.emptiesPassed})`;
-    const passed = Number((await this.#read((db) => SqliteSampler.#values(db, sql)))[0]?.[0]);
-    if (passed < SqliteSampler.emptiesPassed || !places.length) return passed;
-    return Math.max(passed, empty.get(condition) ?? 0);
-  }
-
-  static #emptyOf({ table, definition }: SqliteIndex, { columns, where }: SqliteIndexKey): string | null {
-    const isLed = SqliteIndexKey.leadsWithRemoval(table, definition);
-    return SqliteSampler.emptyOf({ columns: columns.slice(isLed ? 1 : 0), isLed, where });
-  }
-
-  /** What the entries of an index with an empty first column have in common, `columns` without a leading `removedAt`. */
-  static emptyOf({
-    columns: [lead],
-    isLed,
-    where,
-  }: Pick<SqliteIndexKey, "columns" | "where"> & { isLed: boolean }): string | null {
-    if (!lead) return null;
-    return [...(isLed ? [`"removedAt" IS NULL`] : []), ...(where ? [`(${where})`] : []), `${lead} IS NULL`].join(
-      " AND ",
-    );
+    return { ...index, entries, matches: runs.matchesOf(isWhole ? read : Math.max(live, read)) };
   }
 
   /** Reads pieces of the index from its start on and, in between, from the values some rows of the table have. */
@@ -201,12 +154,11 @@ export class SqliteSampler {
     places: number[],
   ) {
     const [lead] = columns;
-    if (!lead) return { read: 0, isWhole: false, led: 0 };
+    if (!lead) return { read: 0, isWhole: false };
     const starts = await this.#valuesAt(table, lead, places.slice(0, SqliteSampler.#piecesAtMost));
     const held = [...(isLed ? [`"removedAt" IS NULL`] : []), ...(where ? [`(${where})`] : [])];
     const list = columns.join(", ");
     let read = 0;
-    let led: number | null = null;
     let passed: unknown;
     for (let pieces = 0; pieces < SqliteSampler.#piecesAtMost; pieces++) {
       if (pieces >= SqliteSampler.#piecesAtLeast && runs.isTold) break;
@@ -223,17 +175,13 @@ export class SqliteSampler {
       );
       const isLast = piece.length < SqliteSampler.#pieceRows;
       runs.add(piece, isLast);
-      if (isFirst) {
-        const valued = piece.findIndex(([value]) => value !== null);
-        led = valued < 0 ? (isLast ? piece.length : null) : valued;
-        if (isLast) return { read: piece.length, isWhole: true, led };
-      }
+      if (isFirst && isLast) return { read: piece.length, isWhole: true };
       read = Math.max(read, piece.length);
       if (start !== undefined) continue;
       if (isLast) break;
       passed = piece.at(-1)?.[0];
     }
-    return { read, isWhole: false, led };
+    return { read, isWhole: false };
   }
 
   async #valuesAt(table: string, column: string, places: number[]): Promise<unknown[]> {
@@ -262,24 +210,11 @@ export class SqliteSampler {
     const unread: SqliteIndex[] = [];
     for (const index of indexes) {
       const key = SqliteSampler.#keyOf(db, index);
-      if (key && SqliteSampler.#isReadable(db, index, key)) keyed.push({ index, key });
+      if (key) keyed.push({ index, key });
       else unread.push(index);
     }
     const soft = SqliteSampler.#values(db, `SELECT 1 FROM pragma_table_info(?) WHERE "name" = 'removedAt'`, table);
     return { keyed, unread, isSoft: soft.length > 0 };
-  }
-
-  //? SQLite leaves out a condition that always holds, as `IS NOT NULL` of a column that is never empty, and then finds
-  //? nothing in the statement that would allow the index.
-  static #isReadable(db: Database, { table, name }: SqliteIndex, { where }: SqliteIndexKey) {
-    if (where === null) return true;
-    try {
-      db.prepare(`SELECT 1 FROM ${quoteIdent(table)} INDEXED BY ${quoteIdent(name)} WHERE ${where}`).finalize();
-      return true;
-    } catch (error) {
-      if (error instanceof SQLiteError) return false;
-      throw error;
-    }
   }
 
   static #keyOf(db: Database, { table, name, definition }: SqliteIndex) {

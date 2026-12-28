@@ -4,8 +4,6 @@ export interface IndexAdvice {
   readonly fields: readonly string[];
   /** Whether `fields` are added up, not asked for. */
   readonly isSum?: boolean;
-  /** Whether the rows that leave a field empty are read, which are most of them, and not every live one. */
-  readonly isMost?: boolean;
   /** The `schema.index(...)` call, holding field names only. */
   readonly line: string;
 }
@@ -33,8 +31,6 @@ const OPERATORS: [TermKind, RegExp][] = [
 const DIRECTION = /^ (ASC|DESC)(?: NULLS (?:FIRST|LAST))?$/;
 const LIVE_TERM = /^\+?"removedAt" IS NULL$/;
 const SQLITE_WALK = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX (\S+) \(removedAt=\?\)$/;
-const SQLITE_ONE_VALUE =
-  /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX (\S+) \((?:removedAt=\? AND )?<expr>=\?\)$/;
 const POSTGRES_WALK = /^\s*(?:->\s+)?Index Cond: \("removedAt" IS NULL\)$/;
 const POSTGRES_INDEX = /\b(?:using|Index Scan on) "?([^"\s]+)"?/;
 const POSTGRES_FILTER = /^\s*Filter: /;
@@ -74,28 +70,10 @@ export class FilterWalk {
     );
   }
 
-  /**
-   * What to add where the one value the plan looks up is that a field is empty, as most rows leave it: `emptyLeads` has
-   * the indexes that begin with such a field. Null where another field of the filter has its index, passed over for this.
-   */
-  emptyAdvice(plan: readonly string[], table: string, emptyLeads: ReadonlyMap<string, string>): IndexAdvice | null {
-    const leaves = this.#leaves();
-    const isEmptyRead = plan.some((line) => {
-      const [, read, index = ""] = SQLITE_ONE_VALUE.exec(line) ?? [];
-      return read === table && emptyLeads.has(index) && leaves.includes(`${emptyLeads.get(index)} IS NULL`);
-    });
-    //? How many rows leave another field empty is known of an indexed one alone, so none of those is advised.
-    const advice = isEmptyRead ? this.advice(leaves.filter((leaf) => !leaf.endsWith(" IS NULL"))) : null;
-    return advice && !advice.fields.some((path) => this.#isIndexed(path)) ? { ...advice, isMost: true } : null;
-  }
-
-  #leaves(): string[] {
+  advice(): IndexAdvice | null {
     const where = this.#clause("WHERE", ["ORDER BY", "LIMIT", "OFFSET", "RETURNING"]);
-    return where ? FilterWalk.#conjuncts(where) : [];
-  }
-
-  advice(leaves = this.#leaves()): IndexAdvice | null {
-    if (!leaves.length) return null;
+    if (!where) return null;
+    const leaves = FilterWalk.#conjuncts(where);
     const terms = this.#termsOf(leaves);
     if (terms.some(({ path }) => path === "id")) return null;
     const sort = this.#sort();
@@ -224,8 +202,7 @@ export class FilterWalk {
   }
 
   static #unwrapped(expr: string) {
-    //? The condition an update by id asks once more stands behind a `+` that keeps it from SQLite's planner.
-    let text = expr.trim().replace(/^\+(?=\()/, "");
+    let text = expr.trim();
     while (text.startsWith("(") && FilterWalk.#closes(text) === text.length - 1) text = text.slice(1, -1).trim();
     return text;
   }

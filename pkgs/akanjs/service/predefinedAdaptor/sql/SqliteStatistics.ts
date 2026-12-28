@@ -7,26 +7,6 @@ interface IndexStatistics extends SqliteIndex {
   stat: string;
 }
 
-/** What was counted of an index whose rows an equality or an emptiness of its first columns leads to. */
-export interface CountedIndex {
-  name: string;
-  /** Without `removedAt` where that leads, each with its direction in `order`. */
-  columns: string[];
-  order: string[];
-  isLed: boolean;
-  where: string | null;
-  /** The rows a read of it can come to, live ones alone where it is led by `removedAt`. */
-  rows: number;
-  /** How many of them have no value in the first column. */
-  empty: number;
-  /** How many share a value of the first column, of the first two, and so on. */
-  matches: number[];
-  /** The same as SQLite was told. */
-  told: number[];
-  /** What SQLite was told that a read of all of it comes to, less than it does. */
-  walk: number;
-}
-
 export interface GatheredStatistics {
   tables: TableFigures[];
   /**
@@ -50,8 +30,6 @@ export class SqliteStatistics {
   //? SQLite skips an argument it does not know after the numbers, so the mark travels with the row it describes. An
   //? earlier release wrote `live=`: what it told of an uneven index was wrong, so its rows are counted once more.
   static readonly #mark = /^(.*) share=(\d+)$/;
-  //? Before the share, which 4.0.3 looks for at the end: it leaves such a row as it is, and one of its own lacks these.
-  static readonly #counted = /^([\d ]+) each=(\d+) empty=(\d+)/;
   static readonly #assumed = / assumed$/;
   //? What is told of an empty table: enough rows that a walk over all of them looks as dear as it becomes when it fills.
   static readonly #assumedRows = 10_000;
@@ -61,29 +39,14 @@ export class SqliteStatistics {
   static readonly #filledRows = 1000;
   static readonly #countedEntries = 1000;
   static readonly #grownTimes = 10;
-  //? `EmptyFields` passes a field over for four times the rows of another read, which are too few by then.
-  static readonly #shrunkTimes = 4;
   static readonly #sign = quoteIdent("_akan_counted");
   readonly #liveShares = new Map<string, number>();
-  readonly #indexes = new Map<string, CountedIndex[]>();
   readonly #lastRows = new Map<string, number>();
   #recalledAt = -1;
 
   /** The part of `table`'s rows that is live, or undefined before it was counted. */
   liveShareOf(table: string) {
     return this.#liveShares.get(table);
-  }
-
-  /** The indexes of `table` that were counted, none before it was. */
-  indexesOf(table: string): readonly CountedIndex[] {
-    return this.#indexes.get(table) ?? [];
-  }
-
-  /** Every index that was counted, with its table. */
-  get counted(): [table: string, index: CountedIndex][] {
-    return [...this.#indexes].flatMap(([table, indexes]) =>
-      indexes.map((index): [string, CountedIndex] => [table, index]),
-    );
   }
 
   /**
@@ -127,9 +90,7 @@ export class SqliteStatistics {
       for (const figures of tables) SqliteStatistics.#tell(db, figures);
       //? With this limit it reads the pages of one narrow index and a few of its entries.
       db.run(`PRAGMA analysis_limit = ${SqliteStatistics.#countedEntries}`);
-      for (const name of counted)
-        if (SqliteStatistics.#all(db, `SELECT 1 FROM "sqlite_master" WHERE "name" = ?`, name).length)
-          db.run(`ANALYZE ${quoteIdent(name)}`);
+      for (const name of counted) db.run(`ANALYZE ${quoteIdent(name)}`);
       db.run("ANALYZE sqlite_schema");
       //? Every other connection goes on with what it read at its start until the schema changes.
       db.run(`CREATE TABLE ${SqliteStatistics.#sign} ("x")`);
@@ -143,82 +104,30 @@ export class SqliteStatistics {
     return SqliteStatistics.#versionOf(db) !== this.#recalledAt;
   }
 
-  /** Reads back what an earlier start or another process counted. */
+  /** Reads back what part of each table is live, as an earlier start may have counted it. */
   recall(db: Database) {
     this.#recalledAt = SqliteStatistics.#versionOf(db);
     this.#liveShares.clear();
-    this.#indexes.clear();
-    for (const index of SqliteStatistics.#read(db)) {
-      const share = SqliteStatistics.#mark.exec(index.stat)?.[2];
-      if (share !== undefined) this.#liveShares.set(index.table, Number(share) / 100);
-      const counted = SqliteStatistics.#countedOf(index, Number(share ?? 100) / 100);
-      if (counted) this.#indexes.set(index.table, [...(this.#indexes.get(index.table) ?? []), counted]);
+    for (const { table, stat } of SqliteStatistics.#read(db)) {
+      const share = SqliteStatistics.#mark.exec(stat)?.[2];
+      if (share !== undefined) this.#liveShares.set(table, Number(share) / 100);
     }
-  }
-
-  static #countedOf(index: IndexStatistics, share: number): CountedIndex | null {
-    const [, numbers = "", each, empty] = SqliteStatistics.#counted.exec(index.stat) ?? [];
-    const key = each === undefined ? null : SqliteIndexKey.of(index.table, index.definition ?? "");
-    if (!key) return null;
-    const isLed = SqliteStatistics.#leadsWithRemoval(index);
-    const from = isLed ? 1 : 0;
-    const [entries = 0, ...told] = numbers.split(" ").map(Number);
-    const most = isLed ? (told[0] ?? 0) : Number.POSITIVE_INFINITY;
-    return {
-      name: index.name,
-      columns: key.columns.slice(from),
-      order: key.order.slice(from),
-      isLed,
-      where: key.where,
-      rows: isLed ? Math.round(entries * share) : entries,
-      empty: Number(empty),
-      matches: told.slice(from).map((shared) => (shared < most ? shared : Number(each))),
-      told: told.slice(from),
-      walk: isLed ? most : entries,
-    };
   }
 
   static #tell(db: Database, { table, rows, live, indexes, unread }: TableFigures) {
-    const held = SqliteStatistics.#all<Pick<SqliteIndex, "name" | "definition">>(
-      db,
-      `SELECT "name", "sql" AS "definition" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ?`,
-      table,
-    );
-    const known = new Map([...indexes, ...unread].map(({ name, definition }) => [name, definition]));
-    const counted = new Set(held.flatMap(({ name, definition }) => (known.get(name) === definition ? [name] : [])));
-    //? Another server may have filled the table or built an index since the count began, and told of it.
-    if (!rows && held.length && SqliteStatistics.#all(db, `SELECT 1 FROM ${quoteIdent(table)} LIMIT 1`).length) return;
-    if (!rows) return SqliteStatistics.#keep(db, table);
-    const kept = held.flatMap(({ name }) => (counted.has(name) ? [] : [name]));
-    db.run(
-      `DELETE FROM "sqlite_stat1" WHERE "tbl" = ? AND ("idx" IS NULL OR "idx" NOT IN (SELECT "value" FROM json_each(?)))`,
-      [table, JSON.stringify(kept)],
-    );
+    db.run(`DELETE FROM "sqlite_stat1" WHERE "tbl" = ?`, [table]);
+    if (!rows) return;
     const page = SqliteStatistics.#pageCost(live ?? rows);
     //? Of the columns it is told nothing of, SQLite expects what it does without statistics.
     const removals = unread.flatMap((index) =>
-      SqliteStatistics.#leadsWithRemoval(index) ? [{ ...index, entries: rows, matches: [], empty: 0 }] : [],
+      SqliteStatistics.#leadsWithRemoval(index) ? [{ ...index, entries: rows, matches: [] }] : [],
     );
-    for (const index of [...indexes, ...removals].filter(({ name }) => counted.has(name))) {
-      const { name, entries, matches, empty } = index;
-      const lead = index.definition && empty !== null ? ` each=${matches[0] ?? 0} empty=${empty}` : "";
+    for (const index of [...indexes, ...removals]) {
+      const { name, entries, matches } = index;
       const stat = SqliteStatistics.#leadsWithRemoval(index)
-        ? `${entries} ${[page, ...matches.map((shared) => Math.min(page, shared))].join(" ")}${lead} share=${Math.round((100 * (live ?? 0)) / rows)}`
-        : `${entries} ${matches.join(" ")}${lead}`;
+        ? `${entries} ${[page, ...matches.map((shared) => Math.min(page, shared))].join(" ")} share=${Math.round((100 * (live ?? 0)) / rows)}`
+        : `${entries} ${matches.join(" ")}`;
       db.run(`INSERT INTO "sqlite_stat1" ("tbl", "idx", "stat") VALUES (?, ?, ?)`, [table, name, stat]);
-    }
-  }
-
-  /** An empty table goes on with its last numbers, as assumed ones, so that it is counted once it is filled again. */
-  static #keep(db: Database, table: string) {
-    for (const { name, stat } of SqliteStatistics.#read(db, table)) {
-      const [numbers] = /^\d+(?: \d+)*/.exec(stat) ?? [];
-      if (numbers)
-        db.run(`UPDATE "sqlite_stat1" SET "stat" = ? WHERE "tbl" = ? AND "idx" IS ?`, [
-          `${numbers} assumed`,
-          table,
-          name,
-        ]);
     }
   }
 
@@ -243,29 +152,6 @@ export class SqliteStatistics {
       const reached = `SELECT 1 FROM ${quoteIdent(table)} LIMIT 1 OFFSET ${SqliteStatistics.#filledRows - 1}`;
       return SqliteStatistics.#all(db, reached).length > 0;
     });
-  }
-
-  /**
-   * Whether an index holds far fewer entries with an empty first column than were counted, as that of a queue does once
-   * it is worked off, or far more. The size of the table would not tell.
-   */
-  hasMoved(db: Database, table: string, index: CountedIndex): boolean {
-    const condition = SqliteSampler.emptyOf(index);
-    if (!condition) return false;
-    const isMany = index.empty >= SqliteStatistics.#filledRows;
-    const least = isMany
-      ? Math.min(SqliteSampler.emptiesPassed, Math.floor(index.empty / SqliteStatistics.#shrunkTimes))
-      : Math.max(SqliteStatistics.#filledRows, index.empty * SqliteStatistics.#grownTimes);
-    const reached = `SELECT 1 FROM ${quoteIdent(table)} INDEXED BY ${quoteIdent(index.name)} WHERE ${condition} LIMIT 1 OFFSET ${least - 1}`;
-    return isMany !== SqliteStatistics.#all(db, reached).length > 0;
-  }
-
-  /** The tables 4.0.3 counted, which never looked at the rows that leave a field empty. */
-  halfCountedOf(db: Database): string[] {
-    const half = SqliteStatistics.#read(db).filter(
-      ({ stat }) => SqliteStatistics.#mark.test(stat) && !SqliteStatistics.#counted.test(stat),
-    );
-    return [...new Set(half.map(({ table }) => table))];
   }
 
   /**
