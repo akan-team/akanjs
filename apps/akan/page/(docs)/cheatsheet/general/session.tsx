@@ -574,8 +574,8 @@ const { jwt, refreshToken } = await response.json();`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: 'When a person loses a right but keeps the session, as when they leave a team, call `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })` after the write. The guards of the rooms they joined run again on every server, and only the refused rooms are dropped, which their client hears as `onRevoked`.',
-                  ko: '팀에서 나간 경우처럼 세션은 그대로이고 권한만 잃었다면, 저장한 뒤 `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })`를 부릅니다. 모든 서버에서 그 사람이 들어간 방의 guard를 다시 실행하고, 거부된 방만 내보내며, 클라이언트는 `onRevoked`로 압니다.',
+                  en: 'When a person loses a right but keeps the session, as when they leave a team, call `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })` after the write. The guards of the rooms they joined run again on every server, and only the refused rooms are dropped, which their client hears as `onRevoked`. A live list whose query comes out different now is read again.',
+                  ko: '팀에서 나간 경우처럼 세션은 그대로이고 권한만 잃었다면, 저장한 뒤 `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })`를 부릅니다. 모든 서버에서 그 사람이 들어간 방의 guard를 다시 실행하고, 거부된 방만 내보내며, 클라이언트는 `onRevoked`로 압니다. 쿼리가 전과 달라진 live 목록은 새로 읽습니다.',
                 })}
               </Docs.CodeText>
             </div>

@@ -1,5 +1,69 @@
 <!-- akan:generated -->
 
+## Rate Limits
+
+- **`{ rateLimit: { calls, windowMs?, by? } }` in an endpoint's signal option** counts calls per caller per window
+  (`windowMs` 60 000 unless named). `by: "ip"` (the default) is checked in `SignalContext.init`, after the
+  cross-site check and before the body is read, so a refused flood costs no parse at all. `by: "account"` is
+  checked after the middlewares and before the guards, keyed by `accountKey(account)`; a caller it names nothing
+  for — an anonymous one — is counted by address. Leaving a pubsub room is never counted.
+- **The answer is 429 `base.error.tooManyRequests` with `data: { seconds }`** and a `Retry-After` header; a WS
+  call gets the same payload as its error frame, and the HTTP client restores a proxy's own 429 — a page, or JSON
+  naming no error key of ours — under the same key (seconds from its `Retry-After`, `0` included, else 60). The first
+  refusal per endpoint per process is warned once; later ones log at `debug`, so a flood does not become a log flood.
+- **Keys and addresses.** The address is `context.getClientIp()` — the trusted-proxy answer, never a raw header
+  from an untrusted peer. Callers whose address is unknown share one `unknown` budget (fail closed), and the first
+  such call is warned about, since it usually means the proxy in front records no `X-Real-IP`/`X-Forwarded-For`
+  or is not trusted (`AKAN_TRUSTED_PROXIES`). An in-process agent call that names no
+  `ip` is counted by its account. A page's server-side fetches carry the visitor's address: the page
+  renderer hands the RSC worker the address it resolved as `x-real-ip`, and the server-side fetch client forwards
+  it on same-origin calls.
+- **Counters live in the cache** (`CacheAdaptor.incr`, epoch-aligned windows), so replicas draw on one budget; a
+  cache that fails falls back to counting per process, warned once. The MCP endpoint's own limiter is the same
+  `RateLimiter` under its own topic, and keys an anonymous MCP caller by the same trusted address.
+- **App and lib configuration** is `option.setRateLimit(...)` in `lib/option.ts`, merged in mount order with the
+  app last: `budget` is the default for every endpoint that declares none (unset leaves those unlimited),
+  `endpoints` overrides one by key — a lib's declared budget included — or exempts it with `false`, `accountKey`
+  names who `by: "account"` counts (default: `account.id ?? sub ?? sid`; a lib whose accounts carry `self`/`me`
+  should name `self.id ?? me.id`, or each session counts apart), and `enabled: false` (or `setRateLimit(false)`)
+  turns budgets off for a deployment rate-limited at its edge. `rateLimit: false` on an endpoint exempts it from
+  the app's `budget` only.
+- **`AKAN_RATE_LIMIT`**: `off` turns every budget off whatever the code says; `on` turns them on in a `local`
+  environment, where they are otherwise off; `<calls>[/<seconds>]` is the default budget wherever the code names
+  none. Tests run in the `testing` environment, where budgets apply.
+- **A business key is a service's own count**: `rateLimit: plug(RateLimit)` then
+  ``await this.rateLimit.consume(`otp:${phone}`, { calls: 5, windowMs: 3_600_000 })``, which answers
+  `{ ok: true } | { ok: false, retryAfterMs }` and is never switched off — throw the module's own `Err` with the
+  wait when it refuses.
+- **Rooms per socket are capped at 256, live or not** (`option.setLiveRoomLimit({ roomsPerSocket })`, merged in
+  mount order with the app last; `AKAN_LIVE_ROOMS_PER_SOCKET=<count>|off` wins over it). A subscribe past the cap is
+  refused with 429 `base.error.liveRoomLimit`, `data: { limit, per: "socket" }`; the rooms already held keep their events,
+  subscribing a held room again does not count twice, and leaving a room or closing the socket frees its place.
+- **Rooms per caller are capped at 2,000 per server process**, across its sockets (`roomsPerCaller`,
+  `AKAN_LIVE_ROOMS_PER_CALLER`). The caller is `accountKey(account)`, else the address (`addressBlockOf`: an IPv4
+  address, mapped or not, as itself, an IPv6 one by its /64); one whose address is unknown is bounded per socket
+  only. A subscribe past it is refused the same way with `per: "caller"`, and the count drops as its sockets leave
+  rooms or close. Sockets per address stay unlimited: this count bounds the rooms whatever their number.
+- **Live rooms per model are capped at 50,000 per server process** (`roomsPerModel` in the same setting,
+  `AKAN_LIVE_ROOMS_PER_MODEL`), counting only the rooms every write evaluates: those no equality index files and the
+  invalidating ones. An indexed room is reached through its key and never counts. A new counted room past it is
+  refused the same way with `per: "model"`, existing rooms keep working, and the refusal is warned at most once a
+  minute per model. It is a backstop behind the per-caller cap, which about 25 distinct callers at 2,000 rooms each
+  can reach; both count per server process, not across replicas.
+- **A refused subscribe names its room** (`requestRoomId`) and echoes the subscribe frame's `token`, so the client
+  ignores a refusal of an earlier one. Refused with 429 `liveRoomLimit`, the client drops the room, for a reconnect too,
+  and calls the subscriber's `onRefused(error)` fetch policy once. Refused for a budget (`tooManyRequests`), it asks
+  again after the frame's `data.seconds` (1 to 60) plus up to a second per attempt, and drops the room the same way
+  after five in a row. Failed with a 5xx, it asks again after 1, 2, 4 … 60 seconds plus up to a quarter until the server
+  accepts the room; the page shows nothing of it. The ack then resyncs the room as a reconnect does. A live slice whose
+  room is dropped shows the error as a message, marks its list stale, and subscribes again only on its next watch.
+- **Subscribe frames have a budget of their own**, over every pubsub endpoint: 1,000 a minute per websocket, counted
+  before the arguments are read, and 10,000 a minute per caller (the same caller as the room cap; one whose address
+  is unknown is counted per socket only), shared through the cache. A reconnect resubscribing every held room fits
+  either. `option.setRateLimit({ subscribe: { perSocket, perCaller } })` changes them (`{ calls,
+  windowMs? }`, or `false` to lift one; `subscribe: false` lifts both), and `AKAN_RATE_LIMIT=off` and a `local`
+  environment turn them off with every other budget. A refusal is the same 429 `base.error.tooManyRequests`.
+
 ## Calling Another Server
 
 - **A server-side `fetch.clone({ origin })` opens no websocket unless `connect: true`**, and neither does a clone
