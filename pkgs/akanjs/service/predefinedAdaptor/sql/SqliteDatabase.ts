@@ -39,6 +39,7 @@ import type {
   SqliteEnv,
   TransactionContext,
 } from "./types";
+import type { ReadPlans } from "./ValueLook";
 
 export class SqliteDatabase
   extends adapt("sqliteDatabase", ({ env, plug }) => ({
@@ -143,7 +144,7 @@ export class SqliteDatabase
     this.#db = db;
     const file = await this.#line.outwaitRead(() => mainFileOf(this.#db));
     this.#inMemory = !file;
-    this.#plans = new SqlitePlans(file || db, this.#stores.byRefName);
+    this.#plans = new SqlitePlans(file || db, this.#stores.byRefName, () => this.#readerOf() ?? this.#db);
     this.#client = new BunSqliteClient(
       db,
       this.#line,
@@ -337,6 +338,10 @@ export class SqliteDatabase
       if (!SqliteWriteLine.isLocked(error)) throw error;
       return await read();
     }
+  }
+
+  readPlans(): ReadPlans | null {
+    return this.#inMemory ? null : this.#plans;
   }
 
   //? A table made in the open transaction, or a rollback journal being committed, cannot be explained from outside it.

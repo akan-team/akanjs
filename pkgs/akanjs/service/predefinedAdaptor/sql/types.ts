@@ -18,6 +18,7 @@ import type {
 import type { ModelPathRef } from "../../../document/modelPath";
 import type { SearchIndex } from "../searchIndex";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
+import type { ReadPlans } from "./ValueLook";
 
 export interface SqliteDatabaseConfig {
   filePath?: string;
@@ -305,6 +306,8 @@ export interface DocumentDatabaseOwner {
    * least `terms` of its comparisons.
    */
   narrowsByIndex?(sql: string, terms?: number): Promise<boolean>;
+  /** By which indexes SQLite reads the tables of a file; null for a database held in memory, which it cannot tell. */
+  readPlans?(): ReadPlans | null;
   hasValidIndex?(name: string): Promise<boolean>;
   /** The `definition` `indexesOf` would read for each index, without building it on `table`; undefined if unknown. */
   indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;

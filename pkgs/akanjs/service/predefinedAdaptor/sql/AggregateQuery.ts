@@ -23,6 +23,8 @@ interface AggregateOptions extends DocumentScopeOptions {
   found?: FoundMatches | null;
   /** Written for an index that holds every field it names. */
   isIndexed?: boolean;
+  /** The table as the statement is to name it, held to one of its indexes. */
+  from?: string;
 }
 
 interface NamedField extends AccumulatedField {
@@ -193,7 +195,7 @@ export class AggregateQuery {
     const live = isSearch ? joins[0]?.hits?.live : undefined;
     if (live) return { ...live, isSteady: true };
     return {
-      sql: `FROM ${quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
+      sql: `FROM ${options.from ?? quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
       params: [...this.#scope.joinParams(joins), ...params],
       isSteady: QueryScope.isSteady(raws),
       matchesNone,

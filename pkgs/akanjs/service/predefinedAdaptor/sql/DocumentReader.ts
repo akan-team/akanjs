@@ -23,6 +23,7 @@ import type {
   SqliteDocumentRow,
   TransferRow,
 } from "./types";
+import type { LookedRead, ValueLook } from "./ValueLook";
 import { decodeDateValue, quoteIdent, WHOLE_ROW } from "./values";
 
 export interface DocumentReaderOptions {
@@ -34,6 +35,7 @@ export interface DocumentReaderOptions {
   scope: QueryScope;
   statements: PreparedStatements;
   sides: MemberRoutes;
+  look: ValueLook;
   /** Whether a document answers `key` from its class, whatever its row holds. */
   inherits: (key: string) => boolean;
 }
@@ -52,8 +54,9 @@ export class DocumentReader {
   readonly #aggregates: AggregateQuery;
   readonly #aggregateRows: AggregateReader;
   readonly #groups: GroupedQuery;
+  readonly #look: ValueLook;
 
-  constructor({ owner, store, dialect, codec, rows, scope, statements, sides, inherits }: DocumentReaderOptions) {
+  constructor({ owner, store, dialect, codec, rows, scope, statements, sides, look, inherits }: DocumentReaderOptions) {
     const { table, schema, compiler, database } = store;
     this.#owner = owner;
     this.#store = store;
@@ -61,11 +64,12 @@ export class DocumentReader {
     this.#rows = rows;
     this.#scope = scope;
     this.#statements = statements;
-    this.#lists = new ListReader({ owner, prepare: (sql) => statements.of(sql) });
+    this.#look = look;
+    this.#lists = new ListReader({ owner, look, prepare: (sql) => statements.of(sql) });
     this.#members = new MemberReads({ table, dialect, scope, routes: sides, referee: this.#lists });
     this.#wires = new RowWires(database, dialect, inherits);
     this.#aggregates = new AggregateQuery(table, dialect, compiler, scope, schema.indexes);
-    this.#aggregateRows = new AggregateReader(owner, statements);
+    this.#aggregateRows = new AggregateReader(owner, statements, look);
     this.#groups = new GroupedQuery({ table, dialect, compiler, scope, schema, fields: database.doc[FIELD_META] });
   }
 
@@ -81,7 +85,7 @@ export class DocumentReader {
   async #listOf(query: DocumentQuery | undefined, options: FindManyOptions, operation?: string) {
     const list = this.#scope.listQuery(query, options, operation);
     const found = list.matchesNone ? null : await this.#members.list(query, options);
-    return found ? { ...list, ...found, race: null, deep: null } : list;
+    return found ? { ...list, ...found, race: null, deep: null, looked: null } : list;
   }
 
   #documentsOf(rows: SqliteDocumentRow[]) {
@@ -141,17 +145,17 @@ export class DocumentReader {
 
   async count(query: DocumentQuery | undefined, options: DocumentScopeOptions) {
     const found = await this.#members.matches(query, { ...options, isCount: true });
-    const row = await this.#aggregateRows.first<{ count: number }>(
-      this.#aggregates.count(query, { ...options, found }),
-    );
+    const of = (from?: string) => this.#aggregates.count(query, { ...options, found, from });
+    const looked = found ? null : { query, of };
+    const row = await this.#aggregateRows.first<{ count: number }>(of(), looked);
     return row?.count ?? 0;
   }
 
   async sum(path: string, query: DocumentQuery | undefined) {
     const found = await this.#members.matches(query);
-    const row = await this.#aggregateRows.first<{ total: number | string | null }>(
-      this.#aggregates.sum(path, query, { found }),
-    );
+    const of = (from?: string) => this.#aggregates.sum(path, query, { found, from });
+    const looked = found ? null : { query, of };
+    const row = await this.#aggregateRows.first<{ total: number | string | null }>(of(), looked);
     return Number(row?.total ?? 0);
   }
 
@@ -172,11 +176,10 @@ export class DocumentReader {
       else accumulated.push({ key });
     }
     if (!accumulated.length) return result;
-    const row = await this.#aggregateRows.first<Record<string, number | string | null>>(
-      this.#aggregates.insight(accumulated, query, {
-        found: await this.#members.matches(query, { isCount: AggregateQuery.onlyCounts(accumulated) }),
-      }),
-    );
+    const found = await this.#members.matches(query, { isCount: AggregateQuery.onlyCounts(accumulated) });
+    const of = (from?: string) => this.#aggregates.insight(accumulated, query, { found, from });
+    const looked = found ? null : { query, of };
+    const row = await this.#aggregateRows.first<Record<string, number | string | null>>(of(), looked);
     accumulated.forEach(({ key }, idx) => {
       result[key] = Number(row?.[`f${idx}`] ?? 0);
     });
@@ -191,15 +194,22 @@ export class DocumentReader {
   async group(query: DocumentQuery | undefined, options: GroupOptions) {
     const grouped = this.#groups.group(query, options, await this.#members.matches(query));
     if (!grouped) return [];
-    return (await this.#statements.of(grouped.sql).all(...grouped.params)).map(grouped.rowOf);
+    return (await this.#rowsOf<Record<string, unknown>>(query, grouped.of)).map(grouped.rowOf);
+  }
+
+  async #rowsOf<Row>(query: DocumentQuery | undefined, of: LookedRead["of"]) {
+    return await this.#look.read(
+      of(quoteIdent(this.#store.table)),
+      { query, of },
+      async ({ sql, params }) => await this.#statements.of(sql).all<Row>(...params),
+    );
   }
 
   async latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
     const columns = this.#codec.projectionOf(undefined);
     const latest = this.#groups.latestPer(query, options, columns?.sql);
     if (!latest) return [];
-    const statement = this.#statements.of(latest.sql);
-    if (columns) return this.#projectedOf(await statement.all<ProjectedSqliteDocumentRow>(...latest.params), columns);
-    return this.#documentsOf(await statement.all<SqliteDocumentRow>(...latest.params));
+    if (columns) return this.#projectedOf(await this.#rowsOf<ProjectedSqliteDocumentRow>(query, latest), columns);
+    return this.#documentsOf(await this.#rowsOf<SqliteDocumentRow>(query, latest));
   }
 }

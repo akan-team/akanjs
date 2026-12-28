@@ -16,6 +16,7 @@ import type { FoundMatches } from "./members/MemberReads";
 import type { QueryCompiler } from "./QueryCompiler";
 import type { QueryScope } from "./QueryScope";
 import type { DocumentRecord, SqlDialect, SqlFrag } from "./types";
+import type { LookedRead } from "./ValueLook";
 import { jsonStr, quoteIdent } from "./values";
 import { ZoneOffsets } from "./ZoneOffsets";
 
@@ -40,7 +41,8 @@ interface GroupedQueryProps {
   fields: FieldObject;
 }
 
-export interface GroupedSql extends SqlFrag {
+export interface GroupedSql {
+  of: LookedRead["of"];
   rowOf: (row: Record<string, unknown>) => DocumentRecord;
 }
 
@@ -83,8 +85,10 @@ export class GroupedQuery {
     //? By place, as a zone's days take 20 KB of SQL, which naming each group again would write three times.
     const places = groups.map((_, idx) => `${idx + 1}`);
     return {
-      sql: `SELECT ${columns.map(({ sql }, idx) => `${sql} AS "g${idx}"`).join(", ")} FROM ${quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where} GROUP BY ${places.join(", ")} ORDER BY ${places.map((place) => this.#dialect.orderTerm(place, 1)).join(", ")}`,
-      params: [...this.#scope.joinParams(joins), ...params],
+      of: (table) => ({
+        sql: `SELECT ${columns.map(({ sql }, idx) => `${sql} AS "g${idx}"`).join(", ")} FROM ${table}${this.#scope.joinSql(joins)} WHERE ${where} GROUP BY ${places.join(", ")} ORDER BY ${places.map((place) => this.#dialect.orderTerm(place, 1)).join(", ")}`,
+        params: [...this.#scope.joinParams(joins), ...params],
+      }),
       rowOf: (stored) => {
         const row: DocumentRecord = { key: {}, count: 0, sum: {}, min: {}, max: {} };
         columns.forEach(({ into }, idx) => {
@@ -100,7 +104,7 @@ export class GroupedQuery {
     query: DocumentQuery | undefined,
     { by, at = "createdAt" }: LatestPerOptions,
     columns = "*",
-  ): SqlFrag | null {
+  ): LookedRead["of"] | null {
     this.#assertKey(by);
     if (!this.#isDate(at)) throw this.#refused(`"${String(at)}" is not a date the latest row can be told by`);
     const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "latestPer", {});
@@ -113,10 +117,10 @@ export class GroupedQuery {
     const lead = this.#leadTo(by, at, pins);
     //? A window reads every matching row; where an index holds each value's rows by date, one row is read per value.
     if (!lead)
-      return {
-        sql: `SELECT ${columns} FROM ${table} WHERE "id" IN (SELECT "id" FROM (SELECT "id", row_number() OVER (PARTITION BY ${value} ORDER BY ${newest}) AS "nth" FROM ${table} WHERE ${where} AND ${value} IS NOT NULL) AS "ranked" WHERE "nth" = 1) ORDER BY ${newest}`,
+      return (read) => ({
+        sql: `SELECT ${columns} FROM ${table} WHERE "id" IN (SELECT "id" FROM (SELECT "id", row_number() OVER (PARTITION BY ${value} ORDER BY ${newest}) AS "nth" FROM ${read} WHERE ${where} AND ${value} IS NOT NULL) AS "ranked" WHERE "nth" = 1) ORDER BY ${newest}`,
         params,
-      };
+      });
     const pin = pins.get(by);
     const listed = pin && this.#valuesFrom(by, pin.values);
     const values = listed ?? { sql: `SELECT DISTINCT ${value} AS "value" FROM ${table} WHERE ${where}`, params };
@@ -125,15 +129,17 @@ export class GroupedQuery {
     const order = [...lead.map(([path, way]) => this.#dialect.orderTerm(quoteIdent(path), way)), newest].join(", ");
     const one = (held: string) =>
       `(SELECT ${held} FROM ${table} WHERE ${rest.where} AND ${value} = "each"."value" ORDER BY ${order} LIMIT 1)`;
-    return this.#dialect.name === "postgres"
-      ? {
-          sql: `SELECT ${columns === "*" ? `"newest".*` : columns} FROM (${values.sql}) AS "each" CROSS JOIN LATERAL ${one("*")} AS "newest" ORDER BY ${newest}`,
-          params: [...values.params, ...rest.params],
-        }
-      : {
-          sql: `SELECT ${columns} FROM ${table} WHERE "id" IN (SELECT ${one(`"id"`)} FROM (${values.sql}) AS "each") ORDER BY ${newest}`,
-          params: [...rest.params, ...values.params],
-        };
+    const latest =
+      this.#dialect.name === "postgres"
+        ? {
+            sql: `SELECT ${columns === "*" ? `"newest".*` : columns} FROM (${values.sql}) AS "each" CROSS JOIN LATERAL ${one("*")} AS "newest" ORDER BY ${newest}`,
+            params: [...values.params, ...rest.params],
+          }
+        : {
+            sql: `SELECT ${columns} FROM ${table} WHERE "id" IN (SELECT ${one(`"id"`)} FROM (${values.sql}) AS "each") ORDER BY ${newest}`,
+            params: [...rest.params, ...values.params],
+          };
+    return () => latest;
   }
 
   #refused(problem: string) {

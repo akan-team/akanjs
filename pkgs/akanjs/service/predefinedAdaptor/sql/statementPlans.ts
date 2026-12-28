@@ -1,9 +1,11 @@
-import { Database } from "bun:sqlite";
+import { Database, type SQLQueryBindings } from "bun:sqlite";
 import type { DocumentSchema } from "akanjs/document";
 import type { Sql } from "postgres";
 import { DatabaseUnavailableError } from "../../databaseUnavailableError";
 import type { PostgresPool } from "./driver/postgresPool";
+import { SqliteIndexKey } from "./SqliteIndexKey";
 import type { StatementPlanner } from "./statementProbe";
+import type { ReadPlans } from "./ValueLook";
 import { quoteIdent, toPostgresSql } from "./values";
 
 interface PlannedModel {
@@ -25,20 +27,23 @@ const rowsUpToSql = (table: string, limit: number) =>
 //? Never on the writing connection: bun:sqlite leaves an EXPLAIN open there, and a transaction or the checkpoint at
 //? shutdown then fails with "database table is locked". A `:memory:` database has no second reader, so its schema is
 //? copied into an empty one.
-export class SqlitePlans implements StatementPlanner {
+export class SqlitePlans implements StatementPlanner, ReadPlans {
   static readonly #limit = 256;
   static readonly #together = new Set(["COMPOUND QUERY", "LEFT-MOST SUBQUERY", "UNION ALL"]);
   static readonly #narrowed = /^SEARCH .+ USING (?:COVERING )?INDEX \S+ \((?!removedAt=\?\)$)(.+)\)$/;
   readonly #judged = new Map<string, boolean>();
   readonly #source: string | Database;
   readonly #models: PlannedModels;
+  readonly #reading: () => Database | null;
   #db: Database | null = null;
   #copiedVersion = -1;
   #isClosed = false;
 
-  constructor(source: string | Database, models: PlannedModels) {
+  /** `reading` gives the connection the caller's next read runs on. */
+  constructor(source: string | Database, models: PlannedModels, reading: () => Database | null = () => null) {
     this.#source = source;
     this.#models = models;
+    this.#reading = reading;
   }
 
   async explain(sql: string): Promise<string[]> {
@@ -116,6 +121,33 @@ export class SqlitePlans implements StatementPlanner {
     return new Set(indexes.flatMap(({ name, partial }) => (partial ? [name] : [])));
   }
 
+  schemaVersion(): number {
+    return SqlitePlans.#versionOf(this.#reading() ?? this.#planned());
+  }
+
+  plannedVersion(): number {
+    return SqlitePlans.#versionOf(this.#planned());
+  }
+
+  static #versionOf(db: Database): number {
+    const { schema_version } = db.query("PRAGMA schema_version").get() as { schema_version: number };
+    return schema_version;
+  }
+
+  indexesOf(table: string): ReadonlyMap<string, SqliteIndexKey> {
+    const indexes = SqlitePlans.#all<{ name: string; definition: string }>(
+      this.#planned(),
+      `SELECT "name", "sql" AS "definition" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ? AND "sql" IS NOT NULL`,
+      [table],
+    );
+    return new Map(
+      indexes.flatMap(({ name, definition }) => {
+        const key = SqliteIndexKey.of(table, definition);
+        return key ? [[name, key] as const] : [];
+      }),
+    );
+  }
+
   /** Called once statistics are gathered anew, which every plan read before them may differ from. */
   forget() {
     this.#judged.clear();
@@ -156,10 +188,10 @@ export class SqlitePlans implements StatementPlanner {
     return this.#db;
   }
 
-  static #all<Row>(db: Database, sql: string): Row[] {
+  static #all<Row>(db: Database, sql: string, params?: SQLQueryBindings[]): Row[] {
     const statement = db.prepare(sql);
     try {
-      return statement.all(...new Array(statement.paramsCount).fill(null)) as Row[];
+      return statement.all(...(params ?? new Array(statement.paramsCount).fill(null))) as Row[];
     } finally {
       statement.finalize();
     }
