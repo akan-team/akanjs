@@ -141,10 +141,24 @@ const fixes: Point[] = [
     },
   },
   {
+    title: { en: "Scripts are found during a deploy.", ko: "배포하는 동안에도 스크립트를 찾습니다." },
+    desc: {
+      en: "While two versions ran side by side, a page of the new one could get a 404 for its scripts in its first second. It loaded again, or stayed without them. A server now looks for such a file anew after the request.",
+      ko: "두 버전이 함께 도는 동안, 새 버전의 페이지가 첫 1초 사이에 스크립트를 요청하면 404가 돌아오기도 했습니다. 그러면 페이지가 새로고침되거나 스크립트 없이 남았습니다. 이제 서버는 요청을 받은 뒤에 파일을 다시 찾아봅니다.",
+    },
+  },
+  {
     title: { en: "A notice in the page's language.", ko: "안내 문구도 페이지의 언어로 나옵니다." },
     desc: {
       en: "“This page could not be loaded” and its button “Try again” were in English on every page. They now come in the language of the page.",
       ko: "“이 화면을 불러오지 못했습니다”라는 안내와 “다시 시도” 버튼이 어느 페이지에서나 영어로 나왔습니다. 이제 페이지의 언어를 따릅니다.",
+    },
+  },
+  {
+    title: { en: "The gateway and MCP Apps speak Korean too.", ko: "게이트웨이와 MCP App도 한국어로 안내합니다." },
+    desc: {
+      en: "Pages such as “The server is busy” come in English or Korean, by the address, the language the visitor chose or the browser's. What an MCP App shows in place of a screen follows the language of the AI client.",
+      ko: "“서버가 혼잡합니다” 같은 게이트웨이 페이지가 한국어나 영어로 나옵니다. 언어는 주소, 방문자가 고른 언어, 브라우저 설정 순으로 정합니다. MCP App이 화면 대신 보여 주는 안내는 AI 클라이언트의 언어를 따릅니다.",
     },
   },
 ];
@@ -162,6 +176,13 @@ const limits: Point[] = [
     desc: {
       en: "On SQLite, counting its messages without a parent takes as long as before. So does a filter with q.raw.",
       ko: "SQLite에서 이런 방의 parent 없는 메시지를 세는 데는 전과 똑같이 시간이 걸립니다. q.raw를 쓴 필터도 마찬가지입니다.",
+    },
+  },
+  {
+    title: { en: "The deploy of 4.0.5 itself.", ko: "4.0.5를 배포할 때." },
+    desc: {
+      en: "Servers of 4.0.4 can still answer a 404 for a script of the new version. That is mended from the next deploy on.",
+      ko: "4.0.4 서버는 새 버전의 스크립트에 아직 404로 답할 수 있습니다. 다음 배포부터는 이 문제가 없습니다.",
     },
   },
 ];

@@ -1482,6 +1482,13 @@ export default page()
           ko: "토큰을 갱신한 뒤의 `connect({ fresh: true })`나, 서버 오류 뒤에 다시 구독하던 타이머는 이제 지워도 됩니다.",
         }),
       },
+      {
+        name: l.trans({ en: "The deploy of 4.0.5 itself", ko: "4.0.5를 배포할 때" }),
+        desc: l.trans({
+          en: "A server of 4.0.4 can still answer 404 for a new script in a page's first second. The next deploy is free of it.",
+          ko: "4.0.4 서버는 새 버전의 스크립트에 아직 404로 답할 수 있습니다. 다음 배포부터는 이 문제가 없습니다.",
+        }),
+      },
     ];
 
     const verifyRows = [
