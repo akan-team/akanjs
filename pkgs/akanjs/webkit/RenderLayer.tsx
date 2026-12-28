@@ -198,6 +198,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const failure = useShownFailure(
     renderedRef.current?.failure ?? (fulfilled ? null : renderedRef.current?.retried),
     activity,
+    guarded,
   );
   const isRefused = isRefusedAt(renderedRef.current, locationId, fulfilled);
   const drawn = isAsyncRender || isRefused ? null : drawnPropsRef.current?.props;
