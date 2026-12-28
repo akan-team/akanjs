@@ -78,6 +78,8 @@ beforeAll(async () => {
   });
   ({ RscEmptiedPage } = await import("./rscEmptiedPage"));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+  //? The page starts once its texts are in, which the import of the client does not wait for.
+  await until(() => !!globalThis.__AKAN_RSC_NAVIGATE__, 10_000);
   const spies = [
     spyOn(window.location, "reload").mockImplementation(() => {
       reloadedAt.push(window.location.href);
