@@ -4739,6 +4739,32 @@ describe("WsClient", () => {
       },
     );
 
+    test("a token that names another person at every renewal begins the pause anew three times on a socket", () => {
+      using clock = holdClock();
+      const { client, ws } = openWith("room");
+      let issued = 0;
+      const renew = () => {
+        issued += 1;
+        const claims = { self: { id: "ann" }, session: { id: `session ${issued}` } };
+        client.setJwt(`h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`);
+      };
+      client.configure({ onError: renew });
+      const asks = (socket: FakeWebSocket, act: () => void) =>
+        sentBy(socket, act).filter((frame) => frame.startsWith("commandOfPc")).length;
+
+      for (const isReopened of [false, true]) {
+        const socket = isReopened ? reopen(client) : ws;
+        const asked = Array.from({ length: 6 }, () => asks(socket, () => refuse(socket, "room")));
+        expect(asked).toEqual([1, 1, 1, 1, 0, 0]);
+        for (const seconds of [1, 2, 4, 8]) {
+          expect(asks(socket, () => clock.pass(seconds * 1_000 - 1))).toBe(0);
+          expect(asks(socket, () => clock.pass(1))).toBe(1);
+          expect(asks(socket, () => refuse(socket, "room"))).toBe(0);
+        }
+      }
+      client.destroy();
+    });
+
     test("a room accepted while it waits is not asked for again", () => {
       using clock = holdClock();
       const { client, ws } = openWith("held");

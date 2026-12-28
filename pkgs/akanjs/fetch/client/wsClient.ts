@@ -18,6 +18,7 @@ import type {
   WebsocketSubscribeAck,
 } from "akanjs/signal";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
+import { type GrowingPause, grown } from "./growingPause";
 import type { LiveRoomReads } from "./liveReads";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
 import { WsHeartbeat } from "./wsHeartbeat";
@@ -83,7 +84,7 @@ interface SubscribeOption {
   askedOf: WebSocket | null;
   settled: boolean;
   /** No new token of the same `person` has the room asked for before `until`; `waits` once one came in between. */
-  renewal: { pauseMs: number; until: number; waits: boolean; person?: string | null };
+  renewal: GrowingPause & { waits: boolean; person?: string | null; people: number };
 }
 interface Listener {
   callback: (data: unknown) => void;
@@ -167,7 +168,7 @@ export class WsClient {
    * For clients holding the token in memory (native, cross-origin): the handshake carries only a same-origin cookie.
    * `null` drops that cookie server-side and revokes the rooms it authorized. With a token, an open socket asks again for
    * the rooms not accepted yet, such as those refused for the token before: at once, then after a pause that grows from a
-   * second to a minute while no token of the same person has them accepted.
+   * second to a minute until they are accepted, and that a token of another person begins anew, three times at most.
    */
   setJwt(jwt: string | null) {
     if (this.#jwt === jwt) return;
@@ -177,7 +178,10 @@ export class WsClient {
     if (!jwt) return;
     const person = personOf(jwt);
     for (const room of this.#rooms.all()) {
-      if (room.renewal.person !== person) room.renewal = { ...notRenewed(), person };
+      const { people } = room.renewal;
+      //? A token can name another person each time, by a record that every renewal makes anew.
+      if (room.renewal.person !== person && people <= otherPeopleLimit)
+        room.renewal = { ...notRenewed(), person, people: people + 1 };
       if (room.askedOf === this.#ws && !room.renewal.waits) this.#askRenewed(room);
     }
   }
@@ -204,8 +208,7 @@ export class WsClient {
       });
       return;
     }
-    const pauseMs = Math.min(60_000, renewal.pauseMs * 2 || 1_000);
-    room.renewal = { ...renewal, pauseMs, until: performance.now() + pauseMs };
+    room.renewal = { ...renewal, ...grown(renewal) };
     this.#sendSubscribe(room, true, { since: room.since, rejoin: room.joined });
   }
 
@@ -695,7 +698,7 @@ const roomIdOf = ({ key, data, roomId }: RoomSubscription) =>
 const lastSeqOf = ({ cursor }: SubscribeOption, serverRoomId: string) =>
   cursor.roomId === serverRoomId ? cursor.seq : null;
 
-const notRenewed = (): SubscribeOption["renewal"] => ({ pauseMs: 0, until: 0, waits: false });
+const notRenewed = (): SubscribeOption["renewal"] => ({ pauseMs: 0, until: 0, waits: false, people: 0 });
 
 //? Its ids alone: with a claim that each renewal rewrites, every token would look like another person's.
 const personOf = (jwt: string) => {
@@ -709,6 +712,7 @@ const personOf = (jwt: string) => {
 };
 const idClaims = /^(sub|u?id|(user|account)_?id)$/i;
 
+const otherPeopleLimit = 3;
 const subscribeRetryLimit = 5;
 let lastFrameToken = 0;
 const nextFrameToken = () => ++lastFrameToken;
