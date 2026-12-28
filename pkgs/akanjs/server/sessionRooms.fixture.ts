@@ -17,6 +17,7 @@ class SignedIn implements Guard {
   static name = "SignedIn";
   static scope: GuardScope = "account";
   canPass(context: SignalContext) {
+    if (context.args[0] === "public") return true;
     return (AppWsData.of(context.getWebSocketContext().ws).credentialExpiresAt() ?? 0) > Date.now();
   }
 }

@@ -39,7 +39,8 @@ describe("the rooms of a socket whose session ended while the device slept", () 
   let join: (topic: string) => Room;
 
   const publish = async (event: string, ...rooms: Room[]) => {
-    for (const topic of ["before", "never"]) await server.getSignal<{ newsOf: Publish }>("news").newsOf(topic, event);
+    for (const topic of ["before", "never", "public", "later"])
+      await server.getSignal<{ newsOf: Publish }>("news").newsOf(topic, event);
     await until(() => rooms.every(({ heard }) => heard.includes(event)), 5_000, 5);
   };
 
@@ -163,6 +164,58 @@ describe("the rooms of a socket whose session ended while the device slept", () 
     expect([rooms.map(({ heard }) => heard), revoked]).toEqual([[["renewed"], ["renewed"]], []]);
   });
 
+  interface OpenPage {
+    page: InstanceType<typeof CookiePage>;
+    fetch: ReturnType<typeof openPage>;
+    moves: () => number;
+  }
+  const inCookiePage = async (jwt: string, run: (open: OpenPage) => Promise<void>) => {
+    process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
+    const page = new CookiePage(jwt);
+    resetEnvCache();
+    const fetch = openPage();
+    registerClientRuntime({ fetch });
+    let moves = 0;
+    const unfollow = followTabAccount(() => {
+      moves += 1;
+    });
+    try {
+      initAuth();
+      await run({ page, fetch, moves: () => moves });
+    } finally {
+      unfollow();
+      ws.destroy();
+      page.leave();
+      delete process.env.AKAN_PUBLIC_RENDER_ENV;
+      FetchClient.resetSharedClient();
+      resetEnvCache();
+    }
+  };
+
+  test.each([
+    ["public rooms alone", ["public"]],
+    ["no room", []],
+  ])(
+    "a tab with %s whose session had ended can open one of its own once another tab has renewed it",
+    async (_, topics) => {
+      await inCookiePage(tokenEndingIn(-1), async ({ page, moves }) => {
+        const rooms = topics.map(join);
+        ws.connect();
+        await until(() => ws.connected && rooms.every(({ joins }) => joins === 1));
+        page.renewInAnotherTab(tokenEndingIn(3_600));
+        await until(() => page.handshakes === 2 && ws.connected);
+        const later = join("later");
+        await until(() => later.joins === 1);
+        await publish("renewed", later, ...rooms);
+        expect([refused, moves()]).toEqual([0, 0]);
+
+        page.renewInAnotherTab(tokenEndingIn(3_599));
+        await publish("renewed again", later, ...rooms);
+        expect(page.handshakes).toBe(2);
+      });
+    },
+  );
+
   test.each([
     ["had ended", -1, null, 1],
     ["had not, in a tab that was handed its token", 3_600, tokenEndingIn(3_600), 1],
@@ -170,17 +223,7 @@ describe("the rooms of a socket whose session ended while the device slept", () 
   ])(
     "a session only the server holds, renewed in another tab once it %s, keeps its rooms",
     async (_, left, handed, more) => {
-      process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
-      const page = new CookiePage(tokenEndingIn(3_600));
-      resetEnvCache();
-      const fetch = openPage();
-      registerClientRuntime({ fetch });
-      let moves = 0;
-      const unfollow = followTabAccount(() => {
-        moves += 1;
-      });
-      try {
-        initAuth();
+      await inCookiePage(tokenEndingIn(3_600), async ({ page, fetch, moves }) => {
         fetch.setJwt(handed);
         const before = join("before");
         ws.connect();
@@ -195,15 +238,8 @@ describe("the rooms of a socket whose session ended while the device slept", () 
         page.renewInAnotherTab(tokenEndingIn(3_600));
         await until(() => before.joins === joins + more);
         await publish("renewed", before);
-        expect([before.heard, moves, page.handshakes - handshakes]).toEqual([["renewed"], 0, more]);
-      } finally {
-        unfollow();
-        ws.destroy();
-        page.leave();
-        delete process.env.AKAN_PUBLIC_RENDER_ENV;
-        FetchClient.resetSharedClient();
-        resetEnvCache();
-      }
+        expect([before.heard, moves(), page.handshakes - handshakes]).toEqual([["renewed"], 0, more]);
+      });
     },
   );
 });

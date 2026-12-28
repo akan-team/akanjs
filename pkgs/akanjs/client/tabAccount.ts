@@ -1,6 +1,7 @@
-import { isOwnAuthToken, Logger } from "akanjs/common";
+import { isOwnAuthToken, Logger, websocketCredentialContract } from "akanjs/common";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import {
+  actForHeldToken,
   announceAuth,
   getSessionClaims,
   getStoredAuthToken,
@@ -25,10 +26,13 @@ export const adoptTabAccount = async (appName: string, actingToken: string | und
     return false;
   }
   if (accountOf(heldToken()) === before) {
-    //? A socket is given a session only the server holds at its handshake. One whose rooms are all accepted keeps the
-    //? cookie it has until the server ends it; the `null` in place of a token has just had the server drop it.
+    actForHeldToken();
+    //? A socket is given a session only the server holds at its handshake. One whose cookie has not ended and whose rooms
+    //? are all accepted keeps it until the server ends it; the `null` in place of a token has just had the server drop it.
     const hasDroppedToken = wasSentToken && !sentAuthToken();
-    if (getSessionClaims() && (hasDroppedToken || fetch.ws?.awaitsRooms)) reopenSocket();
+    const endsAt = actingToken ? websocketCredentialContract.expiresAtOf(actingToken) : null;
+    const hasEnded = endsAt !== null && endsAt <= Date.now();
+    if (getSessionClaims() && (hasDroppedToken || hasEnded || fetch.ws?.awaitsRooms)) reopenSocket();
     return false;
   }
   EarlyReadsSlot.forget(appName);

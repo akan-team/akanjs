@@ -207,9 +207,12 @@ declare global {
 let actingToken: string | undefined;
 let isSigningOut = false;
 export const heldToken = () => getAuthToken() ?? getSessionClaims();
+export const actForHeldToken = () => {
+  actingToken = heldToken();
+};
 export const announceAuth = (detail: AuthEventDetail = { fromTab: false }) => {
   if (typeof window === "undefined") return;
-  actingToken = heldToken();
+  actForHeldToken();
   const signedOut = isSigningOut;
   isSigningOut = false;
   window.dispatchEvent(new CustomEvent("akan:auth", { detail: { ...detail, ...(signedOut ? { signedOut } : {}) } }));
@@ -301,7 +304,7 @@ export const initAuth = ({ jwt }: InitAuthOption = {}) => {
     //? Not written back: rewriting a parent-domain copy as host-only would keep it after its writer clears it.
     fetch.setJwt(token);
     announceAuth();
-  } else actingToken = heldToken();
+  } else actForHeldToken();
   // Whether, never which: a record at this level reaches the rotating log file and every live subscriber.
   Logger.verbose(`JWT ${token ? "restored" : "not found"}`);
 };
