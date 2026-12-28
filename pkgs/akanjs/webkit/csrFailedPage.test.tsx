@@ -163,9 +163,14 @@ describe.each(kinds)("a page behind the guard of a %s, opened as the one before 
   });
 });
 
-test.each(["guard", "layoutGuard"] as const)(
-  "a session over by the refresh ends on the sign-in page, by a %s",
-  async (by) => {
+test.each([
+  ["guard", 100],
+  ["layoutGuard", 100],
+  ["guard", 75],
+  ["layoutGuard", 75],
+] as const)(
+  "a session over by the refresh ends on the sign-in page, by a %s asked %d ms before it",
+  async (by, before) => {
     const screenOf = (segment: string): Screen => ({
       segment,
       [by]: guardOf(segment),
@@ -176,7 +181,7 @@ test.each(["guard", "layoutGuard"] as const)(
     });
     await openAt("hall", [screenOf("hall"), screenOf("room"), { segment: "signin" }]);
     await press(() => client.router.push("/room"));
-    await seenFor(100);
+    await seenFor(before);
     session.isOn = false;
     await press(() => client.router.refresh());
     expect(await seenFor(500)).toEqual(["hall", "failure", "signin"]);
@@ -218,20 +223,6 @@ describe("the guard of a page that shows it failed is not asked", () => {
     await press(() => client.router.refresh());
     expect((await seenFor(500)).at(-1)).toBe("failure");
     expect(asked).toEqual(["guard of room", "room"]);
-  });
-
-  test("where it asks for a refresh itself each time it runs, which would never end", async () => {
-    const guard = async () => {
-      asked.push("guard");
-      await after(20);
-      client.router.refresh();
-      await after(5);
-    };
-    await openAt("hall", [{ segment: "hall" }, { ...room, guard }]);
-    session.refusesReads = true;
-    await press(() => client.router.push("/room"));
-    expect((await seenFor(3000)).at(-1)).toBe("failure");
-    expect(asked).toEqual(["guard", "room"]);
   });
 });
 

@@ -28,8 +28,8 @@ export class CsrGuards {
   //? after its parent drew would run the chain again.
   static readonly #runs = new Map<string, Promise<boolean>>();
   //? With the server they let the visitor in on: who may see a page is each server's own to say. `refreshes` is how
-  //? many had come by then, `null` if one came as they ran: it may be their own, and asked for it they would go round.
-  static readonly #admitted = new Map<string, { server: string | null; refreshes: number | null }>();
+  //? many had come as they were asked: one that came as they ran may have found them done with the session.
+  static readonly #admitted = new Map<string, { server: string | null; refreshes: number }>();
   static #refreshes = 0;
   static readonly #holds = new Map<string, number>();
   //? Keys whose last layer let go while their run was in flight: the run forgets itself as it settles.
@@ -71,8 +71,7 @@ export class CsrGuards {
       if (admitted) CsrGuards.#remember(key, sessionIdentity());
       else CsrGuards.#lastAdmitted.delete(key);
       if (!admitted || CsrGuards.#released.has(key)) return CsrGuards.#forget(key);
-      const isRefreshed = refreshes !== CsrGuards.#refreshes;
-      CsrGuards.#admitted.set(key, { server: CsrServer.active, refreshes: isRefreshed ? null : refreshes });
+      CsrGuards.#admitted.set(key, { server: CsrServer.active, refreshes });
     };
     run.then(settle, () => settle(false));
     return run;
@@ -132,15 +131,15 @@ export class CsrGuards {
   }
 
   /**
-   * Asks the guards of a page that shows it failed, if a refresh has come since they let it in: that one asked the guards
-   * of the page left meanwhile, whose redirect was dropped with it. Nothing but a move they make comes of it, and none
-   * once the call it returns has been made, as that failure is no longer what the visitor sees.
+   * Asks the guards of a page that shows it failed, if a refresh has come since they were asked: that one asked those of
+   * the page left meanwhile, whose redirect was dropped with it. Nothing but a move they make comes of it, and none once
+   * the call it returns has been made, as that failure is no longer what the visitor sees.
    */
   static askBehind(location: GuardedLocation): (() => void) | undefined {
     const verdict = CsrGuards.#admitted.get(CsrGuards.keyOf(location));
     if (!verdict || verdict.server !== CsrServer.active) return;
     const refreshes = CsrGuards.#refreshes;
-    if (verdict.refreshes === null || verdict.refreshes === refreshes) return;
+    if (verdict.refreshes === refreshes) return;
     let isStanding = true;
     void CsrGuards.#run(location, () => isStanding)
       .catch((error: unknown) =>
