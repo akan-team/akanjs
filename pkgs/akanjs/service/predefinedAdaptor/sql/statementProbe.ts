@@ -30,7 +30,9 @@ export interface StatementPlanner {
   partialIndexes?(table: string): Promise<ReadonlySet<string>>;
   /** By the name of each index of all rows of `table`, its first field beside `removedAt` as statements write it. */
   indexLeads?(table: string): Promise<ReadonlyMap<string, string>>;
-  /** How many rows `sql` finds, whose own LIMIT bounds the look. */
+  /** Whether `table` has an index of all rows led by `path` whatever its app declares: of a named sort or a cascade. */
+  keepsIndex?(table: string, path: string): boolean;
+  /** How many rows `sql` finds, whose own LIMIT bounds the look; none in a database held in memory alone. */
   rowsOf?(sql: string, params: readonly unknown[]): Promise<number>;
 }
 

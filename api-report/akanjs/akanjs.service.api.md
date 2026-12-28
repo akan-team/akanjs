@@ -2345,6 +2345,7 @@ export interface StatementPlanner {
     holdsFields?(table: string, paths: readonly string[]): boolean;
     partialIndexes?(table: string): Promise<ReadonlySet<string>>;
     indexLeads?(table: string): Promise<ReadonlyMap<string, string>>;
+    keepsIndex?(table: string, path: string): boolean;
     rowsOf?(sql: string, params: readonly unknown[]): Promise<number>;
 }
 

@@ -242,25 +242,37 @@ describe("dev query-plan check", () => {
   });
 
   describe("a field that most rows leave empty", () => {
+    const toldOf = async (
+      declare: (schema: DocumentSchema) => DocumentSchema,
+      read: (model: StatementModel) => Promise<unknown>,
+      { memory = false, fill }: { memory?: boolean; fill?: (store: SqlDocumentStore) => Promise<unknown> } = {},
+    ) => {
+      const model = await openStatementModel("sqlite", 4_000, declare(sorted()), { memory });
+      try {
+        statementMetrics.planCheck = null;
+        await model.store.updateManyByQuery({ score: q.gte(2_000) }, { ownerId: "busy" });
+        await fill?.(model.store);
+        await (model.driver.database as SqliteDatabase).analyze();
+        statementMetrics.reset();
+        statementMetrics.planCheck = new StatementPlanCheck();
+        await traced("memoTop", async () => await read(model));
+        return records.splice(0).map(({ message }) => message);
+      } finally {
+        await model.driver.close();
+      }
+    };
     const told = async (
       declare: (schema: DocumentSchema) => DocumentSchema,
       query: object,
       page?: { createdAt: 1 | -1 },
-    ) => {
-      const { driver, store, Memo } = await openStatementModel("sqlite", 4_000, declare(sorted()));
-      try {
-        statementMetrics.planCheck = null;
-        await store.updateManyByQuery({ score: q.gte(2_000) }, { ownerId: "busy" });
-        await (driver.database as SqliteDatabase).analyze();
-        statementMetrics.reset();
-        statementMetrics.planCheck = new StatementPlanCheck();
-        const listed = Memo.find(query as never).limit(20);
-        await traced("memoTop", async () => (page ? await listed.sort(page) : await Memo.count(query as never)));
-        return records.splice(0).map(({ message }) => message);
-      } finally {
-        await driver.close();
-      }
-    };
+    ) =>
+      await toldOf(declare, async ({ Memo }) =>
+        page
+          ? await Memo.find(query as never)
+              .limit(20)
+              .sort(page)
+          : await Memo.count(query as never),
+      );
     const owner = { removedAt: 1, ownerId: 1, createdAt: 1 } as const;
     const parent = { removedAt: 1, parentId: 1, createdAt: 1 } as const;
     const whole = (schema: DocumentSchema) => schema.index(parent).index(owner);
@@ -270,6 +282,7 @@ describe("dev query-plan check", () => {
       for (const page of [undefined, { createdAt: -1 } as const]) {
         const [message, ...others] = await told(whole, topOf("u7"), page);
         expect(others).toEqual([]);
+        expect(message).not.toContain("u7");
         expect(message).toContain(
           `passes the rows of "statMemo" that leave parentId empty to filter on ownerId, which has an index of its own`,
         );
@@ -290,6 +303,95 @@ describe("dev query-plan check", () => {
       expect(await told(whole, { ownerId: "u7", parentId: "p100" })).toEqual([]);
       const filled = q.all({ ownerId: "u7" }, q.empty("title"));
       expect(await told((schema) => schema.index({ removedAt: 1, title: 1 }).index(owner), filled)).toEqual([]);
+    });
+
+    const unled = (schema: DocumentSchema) =>
+      schema.index({ parentId: 1, createdAt: 1 }).index({ ownerId: 1, createdAt: 1 });
+
+    test("goes unmentioned where the first rows in no order are enough", async () => {
+      const purge = async (limit: number) =>
+        await toldOf(unled, async ({ store }) => await store.purgeManyByQuery(topOf("u7"), { limit }));
+      expect(await purge(1)).toEqual([]);
+      expect(await purge(100)).toHaveLength(1);
+    });
+
+    test("goes unmentioned where the index of the value leads to as many removed rows", async () => {
+      const countOf = async (fill?: (store: SqlDocumentStore) => Promise<unknown>) =>
+        await toldOf(unled, async ({ Memo }) => await Memo.count(topOf("u7") as never), { fill });
+      expect(await countOf()).toHaveLength(1);
+      const removed = q.all({ ownerId: "busy" }, { score: q.lt(3_900) });
+      expect(
+        await countOf(async (store) => {
+          await store.updateManyByQuery(removed, { ownerId: "u7" });
+          await store.removeManyByQuery({ ownerId: "u7", score: q.gte(2_000) });
+        }),
+      ).toEqual([]);
+    });
+
+    test("goes unmentioned where a named sort or a cascade keeps its index whole", async () => {
+      const byField: Record<string, string[]> = {};
+      for (const field of ["pinId", "threadId"])
+        byField[field] = await told(
+          (schema) => schema.index({ removedAt: 1, [field]: 1 }).index(owner),
+          q.all({ ownerId: "u7" }, q.empty(field)),
+        );
+      expect(byField).toEqual({ pinId: [], threadId: [] });
+    });
+
+    test("is looked at along the two indexes alone, where a LIMIT bounds what is read", async () => {
+      const rowsOf = spyOn(SqlitePlans.prototype, "rowsOf");
+      const steps: string[] = [];
+      try {
+        await toldOf(whole, async ({ Memo }) => {
+          await Memo.find(topOf("u7") as never)
+            .sort({ createdAt: -1 })
+            .limit(20);
+          await settle();
+          const planner = rowsOf.mock.contexts[0];
+          for (const [sql] of rowsOf.mock.calls) steps.push(...(await planner.explain(sql)));
+        });
+        expect(rowsOf).toHaveBeenCalledTimes(3);
+      } finally {
+        rowsOf.mockRestore();
+      }
+      const led =
+        /^SEARCH statMemo USING (?:COVERING )?INDEX statMemo_removedAt_(\w+)_createdAt \(removedAt=\? AND <expr>=\?\)$/;
+      expect(steps.map((step) => led.exec(step)?.[1] ?? step)).toEqual([
+        "ownerId",
+        "parentId",
+        "CO-ROUTINE statMemo",
+        "parentId",
+        "SCAN statMemo",
+      ]);
+    });
+
+    test("goes unmentioned in a database held in memory, whose plan is asked of an empty copy", async () => {
+      const messages = await toldOf(
+        (schema) => schema.index(owner).index(parent),
+        async ({ Memo }) =>
+          await Memo.find(topOf("u7") as never)
+            .sort({ score: 1 })
+            .limit(20),
+        { memory: true },
+      );
+      expect(messages.filter((message) => message.includes("leave parentId empty"))).toEqual([]);
+    });
+
+    test("costs no other finding where the look fails", async () => {
+      const rowsOf = spyOn(SqlitePlans.prototype, "rowsOf").mockRejectedValue(new Error("database is locked"));
+      try {
+        const [message] = await toldOf(
+          whole,
+          async ({ Memo }) =>
+            await Memo.find(topOf("u7") as never)
+              .sort({ score: 1 })
+              .limit(20),
+        );
+        expect(rowsOf).toHaveBeenCalled();
+        expect(message).toContain("sorts its result in a temporary table");
+      } finally {
+        rowsOf.mockRestore();
+      }
     });
   });
 

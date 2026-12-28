@@ -1,5 +1,6 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
-import type { DocumentSchema } from "akanjs/document";
+import type { ConstantModel } from "akanjs/constant";
+import { type DatabaseModel, type DocumentSchema, getFilterMeta } from "akanjs/document";
 import type { Sql } from "postgres";
 import { DatabaseUnavailableError } from "../../databaseUnavailableError";
 import type { PostgresPool } from "./driver/postgresPool";
@@ -10,6 +11,8 @@ import { quoteIdent, toPostgresSql } from "./values";
 interface PlannedModel {
   compiler?: { declaresPath(path: string): boolean; listsValues(path: string): boolean };
   schema?: DocumentSchema;
+  constant?: ConstantModel;
+  database?: DatabaseModel;
 }
 type PlannedModels = ReadonlyMap<string, PlannedModel>;
 
@@ -48,16 +51,13 @@ export class SqlitePlans implements StatementPlanner {
   }
 
   async rowsUpTo(table: string, limit: number): Promise<number> {
-    return this.#count(rowsUpToSql(table, limit));
+    const db = typeof this.#source === "string" ? this.#planned() : this.#source;
+    return Number(SqlitePlans.#all<{ n: number }>(db, rowsUpToSql(table, limit)).at(0)?.n ?? 0);
   }
 
   async rowsOf(sql: string, params: readonly unknown[]): Promise<number> {
-    return this.#count(`SELECT count(*) AS "n" FROM (${sql}) AS "rows"`, params);
-  }
-
-  #count(sql: string, params: readonly unknown[] = []) {
-    const db = typeof this.#source === "string" ? this.#planned() : this.#source;
-    return Number(SqlitePlans.#all<{ n: number }>(db, sql, params).at(0)?.n ?? 0);
+    const counted = `SELECT count(*) AS "n" FROM (${sql}) AS "rows"`;
+    return Number(SqlitePlans.#all<{ n: number }>(this.#planned(), counted, params).at(0)?.n ?? 0);
   }
 
   async indexLeads(table: string): Promise<ReadonlyMap<string, string>> {
@@ -72,6 +72,17 @@ export class SqlitePlans implements StatementPlanner {
         const lead = key?.columns.find((column) => column !== quoteIdent("removedAt"));
         return lead && key?.where === null ? [[name, lead] as const] : [];
       }),
+    );
+  }
+
+  //? What `modelSchemaOf` adds to the indexes an app declares.
+  keepsIndex(table: string, path: string) {
+    const { constant, database } = this.#models.get(table) ?? {};
+    const sorts = Object.values((database && getFilterMeta(database.filter, { allowEmpty: true })?.sort) ?? {});
+    const owners = [...(constant?.full.cascade.removeWith.values() ?? [])];
+    return (
+      sorts.some((sort) => Object.keys(sort)[0] === path) ||
+      owners.some(({ typeKey, key }) => (typeKey ?? key) === path)
     );
   }
 

@@ -141,7 +141,8 @@ export class StatementPlanCheck {
         (path) => planner.listsValues?.(table, path) ?? false,
       );
       const walked = FilterWalk.walks(plan, table, await planner.partialIndexes?.(table)) ? walk.advice() : null;
-      const advice = summed ?? walked ?? (await new EmptyFieldRead(walk, table, planner).advice(sql, plan, params));
+      const emptied = async () => await new EmptyFieldRead(walk, table, planner).advice(sql, plan, params);
+      const advice = summed ?? walked ?? (await emptied().catch(() => null));
       //? An unfiltered count binds nothing (its filter compiles to `1 = 1`), and a count must read every row to answer.
       const answersByReading = !params.length && AGGREGATE_OPS.has(series.op);
       const large =

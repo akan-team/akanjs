@@ -1,9 +1,9 @@
-import { Int } from "akanjs/base";
+import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, DocumentSchema, from, into } from "akanjs/document";
 import type { DocumentStore } from "akanjs/service";
 import type { SqlDocumentStore } from "../../service/predefinedAdaptor/sql/SqlDocumentStore";
-import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../test/conformance";
+import { ConformanceEnv, type SqlDriver, type SqlDriverKind, type SqlDriverOptions } from "../../test/conformance";
 import { modelFacadeOf } from "../resolver/modelFacade";
 
 class StatInput extends via((f) => ({
@@ -12,6 +12,8 @@ class StatInput extends via((f) => ({
   score: f(Int, { default: 0 }),
   tags: f([String]),
   parentId: f(String).optional(),
+  pinId: f(String).optional(),
+  threadId: f(ID, { ref: "statMemo", cascade: "removeWith" }).optional(),
 })) {}
 class StatObject extends via(StatInput, () => ({})) {}
 class StatLight extends via(StatObject, ["title"] as const, () => ({})) {}
@@ -24,7 +26,7 @@ const statConstant = ConstantRegistry.buildModel("statMemo", StatInput, StatObje
   StatLight,
   StatInsight,
 });
-class StatFilter extends from(StatFull, () => ({ query: {}, sort: {} })) {}
+class StatFilter extends from(StatFull, () => ({ query: {}, sort: { pinned: { pinId: 1, createdAt: 1 } } })) {}
 class StatDoc extends by(StatFull) {}
 class StatModel extends into(StatDoc, StatFilter, statConstant, () => ({})) {}
 const statDatabase = DatabaseRegistry.buildModel(
@@ -48,8 +50,9 @@ export const openStatementModel = async (
   kind: SqlDriverKind,
   rows: number,
   schema = new DocumentSchema().index({ title: 1 }),
+  options: SqlDriverOptions = {},
 ): Promise<StatementModel> => {
-  const driver = await ConformanceEnv.openSqlDriver(kind);
+  const driver = await ConformanceEnv.openSqlDriver(kind, options);
   const database = driver.database as unknown as {
     getStore: (...args: unknown[]) => SqlDocumentStore;
   };
@@ -62,7 +65,7 @@ export const openStatementModel = async (
           ownerId: `u${idx % 40}`,
           score: idx,
           tags: [`t${idx % 60}`, "all"],
-          ...(idx % 10 === 0 && { parentId: `p${idx}` }),
+          ...(idx % 10 === 0 && { parentId: `p${idx}`, pinId: `p${idx}`, threadId: `p${idx}` }),
         })),
       )
     : [];

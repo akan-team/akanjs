@@ -1,11 +1,18 @@
 import type { StatementPlanner } from "akanjs/service";
-import type { AskedRows, FilterWalk, IndexAdvice } from "./filterWalk";
+import type { AskedLeaf, AskedRows, FilterWalk, IndexAdvice } from "./filterWalk";
+
+interface IndexRead {
+  readonly name: string;
+  /** Whether the index begins with `removedAt`: any other leads to the removed rows as well. */
+  readonly isLive: boolean;
+}
 
 const EMPTY_ROWS =
-  /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX (\S+) \((?:removedAt=\? AND )?<expr>=\?\)$/;
-const ONE_VALUE = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX (\S+) \((?:removedAt=\? AND )?<expr>=\?/;
-const LIVE_TERM = /^\+?"removedAt" IS NULL$/;
+  /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX (\S+) \((removedAt=\? AND )?<expr>=\?\)$/;
+const ONE_VALUE = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX (\S+) \((removedAt=\? AND )?<expr>=\?/;
 const SORTS_ALL = "USE TEMP B-TREE FOR ORDER BY";
+//? Rows of one moment are sorted by their id, which would have a look read all of an import.
+const LAST_BY_ID = /, "id" (?:ASC|DESC)$/;
 
 /**
  * A filter SQLite reads by the rows that leave a field empty, where the index of another field leads to few. It has one
@@ -27,48 +34,51 @@ export class EmptyFieldRead {
   }
 
   async advice(sql: string, plan: readonly string[], params: readonly unknown[]): Promise<IndexAdvice | null> {
-    const index = this.#indexIn(plan, EMPTY_ROWS);
-    const leads = index && (await this.#planner.indexLeads?.(this.#table));
+    const taken = this.#readIn(plan, EMPTY_ROWS);
+    const leads = taken && (await this.#planner.indexLeads?.(this.#table));
     const asked = leads && this.#walk.asked(params);
     if (!asked) return null;
-    const { leaves } = asked;
-    const emptied = leaves.find((leaf) => leaf.sql === `${leads.get(index)} IS NULL`);
-    if (!emptied?.path) return null;
+    const emptied = asked.leaves.find((leaf) => leaf.sql === `${leads.get(taken.name)} IS NULL`);
+    if (!emptied?.path || this.#planner.keepsIndex?.(this.#table, emptied.path)) return null;
     const without = await this.#planner.explain(
       sql.replace(emptied.sql, () => `+${emptied.sql}`),
       params,
     );
-    const own = leads.get(this.#indexIn(without, ONE_VALUE) ?? "");
-    const value = leaves.find((leaf) => leaf.sql === `${own} = ?`);
+    const own = this.#readIn(without, ONE_VALUE);
+    const value = own && asked.leaves.find((leaf) => leaf.sql === `${leads.get(own.name)} = ?`);
     if (!value?.path) return null;
-    const live = leaves.find((leaf) => LIVE_TERM.test(leaf.sql));
-    const rowsOf = (conditions: typeof leaves) => ({
-      sql: `FROM "${this.#table}" WHERE ${[...(live ? [live] : []), ...conditions].map((leaf) => leaf.sql).join(" AND ")}`,
-      params: conditions.flatMap((leaf) => leaf.params),
-    });
-    const found = rowsOf([value]);
     const most = EmptyFieldRead.#mostFound;
-    const rows = (await this.#planner.rowsOf?.(`SELECT 1 ${found.sql} LIMIT ${most + 1}`, found.params)) ?? most + 1;
-    const least = Math.max(EmptyFieldRead.minPassed, rows * EmptyFieldRead.#timesFound);
-    if (rows > most || !(await this.#passes(asked, rowsOf([emptied]).sql, least, plan))) return null;
+    const found = await this.#rowsOf(`SELECT 1 ${this.#rowsBy(own, value)} LIMIT ${most + 1}`, value.params);
+    const least = Math.max(EmptyFieldRead.minPassed, found * EmptyFieldRead.#timesFound);
+    if (found > most || !(await this.#passes(asked, this.#rowsBy(taken, emptied), least, plan))) return null;
     const key = emptied.path.includes(".") ? `"${emptied.path}"` : emptied.path;
     return { fields: [value.path], emptied: emptied.path, line: `{ where: { ${key}: q.ne(null) } }` };
   }
 
-  #indexIn(plan: readonly string[], read: RegExp) {
+  #readIn(plan: readonly string[], read: RegExp): IndexRead | undefined {
     return plan.flatMap((line) => {
-      const [, table, index] = read.exec(line) ?? [];
-      return index && table === this.#table ? [index] : [];
+      const [, table, name, live] = read.exec(line) ?? [];
+      return name && table === this.#table ? [{ name, isLive: !!live }] : [];
     })[0];
+  }
+
+  /** The entries the index is read through for `leaf`: SQLite may take no other, so a LIMIT bounds what it reads. */
+  #rowsBy({ name, isLive }: IndexRead, leaf: AskedLeaf) {
+    return `FROM "${this.#table}" INDEXED BY "${name}" WHERE ${isLive ? `"removedAt" IS NULL AND ` : ""}${leaf.sql}`;
+  }
+
+  async #rowsOf(sql: string, params: readonly unknown[]) {
+    return (await this.#planner.rowsOf?.(sql, params)) ?? 0;
   }
 
   /** A page in the order of the index is full once it has its rows, which may be the first ones. */
   async #passes({ where, page }: AskedRows, emptied: string, rows: number, plan: readonly string[]) {
     const isCut = page && !plan.includes(SORTS_ALL);
-    const passed = `${emptied}${isCut ? ` ORDER BY ${page.order}` : ""} LIMIT ${rows}`;
-    if ((await this.#planner.rowsOf?.(`SELECT 1 ${passed}`, [])) !== rows) return false;
+    const order = isCut && page.order ? ` ORDER BY ${page.order.replace(LAST_BY_ID, "")}` : "";
+    const passed = `${emptied}${order} LIMIT ${rows}`;
+    if ((await this.#rowsOf(`SELECT 1 ${passed}`, [])) < rows) return false;
     if (!isCut) return true;
     const filled = `SELECT 1 FROM (SELECT * ${passed}) AS "${this.#table}" WHERE ${where.sql} LIMIT ${page.rows}`;
-    return (await this.#planner.rowsOf?.(filled, where.params)) !== page.rows;
+    return (await this.#rowsOf(filled, where.params)) < page.rows;
   }
 }

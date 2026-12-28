@@ -28,8 +28,8 @@ export interface AskedLeaf {
 export interface AskedRows {
   readonly where: AskedLeaf;
   readonly leaves: readonly AskedLeaf[];
-  /** Absent for a read of every match. */
-  readonly page?: { readonly order: string; readonly rows: number };
+  /** Absent for a read of every match. Without an `order` it takes the first ones there are. */
+  readonly page?: { readonly order: string | null; readonly rows: number };
 }
 
 const SQLITE_FIELD = /^json_extract\("_doc", '\$\.([\w.]+)'\)/;
@@ -51,7 +51,7 @@ const SQLITE_WALK = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX 
 const POSTGRES_WALK = /^\s*(?:->\s+)?Index Cond: \("removedAt" IS NULL\)$/;
 const POSTGRES_INDEX = /\b(?:using|Index Scan on) "?([^"\s]+)"?/;
 const POSTGRES_FILTER = /^\s*Filter: /;
-const PAGE = / LIMIT (\d+)(?: OFFSET \?)?$/;
+const PAGE = / LIMIT (-1|\d+)(?: OFFSET \?)?$/;
 //? How `ListRace` asks whether a page fills early on the walk along its sort.
 const WALK_AHEAD = /^SELECT 1 FROM \((SELECT .+) LIMIT \d+\) AS "walk" WHERE /;
 
@@ -88,10 +88,10 @@ export class FilterWalk {
     );
   }
 
-  /** What the statement asks of the rows of its table, with the values it was sent. */
+  /** What the statement asks of the rows of its table, with the values it was sent; null where a part of it is cut. */
   asked(params: readonly unknown[]): AskedRows | null {
     const where = this.#clause("WHERE", ["GROUP BY", "ORDER BY", "LIMIT", "OFFSET", "RETURNING"]);
-    if (!where) return null;
+    if (!where || this.#sql.replace(PAGE, "").includes(" LIMIT ")) return null;
     let at = FilterWalk.#placeholders(this.#sql.slice(0, FilterWalk.#topLevel(this.#sql, " WHERE ")[0]));
     const first = at;
     const leaves = FilterWalk.#conjuncts(where).map((sql) => {
@@ -99,13 +99,13 @@ export class FilterWalk {
       at += FilterWalk.#placeholders(sql);
       return { sql, path: this.#termOf(sql)?.path ?? null, params: params.slice(from, at) };
     });
+    const limit = Number(PAGE.exec(this.#sql)?.[1] ?? -1);
+    const isPage = limit >= 0 && !FilterWalk.#topLevel(this.#sql, " GROUP BY ").length;
     const order = this.#clause("ORDER BY", ["LIMIT", "OFFSET", "RETURNING"]);
-    const [, limit] = PAGE.exec(this.#sql) ?? [];
-    const isPage = order && limit && !FilterWalk.#topLevel(this.#sql, " GROUP BY ").length;
     return {
       where: { sql: where, path: null, params: params.slice(first, at) },
       leaves,
-      ...(isPage && { page: { order, rows: Number(limit) + Number(params[at] ?? 0) } }),
+      ...(isPage && { page: { order, rows: limit + Number(params[at] ?? 0) } }),
     };
   }
 

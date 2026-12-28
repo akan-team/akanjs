@@ -148,6 +148,22 @@ describe("filter walk advice", () => {
     ]);
   });
 
+  test("tells what a statement asks of its rows, and nothing of one with a cut part inside", () => {
+    const asked = (sql: string, ...params: unknown[]) => new FilterWalk(sql, () => true).asked(params);
+    const filter = `(${extract("ownerId")} = ?) AND (${extract("parentId")} IS NULL)`;
+    const write = `UPDATE "memo" SET "updatedAt" = ?, "_doc" = json_set("_doc", '$.score?', json(?)) WHERE`;
+    expect(asked(list(filter), "u1", 40)?.page).toEqual({ order: `"createdAt" DESC, "id" DESC`, rows: 60 });
+    expect(asked(`SELECT "id" FROM "memo" WHERE ${filter} LIMIT 5`, "u1")?.page).toEqual({ order: null, rows: 5 });
+    expect(asked(count(filter), "u1")?.page).toBeUndefined();
+    expect(asked(`${count(filter)} ORDER BY "createdAt" DESC LIMIT -1 OFFSET ?`, "u1", 5)?.page).toBeUndefined();
+    expect(asked(`${write} ${filter}`, 1, "2", "u1")?.leaves.map(({ path, params }) => [path, params])).toEqual([
+      ["ownerId", ["u1"]],
+      ["parentId", []],
+    ]);
+    const first = `SELECT "id" FROM "memo" WHERE ${filter} LIMIT 1`;
+    expect(asked(`${write} "id" IN (${first}) AND ${filter}`, 1, "2", "u1", "u1")).toBeNull();
+  });
+
   //? Plan text written after Postgres's EXPLAIN (COSTS OFF) output; no server produced it here.
   test("finds the walk in Postgres plans", () => {
     const walk = [

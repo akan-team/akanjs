@@ -1376,16 +1376,16 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
                 en: (
                   <span>
                     A missing filter index is reported at any table size. From 1,000 rows on, so are a full scan, a sort
-                    and, on SQLite, a read of the rows that leave a field empty. A slow sum on SQLite names the index
-                    that would hold it. Inserts, a <code>count</code> with no filter and migrations are skipped. List a
-                    deliberate one in <code>AKAN_QUERY_PLAN_IGNORE</code>.
+                    and, in local dev on SQLite, a read of the rows that leave a field empty. A slow sum on SQLite names
+                    the index that would hold it. Inserts, a <code>count</code> with no filter and migrations are
+                    skipped. List a deliberate one in <code>AKAN_QUERY_PLAN_IGNORE</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    필터 인덱스 누락은 테이블 크기와 상관없이 알립니다. 전체 스캔과 정렬, 그리고 SQLite에서 필드가 빈
-                    행을 읽는 필터는 1,000행부터 알립니다. SQLite에서 합계가 느리면 필요한 인덱스를 알립니다. insert,
-                    필터 없는 <code>count</code>, migration은 건너뜁니다. 의도한 문은{" "}
+                    필터 인덱스 누락은 테이블 크기와 상관없이 알립니다. 전체 스캔과 정렬, 그리고 SQLite로 하는 local
+                    개발에서 필드가 빈 행을 읽는 필터는 1,000행부터 알립니다. SQLite에서 합계가 느리면 필요한 인덱스를
+                    알립니다. insert, 필터 없는 <code>count</code>, migration은 건너뜁니다. 의도한 문은{" "}
                     <code>AKAN_QUERY_PLAN_IGNORE</code>에 적습니다.
                   </span>
                 ),
