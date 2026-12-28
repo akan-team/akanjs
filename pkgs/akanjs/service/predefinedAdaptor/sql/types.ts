@@ -18,7 +18,6 @@ import type {
 import type { ModelPathRef } from "../../../document/modelPath";
 import type { SearchIndex } from "../searchIndex";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
-import type { CountedIndex } from "./SqliteStatistics";
 
 export interface SqliteDatabaseConfig {
   filePath?: string;
@@ -294,8 +293,6 @@ export interface DocumentDatabaseOwner {
   indexesBuilt?(table: string): Promise<void>;
   /** The part of `table`'s rows that is live, between 0 and 1, or undefined while it is not known. */
   liveShareOf?(table: string): number | undefined;
-  /** What was counted of the indexes of `table`, for a planner that is told means alone; none before it was. */
-  countedIndexesOf?(table: string): readonly CountedIndex[];
   /** Runs what prepares a table at boot, whose writes wait far longer than a request's for another process's. */
   preparing?<T>(run: () => Promise<T>): Promise<T>;
   hasTable?(table: string): Promise<boolean>;
@@ -415,15 +412,7 @@ export interface IndexedSum {
   isTrue: string;
 }
 
-/** Conditions SQLite must not choose an index by. */
-export interface HiddenConditions {
-  /** The paths none of whose conditions it may. */
-  unindexed?: ReadonlySet<string>;
-  /** The paths it may not look for the empty rows of; one that asks a value of them is free. */
-  passedOver?: ReadonlySet<string>;
-}
-
-export interface CompileContext extends HiddenConditions {
+export interface CompileContext {
   joins: SearchJoin[];
   memberTests: string[];
   raws: string[];
@@ -432,6 +421,8 @@ export interface CompileContext extends HiddenConditions {
   root: DocumentQuery;
   /** Each list value gets its own placeholder, where a query binds the whole list as one. */
   writtenLists: boolean;
+  /** The paths whose conditions SQLite must not choose an index by. */
+  unindexed?: ReadonlySet<string>;
   /** Whether a condition every match has to meet is one no row does. */
   matchesNone: boolean;
 }

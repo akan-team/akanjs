@@ -175,7 +175,7 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     driver = await driver.restart();
     const store = await bootOn(driver, schemaOf().index({ removedAt: 1, code: 1 }));
     const added = (await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_code");
-    expect(added?.stat).toBe("4000 736 1 each=1 empty=0 share=100");
+    expect(added?.stat).toBe("4000 736 1 share=100");
     expect(await planOf(() => store.find({}, { limit: 20 }))).toContain("statRow_removedAt_createdAt");
   });
 
@@ -281,7 +281,7 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     driver = await driver.restart();
     await bootOn(driver);
     expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_owner_createdAt")?.stat).toBe(
-      "4000 736 20 1 each=20 empty=0 share=100",
+      "4000 736 20 1 share=100",
     );
   });
 
@@ -325,14 +325,14 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     const gathered = await statisticsOf();
     expect(Object.fromEntries(gathered.map(({ idx, stat }) => [idx, stat]))).toEqual({
       sqlite_autoindex_statRow_1: "4000 1",
-      statRow_code_unique: "4000 1 each=1 empty=0",
-      statRow_open: expect.stringMatching(/^\d+ 520 1 each=1 empty=0 share=50$/),
-      statRow_removedAt_createdAt: "4000 520 1 each=1 empty=0 share=50",
-      statRow_removedAt_owner_createdAt: "4000 520 20 1 each=20 empty=0 share=50",
-      statRow_removedAt_phase_createdAt: "4000 520 520 1 each=1000 empty=0 share=50",
-      statRow_removedAt_score_createdAt: "4000 520 4 1 each=4 empty=0 share=50",
+      statRow_code_unique: "4000 1",
+      statRow_open: expect.stringMatching(/^\d+ 520 1 share=50$/),
+      statRow_removedAt_createdAt: "4000 520 1 share=50",
+      statRow_removedAt_owner_createdAt: "4000 520 20 1 share=50",
+      statRow_removedAt_phase_createdAt: "4000 520 520 1 share=50",
+      statRow_removedAt_score_createdAt: "4000 520 4 1 share=50",
     });
-    const kept = "4000 500 1 each=1 empty=0 share=50";
+    const kept = "4000 500 1 share=50";
     await driver.database
       .getConnection()
       .execute(`UPDATE "sqlite_stat1" SET "stat" = ? WHERE "idx" = 'statRow_removedAt_createdAt'`, [kept]);
@@ -340,7 +340,7 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     await bootOn(driver);
     //? Before 3.46 every boot gathers them again (`SqliteStatistics`).
     expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_createdAt")?.stat).toBe(
-      sqliteSince("3.46.0") ? kept : "4000 520 1 each=1 empty=0 share=50",
+      sqliteSince("3.46.0") ? kept : "4000 520 1 share=50",
     );
   });
 });

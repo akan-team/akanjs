@@ -23,7 +23,6 @@ import { DocumentHydrator } from "./DocumentHydrator";
 import { DocumentReader } from "./DocumentReader";
 import { DocumentRowCodec } from "./DocumentRowCodec";
 import { DocumentWriter } from "./DocumentWriter";
-import { EmptyFields } from "./EmptyFields";
 import { LeadingNulls } from "./LeadingNulls";
 import { ListReader } from "./ListReader";
 import { ListRoutes } from "./ListRoutes";
@@ -108,10 +107,6 @@ export class SqlDocumentStore {
       dialect.name === "sqlite"
         ? new WholeRead(schema, this.compiler, () => this.owner.liveShareOf?.(this.table))
         : null;
-    const emptyFields =
-      dialect.name === "sqlite"
-        ? new EmptyFields(this.compiler, listRoutes, () => this.owner.countedIndexesOf?.(this.table) ?? [])
-        : null;
     const scope = new QueryScope({
       table: this.table,
       compiler: this.compiler,
@@ -119,7 +114,6 @@ export class SqlDocumentStore {
       leadingNulls,
       listRoutes,
       wholeRead,
-      emptyFields,
     });
     this.#rows = new StoredRows(owner, this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);

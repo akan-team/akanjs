@@ -25,7 +25,7 @@ import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
 import { closeFile, isWal, mainFileOf } from "./sqliteMain";
 import { SqliteSearchFile } from "./SqliteSearchFile";
-import { type CountedIndex, SqliteStatistics } from "./SqliteStatistics";
+import { SqliteStatistics } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
 import { StatementProbe } from "./statementProbe";
 import { SteadyCounts } from "./SteadyCounts";
@@ -91,7 +91,6 @@ export class SqliteDatabase
     },
     logger: () => this.logger,
   });
-  #catchUpTimer: NodeJS.Timeout | undefined;
   #insights = new SqliteInsightProcesses();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
@@ -137,9 +136,6 @@ export class SqliteDatabase
       SqliteStatistics.intervalMs,
       async () => await this.#counting.keepUp(),
     );
-    //? The scheduler runs an interval on one of the servers that share a cache, and each keeps figures of its own.
-    this.#catchUpTimer = setInterval(() => void this.#counting.catchUp(), SqliteStatistics.intervalMs);
-    this.#catchUpTimer.unref();
   }
 
   async #open() {
@@ -147,7 +143,7 @@ export class SqliteDatabase
     this.#db = db;
     const file = await this.#line.outwaitRead(() => mainFileOf(this.#db));
     this.#inMemory = !file;
-    this.#plans = new SqlitePlans(file || db, this.#stores.byRefName, (table) => this.#counting.indexesOf(table));
+    this.#plans = new SqlitePlans(file || db, this.#stores.byRefName);
     this.#client = new BunSqliteClient(
       db,
       this.#line,
@@ -177,7 +173,6 @@ export class SqliteDatabase
   override async onDestroy() {
     this.scheduler.unregisterCron(OPTIMIZE_CRON_KEY);
     this.scheduler.unregisterInterval(SqliteStatistics.intervalKey);
-    clearInterval(this.#catchUpTimer);
     await this.#insights.stop();
     await this.#searchIndex?.close();
     await this.#stores.settle();
@@ -208,11 +203,6 @@ export class SqliteDatabase
 
   liveShareOf(table: string) {
     return this.#counting.liveShareOf(table);
-  }
-
-  /** @internal */
-  countedIndexesOf(table: string): readonly CountedIndex[] {
-    return this.#counting.indexesOf(table);
   }
 
   //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.
