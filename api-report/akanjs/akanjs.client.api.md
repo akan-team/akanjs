@@ -1862,6 +1862,10 @@ type RuntimeWs = {
     connect?: (option?: {
         fresh?: boolean;
     }) => void;
+    awaitsRooms?: boolean;
+    configure?: (options: {
+        onHandshake: () => void;
+    }) => unknown;
     on: (event: string, handler: (...args: unknown[]) => void) => void;
     off: (event: string, handler: (...args: unknown[]) => void) => void;
 };

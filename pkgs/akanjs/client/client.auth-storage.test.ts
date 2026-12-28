@@ -26,7 +26,11 @@ const cookieWrites: string[] = [];
 const fetchJwtCalls: Array<string | null> = [];
 const duplicateReports: Array<{ names: string[]; host: string }> = [];
 const fetchState = { jwt: null as string | null };
-const socketState = { state: "closed" as "connecting" | "open" | "closed" | "gaveUp", handshakes: 0 };
+const socketState = {
+  state: "closed" as "connecting" | "open" | "closed" | "gaveUp",
+  handshakes: 0,
+  awaitsRooms: false,
+};
 const requestState = {
   request: undefined as Request | undefined,
 };
@@ -126,6 +130,9 @@ beforeAll(async () => {
         get state() {
           return socketState.state;
         },
+        get awaitsRooms() {
+          return socketState.awaitsRooms;
+        },
         connect: (option?: { fresh?: boolean }) => {
           if (option?.fresh) socketState.handshakes += 1;
         },
@@ -222,8 +229,7 @@ afterEach(() => {
   fetchJwtCalls.length = 0;
   duplicateReports.length = 0;
   fetchState.jwt = null;
-  socketState.state = "closed";
-  socketState.handshakes = 0;
+  Object.assign(socketState, { state: "closed", handshakes: 0, awaitsRooms: false });
   requestState.request = undefined;
   host?.uninstall();
   host = null;
@@ -1042,6 +1048,21 @@ describe("the account of every tab", () => {
       handshakes: 0,
     });
     expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u2", 4) }))).toMatchObject({ moved: 1, handshakes: 1 });
+    tabs.leave();
+  });
+
+  test.each([
+    ["leaves the socket of a tab whose rooms are all accepted", false, null, 0],
+    ["reopens that of a tab with a room to be accepted", true, null, 1],
+    ["reopens that of a tab whose token it takes away", false, account("u1", 1), 1],
+  ])("a refresh of a session only the server holds %s, and moves none", async (_, awaitsRooms, sent, handshakes) => {
+    const claimsKey = sessionCookie.SessionCookie.claimsKey();
+    const tabs = await openTabs(`held-refresh-${awaitsRooms}-${!!sent}`, account("u1", 1), claimsKey);
+    documentCookies.set(claimsKey, account("u1", 2));
+    socketState.awaitsRooms = awaitsRooms;
+    //* Counted once the tab that refreshed has reopened its own.
+    expect(await tabs.act((tab) => tab.setAuth({}), sent, false)).toEqual({ moved: 0, jwt: null, handshakes });
+    expect(tabs.heard).toEqual([false]);
     tabs.leave();
   });
 

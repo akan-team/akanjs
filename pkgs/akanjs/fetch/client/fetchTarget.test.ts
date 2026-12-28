@@ -117,7 +117,7 @@ describe("WsClient.retarget", () => {
     expect(lifecycle).toEqual(["connect", "connect"]);
 
     client.setJwt("jwt-of-acme");
-    expect(org.sent).toEqual([{ key: "__auth", data: ["jwt-of-acme"] }]);
+    expect(org.sent).toEqual([{ key: "__auth", data: ["jwt-of-acme"], token: expect.any(Number) }]);
     expect(hub.sent.some((frame) => JSON.stringify(frame).includes("jwt-of-acme"))).toBe(false);
   });
 

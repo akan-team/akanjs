@@ -17,7 +17,8 @@ import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
 import { readPageCookies, writePageCookie } from "../common/pageStorage";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
-import { waitingJwt } from "./clientRuntime";
+import type { GrowingPause } from "../fetch/client/growingPause";
+import { isClientRuntimeRegistered, waitingJwt } from "./clientRuntime";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
 import { documentsDatabase, signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
@@ -136,7 +137,7 @@ export const getHeader = (key: string): string | undefined => {
 
 export { authTokenKey };
 
-const sentAuthToken = (): string | undefined => {
+export const sentAuthToken = (): string | undefined => {
   try {
     return (fetch.instance as { jwt?: string | null } | undefined)?.jwt ?? undefined;
   } catch {
@@ -362,22 +363,39 @@ export const tellTabs = async (stored: Promise<unknown> | null) => {
   }
 };
 
+/** The socket of a tab that follows the others, which open it again at the first renewal, then after a pause. */
+export interface FollowingSocket extends GrowingPause {
+  /** Of the session cookie that its last handshake carried. */
+  claims: string | undefined;
+  later?: ReturnType<typeof setTimeout>;
+}
+
 /** Follows the account of the origin's other tabs; `onMoved` runs once `fetch` and the socket act for the new one. */
 export const followTabAccount = (onMoved: () => void): (() => void) => {
-  const hear = (event: StorageEvent | PageTransitionEvent) => {
-    //? A page in the back/forward cache is sent no storage event while it is away.
-    if ("persisted" in event ? !event.persisted : event.key !== tabsKey() || !event.newValue) return;
-    //? Loaded when a tab first tells: most pages close without one.
+  const socket: FollowingSocket = { claims: getSessionClaims(), pauseMs: 0, until: 0 };
+  //? A CSR page can boot before its app client registers, and is sent no session cookie to note.
+  if (isClientRuntimeRegistered())
+    fetch.ws?.configure?.({
+      onHandshake: () => {
+        socket.claims = getSessionClaims();
+      },
+    });
+  //? Loaded when a tab first tells: most pages close without one.
+  const adopt = () =>
     void import("./tabAccount")
       .then(
-        ({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken),
+        ({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken, socket, adopt),
         () => false,
       )
       .then((moved) => moved && onMoved());
+  const hear = (event: StorageEvent | PageTransitionEvent) => {
+    //? A page in the back/forward cache is sent no storage event while it is away.
+    if ("persisted" in event ? event.persisted : event.key === tabsKey() && event.newValue) adopt();
   };
   window.addEventListener("storage", hear);
   window.addEventListener("pageshow", hear);
   return () => {
+    clearTimeout(socket.later);
     window.removeEventListener("storage", hear);
     window.removeEventListener("pageshow", hear);
   };

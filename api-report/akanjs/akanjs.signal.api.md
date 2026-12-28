@@ -2013,6 +2013,7 @@ export declare class WebSocketExecutionContext<Appended = unknown> {
 export type WebsocketAuthAck = {
     type: "auth";
     revokedRooms: string[];
+    token?: number;
 };
 
 /** @internal */

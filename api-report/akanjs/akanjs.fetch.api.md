@@ -439,6 +439,8 @@ export declare class WsClient {
     configure(options: WsClientOptions): this;
     get state(): WsClientState;
     setJwt(jwt: null | string): void;
+    /** @internal */
+    get awaitsRooms(): boolean;
     connectOnUse(): void;
     connect({ fresh }?: {
         fresh?: boolean;
@@ -466,6 +468,8 @@ export interface WsClientOptions {
     onRevoked?: (roomId: string) => void;
     onError?: (error: unknown, key?: string) => void;
     onCredentialExpired?: () => unknown;
+    /** @internal */
+    onHandshake?: () => void;
     outboxLimit?: number;
 }
 

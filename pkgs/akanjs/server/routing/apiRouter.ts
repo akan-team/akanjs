@@ -221,7 +221,7 @@ export class ApiRouter {
             AppWsData.applyCredential(AppWsData.of(ws), websocketAuthContract.readJwt(msg.data));
             WsCredentialExpiry.watch(ws);
             const revokedRooms = await SignalResolver.revalidateWsRooms(ws, registry, live);
-            ws.send(JSON.stringify(websocketAuthContract.makeAck(revokedRooms)));
+            ws.send(JSON.stringify(websocketAuthContract.makeAck(revokedRooms, msg.token)));
             return;
           }
           if (msg.key === websocketHeartbeatContract.key) {
