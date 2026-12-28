@@ -22,7 +22,7 @@ interface Limit {
   desc: Phrase;
 }
 
-const releaseDate: Phrase = { en: "Dec 28, 2026", ko: "2026년 12월 28일" };
+const releaseDate: Phrase = { en: "Dec 29, 2026", ko: "2026년 12월 29일" };
 
 const changelogUrl = "https://github.com/akan-team/akanjs/blob/main/pkgs/akanjs/CHANGELOG.md";
 const issuesUrl = "https://github.com/akan-team/akanjs/issues";

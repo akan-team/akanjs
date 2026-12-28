@@ -27,7 +27,7 @@ const posts: BlogPost[] = [
       ko: "밤새 열어 둔 탭에서도 오늘 연 폼에는 오늘 날짜가 나옵니다. 선택자 하나 때문에 빠지던 스타일이 돌아오고, 새로고침 직후에 연 창이 사라지는 일도 줄었습니다. 코드는 고칠 것이 없습니다.",
     },
     meta: { en: "Product", ko: "제품" },
-    date: { en: "Dec 28, 2026", ko: "2026년 12월 28일" },
+    date: { en: "Dec 29, 2026", ko: "2026년 12월 29일" },
     image: "/akanjsImage/diagrams/write-once-deploy-everywhere.png",
     imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
   },
