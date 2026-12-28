@@ -10,6 +10,9 @@ const defaultTexts = { pageLoadFailed: "This page could not be loaded.", retry: 
 
 /** React takes the whole page away on an error no boundary caught, and draws nothing in that document again. */
 export class RscEmptiedPage {
+  //? React takes `<html lang>` away with the page, and a page whose first draw failed has set no active locale.
+  static readonly #documentLang = document.documentElement.lang;
+
   static readonly onEmptied = (error: unknown): void => {
     //? What somebody typed went with the page, and so did the toast that would ask about it.
     globalThis.__AKAN_ASK_RELOAD__ = undefined;
@@ -55,7 +58,7 @@ export class RscEmptiedPage {
 
   static #textOf(key: keyof typeof defaultTexts): string {
     const { activeLocale, langDictionaryMap } = TranslatorState.get();
-    const text = langDictionaryMap.get(activeLocale ?? document.documentElement.lang)?.base?.[key];
-    return typeof text === "string" ? text : defaultTexts[key];
+    const text = langDictionaryMap.get(activeLocale ?? RscEmptiedPage.#documentLang)?.base?.[key];
+    return (text as { t?: string } | undefined)?.t ?? defaultTexts[key];
   }
 }
