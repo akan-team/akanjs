@@ -49,12 +49,16 @@ export class McpAppBoot {
     const bridge = new McpAppBridge();
     const view = new McpAppView(bridge);
     const start = await bridge.connect();
+    const { locales, defaultLocale } = parseAkanI18nEnv();
+    const hostLang = McpAppView.languageOf(bridge.hostContext.locale, locales);
     if (!start.ok) {
-      view.showUnavailable(start.message);
+      view.showUnavailable(
+        start.message,
+        hostLang ?? McpAppView.languageOf(navigator.language, locales) ?? defaultLocale,
+      );
       return;
     }
-    const { locales, defaultLocale } = parseAkanI18nEnv();
-    const lang = McpAppView.languageOf(bridge.hostContext.locale, locales) ?? start.route.params.lang ?? defaultLocale;
+    const lang = hostLang ?? start.route.params.lang ?? defaultLocale;
     const href = McpAppView.localize(start.href, bridge.hostContext.locale, locales);
     csrLocation.view(href);
     const pathname = href.split(/[?#]/)[0] ?? "/";
@@ -87,7 +91,7 @@ export class McpAppBoot {
     try {
       element = await McpAppBoot.#load(app, page, start.route, lang);
     } catch (error) {
-      McpAppBoot.#fail(view, `${app} failed to load`, error);
+      McpAppBoot.#fail(view, `${app} failed to load`, error, lang);
       return;
     }
     const container = document.getElementById("root");
@@ -95,7 +99,7 @@ export class McpAppBoot {
     const Root = root.McpAppRoot ?? McpAppBoot.#bare;
     //? No layout's error boundary sits above the element: a read that fails while it draws would leave a blank view.
     ReactDOM.createRoot(container, {
-      onUncaughtError: (error) => McpAppBoot.#fail(view, `${app} failed to draw`, error),
+      onUncaughtError: (error) => McpAppBoot.#fail(view, `${app} failed to draw`, error, lang),
     }).render(
       McpAppBoot.#wrap(
         rootOverrides,
@@ -110,9 +114,9 @@ export class McpAppBoot {
     return overrides.reduceRight<ReactNode>((children, Override) => createElement(Override, null, children), element);
   }
 
-  static #fail(view: McpAppView, what: string, error: unknown) {
+  static #fail(view: McpAppView, what: string, error: unknown, lang: string) {
     Logger.error(`[mcp-app] ${what}: ${errorStackOf(error)}`);
-    view.showUnavailable(McpAppBoot.#refusalOf(error));
+    view.showUnavailable(McpAppBoot.#refusalOf(error), lang);
   }
 
   //? A read the snapshot lacks is relayed to the server, so a record gone since the call fails here as the call would.

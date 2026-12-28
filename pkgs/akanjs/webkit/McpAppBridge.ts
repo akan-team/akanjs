@@ -11,6 +11,7 @@ import {
   type McpToolResult,
 } from "../signal/mcp/mcpProtocol";
 import { McpAppFetchBridge } from "./McpAppFetchBridge";
+import { MCP_VIEW_REFUSAL } from "./mcpAppNotice";
 import { WebkitError } from "./webkitError";
 
 export interface McpAppToolServer {
@@ -108,7 +109,7 @@ export class McpAppBridge {
       hostContext?: McpHostContext;
       hostCapabilities?: McpHostCapabilities;
     } | null;
-    if (!initialized) return this.#gaveUp("The host did not answer this view.");
+    if (!initialized) return this.#gaveUp(MCP_VIEW_REFUSAL.hostSilent);
     this.#context = { ...initialized.hostContext, ...this.#context };
     this.#capabilities = initialized.hostCapabilities ?? {};
     this.notify("ui/notifications/initialized", {});
@@ -116,7 +117,7 @@ export class McpAppBridge {
     const start = (result.structuredContent ?? {}) as { href?: unknown; params?: unknown; searchParams?: unknown };
     const text = result.content?.find((block) => block.type === "text")?.text;
     if (result.isError || typeof start.href !== "string" || !isRecord(start.params))
-      return this.#gaveUp(text ?? "This screen is not available here.");
+      return this.#gaveUp(text ?? MCP_VIEW_REFUSAL.notHere);
     const snapshot = result._meta?.[MCP_APP_META.snapshot];
     const account = result._meta?.[MCP_APP_META.account];
     return {
@@ -245,7 +246,7 @@ export class McpAppBridge {
     if (method === "ui/notifications/tool-result") this.#resolveToolResult(params);
     if (method === "notifications/cancelled") this.#toolCalls.get(params.requestId as string | number)?.abort();
     if (method === "ui/notifications/tool-cancelled")
-      this.#resolveToolResult({ isError: true, content: [{ type: "text", text: "The tool call was cancelled." }] });
+      this.#resolveToolResult({ isError: true, content: [{ type: "text", text: MCP_VIEW_REFUSAL.cancelled }] });
     //? The spec sends a partial context to merge; a theme sent without styles makes the old theme's styles stale.
     if (method === "ui/notifications/host-context-changed") {
       const changed = params;

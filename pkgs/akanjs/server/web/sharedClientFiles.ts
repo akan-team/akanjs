@@ -28,7 +28,11 @@ export class SharedClientFiles {
   static readonly #lookMs = 10 * 60 * 1000;
   static readonly #renewMs = 50 * 60 * 1000;
   static readonly #retryMs = 5_000;
-  static readonly #freshMs = 1_000;
+  //? A page none of whose files is left asks for twenty, six at a time, and loads again once all are answered: those that
+  //? come together share a read, and none waits for its turn. Made-up names cost four small reads a second.
+  static readonly #reads = { gatherMs: 5, atOnce: 8, everyMs: 250 };
+  static readonly #slowMs = 250;
+  static readonly #restMs = 1_000;
 
   readonly #shelf: ClientFileShelf;
   readonly #artifactDir: string;
@@ -36,7 +40,11 @@ export class SharedClientFiles {
   readonly #limits: { versions: number; bytes: number };
   readonly #told = new Set<string>();
   #holders = new Map<string, string[]>();
-  #readAt = Number.NEGATIVE_INFINITY;
+  /** When the names in memory were asked for. */
+  #askedAt = Number.NEGATIVE_INFINITY;
+  #nextReadAt = 0;
+  /** Until then a cache that was slow or away is not asked again, and the names in memory answer. */
+  #restsUntil = 0;
   #reading: Promise<void> | null = null;
   #timer: Timer | null = null;
   #failures = 0;
@@ -110,9 +118,8 @@ export class SharedClientFiles {
     const files = await BuiltFiles.list(this.#artifactDir);
     if (!files.length) return;
     const version = BuiltFiles.versionOf(files);
-    const announced = await this.#shelf.versions();
+    const announced = await this.#readVersions();
     const own = announced.find((one) => one.version === version);
-    this.#hold(announced);
     if (own && Date.now() - own.at < SharedClientFiles.#renewMs && (await this.#shelf.holds(own))) return;
     const bytes = files.reduce((sum, { heldBytes }) => sum + heldBytes, 0);
     if (bytes > this.#limits.bytes)
@@ -139,23 +146,48 @@ export class SharedClientFiles {
     for (const { version, names } of versions)
       for (const name of names) holders.set(name, [...(holders.get(name) ?? []), version]);
     this.#holders = holders;
-    this.#readAt = performance.now();
   }
 
-  //? The names in memory answer for a made-up one, and are read again at most once a second: it never costs a lookup.
+  //? A version announces its files just before its first page, so names read before a request do not say that nobody has
+  //? its file.
   async #holdersOf(name: string): Promise<string[]> {
-    if (!this.#holders.has(name) && performance.now() - this.#readAt >= SharedClientFiles.#freshMs) {
+    const wantedAt = performance.now();
+    while (!this.#holders.has(name) && this.#askedAt < wantedAt) {
+      if (!this.#reading && !this.#mayRead()) break;
       this.#reading ??= this.#readAgain().finally(() => {
         this.#reading = null;
       });
+      await this.#reading;
     }
-    if (this.#reading && !this.#holders.has(name)) await this.#reading;
     return this.#holders.get(name) ?? [];
   }
 
+  #mayRead(): boolean {
+    const { atOnce, everyMs } = SharedClientFiles.#reads;
+    const now = performance.now();
+    if (now < this.#restsUntil || this.#nextReadAt - now > (atOnce - 1) * everyMs) return false;
+    this.#nextReadAt = Math.max(now, this.#nextReadAt) + everyMs;
+    return true;
+  }
+
   async #readAgain() {
-    this.#readAt = performance.now();
-    this.#hold(await this.#shelf.versions());
+    await Bun.sleep(SharedClientFiles.#reads.gatherMs);
+    const begun = performance.now();
+    let isQuick = false;
+    try {
+      await this.#readVersions();
+      isQuick = performance.now() - begun < SharedClientFiles.#slowMs;
+    } finally {
+      if (!isQuick) this.#restsUntil = performance.now() + SharedClientFiles.#restMs;
+    }
+  }
+
+  async #readVersions() {
+    const askedAt = performance.now();
+    const versions = await this.#shelf.versions();
+    this.#hold(versions);
+    this.#askedAt = askedAt;
+    return versions;
   }
 
   static #megabytes(bytes: number) {
