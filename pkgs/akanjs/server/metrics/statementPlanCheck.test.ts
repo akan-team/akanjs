@@ -492,9 +492,11 @@ describe("dev query-plan check", () => {
         statement?.planner?.explain(statement.sql, []),
         statement?.planner?.rowsUpTo("statMemo", 1),
         statement?.planner?.partialIndexes?.("statMemo"),
+        statement?.planner?.indexLeads?.("statMemo"),
+        statement?.planner?.rowsOf?.(`SELECT 1 FROM "statMemo" LIMIT 1`, []),
       ]);
       expect(openFilesIn(folder)).toEqual(open);
-      expect(asked.map(({ status }) => status)).toEqual(["rejected", "rejected", "rejected"]);
+      expect(asked.map(({ status }) => status)).toEqual(new Array(5).fill("rejected"));
     } finally {
       await reopened.close();
     }
