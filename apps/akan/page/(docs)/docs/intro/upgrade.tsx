@@ -1453,6 +1453,37 @@ export default page()
       },
     ];
 
+    const liveRows = [
+      {
+        name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
+        desc: l.trans({
+          en: "`akan update` calls them older. The commands it names change only the version noted in their `package.json`.",
+          ko: "`akan update`가 이전 버전이라고 알려 줍니다. 거기 나온 명령은 `package.json`에 적힌 버전만 바꿉니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The function of a live slice", ko: "live slice의 함수" }),
+        desc: l.trans({
+          en: "It can run more than once for one subscribe, as its guards do. Let it read and decide, and write nothing.",
+          ko: "가드처럼 구독 한 번에 여러 번 실행될 수 있습니다. 읽고 판단하기만 하고, 아무것도 저장하지 마세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The present time in its query", ko: "그 쿼리에 넣은 지금 시각" }),
+        desc: l.trans({
+          en: "It makes another query each time. A page can then join its room anew and read the list again.",
+          ko: "만들 때마다 다른 쿼리가 됩니다. 그러면 페이지가 room에 새로 들어가 목록을 다시 읽을 수 있습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Code that revives a live list", ko: "멈춘 실시간 목록을 되살리던 코드" }),
+        desc: l.trans({
+          en: "`connect({ fresh: true })` after a renewed token can go, and a timer that joins again after a server error.",
+          ko: "토큰을 갱신한 뒤의 `connect({ fresh: true })`나, 서버 오류 뒤에 다시 구독하던 타이머는 이제 지워도 됩니다.",
+        }),
+      },
+    ];
+
     const verifyRows = [
       {
         name: "akan lint-all",
@@ -1514,6 +1545,10 @@ export default page()
               {" · "}
               <Link href="#from-4-0-3" className="text-primary">
                 4.0.3
+              </Link>
+              {" · "}
+              <Link href="#from-4-0-4" className="text-primary">
+                4.0.4
               </Link>
             </div>
             <Docs.IntroTable
@@ -2187,6 +2222,39 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
               items={noticedRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-4" title={l.trans({ en: "From 4.0.4 To 4.0.5", ko: "4.0.4에서 4.0.5로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.4 To 4.0.5", ko: "4.0.4에서 4.0.5로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.5"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "Nothing in your code has to change, and `libs/util` and `libs/shared` are those of 4.0.4. Servers of both versions can run over one database and one Redis. Installed phone apps take 4.0.5 as a web update.",
+                ko: "코드는 고칠 것이 없고, `libs/util`과 `libs/shared`도 4.0.4 그대로입니다. 두 버전의 서버가 데이터베이스 하나와 Redis 하나를 함께 써도 됩니다. 이미 설치된 폰 앱은 4.0.5를 웹 업데이트로 받습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "To go back to 4.0.4, `git revert` the commit of the update, run `bun install` and build again.",
+                ko: "4.0.4로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
+              items={liveRows}
             />
           </Docs.Description>
         </Scroll.Slide>
