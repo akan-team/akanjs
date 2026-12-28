@@ -81,7 +81,7 @@ export class SqlitePlans implements StatementPlanner {
     const sorts = Object.values((database && getFilterMeta(database.filter, { allowEmpty: true })?.sort) ?? {});
     const owners = [...(constant?.full.cascade.removeWith.values() ?? [])];
     return (
-      sorts.some((sort) => Object.keys(sort)[0] === path) ||
+      sorts.some((sort) => !!sort && typeof sort === "object" && Object.keys(sort)[0] === path) ||
       owners.some(({ typeKey, key }) => (typeKey ?? key) === path)
     );
   }

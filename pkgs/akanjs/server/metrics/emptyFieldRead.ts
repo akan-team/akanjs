@@ -45,8 +45,8 @@ export class EmptyFieldRead {
       params,
     );
     const own = this.#readIn(without, ONE_VALUE);
-    const value = own && asked.leaves.find((leaf) => leaf.sql === `${leads.get(own.name)} = ?`);
-    if (!value?.path) return null;
+    const value = asked.leaves.find((leaf) => own && leaf.sql === `${leads.get(own.name)} = ?`);
+    if (!own || !value?.path) return null;
     const most = EmptyFieldRead.#mostFound;
     const found = await this.#rowsOf(`SELECT 1 ${this.#rowsBy(own, value)} LIMIT ${most + 1}`, value.params);
     const least = Math.max(EmptyFieldRead.minPassed, found * EmptyFieldRead.#timesFound);

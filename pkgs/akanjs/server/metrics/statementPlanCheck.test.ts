@@ -347,7 +347,7 @@ describe("dev query-plan check", () => {
             .sort({ createdAt: -1 })
             .limit(20);
           await settle();
-          const planner = rowsOf.mock.contexts[0];
+          const planner = rowsOf.mock.contexts[0] as SqlitePlans;
           for (const [sql] of rowsOf.mock.calls) steps.push(...(await planner.explain(sql)));
         });
         expect(rowsOf).toHaveBeenCalledTimes(3);

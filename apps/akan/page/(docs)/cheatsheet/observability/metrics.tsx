@@ -1375,10 +1375,10 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
               {l.trans({
                 en: (
                   <span>
-                    A missing filter index is reported at any table size. From 1,000 rows on, so are a full scan, a sort
+                    A missing filter index is reported at any table size; from 1,000 rows on, also a full scan, a sort
                     and, in local dev on SQLite, a read of the rows that leave a field empty. A slow sum on SQLite names
-                    the index that would hold it. Inserts, a <code>count</code> with no filter and migrations are
-                    skipped. List a deliberate one in <code>AKAN_QUERY_PLAN_IGNORE</code>.
+                    the index it needs. Inserts, an unfiltered <code>count</code> and migrations are skipped. List a
+                    deliberate one in <code>AKAN_QUERY_PLAN_IGNORE</code>.
                   </span>
                 ),
                 ko: (
