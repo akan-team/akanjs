@@ -28,7 +28,11 @@ export class SharedClientFiles {
   static readonly #lookMs = 10 * 60 * 1000;
   static readonly #renewMs = 50 * 60 * 1000;
   static readonly #retryMs = 5_000;
-  static readonly #readEveryMs = 250;
+  //? A page none of whose files is left asks for twenty, six at a time, and loads again once all are answered: its
+  //? misses are not to wait in line. Past these, made-up names cost four small reads a second.
+  static readonly #reads = { atOnce: 8, everyMs: 250 };
+  static readonly #slowMs = 250;
+  static readonly #restMs = 1_000;
 
   readonly #shelf: ClientFileShelf;
   readonly #artifactDir: string;
@@ -38,6 +42,9 @@ export class SharedClientFiles {
   #holders = new Map<string, string[]>();
   /** When the names in memory were asked for. */
   #askedAt = Number.NEGATIVE_INFINITY;
+  #nextReadAt = 0;
+  /** Until then a cache that was slow or away is not asked again, and the names in memory answer. */
+  #restsUntil = 0;
   #reading: Promise<void> | null = null;
   #timer: Timer | null = null;
   #failures = 0;
@@ -141,11 +148,11 @@ export class SharedClientFiles {
     this.#holders = holders;
   }
 
-  //? A version announces its files just before its first page, so only names asked for after the request say that nobody
-  //? has one. Requests share a read: made-up names cost four of them a second, however many they are.
+  //? A version announces its files just before its first page, so names read before a request do not say that nobody has
+  //? its file. Requests share a read.
   async #holdersOf(name: string): Promise<string[]> {
     const wantedAt = performance.now();
-    while (!this.#holders.has(name) && this.#askedAt < wantedAt) {
+    while (!this.#holders.has(name) && this.#askedAt < wantedAt && performance.now() >= this.#restsUntil) {
       this.#reading ??= this.#readAgain().finally(() => {
         this.#reading = null;
       });
@@ -155,14 +162,25 @@ export class SharedClientFiles {
   }
 
   async #readAgain() {
-    await Bun.sleep(Math.max(0, this.#askedAt + SharedClientFiles.#readEveryMs - performance.now()));
-    await this.#readVersions();
+    const { atOnce, everyMs } = SharedClientFiles.#reads;
+    const wait = this.#nextReadAt - (atOnce - 1) * everyMs - performance.now();
+    if (wait > 0) await Bun.sleep(wait);
+    const begun = performance.now();
+    this.#nextReadAt = Math.max(begun, this.#nextReadAt) + everyMs;
+    let isQuick = false;
+    try {
+      await this.#readVersions();
+      isQuick = performance.now() - begun < SharedClientFiles.#slowMs;
+    } finally {
+      if (!isQuick) this.#restsUntil = performance.now() + SharedClientFiles.#restMs;
+    }
   }
 
   async #readVersions() {
-    this.#askedAt = performance.now();
+    const askedAt = performance.now();
     const versions = await this.#shelf.versions();
     this.#hold(versions);
+    this.#askedAt = askedAt;
     return versions;
   }
 

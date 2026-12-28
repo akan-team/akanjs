@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
@@ -389,18 +389,51 @@ describe("a cache that is slow or away", () => {
     expect([(await first).status, (await second).status, reads]).toEqual([404, 404, 3]);
   });
 
+  test("a page that misses eight files one after the other does not wait in line for its answers", async () => {
+    const { cache, back, asked } = silent();
+    back.resolve();
+    const own = await serve(await buildOf(oldFiles), cache).start();
+    asked.length = 0;
+    const sleep = spyOn(Bun, "sleep");
+    try {
+      for (let idx = 0; idx < 8; idx += 1) expect((await own.get(`client/gone-${idx}.js`)).status).toBe(404);
+      expect([sleep.mock.calls, asked.length]).toEqual([[], 8]);
+    } finally {
+      sleep.mockRestore();
+    }
+  });
+
   test("made-up names ask it for the names four times a second at most, and for no file", async () => {
     const { cache, back, asked } = silent();
     back.resolve();
     const own = await serve(await buildOf(oldFiles), cache).start();
     asked.length = 0;
     const begun = performance.now();
-    for (let round = 0; round < 3; round += 1) {
+    for (let round = 0; round < 11; round += 1) {
       const answers = await Promise.all(Array.from({ length: 200 }, (_, idx) => own.get(`client/made-up-${idx}.js`)));
       expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([404]));
     }
     expect(new Set(asked)).toEqual(new Set(["hentries"]));
-    expect(asked.length).toBeLessThanOrEqual(1 + Math.ceil((performance.now() - begun) / 250));
+    expect(asked.length).toBeLessThanOrEqual(8 + Math.ceil((performance.now() - begun) / 250));
+  });
+
+  test.each([
+    ["slow", async () => await Bun.sleep(260)],
+    ["away", async () => await Promise.reject(new Error("the cache is away"))],
+  ])("while it is %s, a page's misses wait for one read, not for one each", async (_, answers) => {
+    const { cache, back } = silent();
+    back.resolve();
+    let reads = 0;
+    const own = await serve(await buildOf(oldFiles), {
+      ...cache,
+      hentries: async (...args: Parameters<typeof cache.hentries>) => {
+        reads += 1;
+        if (reads > 1) await answers();
+        return await cache.hentries(...args);
+      },
+    } as never).start();
+    for (let idx = 0; idx < 20; idx += 1) expect((await own.get(`client/gone-${idx}.js`)).status).toBe(404);
+    expect(reads).toBe(2);
   });
 });
 
