@@ -4543,7 +4543,7 @@ describe("WsClient", () => {
     client.destroy();
   });
 
-  describe("a new token on an open socket", () => {
+  describe("a refused room on an open socket", () => {
     const heard = { resyncs: [] as string[], refused: [] as string[], errors: 0 };
     const holdClock = () => {
       let now = performance.now();
@@ -4566,7 +4566,12 @@ describe("WsClient", () => {
         }
         now = end;
       };
-      return { pass, waiting: () => timers.length, [Symbol.dispose]: () => spies.map((spy) => spy.mockRestore()) };
+      const sleep = (ms: number) => {
+        now += ms;
+        pass(0);
+      };
+      const waiting = () => timers.length;
+      return { pass, sleep, waiting, [Symbol.dispose]: () => spies.map((spy) => spy.mockRestore()) };
     };
     const join = (client: WsClient, room: string) =>
       client.subscribe({
@@ -4903,6 +4908,236 @@ describe("WsClient", () => {
       refuse(ws, "refused");
       expect(sentBy(ws, () => client.setJwt("renewed"))).toEqual(["__auth renewed", "commandOfPc refused"]);
       client.destroy();
+    });
+
+    describe("for a failure of the server", () => {
+      const pauses = [1, 2, 4, 8, 16, 32, 60, 60];
+      const fail = (ws: FakeWebSocket, room: string, option: object = {}) =>
+        refuse(ws, room, { error: "Internal Server Error", statusCode: 500, ...option });
+      const tokenOf = (id: string, name: string) =>
+        `h.${Buffer.from(JSON.stringify({ self: { id, name } })).toString("base64url")}.s`;
+      /** Asked again within the pause and the quarter it is spread over. */
+      const expectAsked = (
+        clock: ReturnType<typeof holdClock>,
+        ws: FakeWebSocket,
+        seconds: number,
+        frames: string[],
+      ) => {
+        expect(sentBy(ws, () => clock.pass(seconds * 1_000 - 1))).toEqual([]);
+        expect(sentBy(ws, () => clock.pass(seconds * 250 + 1))).toEqual(frames);
+      };
+
+      test.each([
+        ["with a token", "held"],
+        ["with a cookie, or nobody's", null],
+      ])(
+        "is asked for again after a pause that grows, up to a minute, on a socket %s, and reads what it missed",
+        (_, jwt) => {
+          using clock = holdClock();
+          const { client, ws } = openWith("room");
+          client.setJwt(jwt);
+          clock.pass(60_000);
+          accept(ws, "room");
+          for (const streak of [1, 2]) {
+            const closed = { type: "sub", roomId: "commandOfPc-room", requestRoomId: "commandOfPc-room" };
+            const token = subscribeTokenOf(ws, ["room"]);
+            expect(sentBy(ws, () => ws.receive({ ...closed, subscribe: false, token }))).toEqual(["commandOfPc room"]);
+            for (const seconds of pauses) {
+              expect(sentBy(ws, () => fail(ws, "room"))).toEqual([]);
+              expectAsked(clock, ws, seconds, ["commandOfPc room"]);
+            }
+            expect(heard).toEqual({ resyncs: Array(streak - 1).fill("room"), refused: [], errors: streak });
+            accept(ws, "room");
+            expect(heard.resyncs).toHaveLength(streak);
+            expect(sentBy(ws, () => clock.pass(3_600_000))).toEqual([]);
+          }
+          client.destroy();
+        },
+      );
+
+      test("reads what was written before a room refused from the start was accepted", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room");
+        for (const option of [{}, { code: "unexpected" }, { statusCode: 503 }, { statusCode: undefined }]) {
+          fail(ws, "room", option);
+          expect(sentBy(ws, () => clock.pass(75_000))).toEqual(["commandOfPc room"]);
+        }
+        accept(ws, "room");
+        expect(heard).toEqual({ resyncs: ["room"], refused: [], errors: 1 });
+        client.destroy();
+      });
+
+      test("waits from the answer on, however long the server took over it", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room");
+        for (const seconds of pauses) {
+          expect(sentBy(ws, () => clock.pass(90_000))).toEqual([]);
+          fail(ws, "room");
+          expectAsked(clock, ws, seconds, ["commandOfPc room"]);
+        }
+        client.destroy();
+      });
+
+      test("twenty rooms are asked for in the same moment, once a minute, by a page whose server fails without end", () => {
+        using clock = holdClock();
+        const rooms = Array.from({ length: 20 }, (_, idx) => `pc-${idx}`);
+        const { client, ws } = openWith(...rooms);
+        const failAll = () => {
+          for (const room of rooms) fail(ws, room);
+        };
+        const askedAt: number[] = [];
+        spyOn(ws, "send").mockImplementation((frame) => {
+          ws.sent.push(frame);
+          askedAt.push(performance.now());
+          if (askedAt.length % 20 === 0) setTimeout(failAll, 20);
+        });
+        failAll();
+        clock.pass(63 * 1_250 + 1_000);
+        askedAt.length = 0;
+        clock.pass(3_600_000);
+        const moments = askedAt.map((at) => Math.round(at)).filter((at, idx, all) => at !== all[idx - 1]);
+        expect(moments.length).toBeGreaterThanOrEqual(47);
+        expect(moments.length).toBeLessThanOrEqual(60);
+        expect(askedAt).toHaveLength(moments.length * 20);
+        expect(heard).toEqual({ resyncs: [], refused: [], errors: 20 });
+        client.destroy();
+      });
+
+      test("pages refused in the same moment come back apart", () => {
+        using clock = holdClock();
+        const random = spyOn(Math, "random");
+        const pages = [0, 0.5, 0.99].map((share) => {
+          random.mockReturnValue(share);
+          return openWith("room");
+        });
+        random.mockRestore();
+        for (const { ws } of pages) fail(ws, "room");
+        const counts = () => pages.map(({ ws }) => ws.sent.filter((frame) => frame.includes("commandOfPc")).length);
+        const passed = [1_000, 125, 125].map((ms) => {
+          clock.pass(ms);
+          return counts();
+        });
+        expect(passed).toEqual([
+          [2, 1, 1],
+          [2, 2, 1],
+          [2, 2, 2],
+        ]);
+        for (const { client } of pages) client.destroy();
+      });
+
+      test.each([400, 401, 403, 404, 422])("a refusal with %d is final, after a failure too", (statusCode) => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room", "failed first");
+        client.setJwt(null);
+        fail(ws, "failed first");
+        expect(sentBy(ws, () => clock.pass(1_250))).toEqual(["commandOfPc failed first"]);
+        for (const room of ["room", "failed first"]) refuse(ws, room, { statusCode });
+        expect(sentBy(ws, () => clock.pass(3_600_000))).toEqual([]);
+        expect(heard).toEqual({ resyncs: [], refused: [], errors: 3 });
+        client.destroy();
+      });
+
+      test("a budget reached meanwhile keeps the wait the server names", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room");
+        fail(ws, "room");
+        expect(sentBy(ws, () => clock.pass(1_250))).toEqual(["commandOfPc room"]);
+        refuse(ws, "room", { error: "base.error.tooManyRequests", statusCode: 429, data: { seconds: 30 } });
+        expect(sentBy(ws, () => clock.pass(29_999))).toEqual([]);
+        expect(sentBy(ws, () => clock.pass(1_001))).toEqual(["commandOfPc room"]);
+        client.destroy();
+      });
+
+      test("a room left while it waits is let be, and one opened anew asks at once with a pause of its own", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("other");
+        accept(ws, "other");
+        const room = { key: "commandOfPc", data: ["room"], handleEvent: () => undefined };
+        client.subscribe(room);
+        fail(ws, "room");
+        client.unsubscribe(room);
+        expect(sentBy(ws, () => clock.pass(500))).toEqual([]);
+        expect(sentBy(ws, () => client.subscribe(room))).toEqual(["commandOfPc room"]);
+        expect(sentBy(ws, () => clock.pass(60_000))).toEqual([]);
+        fail(ws, "room");
+        client.unsubscribe(room);
+        expect(sentBy(ws, () => clock.pass(60_000))).toEqual([]);
+        expect(clock.waiting()).toBe(0);
+        client.destroy();
+      });
+
+      test("a sign-out meanwhile leaves the room to be asked for as nobody, whose refusal is final", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("public", "private");
+        for (const room of ["public", "private"]) fail(ws, room);
+        expect(sentBy(ws, () => client.setJwt(null))).toEqual(["__auth null"]);
+        expect(sentBy(ws, () => clock.pass(1_250))).toEqual(["commandOfPc public", "commandOfPc private"]);
+        accept(ws, "public");
+        refuse(ws, "private", { statusCode: 401 });
+        expect(sentBy(ws, () => clock.pass(3_600_000))).toEqual([]);
+        expect(heard).toEqual({ resyncs: ["public"], refused: [], errors: 3 });
+        client.destroy();
+      });
+
+      test("another account has the room asked for at once and once, and a renewed token waits like the page", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room");
+        client.setJwt(tokenOf("ann", "first"));
+        for (const seconds of [1, 2]) {
+          fail(ws, "room");
+          expect(sentBy(ws, () => client.setJwt(tokenOf("ann", `after ${seconds}`)))).toHaveLength(1);
+          expectAsked(clock, ws, seconds, ["commandOfPc room"]);
+        }
+        fail(ws, "room");
+        expect(sentBy(ws, () => client.setJwt(tokenOf("bob", "first")))).toEqual([
+          `__auth ${tokenOf("bob", "first")}`,
+          "commandOfPc room",
+        ]);
+        expect(sentBy(ws, () => clock.pass(3_600_000))).toEqual([]);
+        fail(ws, "room");
+        expect(heard.errors).toBe(2);
+        expectAsked(clock, ws, 1, ["commandOfPc room"]);
+        client.destroy();
+      });
+
+      test("a hook that sets a token at the failure has the room asked for at once, which then reads what it missed", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room");
+        client.configure({ onError: () => client.setJwt("set by the hook") });
+        expect(sentBy(ws, () => fail(ws, "room"))).toEqual(["__auth set by the hook", "commandOfPc room"]);
+        accept(ws, "room");
+        expect(heard.resyncs).toEqual(["room"]);
+        expect(sentBy(ws, () => clock.pass(3_600_000))).toEqual([]);
+        client.destroy();
+      });
+
+      test("a socket that drops meanwhile asks once as it opens again, and no more until it is answered", () => {
+        using clock = holdClock();
+        const { client, ws: first } = openWith("room");
+        for (const seconds of [1, 2, 4]) {
+          fail(first, "room");
+          expectAsked(clock, first, seconds, ["commandOfPc room"]);
+        }
+        fail(first, "room");
+        client.connect({ fresh: true });
+        const ws = FakeWebSocket.instances.at(-1) as FakeWebSocket;
+        expect(sentBy(first, () => clock.pass(5_000))).toEqual([]);
+        expect(sentBy(ws, () => ws.open())).toEqual(["__auth ended", "commandOfPc room"]);
+        expect(sentBy(ws, () => clock.pass(3_600_000))).toEqual([]);
+        fail(ws, "room");
+        expectAsked(clock, ws, 1, ["commandOfPc room"]);
+        client.destroy();
+      });
+
+      test("a phone that slept for an hour asks once as it wakes", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room");
+        fail(ws, "room");
+        expect(sentBy(ws, () => clock.sleep(3_600_000))).toEqual(["commandOfPc room"]);
+        fail(ws, "room");
+        expectAsked(clock, ws, 2, ["commandOfPc room"]);
+        client.destroy();
+      });
     });
   });
 

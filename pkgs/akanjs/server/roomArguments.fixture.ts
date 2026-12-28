@@ -66,7 +66,9 @@ export class RoomArgHeld implements Guard {
   static name = "RoomArgHeld";
   static scope: GuardScope = "resource";
   static readonly withdrawn = new Set<string>();
+  static isAway = false;
   canPass(context: SignalContext) {
+    if (RoomArgHeld.isAway) throw new Error("the database is away");
     return !RoomArgHeld.withdrawn.has(JSON.stringify(context.args[0]));
   }
 }
@@ -114,7 +116,7 @@ class RoomArgSlice extends slice(
       .exec(function (stage) {
         return (this as unknown as RoomArgQueries).roomArgService.queryInStage(stage);
       }),
-    matching: init({ guards: [Public] })
+    matching: init({ guards: [RoomArgHeld] })
       .search("shape", Any)
       .live()
       .exec(function (shape) {

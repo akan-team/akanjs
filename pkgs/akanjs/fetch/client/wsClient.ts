@@ -18,7 +18,7 @@ import type {
   WebsocketSubscribeAck,
 } from "akanjs/signal";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
-import { type GrowingPause, grown } from "./growingPause";
+import { begunAnew, type GrowingPause, grown } from "./growingPause";
 import type { LiveRoomReads } from "./liveReads";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
 import { WsHeartbeat } from "./wsHeartbeat";
@@ -41,7 +41,10 @@ export interface WsClientOptions {
   onStateChange?: (state: WsClientState) => void;
   /** A room the server took back when the credential changed. */
   onRevoked?: (roomId: string) => void;
-  /** A frame the server answered with an error, and the subscribe or message key it answered. */
+  /**
+   * A frame the server answered with an error, and the subscribe or message key it answered. A room that fails with a
+   * 5xx is asked for again until it is accepted, and only its first failure is told.
+   */
   onError?: (error: unknown, key?: string) => void;
   /**
    * Awaited, up to `WsClient.renewTimeoutMs`, before the reconnect that follows the server closing the socket at its
@@ -85,8 +88,11 @@ interface SubscribeOption {
   /** The socket that was asked for the room and has not accepted it, `null` too while a refusal's own wait runs. */
   askedOf: WebSocket | null;
   settled: boolean;
-  /** No new token of the same `person` has the room asked for before `until`; `waits` once one came in between. */
-  renewal: GrowingPause & { waits: boolean; person?: string | null; people: number };
+  /**
+   * Neither a new token of the same `person` nor a failure has the room asked for before `until`; `waits` once either
+   * came in between. `failed` while the server's last answer was a 5xx.
+   */
+  renewal: GrowingPause & { waits: boolean; failed: boolean; person?: string | null; people: number };
 }
 interface Listener {
   callback: (data: unknown) => void;
@@ -139,6 +145,8 @@ export class WsClient {
   #unconnectedWarnTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #jwt: string | null = null;
   #renewing: Promise<unknown> | null = null;
+  //? One for all rooms: those of a page that failed together are asked for together, and apart from other pages'.
+  readonly #spread = Math.random() / 4;
   #options: WsClientOptions = {};
   #state: WsClientState = "closed";
   connected = false;
@@ -200,13 +208,15 @@ export class WsClient {
   //? An app may renew its token on every refusal, so a room refused under each one would be asked for without end.
   #askRenewed(room: SubscribeOption) {
     const { renewal } = room;
-    const waitMs = renewal.until - performance.now();
+    const spreadMs = renewal.failed ? renewal.pauseMs * this.#spread : 0;
+    const waitMs = renewal.until + spreadMs - performance.now();
     if (waitMs > 0) {
       renewal.waits = true;
       askLater(this.#rooms, room, waitMs, () => {
         room.renewal.waits = false;
         const isOpen = this.#ws?.readyState === WebSocket.OPEN;
-        if (this.#jwt && isOpen && room.askedOf === this.#ws) this.#askRenewed(room);
+        const isDue = this.#jwt || room.renewal.failed;
+        if (isDue && isOpen && room.askedOf === this.#ws) this.#askRenewed(room);
       });
       return;
     }
@@ -295,10 +305,18 @@ export class WsClient {
         const parsed = frame as unknown as { error?: unknown; key?: string } & SubscribeRefusal & WebsocketResData;
         if (parsed.error) {
           const error = restoreRemoteError(parsed, 500, this.ErrorCls);
-          this.#options.onError?.(error, parsed.key);
-          refuseSubscribe(this.#rooms, parsed, error, (option) => {
-            if (this.#ws?.readyState === WebSocket.OPEN) this.#sendSubscribe(option, true, { rejoin: option.joined });
-          });
+          //? Ahead of the hook, which may set a token that has the room asked for at once.
+          const isRepeated = noteRefusal(this.#rooms.sentAs(parsed.token), parsed);
+          if (!isRepeated) this.#options.onError?.(error, parsed.key);
+          const room = this.#rooms.sentAs(parsed.token);
+          if (room?.renewal.failed) {
+            Object.assign(room.renewal, begunAnew(room.renewal));
+            this.#askRenewed(room);
+          } else if (room && parsed.statusCode === 429)
+            refuseForLimit(this.#rooms, room, parsed, error, () => {
+              if (this.#ws?.readyState === WebSocket.OPEN) this.#sendSubscribe(room, true, { rejoin: room.joined });
+            });
+          if (isRepeated) return;
           throw error;
         }
         const type = (parsed as WebsocketResData | WebsocketHeartbeatAckData).type;
@@ -701,7 +719,7 @@ const roomIdOf = ({ key, data, roomId }: RoomSubscription) =>
 const lastSeqOf = ({ cursor }: SubscribeOption, serverRoomId: string) =>
   cursor.roomId === serverRoomId ? cursor.seq : null;
 
-const notRenewed = (): SubscribeOption["renewal"] => ({ pauseMs: 0, until: 0, waits: false, people: 0 });
+const notRenewed = (): SubscribeOption["renewal"] => ({ pauseMs: 0, until: 0, waits: false, failed: false, people: 0 });
 
 //? Its ids alone: with a claim that each renewal rewrites, every token would look like another person's.
 const personOf = (jwt: string) => {
@@ -742,24 +760,30 @@ const subscribeRetryDelayOf = (refusal: SubscribeRefusal, option: SubscribeOptio
   return waitMs + Math.random() * 1_000 * Math.min(subscribeRetryLimit, option.retries);
 };
 
-const refuseSubscribe = (
+/** Whether the server failed again at a room its last answer had failed at. */
+const noteRefusal = (room: SubscribeOption | undefined, { statusCode = 500 }: SubscribeRefusal) => {
+  if (!room) return false;
+  const hadFailed = room.renewal.failed;
+  room.recovering = true;
+  room.renewal.failed = statusCode >= 500;
+  return hadFailed && room.renewal.failed;
+};
+
+const refuseForLimit = (
   rooms: WsRooms<SubscribeOption>,
+  room: SubscribeOption,
   refusal: SubscribeRefusal,
   error: unknown,
-  resend: (option: SubscribeOption) => void,
+  resend: () => void,
 ) => {
-  const held = rooms.sentAs(refusal.token);
-  if (!held) return;
-  held.recovering = true;
-  if (refusal.statusCode !== 429) return;
-  const retryInMs = subscribeRetryDelayOf(refusal, held);
+  const retryInMs = subscribeRetryDelayOf(refusal, room);
   if (retryInMs !== null) {
-    held.askedOf = null;
-    askLater(rooms, held, retryInMs, () => resend(held));
+    room.askedOf = null;
+    askLater(rooms, room, retryInMs, resend);
     return;
   }
-  rooms.delete(held);
-  for (const handler of held.refused) handler(error);
+  rooms.delete(room);
+  for (const handler of room.refused) handler(error);
 };
 
 const outboxLimitOf = (outboxLimit: number | undefined) => {
