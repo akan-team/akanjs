@@ -9,5 +9,6 @@ to 60 seconds, until the server accepts it, and the page then reads what was wri
 quarter longer, by a share that differs from page to page, so that not every page comes back in the same moment.
 
 This holds for a live list and for a `pubsub` room of your own, whose `onResync` runs. The console and the socket's
-`onError` hear of the first failure alone, not of each one that repeats it. A room refused with a 4xx is still not asked
-for again by itself, and one refused with a 429 keeps the wait the server names.
+`onError` hear of the first failure alone, not of each one that repeats it, and an `onError` that throws no longer leaves
+the room silent. A room refused with a 4xx is still not asked for again by itself, and one refused with a 429 keeps the
+wait the server names.

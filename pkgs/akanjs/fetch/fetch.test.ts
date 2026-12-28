@@ -5048,6 +5048,69 @@ describe("WsClient", () => {
         client.destroy();
       });
 
+      const beBusy = (clock: ReturnType<typeof holdClock>, ws: FakeWebSocket, times: number) =>
+        Array.from({ length: times }).flatMap(() =>
+          sentBy(ws, () => {
+            refuse(ws, "room", { error: "base.error.tooManyRequests", statusCode: 429, data: { seconds: 1 } });
+            clock.pass(6_000);
+          }),
+        );
+
+      test.each([
+        ["each after a failure", 1, 8],
+        ["as many as end a room, and a failure behind them", 5, 3],
+      ])("budgets reached in an outage, %s, do not drop a room that five in a row then do", (_, times, rounds) => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room");
+        for (let round = 0; round < rounds; round += 1) {
+          expect(beBusy(clock, ws, times)).toHaveLength(times);
+          fail(ws, "room");
+          expect(sentBy(ws, () => clock.pass(75_000))).toEqual(["commandOfPc room"]);
+        }
+        expect(heard.refused).toEqual([]);
+        expect(beBusy(clock, ws, 6)).toHaveLength(5);
+        expect(heard.refused).toEqual(["room"]);
+        client.destroy();
+      });
+
+      test("a room that was live outlasts every budget and failure, and is counted anew once it is accepted", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room");
+        const close = () => {
+          const token = subscribeTokenOf(ws, ["room"]);
+          ws.receive({ type: "sub", roomId: "commandOfPc-room", subscribe: false, token });
+        };
+        for (const _ of [1, 2]) {
+          accept(ws, "room");
+          expect(Array.from({ length: 6 }).flatMap(() => sentBy(ws, close))).toHaveLength(5);
+          fail(ws, "room");
+          expect(sentBy(ws, () => clock.pass(1_250))).toEqual(["commandOfPc room"]);
+          expect(sentBy(ws, close)).toEqual(["commandOfPc room"]);
+          expect(beBusy(clock, ws, 7)).toHaveLength(7);
+        }
+        expect(heard.refused).toEqual([]);
+        client.destroy();
+      });
+
+      test("a hook that throws at the failure is logged, and the room is asked for again all the same", () => {
+        using clock = holdClock();
+        const { client, ws } = openWith("room", "busy", "full");
+        const logged: string[] = [];
+        client.logger.error = ((line: string) => logged.push(line)) as unknown as typeof client.logger.error;
+        client.configure({
+          onError: () => {
+            throw new Error("the hook failed");
+          },
+        });
+        fail(ws, "room");
+        refuse(ws, "busy", { error: "base.error.tooManyRequests", statusCode: 429, data: { seconds: 1 } });
+        refuse(ws, "full", { code: "liveRoomLimit", statusCode: 429, data: { limit: 1, per: "socket" } });
+        expect(heard.refused).toEqual(["full"]);
+        expect(logged).toEqual(Array(3).fill("WebSocket listener failed: the hook failed"));
+        expect(sentBy(ws, () => clock.pass(2_000)).sort()).toEqual(["commandOfPc busy", "commandOfPc room"]);
+        client.destroy();
+      });
+
       test("a room left while it waits is let be, and one opened anew asks at once with a pause of its own", () => {
         using clock = holdClock();
         const { client, ws } = openWith("other");

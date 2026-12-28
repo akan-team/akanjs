@@ -81,7 +81,7 @@ interface SubscribeOption {
   joined: boolean;
   /** How many of the room's subscribers the last subscribe frame sent a cursor for. */
   asked: number;
-  /** Subscribes sent again after a refusal since the room was last acked. */
+  /** Subscribes sent again after a refusal since the room was last acked or failed. */
   retries: number;
   /** The last subscribe frame sent for the room; an error frame carrying another answers an earlier one. */
   token: number;
@@ -307,7 +307,7 @@ export class WsClient {
           const error = restoreRemoteError(parsed, 500, this.ErrorCls);
           //? Ahead of the hook, which may set a token that has the room asked for at once.
           const isRepeated = noteRefusal(this.#rooms.sentAs(parsed.token), parsed);
-          if (!isRepeated) this.#options.onError?.(error, parsed.key);
+          if (!isRepeated) this.#tellEach([() => this.#options.onError?.(error, parsed.key)]);
           const room = this.#rooms.sentAs(parsed.token);
           if (room?.renewal.failed) {
             Object.assign(room.renewal, begunAnew(room.renewal));
@@ -766,6 +766,7 @@ const noteRefusal = (room: SubscribeOption | undefined, { statusCode = 500 }: Su
   const hadFailed = room.renewal.failed;
   room.recovering = true;
   room.renewal.failed = statusCode >= 500;
+  if (room.renewal.failed) room.retries = 0;
   return hadFailed && room.renewal.failed;
 };
 

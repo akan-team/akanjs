@@ -268,7 +268,7 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   ignores a refusal of an earlier one. Refused with 429 `liveRoomLimit`, the client drops the room, for a reconnect too,
   and calls the subscriber's `onRefused(error)` fetch policy once. Refused for a budget (`tooManyRequests`), it asks
   again after the frame's `data.seconds` (1 to 60) plus up to a second per attempt, and drops the room the same way
-  after five tries. Failed with a 5xx, it asks again after 1, 2, 4 … 60 seconds plus up to a quarter until the server
+  after five in a row. Failed with a 5xx, it asks again after 1, 2, 4 … 60 seconds plus up to a quarter until the server
   accepts the room; the page shows nothing of it. The ack then resyncs the room as a reconnect does. A live slice whose
   room is dropped shows the error as a message, marks its list stale, and subscribes again only on its next watch.
 - **Subscribe frames have a budget of their own**, over every pubsub endpoint: 1,000 a minute per websocket, counted
