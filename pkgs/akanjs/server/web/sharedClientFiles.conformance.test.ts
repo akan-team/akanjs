@@ -389,29 +389,30 @@ describe("a cache that is slow or away", () => {
     expect([(await first).status, (await second).status, reads]).toEqual([404, 404, 3]);
   });
 
-  test("a page that misses eight files one after the other does not wait in line for its answers", async () => {
+  test("the misses of a page that come together share a read of the names", async () => {
     const { cache, back, asked } = silent();
     back.resolve();
     const own = await serve(await buildOf(oldFiles), cache).start();
     asked.length = 0;
-    const sleep = spyOn(Bun, "sleep");
-    try {
-      for (let idx = 0; idx < 8; idx += 1) expect((await own.get(`client/gone-${idx}.js`)).status).toBe(404);
-      expect([sleep.mock.calls, asked.length]).toEqual([[], 8]);
-    } finally {
-      sleep.mockRestore();
+    for (let round = 0; round < 3; round += 1) {
+      const answers = await Promise.all(Array.from({ length: 6 }, (_, idx) => own.get(`client/gone-${idx}.js`)));
+      expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([404]));
     }
+    expect(asked).toEqual(["hentries", "hentries", "hentries"]);
   });
 
-  test("made-up names ask it for the names four times a second at most, and for no file", async () => {
+  test("made-up names ask it for the names four times a second, and wait for no turn", async () => {
     const { cache, back, asked } = silent();
     back.resolve();
     const own = await serve(await buildOf(oldFiles), cache).start();
     asked.length = 0;
     const begun = performance.now();
-    for (let round = 0; round < 11; round += 1) {
-      const answers = await Promise.all(Array.from({ length: 200 }, (_, idx) => own.get(`client/made-up-${idx}.js`)));
-      expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([404]));
+    const sleep = spyOn(Bun, "sleep");
+    try {
+      for (let idx = 0; idx < 100; idx += 1) expect((await own.get(`client/made-up-${idx}.js`)).status).toBe(404);
+      expect(Math.max(...sleep.mock.calls.map(([ms]) => Number(ms)))).toBeLessThan(10);
+    } finally {
+      sleep.mockRestore();
     }
     expect(new Set(asked)).toEqual(new Set(["hentries"]));
     expect(asked.length).toBeLessThanOrEqual(8 + Math.ceil((performance.now() - begun) / 250));

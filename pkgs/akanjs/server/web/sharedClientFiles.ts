@@ -28,9 +28,9 @@ export class SharedClientFiles {
   static readonly #lookMs = 10 * 60 * 1000;
   static readonly #renewMs = 50 * 60 * 1000;
   static readonly #retryMs = 5_000;
-  //? A page none of whose files is left asks for twenty, six at a time, and loads again once all are answered: its
-  //? misses are not to wait in line. Past these, made-up names cost four small reads a second.
-  static readonly #reads = { atOnce: 8, everyMs: 250 };
+  //? A page none of whose files is left asks for twenty, six at a time, and loads again once all are answered: those that
+  //? come together share a read, and none waits for its turn. Made-up names cost four small reads a second.
+  static readonly #reads = { gatherMs: 5, atOnce: 8, everyMs: 250 };
   static readonly #slowMs = 250;
   static readonly #restMs = 1_000;
 
@@ -149,10 +149,11 @@ export class SharedClientFiles {
   }
 
   //? A version announces its files just before its first page, so names read before a request do not say that nobody has
-  //? its file. Requests share a read.
+  //? its file.
   async #holdersOf(name: string): Promise<string[]> {
     const wantedAt = performance.now();
-    while (!this.#holders.has(name) && this.#askedAt < wantedAt && performance.now() >= this.#restsUntil) {
+    while (!this.#holders.has(name) && this.#askedAt < wantedAt) {
+      if (!this.#reading && !this.#mayRead()) break;
       this.#reading ??= this.#readAgain().finally(() => {
         this.#reading = null;
       });
@@ -161,12 +162,17 @@ export class SharedClientFiles {
     return this.#holders.get(name) ?? [];
   }
 
-  async #readAgain() {
+  #mayRead(): boolean {
     const { atOnce, everyMs } = SharedClientFiles.#reads;
-    const wait = this.#nextReadAt - (atOnce - 1) * everyMs - performance.now();
-    if (wait > 0) await Bun.sleep(wait);
+    const now = performance.now();
+    if (now < this.#restsUntil || this.#nextReadAt - now > (atOnce - 1) * everyMs) return false;
+    this.#nextReadAt = Math.max(now, this.#nextReadAt) + everyMs;
+    return true;
+  }
+
+  async #readAgain() {
+    await Bun.sleep(SharedClientFiles.#reads.gatherMs);
     const begun = performance.now();
-    this.#nextReadAt = Math.max(begun, this.#nextReadAt) + everyMs;
     let isQuick = false;
     try {
       await this.#readVersions();
