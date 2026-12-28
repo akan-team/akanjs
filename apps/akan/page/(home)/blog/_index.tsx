@@ -16,6 +16,22 @@ interface BlogPost {
 
 const posts: BlogPost[] = [
   {
+    href: "/blog/v4-0-4release",
+    eyebrow: { en: "Release Note", ko: "Release Note" },
+    title: {
+      en: "Akan.js 4.0.4: a date that is today's, and styles that stay",
+      ko: "Akan.js 4.0.4: 날짜가 어제에 머물지 않고, 스타일이 빠지지 않습니다",
+    },
+    desc: {
+      en: "A form opened today shows today's date, also in a tab left open overnight. Styles that one selector in the code had cost an app come back, and a window opened right after a reload vanishes less often. Nothing in your code has to change.",
+      ko: "밤새 열어 둔 탭에서도 오늘 연 폼에는 오늘 날짜가 나옵니다. 선택자 하나 때문에 빠지던 스타일이 돌아오고, 새로고침 직후에 연 창이 사라지는 일도 줄었습니다. 코드는 고칠 것이 없습니다.",
+    },
+    meta: { en: "Product", ko: "제품" },
+    date: { en: "Dec 29, 2026", ko: "2026년 12월 29일" },
+    image: "/akanjsImage/diagrams/write-once-deploy-everywhere.png",
+    imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
+  },
+  {
     href: "/blog/v4-0-3release",
     eyebrow: { en: "Release Note", ko: "Release Note" },
     title: {
