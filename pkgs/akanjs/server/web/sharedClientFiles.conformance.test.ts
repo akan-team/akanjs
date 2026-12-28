@@ -6,6 +6,7 @@ import type { Logger } from "akanjs/common";
 import type { CacheAdaptor } from "akanjs/service";
 import { ConformanceEnv } from "../../test/conformance";
 import { TestFolders } from "../../test/testFolders";
+import { until } from "../../test/until";
 import { ClientFileSeal } from "./clientFileSeal";
 import type { ImageOptimizer } from "./imageOptimizer";
 import { SharedClientFiles } from "./sharedClientFiles";
@@ -128,9 +129,17 @@ describe.each(ConformanceEnv.cacheKinds("shared client files"))("client files sh
   test("a server that started before the other version did has its files at the first miss", async () => {
     const cache = await open();
     const other = await serve(newBuild, cache).start();
-    await Bun.sleep(1_000);
     await serve(oldBuild, cache).start();
     expect((await other.get("client/entry-old.js")).status).toBe(200);
+  });
+
+  test("a version that starts right after a made-up name was asked for has its files there as well", async () => {
+    const cache = await open();
+    const other = await serve(newBuild, cache).start();
+    for (const word of ["first", "second"]) expect((await other.get(`client/${word}.js`)).status).toBe(404);
+    await serve(oldBuild, cache).start();
+    const answers = await Promise.all(["client/entry-old.js", "client/small-old.js"].map((name) => other.get(name)));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200]);
   });
 
   test("only what stands under the name of its content is announced, and nothing from outside its folder", async () => {
@@ -359,15 +368,39 @@ describe("a cache that is slow or away", () => {
     expect(own.warnings).toEqual([expect.stringContaining("the cache is away")]);
   });
 
-  test("made-up names ask it for the names once, and for no file", async () => {
+  test("a file asked for while the names are being read is looked for in names read after that", async () => {
+    const { cache, back } = silent();
+    back.resolve();
+    const names = Promise.withResolvers<void>();
+    let reads = 0;
+    const own = await serve(await buildOf(oldFiles), {
+      ...cache,
+      hentries: async (...args: Parameters<typeof cache.hentries>) => {
+        reads += 1;
+        if (reads === 2) await names.promise;
+        return await cache.hentries(...args);
+      },
+    } as never).start();
+    const first = own.get("client/first.js");
+    await until(() => reads === 2);
+    const second = own.get("client/second.js");
+    await Bun.sleep(1);
+    names.resolve();
+    expect([(await first).status, (await second).status, reads]).toEqual([404, 404, 3]);
+  });
+
+  test("made-up names ask it for the names four times a second at most, and for no file", async () => {
     const { cache, back, asked } = silent();
     back.resolve();
     const own = await serve(await buildOf(oldFiles), cache).start();
     asked.length = 0;
-    await Bun.sleep(1_000);
-    const answers = await Promise.all(Array.from({ length: 200 }, (_, idx) => own.get(`client/made-up-${idx}.js`)));
-    expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([404]));
-    expect(asked).toEqual(["hentries"]);
+    const begun = performance.now();
+    for (let round = 0; round < 3; round += 1) {
+      const answers = await Promise.all(Array.from({ length: 200 }, (_, idx) => own.get(`client/made-up-${idx}.js`)));
+      expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([404]));
+    }
+    expect(new Set(asked)).toEqual(new Set(["hentries"]));
+    expect(asked.length).toBeLessThanOrEqual(1 + Math.ceil((performance.now() - begun) / 250));
   });
 });
 
