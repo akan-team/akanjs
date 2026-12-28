@@ -180,6 +180,41 @@ describe("McpAppBoot", () => {
     expect(document.body.textContent).toBe("The page failed to load.");
   });
 
+  test("says it in the host's language when the app speaks it, and the document says which language that is", async () => {
+    const korean = { locale: "ko-KR" };
+    const said = () => [document.body.textContent, document.documentElement.lang];
+    const refused = (text: string) => ({ content: [{ type: "text", text }], isError: true });
+    await boot("showMemo", refused("No screen exists for these arguments."), korean);
+    expect(said()).toEqual(["요청한 화면을 찾을 수 없습니다.", "ko"]);
+    await boot("showMemo", refused("This screen is not available to the signed-in account."), korean);
+    expect(said()).toEqual(["로그인한 계정으로는 볼 수 없는 화면입니다.", "ko"]);
+    await boot("failMemo", started, korean);
+    expect(said()).toEqual(["화면을 불러오지 못했습니다.", "ko"]);
+    await boot("removedMemo", started, korean);
+    expect(said()).toEqual(["요청한 화면을 찾을 수 없습니다.", "ko"]);
+    await boot("hiddenMemo", started, korean);
+    expect(said()).toEqual(["로그인한 계정으로는 볼 수 없는 화면입니다.", "ko"]);
+    await boot("showMemo", { content: [] }, korean);
+    expect(said()).toEqual(["여기에서는 볼 수 없는 화면입니다.", "ko"]);
+    await boot("failMemo", started, { locale: "fr-FR" });
+    expect(said()).toEqual(["The page failed to load.", "en"]);
+  });
+
+  test("shows a text of the server's own as it came, and tells the host the same as before", async () => {
+    await boot(
+      "showMemo",
+      { content: [{ type: "text", text: "memoId must be an id." }], isError: true },
+      { locale: "ko" },
+    );
+    expect(document.body.textContent).toBe("memoId must be an id.");
+    await boot("showMemo", { content: [] }, { locale: "ko" });
+    fromHost({ id: 90, method: "tools/list" });
+    await until(() => sent.some((message) => message.id === 90), 5_000, 1);
+    expect(sent.find((message) => message.id === 90)).toMatchObject({
+      error: { message: "This screen is not available here." },
+    });
+  });
+
   test("answers a read the server refused as the call itself would, by its status", async () => {
     await boot("goneMemo", started);
     expect(document.body.textContent).toBe("No screen exists for these arguments.");

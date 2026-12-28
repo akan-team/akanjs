@@ -4,6 +4,7 @@ import { Logger } from "akanjs/common";
 import { st } from "akanjs/store";
 import type { McpAppBridge, McpHostContext } from "./McpAppBridge";
 import { McpAppDownloads } from "./McpAppDownloads";
+import { mcpAppNotice } from "./mcpAppNotice";
 import { McpAppSize } from "./McpAppSize";
 
 export class McpAppView {
@@ -53,11 +54,13 @@ export class McpAppView {
   }
 
   /** In place of the app, for a result that names no screen: the host still sizes the view to what it shows. */
-  showUnavailable(message: string) {
+  showUnavailable(message: string, lang: string) {
     this.#size.unwatch();
     this.#apply(this.#bridge.hostContext);
+    const said = mcpAppNotice(message, lang);
+    if (said.lang) document.documentElement.lang = said.lang;
     const notice = document.createElement("p");
-    notice.textContent = message;
+    notice.textContent = said.text;
     notice.style.cssText = "margin:0;padding:16px;font:14px/1.5 system-ui,sans-serif;color:var(--foreground)";
     document.getElementById("root")?.replaceChildren();
     document.body.style.overflow = "visible";

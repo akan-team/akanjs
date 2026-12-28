@@ -225,7 +225,7 @@ describe("McpAppView.showUnavailable", () => {
       value: () => ({ height: 48 }),
     });
     sizes.length = 0;
-    view.showUnavailable("This screen is not available here.");
+    view.showUnavailable("This screen is not available here.", "en");
     await settle();
     await settle();
     expect(document.body.textContent).toBe("This screen is not available here.");
