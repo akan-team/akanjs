@@ -6,6 +6,7 @@ import { createDocumentQueryHelper, DocumentSchema } from "akanjs/document";
 import { StatementFingerprint, StatementProbe } from "akanjs/service";
 import { searchConfConstant, searchConfDatabase } from "../../service/predefinedAdaptor/search.conformance.fixture";
 import type { SqlDocumentStore } from "../../service/predefinedAdaptor/sql/SqlDocumentStore";
+import type { SqliteDatabase } from "../../service/predefinedAdaptor/sql/SqliteDatabase";
 import { SqlitePlans } from "../../service/predefinedAdaptor/sql/statementPlans";
 import { runTraced, SignalTrace } from "../../signal/trace";
 import { ConformanceEnv } from "../../test/conformance";
@@ -238,6 +239,58 @@ describe("dev query-plan check", () => {
     } finally {
       await driver.close();
     }
+  });
+
+  describe("a field that most rows leave empty", () => {
+    const told = async (
+      declare: (schema: DocumentSchema) => DocumentSchema,
+      query: object,
+      page?: { createdAt: 1 | -1 },
+    ) => {
+      const { driver, store, Memo } = await openStatementModel("sqlite", 4_000, declare(sorted()));
+      try {
+        statementMetrics.planCheck = null;
+        await store.updateManyByQuery({ score: q.gte(2_000) }, { ownerId: "busy" });
+        await (driver.database as SqliteDatabase).analyze();
+        statementMetrics.reset();
+        statementMetrics.planCheck = new StatementPlanCheck();
+        const listed = Memo.find(query as never).limit(20);
+        await traced("memoTop", async () => (page ? await listed.sort(page) : await Memo.count(query as never)));
+        return records.splice(0).map(({ message }) => message);
+      } finally {
+        await driver.close();
+      }
+    };
+    const owner = { removedAt: 1, ownerId: 1, createdAt: 1 } as const;
+    const parent = { removedAt: 1, parentId: 1, createdAt: 1 } as const;
+    const whole = (schema: DocumentSchema) => schema.index(parent).index(owner);
+    const topOf = (ownerId: string) => q.all({ ownerId }, q.empty("parentId"));
+
+    test("is read for a value with its own index: the check names the condition that leaves the empty rows out", async () => {
+      for (const page of [undefined, { createdAt: -1 } as const]) {
+        const [message, ...others] = await told(whole, topOf("u7"), page);
+        expect(others).toEqual([]);
+        expect(message).toContain(
+          `passes the rows of "statMemo" that leave parentId empty to filter on ownerId, which has an index of its own`,
+        );
+        expect(message).toContain(
+          `If no read looks for those rows, declare the index on parentId in the _onSchema of "statMemo" with { where: { parentId: q.ne(null) } }`,
+        );
+        const advised = (schema: DocumentSchema) =>
+          schema.index(parent, { where: { parentId: q.ne(null) } }).index(owner);
+        expect(await told(advised, topOf("u7"), page)).toEqual([]);
+      }
+    });
+
+    test("goes unmentioned where the read is a short one, or as long through the other index", async () => {
+      expect(await told(whole, topOf("busy"), { createdAt: -1 })).toEqual([]);
+      expect(await told(whole, topOf("u7"), { createdAt: 1 })).toEqual([]);
+      expect(await told(whole, topOf("busy"))).toEqual([]);
+      expect(await told(whole, q.empty("parentId"))).toEqual([]);
+      expect(await told(whole, { ownerId: "u7", parentId: "p100" })).toEqual([]);
+      const filled = q.all({ ownerId: "u7" }, q.empty("title"));
+      expect(await told((schema) => schema.index({ removedAt: 1, title: 1 }).index(owner), filled)).toEqual([]);
+    });
   });
 
   for (const kind of ConformanceEnv.sqlDrivers("other values plans"))

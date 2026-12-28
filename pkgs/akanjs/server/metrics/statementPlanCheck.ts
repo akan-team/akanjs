@@ -126,19 +126,22 @@ export class StatementPlanCheck {
     try {
       const plan = await planner.explain(sql, params);
       //? Loaded here to stay out of `server.js`: production never runs this check.
-      const [{ FilterWalk }, { sumIndexOf }] = await Promise.all([import("./filterWalk"), import("./sumIndex")]);
+      const [{ FilterWalk }, { sumIndexOf }, { EmptyFieldRead }] = await Promise.all([
+        import("./filterWalk"),
+        import("./sumIndex"),
+        import("./emptyFieldRead"),
+      ]);
       const declares = (path: string) => planner.declaresPath?.(table, path) ?? !path.includes(".");
       const isHeld = (paths: readonly string[]) => planner.holdsFields?.(table, paths) ?? false;
       const summed = isSlow ? sumIndexOf(sql, declares, isHeld) : null;
-      const walked = FilterWalk.walks(plan, table, await planner.partialIndexes?.(table))
-        ? new FilterWalk(
-            sql,
-            declares,
-            (path) => planner.leadsIndex?.(table, path) ?? false,
-            (path) => planner.listsValues?.(table, path) ?? false,
-          ).advice()
-        : null;
-      const advice = summed ?? walked;
+      const walk = new FilterWalk(
+        sql,
+        declares,
+        (path) => planner.leadsIndex?.(table, path) ?? false,
+        (path) => planner.listsValues?.(table, path) ?? false,
+      );
+      const walked = FilterWalk.walks(plan, table, await planner.partialIndexes?.(table)) ? walk.advice() : null;
+      const advice = summed ?? walked ?? (await new EmptyFieldRead(walk, table, planner).advice(sql, plan, params));
       //? An unfiltered count binds nothing (its filter compiles to `1 = 1`), and a count must read every row to answer.
       const answersByReading = !params.length && AGGREGATE_OPS.has(series.op);
       const large =
@@ -153,7 +156,9 @@ export class StatementPlanCheck {
     }
   }
 
-  static #readBy(table: string, { fields, isSum }: IndexAdvice) {
+  static #readBy(table: string, { fields, isSum, emptied }: IndexAdvice) {
+    if (emptied)
+      return `passes the rows of "${table}" that leave ${emptied} empty to filter on ${fields.join(", ")}, which has an index of its own`;
     return isSum
       ? `opens the documents of "${table}" to add up ${fields.join(", ")}`
       : `reads every live row of "${table}" to filter on ${fields.join(", ")}`;
@@ -194,13 +199,15 @@ export class StatementPlanCheck {
       .filter(Boolean)
       .join(" and ");
     const head = `${series.model}.${series.op} statement ${fingerprint}, sent by ${sentBy}, ${found}`;
-    const fix = advice
-      ? `Add to the _onSchema of "${table}": ${advice.line}`
-      : "Add an index the filter and sort can use";
+    const fix = !advice
+      ? "Add an index the filter and sort can use"
+      : advice.emptied
+        ? `If no read looks for those rows, declare the index on ${advice.emptied} in the _onSchema of "${table}" with ${advice.line}`
+        : `Add to the _onSchema of "${table}": ${advice.line}`;
     if (this.#summarizes) this.#summary.set(key, `${head}. ${advice ? fix : `${text} [plan: ${planText}]`}`);
     else
       this.#logger.warn(
-        `${head}: ${text} [plan: ${planText}]. ${fix}${advice ? "" : ","} or list ${fingerprint} in AKAN_QUERY_PLAN_IGNORE to accept it.`,
+        `${head}: ${text} [plan: ${planText}]. ${fix}${advice?.line.endsWith(";") ? "" : ","} or list ${fingerprint} in AKAN_QUERY_PLAN_IGNORE to accept it.`,
       );
   }
 }

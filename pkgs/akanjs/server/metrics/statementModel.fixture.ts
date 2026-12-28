@@ -11,6 +11,7 @@ class StatInput extends via((f) => ({
   ownerId: f(String, { default: "" }),
   score: f(Int, { default: 0 }),
   tags: f([String]),
+  parentId: f(String).optional(),
 })) {}
 class StatObject extends via(StatInput, () => ({})) {}
 class StatLight extends via(StatObject, ["title"] as const, () => ({})) {}
@@ -61,6 +62,7 @@ export const openStatementModel = async (
           ownerId: `u${idx % 40}`,
           score: idx,
           tags: [`t${idx % 60}`, "all"],
+          ...(idx % 10 === 0 && { parentId: `p${idx}` }),
         })),
       )
     : [];

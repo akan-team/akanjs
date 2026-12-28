@@ -2291,6 +2291,26 @@ export class StoryModel extends into(
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Leave out the rows a field is empty in.</strong> Where most rows have no{" "}
+                      <code>parent</code>, give its index <code>{"{ where: { parent: q.ne(null) } }"}</code>, or SQLite
+                      may read all of them to find a few by another field. Not where a query looks for the rows without
+                      one.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>대부분 비어 있는 필드의 인덱스에서는 빈 행을 뺍니다.</strong> <code>parent</code>가 없는
+                      행이 대부분이면 그 인덱스에 <code>{"{ where: { parent: q.ne(null) } }"}</code>를 줍니다. 그러지
+                      않으면 SQLite가 다른 필드로 몇 행을 찾으려고 빈 행을 모두 읽기도 합니다. 빈 행을 찾는 쿼리가
+                      있으면 주지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>A list field is indexed by what it holds.</strong>{" "}
                       <code>{"schema.index({ removedAt: 1, members: 1, createdAt: -1 })"}</code> finds the rows whose{" "}
                       <code>members</code> hold a person, newest first, without reading the others. Name one list of

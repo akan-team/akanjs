@@ -28,6 +28,10 @@ export interface StatementPlanner {
   holdsFields?(table: string, paths: readonly string[]): boolean;
   /** The indexes of `table` that hold only the rows meeting a condition. */
   partialIndexes?(table: string): Promise<ReadonlySet<string>>;
+  /** By the name of each index of all rows of `table`, its first field beside `removedAt` as statements write it. */
+  indexLeads?(table: string): Promise<ReadonlyMap<string, string>>;
+  /** How many rows `sql` finds, whose own LIMIT bounds the look. */
+  rowsOf?(sql: string, params: readonly unknown[]): Promise<number>;
 }
 
 /** @internal */

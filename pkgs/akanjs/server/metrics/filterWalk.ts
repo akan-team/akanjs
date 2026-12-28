@@ -4,7 +4,9 @@ export interface IndexAdvice {
   readonly fields: readonly string[];
   /** Whether `fields` are added up, not asked for. */
   readonly isSum?: boolean;
-  /** The `schema.index(...)` call, holding field names only. */
+  /** The field whose index the read takes for the rows that leave it empty, though `fields` have one of their own. */
+  readonly emptied?: string;
+  /** The `schema.index(...)` call, or the options of one that is there; holding field names only. */
   readonly line: string;
 }
 
@@ -13,6 +15,21 @@ type TermKind = "eq" | "in" | "range" | "has";
 interface Term {
   path: string;
   kind: TermKind;
+}
+
+/** One condition every row of the filter meets, with the values bound to it. */
+export interface AskedLeaf {
+  readonly sql: string;
+  /** Of a declared field alone. */
+  readonly path: string | null;
+  readonly params: readonly unknown[];
+}
+
+export interface AskedRows {
+  readonly where: AskedLeaf;
+  readonly leaves: readonly AskedLeaf[];
+  /** Absent for a read of every match. */
+  readonly page?: { readonly order: string; readonly rows: number };
 }
 
 const SQLITE_FIELD = /^json_extract\("_doc", '\$\.([\w.]+)'\)/;
@@ -34,6 +51,7 @@ const SQLITE_WALK = /^SEARCH (?:TABLE )?"?([^"\s]+)"? USING (?:COVERING )?INDEX 
 const POSTGRES_WALK = /^\s*(?:->\s+)?Index Cond: \("removedAt" IS NULL\)$/;
 const POSTGRES_INDEX = /\b(?:using|Index Scan on) "?([^"\s]+)"?/;
 const POSTGRES_FILTER = /^\s*Filter: /;
+const PAGE = / LIMIT (\d+)(?: OFFSET \?)?$/;
 //? How `ListRace` asks whether a page fills early on the walk along its sort.
 const WALK_AHEAD = /^SELECT 1 FROM \((SELECT .+) LIMIT \d+\) AS "walk" WHERE /;
 
@@ -68,6 +86,31 @@ export class FilterWalk {
       plan.some((line) => POSTGRES_FILTER.test(line)) &&
       plan.some((line) => onTable.test(line))
     );
+  }
+
+  /** What the statement asks of the rows of its table, with the values it was sent. */
+  asked(params: readonly unknown[]): AskedRows | null {
+    const where = this.#clause("WHERE", ["GROUP BY", "ORDER BY", "LIMIT", "OFFSET", "RETURNING"]);
+    if (!where) return null;
+    let at = FilterWalk.#placeholders(this.#sql.slice(0, FilterWalk.#topLevel(this.#sql, " WHERE ")[0]));
+    const first = at;
+    const leaves = FilterWalk.#conjuncts(where).map((sql) => {
+      const from = at;
+      at += FilterWalk.#placeholders(sql);
+      return { sql, path: this.#termOf(sql)?.path ?? null, params: params.slice(from, at) };
+    });
+    const order = this.#clause("ORDER BY", ["LIMIT", "OFFSET", "RETURNING"]);
+    const [, limit] = PAGE.exec(this.#sql) ?? [];
+    const isPage = order && limit && !FilterWalk.#topLevel(this.#sql, " GROUP BY ").length;
+    return {
+      where: { sql: where, path: null, params: params.slice(first, at) },
+      leaves,
+      ...(isPage && { page: { order, rows: Number(limit) + Number(params[at] ?? 0) } }),
+    };
+  }
+
+  static #placeholders(text: string) {
+    return [...FilterWalk.#unquoted(text)].filter(([, char]) => char === "?").length;
   }
 
   advice(): IndexAdvice | null {

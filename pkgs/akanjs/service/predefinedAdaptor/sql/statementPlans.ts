@@ -1,8 +1,9 @@
-import { Database } from "bun:sqlite";
+import { Database, type SQLQueryBindings } from "bun:sqlite";
 import type { DocumentSchema } from "akanjs/document";
 import type { Sql } from "postgres";
 import { DatabaseUnavailableError } from "../../databaseUnavailableError";
 import type { PostgresPool } from "./driver/postgresPool";
+import { SqliteIndexKey } from "./SqliteIndexKey";
 import type { StatementPlanner } from "./statementProbe";
 import { quoteIdent, toPostgresSql } from "./values";
 
@@ -47,8 +48,31 @@ export class SqlitePlans implements StatementPlanner {
   }
 
   async rowsUpTo(table: string, limit: number): Promise<number> {
+    return this.#count(rowsUpToSql(table, limit));
+  }
+
+  async rowsOf(sql: string, params: readonly unknown[]): Promise<number> {
+    return this.#count(`SELECT count(*) AS "n" FROM (${sql}) AS "rows"`, params);
+  }
+
+  #count(sql: string, params: readonly unknown[] = []) {
     const db = typeof this.#source === "string" ? this.#planned() : this.#source;
-    return Number(SqlitePlans.#all<{ n: number }>(db, rowsUpToSql(table, limit)).at(0)?.n ?? 0);
+    return Number(SqlitePlans.#all<{ n: number }>(db, sql, params).at(0)?.n ?? 0);
+  }
+
+  async indexLeads(table: string): Promise<ReadonlyMap<string, string>> {
+    const indexes = SqlitePlans.#all<{ name: string; definition: string }>(
+      this.#planned(),
+      `SELECT "name", "sql" AS "definition" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ? AND "sql" IS NOT NULL`,
+      [table],
+    );
+    return new Map(
+      indexes.flatMap(({ name, definition }) => {
+        const key = SqliteIndexKey.of(table, definition);
+        const lead = key?.columns.find((column) => column !== quoteIdent("removedAt"));
+        return lead && key?.where === null ? [[name, lead] as const] : [];
+      }),
+    );
   }
 
   isModelTable(table: string) {
@@ -156,10 +180,11 @@ export class SqlitePlans implements StatementPlanner {
     return this.#db;
   }
 
-  static #all<Row>(db: Database, sql: string): Row[] {
+  static #all<Row>(db: Database, sql: string, params?: readonly unknown[]): Row[] {
     const statement = db.prepare(sql);
     try {
-      return statement.all(...new Array(statement.paramsCount).fill(null)) as Row[];
+      const values = params ?? new Array<null>(statement.paramsCount).fill(null);
+      return statement.all(...(values as SQLQueryBindings[])) as Row[];
     } finally {
       statement.finalize();
     }
