@@ -29,7 +29,7 @@ export interface DraftRecord {
   /** Hash of the form as it was before anything was typed. */
   baseHash?: string;
   form: Record<string, unknown>;
-  /** The fields that differ from the opened form, for a draft of a stored record; a restore brings back these alone. */
+  /** The fields a restore brings back: those that differ from the stored record, or a new form without its seed's dates. */
   changed?: string[];
 }
 

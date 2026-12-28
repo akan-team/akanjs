@@ -16,20 +16,21 @@ export const modelOpenActionsOf = (ctx: ModelActionContext) => {
     [names.newModel]: function (
       this: SetGet,
       partial: Partial<Full> = {},
-      { modal, setDefault, sliceName = names.model, draftScope }: NewOption = {},
+      { modal, setDefault, sliceName = names.model, draftScope, seedDates }: NewOption = {},
     ) {
       markOpened(this, { form: true });
       const defaultModelKey = defaultKeyOf(sliceName);
       const currentState = this.get() as { [key: string]: any };
       const defaultModel = currentState[defaultModelKey] as Full;
-      const modelForm = newFormOf(modelRef, defaultModel, partial);
+      const undated = newFormOf(modelRef, defaultModel, partial);
+      const modelForm = { ...undated, ...seedDates };
       this.set({
         [names.modelForm]: modelForm,
-        [defaultModelKey]: setDefault ? noteLike(defaultModel, immerify(modelRef, modelForm), partial) : defaultModel,
+        [defaultModelKey]: setDefault ? noteLike(defaultModel, immerify(modelRef, undated), partial) : defaultModel,
         [names.model]: null,
         [names.modelModal]: modal ?? "edit",
         [names.modelFormLoading]: false,
-        [names.modelDraft]: armDraft.call(this, draftScope, modelForm, null),
+        [names.modelDraft]: armDraft.call(this, draftScope, modelForm, null, seedDates),
       });
       // A new form has nothing to conflict with, so its draft is applied without asking.
       if (draftScope) void applyDraft.call(this, { auto: true });

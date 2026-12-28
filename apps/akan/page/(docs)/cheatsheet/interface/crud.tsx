@@ -977,7 +977,10 @@ export const Edit = ({ postId }: EditProps) => {
                       <strong>
                         <code>Model.New</code> is the create twin.
                       </strong>{" "}
-                      Same props minus <code>modelId</code>; <code>partial</code> seeds the new form.
+                      Same props minus <code>modelId</code>; <code>partial</code> seeds the new form. Put the present
+                      time into the field&apos;s <code>default</code> function instead: in <code>partial</code> it is
+                      the moment the page was drawn. A day as text, <code>{'"2026-03-15"'}</code>, is midnight in UTC,
+                      which is 14 March in New York.
                     </span>
                   ),
                   ko: (
@@ -985,7 +988,9 @@ export const Edit = ({ postId }: EditProps) => {
                       <strong>
                         생성용 짝은 <code>Model.New</code>입니다.
                       </strong>{" "}
-                      <code>modelId</code> 대신 <code>partial</code>로 새 폼의 초깃값을 넘깁니다.
+                      <code>modelId</code> 대신 <code>partial</code>로 새 폼의 초깃값을 넘깁니다. 현재 시각은 필드의{" "}
+                      <code>default</code> 함수에 둡니다. <code>partial</code>에 넣으면 페이지를 그린 시각이 됩니다.
+                      문자열 날짜 <code>{'"2026-03-15"'}</code>는 UTC 자정이라 뉴욕에서는 3월 14일입니다.
                     </span>
                   ),
                 })}

@@ -1,6 +1,7 @@
 import { type ChangedFields, deepObjectify, isRecord } from "akanjs/common";
 import { type ConstantCls, FieldPlan } from "akanjs/constant";
 import { stableStringify } from "../common/stableHash";
+import type { DraftState } from "./state";
 
 type Fields = Record<string, unknown>;
 
@@ -17,21 +18,18 @@ export class OpenedForm {
     return isRecord(value) && "id" in value ? value.id : value;
   }
 
-  /** The part of a draft record that says which fields a restore brings back; none for a new form, restored whole. */
-  static draftedIn(opened: OpenedForm | undefined, form: object): { changed?: string[] } {
-    return opened && (form as { id?: string }).id ? { changed: opened.changedIn(form) } : {};
-  }
-
   readonly form: object;
   readonly #modelRef: ConstantCls;
+  readonly #seedDates: readonly string[];
   //? Named even when a field is back at the value it opened with: what is stored by now, only the server knows.
   readonly #unanswered = new Set<string>();
   readonly #written = new Set<string>();
   #isTold = false;
 
-  constructor(form: object, modelRef: ConstantCls) {
+  constructor(form: object, modelRef: ConstantCls, seedDates: object = {}) {
     this.form = form;
     this.#modelRef = modelRef;
+    this.#seedDates = Object.keys(seedDates);
   }
 
   /** The app set the whole form at once, perhaps to a newer read of the record: what it moved is no longer as opened. */
@@ -43,6 +41,17 @@ export class OpenedForm {
   /** For a field no reader is given, whose empty value in the form does not say whether it is being cleared. */
   wrote(field: string) {
     this.#written.add(field);
+  }
+
+  /** The fields a new form's draft brings back: all but the dates its seed named and nobody moved; none for all. */
+  keptIn(form: object, { draftedHash, drafted }: DraftState): string[] | undefined {
+    if ((form as { id?: string }).id) return undefined;
+    const fields = Object.keys(form);
+    //? A restored draft goes on leaving out what it left out: a day it brought back may be the one this seed names.
+    const named = draftedHash ? fields.filter((field) => drafted?.includes(field) === false) : this.#seedDates;
+    const moved = this.#movedBetween(this.form, form);
+    const untouched = named.filter((field) => !moved.includes(field));
+    return untouched.length ? fields.filter((field) => !untouched.includes(field)) : undefined;
   }
 
   changedIn(form: object): string[] {

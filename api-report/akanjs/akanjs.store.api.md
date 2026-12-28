@@ -183,6 +183,7 @@ export interface DraftState {
     key: string;
     baseHash: string;
     draftedHash?: string;
+    drafted?: string[];
     baseUpdatedAt: null | string;
     pending: null | {
         savedAt: Date;
@@ -304,6 +305,7 @@ export interface NewOption {
     setDefault?: boolean;
     sliceName?: string;
     draftScope?: string;
+    seedDates?: Record<string, Dayjs | null>;
 }
 
 export declare class PageLeave {
