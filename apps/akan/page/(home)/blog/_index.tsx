@@ -27,7 +27,7 @@ const posts: BlogPost[] = [
       ko: "토큰을 갱신하거나 서버에 오류가 난 뒤에 멈췄던 실시간 목록이 저절로 다시 이어집니다. SQLite에서는 빈 필드로 거르는 목록이 행을 덜 읽고, 서버가 그리는 페이지는 JavaScript를 덜 받습니다. 코드는 고칠 것이 없습니다.",
     },
     meta: { en: "Product", ko: "제품" },
-    date: { en: "Not released yet", ko: "아직 배포 전" },
+    date: { en: "Dec 29, 2026", ko: "2026년 12월 29일" },
     image: "/akanjsImage/diagrams/write-once-deploy-everywhere.png",
     imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
   },

@@ -22,7 +22,7 @@ interface Point {
   desc: Phrase;
 }
 
-const releaseDate: Phrase = { en: "Not released yet", ko: "아직 배포 전" };
+const releaseDate: Phrase = { en: "Dec 29, 2026", ko: "2026년 12월 29일" };
 
 const changelogUrl = "https://github.com/akan-team/akanjs/blob/main/pkgs/akanjs/CHANGELOG.md";
 const issuesUrl = "https://github.com/akan-team/akanjs/issues";
