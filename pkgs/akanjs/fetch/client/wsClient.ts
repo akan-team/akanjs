@@ -62,8 +62,10 @@ interface SubscribeOption {
   listener: Set<(data: unknown) => void>;
   /** After a resubscribe following a drop, or a hole in the frames: what was published meanwhile is gone. */
   resync: Set<() => void>;
-  /** The numbering of the frames the room delivered, while the server numbers them. */
-  cursor: { epoch: string | null; seq: number | null };
+  /** The numbering of the frames the room delivered, while the server numbers them: each of its rooms by itself. */
+  cursor: { roomId: string | null; epoch: string | null; seq: number | null };
+  /** Where the room stood when its last socket dropped, until it is accepted again. */
+  since?: { epoch: string; seq: number };
   /** Refused, or resubscribed after a drop: the ack says whether what was missed came back. */
   recovering: boolean;
   refused: Set<(error: unknown) => void>;
@@ -78,6 +80,9 @@ interface SubscribeOption {
   token: number;
   /** The socket that was asked for the room and has not accepted it, `null` too while a refusal's own wait runs. */
   askedOf: WebSocket | null;
+  settled: boolean;
+  /** No new token has the room asked for before `until`; `waits` once one came and the room is to be asked for then. */
+  renewal: { pauseMs: number; until: number; waits: boolean };
 }
 interface Listener {
   callback: (data: unknown) => void;
@@ -160,7 +165,8 @@ export class WsClient {
   /**
    * For clients holding the token in memory (native, cross-origin): the handshake carries only a same-origin cookie.
    * `null` drops that cookie server-side and revokes the rooms it authorized. With a token, an open socket asks again for
-   * the rooms not accepted yet, such as those refused for the token before.
+   * the rooms not accepted yet, such as those refused for the token before: at once, then after a pause that grows from a
+   * second to a minute while no token has them accepted.
    */
   setJwt(jwt: string | null) {
     if (this.#jwt === jwt) return;
@@ -168,12 +174,33 @@ export class WsClient {
     if (this.#ws?.readyState !== WebSocket.OPEN) return;
     this.#sendAuth();
     if (!jwt) return;
-    for (const room of this.#rooms.all())
-      if (room.askedOf === this.#ws) this.#sendSubscribe(room, true, { rejoin: room.joined });
+    for (const room of this.#rooms.all()) if (room.askedOf === this.#ws && !room.renewal.waits) this.#askRenewed(room);
+  }
+
+  /** @internal Whether a room is still to be accepted: refused, not answered yet, or asked for once the socket opens. */
+  get awaitsRooms() {
+    return this.#rooms.all().some(({ askedOf }) => !this.connected || askedOf === this.#ws);
   }
 
   #sendAuth() {
-    this.#ws?.send(JSON.stringify(websocketAuthContract.makeRequest(this.#jwt)));
+    this.#ws?.send(JSON.stringify(websocketAuthContract.makeRequest(this.#jwt, nextFrameToken())));
+  }
+
+  //? An app may renew its token on every refusal, so a room refused under each one would be asked for without end.
+  #askRenewed(room: SubscribeOption) {
+    const { renewal } = room;
+    const waitMs = renewal.until - performance.now();
+    if (waitMs > 0) {
+      renewal.waits = true;
+      askLater(this.#rooms, room, waitMs, () => {
+        room.renewal.waits = false;
+        if (this.#jwt && this.#ws?.readyState === WebSocket.OPEN) this.#askRenewed(room);
+      });
+      return;
+    }
+    const pauseMs = Math.min(60_000, renewal.pauseMs * 2 || 1_000);
+    room.renewal = { pauseMs, until: performance.now() + pauseMs, waits: false };
+    this.#sendSubscribe(room, true, { since: room.since, rejoin: room.joined });
   }
 
   /** Opens the socket at the first emit or subscribe, so a page that never uses it never opens one. */
@@ -220,11 +247,12 @@ export class WsClient {
       const reconnected = this.#hadConnection;
       this.#hadConnection = true;
       this.#rooms.all().forEach((option) => {
-        const { epoch, seq } = option.cursor;
-        const since = reconnected && epoch !== null && seq !== null ? { epoch, seq } : undefined;
-        this.#sendSubscribe(option, true, { since, rejoin: option.joined });
+        const { roomId, epoch, seq } = option.cursor;
+        const isCounted = reconnected && epoch !== null && seq !== null && roomId === option.joinedAs;
+        option.since = isCounted ? { epoch, seq } : undefined;
+        this.#sendSubscribe(option, true, { since: option.since, rejoin: option.joined });
         //? Counted afresh: a replay starts right after `since`, and a restarted server numbers from 1 again.
-        option.cursor = { epoch: null, seq: null };
+        option.cursor = { roomId: null, epoch: null, seq: null };
         option.recovering = reconnected;
       });
       const queued = this.#outbox;
@@ -285,7 +313,12 @@ export class WsClient {
           case "auth": {
             const ack = parsed as WebsocketAuthAck;
             for (const roomId of ack.revokedRooms) {
-              const rooms = this.#rooms.takenBackAs(roomId);
+              const named = this.#rooms.takenBackAs(roomId);
+              //? One asked for after the token this answers, or about to be, has an answer of its own.
+              const rooms = named.filter(
+                ({ token, renewal }) => !(renewal.waits && this.#jwt) && (ack.token === undefined || token < ack.token),
+              );
+              if (named.length && !rooms.length) continue;
               for (const room of rooms) this.#rooms.delete(room);
               this.logger.warn(`Websocket room ${roomId} is no longer authorized`);
               const labels = rooms.map(({ key, data }) => WsClient.makeRoomId(key, data));
@@ -296,9 +329,9 @@ export class WsClient {
           case "resync": {
             const { roomId, seq } = parsed as WebsocketResyncData;
             for (const room of this.#rooms.in(roomId)) {
-              const last = room.cursor.seq;
+              const last = lastSeqOf(room, roomId);
               if (seq !== undefined && last !== null && seq <= last) continue;
-              if (seq !== undefined) room.cursor.seq = seq;
+              if (seq !== undefined) Object.assign(room.cursor, { roomId, seq });
               this.#tellEach(room.resync);
             }
             break;
@@ -407,12 +440,15 @@ export class WsClient {
     option.retries = 0;
     option.joined = true;
     option.askedOf = null;
+    option.settled = ack.token !== undefined;
+    option.since = undefined;
+    option.renewal = notRenewed();
     if (ack.cursor) {
-      const { epoch, seq } = option.cursor;
+      const seq = lastSeqOf(option, ack.roomId);
       //? A frame that came before the room's first ack is numbered by the room just left, unless the ack replayed it.
-      const isRenumbered = epoch === null && !ack.replayed;
-      option.cursor.epoch = ack.cursor.epoch;
-      if (seq === null || isRenumbered || ack.cursor.seq > seq) option.cursor.seq = ack.cursor.seq;
+      const isRenumbered = option.cursor.epoch === null && !ack.replayed;
+      const isAhead = seq !== null && !isRenumbered && seq > ack.cursor.seq;
+      option.cursor = { roomId: ack.roomId, epoch: ack.cursor.epoch, seq: isAhead ? seq : ack.cursor.seq };
     }
     const current = !!ack.current && option.asked >= option.resync.size;
     const missed = ack.current === false || (option.recovering && !ack.replayed && !current);
@@ -441,10 +477,10 @@ export class WsClient {
   }
   #handlePubsub(roomId: string, data: unknown, seq?: number) {
     for (const room of this.#rooms.in(roomId)) {
-      const last = room.cursor.seq;
+      const last = lastSeqOf(room, roomId);
       //? A frame numbered at or below the last one taken arrived twice, once replayed and once live.
       if (seq !== undefined && last !== null && seq <= last) continue;
-      if (seq !== undefined) room.cursor.seq = seq;
+      if (seq !== undefined) Object.assign(room.cursor, { roomId, seq });
       this.#tellEach(room.listener, data);
       //? A hole in the numbering is a frame the server dropped for this socket, under backpressure.
       if (seq !== undefined && last !== null && seq > last + 1) this.#tellEach(room.resync);
@@ -576,7 +612,7 @@ export class WsClient {
         data: option.data,
         listener: new Set(),
         resync: new Set(),
-        cursor: { epoch: null, seq: null },
+        cursor: { roomId: null, epoch: null, seq: null },
         recovering: false,
         refused: new Set(),
         reads: new Set(),
@@ -585,6 +621,8 @@ export class WsClient {
         retries: 0,
         token: 0,
         askedOf: null,
+        settled: false,
+        renewal: notRenewed(),
       };
       this.#rooms.add(roomSubscribe);
       this.logger.verbose(`Websocket subscribe pubsub for ${roomId}`);
@@ -623,8 +661,10 @@ export class WsClient {
     { since, rejoin }: Pick<WebsocketReqData, "since" | "rejoin"> = {},
   ) {
     if (subscribe) {
-      option.token = nextSubscribeToken();
+      option.token = nextFrameToken();
       option.askedOf = this.#ws;
+      option.settled = false;
+      option.renewal.waits = false;
     }
     const asked = subscribe ? [...option.reads].map((reads) => reads.cursors() ?? []) : [];
     option.asked = asked.filter(({ length }) => length).length;
@@ -645,9 +685,21 @@ export class WsClient {
 const roomIdOf = ({ key, data, roomId }: RoomSubscription) =>
   roomId ?? websocketRoomContract.roomOf(key, data.map(websocketRoomContract.tokenOf));
 
+const lastSeqOf = ({ cursor }: SubscribeOption, serverRoomId: string) =>
+  cursor.roomId === serverRoomId ? cursor.seq : null;
+
+const notRenewed = () => ({ pauseMs: 0, until: 0, waits: false });
+
 const subscribeRetryLimit = 5;
-let lastSubscribeToken = 0;
-const nextSubscribeToken = () => ++lastSubscribeToken;
+let lastFrameToken = 0;
+const nextFrameToken = () => ++lastFrameToken;
+
+const askLater = (rooms: WsRooms<SubscribeOption>, room: SubscribeOption, waitMs: number, ask: () => void) => {
+  const { token } = room;
+  setTimeout(() => {
+    if (rooms.get(room.roomId) === room && room.token === token) ask();
+  }, waitMs).unref?.();
+};
 
 //? A room refused for a limit is dropped, or every reconnect would send it again and be refused again; one refused
 //? for a budget is sent again after the server's `seconds`, plus up to a second per attempt so sockets refused
@@ -677,10 +729,7 @@ const refuseSubscribe = (
   const retryInMs = subscribeRetryDelayOf(refusal, held);
   if (retryInMs !== null) {
     held.askedOf = null;
-    setTimeout(() => {
-      if (rooms.get(held.roomId) !== held || held.token !== refusal.token) return;
-      resend(held);
-    }, retryInMs).unref?.();
+    askLater(rooms, held, retryInMs, () => resend(held));
     return;
   }
   rooms.delete(held);

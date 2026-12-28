@@ -439,6 +439,8 @@ export declare class WsClient {
     configure(options: WsClientOptions): this;
     get state(): WsClientState;
     setJwt(jwt: null | string): void;
+    /** @internal */
+    get awaitsRooms(): boolean;
     connectOnUse(): void;
     connect({ fresh }?: {
         fresh?: boolean;

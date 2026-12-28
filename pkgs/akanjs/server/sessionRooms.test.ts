@@ -17,6 +17,7 @@ const { CookiePage, createNewsLib, newsSignal } = await import("./sessionRooms.f
 const { resetEnvCache } = await import("../base/baseEnv");
 const { followTabAccount, initAuth } = await import("../client/cookie");
 const { registerClientRuntime } = await import("../client/clientRuntime");
+await import("../client/tabAccount");
 
 type Publish = (topic: string, event: string) => Promise<void>;
 type Subscribe = (topic: string, onEvent: (event: string) => void, policy: LiveSubscribePolicy) => () => void;
@@ -34,6 +35,7 @@ describe("the rooms of a socket whose session ended while the device slept", () 
   let server: InstanceType<typeof AkanServer>;
   let ws: WsClient;
   let refused: number;
+  let revoked: string[];
   let join: (topic: string) => Room;
 
   const publish = async (event: string, ...rooms: Room[]) => {
@@ -58,17 +60,25 @@ describe("the rooms of a socket whose session ended while the device slept", () 
   });
   const openPage = () => {
     refused = 0;
+    revoked = [];
     const { fetch } = FetchClient.build(
       {},
       { news: newsSignal.serializedSignal },
       { origin: `http://localhost:${process.env.PORT}/api` },
-    ) as unknown as { fetch: { subscribeNewsOf: Subscribe; instance: InstanceType<typeof FetchClient> } };
+    ) as unknown as {
+      fetch: {
+        subscribeNewsOf: Subscribe;
+        setJwt: (jwt: string | null) => void;
+        instance: InstanceType<typeof FetchClient>;
+      };
+    };
     ws = fetch.instance.ws as WsClient;
     ws.logger.warn = (() => undefined) as typeof ws.logger.warn;
     ws.configure({
       onError: () => {
         refused += 1;
       },
+      onRevoked: (room) => revoked.push(room),
     });
     join = (topic) => {
       const room: Room = { heard: [], joins: 0, resyncs: 0 };
@@ -89,7 +99,7 @@ describe("the rooms of a socket whose session ended while the device slept", () 
   };
   afterEach(() => ws.destroy());
 
-  test("a renewed token brings back a room that was live before, and one refused from the start", async () => {
+  test("a renewed token brings back a room that was live before, what it missed included, and one that never was", async () => {
     openPage();
     ws.setJwt(tokenEndingIn(3_600));
     const before = join("before");
@@ -107,7 +117,7 @@ describe("the rooms of a socket whose session ended while the device slept", () 
     await until(() => before.joins === 2 && never.joins === 1);
     await publish("renewed", before, never);
     expect([before, never]).toEqual([
-      { heard: ["awake", "renewed"], joins: 2, resyncs: 1 },
+      { heard: ["awake", "asleep", "renewed"], joins: 2, resyncs: 0 },
       { heard: ["renewed"], joins: 1, resyncs: 1 },
     ]);
     expect(refused).toBe(2);
@@ -124,41 +134,75 @@ describe("the rooms of a socket whose session ended while the device slept", () 
     expect(never.heard).toEqual(["renewed"]);
   });
 
-  test.each([
-    ["had ended", -1, null],
-    ["had not, in a tab that was handed its token", 3_600, tokenEndingIn(3_600)],
-  ])("a session only the server holds, renewed in another tab once it %s, keeps its rooms", async (_, left, handed) => {
-    process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
-    const page = new CookiePage(tokenEndingIn(3_600));
-    resetEnvCache();
-    registerClientRuntime({ fetch: openPage() });
-    let moves = 0;
-    const unfollow = followTabAccount(() => {
-      moves += 1;
-    });
-    try {
-      initAuth();
-      ws.setJwt(handed);
-      const before = join("before");
-      ws.connect();
-      await until(() => before.joins === 1);
-      page.jwt = tokenEndingIn(left);
-      ws.connect({ fresh: true });
-      await until(() => before.joins + refused === 2);
-      expect(refused).toBe(left < 0 ? 1 : 0);
-
-      const { joins } = before;
-      page.renewInAnotherTab(tokenEndingIn(3_600));
-      await until(() => before.joins > joins);
-      await publish("renewed", before);
-      expect([before.heard, moves]).toEqual([["renewed"], 0]);
-    } finally {
-      unfollow();
-      ws.destroy();
-      page.leave();
-      delete process.env.AKAN_PUBLIC_RENDER_ENV;
-      FetchClient.resetSharedClient();
-      resetEnvCache();
-    }
+  test("a reconnect whose token is renewed before the server answered brings what was missed once, and no resync", async () => {
+    openPage();
+    ws.setJwt(tokenEndingIn(3_600));
+    const before = join("before");
+    ws.connect();
+    await until(() => before.joins === 1);
+    await publish("awake", before);
+    ws.connect({ fresh: true });
+    await publish("away");
+    ws.once("connect", () => ws.setJwt(tokenEndingIn(3_599)));
+    await until(() => before.joins === 2);
+    await publish("renewed", before);
+    expect(before).toEqual({ heard: ["awake", "away", "renewed"], joins: 2, resyncs: 0 });
   });
+
+  test("a token taken away and given again before the server answered leaves the page its rooms", async () => {
+    openPage();
+    ws.setJwt(tokenEndingIn(3_600));
+    const rooms = ["before", "never"].map(join);
+    ws.once("connect", () => {
+      ws.setJwt(null);
+      ws.setJwt(tokenEndingIn(3_599));
+    });
+    ws.connect();
+    await until(() => rooms.every(({ joins }) => joins === 1));
+    await publish("renewed", ...rooms);
+    expect([rooms.map(({ heard }) => heard), revoked]).toEqual([[["renewed"], ["renewed"]], []]);
+  });
+
+  test.each([
+    ["had ended", -1, null, 1],
+    ["had not, in a tab that was handed its token", 3_600, tokenEndingIn(3_600), 1],
+  ])(
+    "a session only the server holds, renewed in another tab once it %s, keeps its rooms",
+    async (_, left, handed, more) => {
+      process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
+      const page = new CookiePage(tokenEndingIn(3_600));
+      resetEnvCache();
+      const fetch = openPage();
+      registerClientRuntime({ fetch });
+      let moves = 0;
+      const unfollow = followTabAccount(() => {
+        moves += 1;
+      });
+      try {
+        initAuth();
+        fetch.setJwt(handed);
+        const before = join("before");
+        ws.connect();
+        await until(() => before.joins === 1);
+        page.jwt = tokenEndingIn(left);
+        ws.connect({ fresh: true });
+        await until(() => before.joins + refused === 2);
+        expect(refused).toBe(left < 0 ? 1 : 0);
+
+        const { joins } = before;
+        const { handshakes } = page;
+        page.renewInAnotherTab(tokenEndingIn(3_600));
+        await until(() => before.joins === joins + more);
+        await publish("renewed", before);
+        expect([before.heard, moves, page.handshakes - handshakes]).toEqual([["renewed"], 0, more]);
+      } finally {
+        unfollow();
+        ws.destroy();
+        page.leave();
+        delete process.env.AKAN_PUBLIC_RENDER_ENV;
+        FetchClient.resetSharedClient();
+        resetEnvCache();
+      }
+    },
+  );
 });

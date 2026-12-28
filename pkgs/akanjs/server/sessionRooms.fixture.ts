@@ -45,8 +45,12 @@ export class CookiePage {
   readonly #before = CookiePage.#names.map(
     (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
   );
+  handshakes = 0;
   readonly #window = Object.assign(new EventTarget(), { location: new URL("https://localhost/") });
   constructor(public jwt: string) {
+    const shaken = () => {
+      this.handshakes += 1;
+    };
     const cookies = () => SessionCookie.issue(this.jwt).map((cookie) => cookie.split(";", 1)[0]);
     const values = {
       window: this.#window,
@@ -56,6 +60,7 @@ export class CookiePage {
       WebSocket: class extends WebSocket {
         constructor(url: string) {
           super(url, { headers: { cookie: cookies().join("; ") } } as never);
+          shaken();
         }
       },
     };

@@ -5,20 +5,22 @@ import { decodeJwtPayload } from "./jwtDecode";
 export interface WebsocketAuthRequest {
   key: string;
   data: [string | null];
+  token?: number;
 }
 
 /** @internal */
 export interface WebsocketAuthAckData {
   type: "auth";
   revokedRooms: string[];
+  token?: number;
 }
 
 // The frame carries the raw bearer token; verifying it stays in userland middleware.
 /** @internal */
 export const websocketAuthContract = {
   key: "__auth",
-  makeRequest: (jwt: string | null): WebsocketAuthRequest => ({ key: "__auth", data: [jwt] }),
-  makeAck: (revokedRooms: string[]): WebsocketAuthAckData => ({ type: "auth", revokedRooms }),
+  makeRequest: (jwt: string | null, token?: number): WebsocketAuthRequest => ({ key: "__auth", data: [jwt], token }),
+  makeAck: (revokedRooms: string[], token?: number): WebsocketAuthAckData => ({ type: "auth", revokedRooms, token }),
   readJwt: (data: unknown): string | null => {
     const jwt = Array.isArray(data) ? data[0] : null;
     return typeof jwt === "string" && jwt.length > 0 ? jwt : null;

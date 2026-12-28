@@ -325,8 +325,8 @@ export type WebsocketSubscribeAck = {
 };
 /** @internal `seq` numbers the frames one server process delivers for a room, one apart. */
 export type WebsocketPublishData = { type: "pub"; roomId: string; data: object | object[] | null; seq?: number };
-/** @internal */
-export type WebsocketAuthAck = { type: "auth"; revokedRooms: string[] };
+/** @internal `token` is the auth frame's own; a room taken back without one, as after a right was withdrawn, has none. */
+export type WebsocketAuthAck = { type: "auth"; revokedRooms: string[]; token?: number };
 /**
  * The room may have missed events another server published, while this socket stayed open and numbered no hole. `seq`
  * numbers it among the room's `pub` frames, so a socket that missed it under backpressure sees a hole instead.

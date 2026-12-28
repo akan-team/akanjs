@@ -238,6 +238,67 @@ describe("rooms told apart by their arguments", () => {
     expect([red.seen, blue.seen]).toEqual([["missed 0"], ["missed 1"]]);
   });
 
+  describe("a live room asked for again, whose rows are others for the token that came since", () => {
+    const [left, own] = ["left", "own"].map((digest) => liveOf("listOf-a", digest)) as [string, string];
+    const cursorOf = (roomId: string, seq: number) => ({ cursor: { epoch: `numbering of ${roomId}`, seq } });
+    const publish = (roomId: string, seq: number) =>
+      socketOf().receive({ type: "pub", roomId, data: `${roomId.split("::")[1]} ${seq}`, seq });
+    const askTwice = () => {
+      const list = watch("listOf", ["a"]);
+      client.setJwt("renewed");
+      return { list, asked: socketOf().subscribes() as [SentFrame, SentFrame] };
+    };
+
+    test("takes no events of the room it left, and none of its own is taken for one it had", () => {
+      const { list, asked } = askTwice();
+      const ws = socketOf();
+      ws.receive({ ...ackOf(asked[0], left), ...cursorOf(left, 7) });
+      publish(left, 8);
+      ws.receive({ ...ackOf(asked[1], own), ...cursorOf(own, 0) });
+      list.seen.length = 0;
+      publish(left, 9);
+      publish(own, 1);
+      ws.receive({ ...ackOf(asked[0], left), ...cursorOf(left, 9) });
+      publish(left, 10);
+      publish(own, 2);
+      expect(list.seen).toEqual(["own 1", "own 2"]);
+
+      ws.receive({ type: "auth", revokedRooms: [left] });
+      publish(own, 3);
+      expect(list.seen).toEqual(["own 1", "own 2", "own 3"]);
+    });
+
+    test.each([
+      ["in turn", [0, 1]],
+      ["out of turn", [1, 0]],
+    ])("misses none of its own from a server up to 4.0.0, whose answers name no subscribe and come %s", (_, order) => {
+      const { list, asked } = askTwice();
+      for (const idx of order) {
+        const roomId = [left, own][idx] as string;
+        socketOf().receive({ ...ackOfOld(asked[idx] as SentFrame, ["a"], roomId), ...cursorOf(roomId, idx ? 0 : 7) });
+        publish(left, 8 + order.indexOf(idx));
+      }
+      for (const seq of [1, 2]) publish(own, seq);
+      expect(list.seen.filter((event) => `${event}`.startsWith("own"))).toEqual(["own 1", "own 2"]);
+    });
+  });
+
+  test("two argument lists the server parses into one room are each asked for again, and told once of each event", () => {
+    const lists = [watch("roomSpan", [{ label: "a" }]), watch("roomSpan", [{ label: "a", note: "none" }])];
+    const ws = socketOf();
+    const roomId = roomOf("roomSpan", [tokenOf({ label: "a", note: "none" })]);
+    client.setJwt("renewed");
+    const asked = ws.subscribes();
+    expect(asked.map(({ data }) => data)).toEqual([0, 1, 0, 1].map((idx) => asked[idx]?.data));
+    for (const frame of asked) ws.receive({ ...ackOf(frame, roomId), cursor: { epoch: "e", seq: 0 } });
+    for (const seq of [1, 2, 2]) ws.receive({ type: "pub", roomId, data: seq, seq });
+    expect(lists.map(({ seen }) => seen)).toEqual([
+      [1, 2],
+      [1, 2],
+    ]);
+    expect(client.awaitsRooms).toBe(false);
+  });
+
   test("a binary frame, which carries nothing but the server's room id, reaches the room of its arguments", () => {
     const days = [new Date("2026-12-25T00:00:00.000Z"), new Date("2027-01-01T00:00:00.000Z")];
     const rooms = days.map((day) => watch("roomBytes", [day]));

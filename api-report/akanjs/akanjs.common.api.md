@@ -1010,6 +1010,7 @@ export interface ValidateSubRoutePageKeyOptions {
 export interface WebsocketAuthAckData {
     type: "auth";
     revokedRooms: string[];
+    token?: number;
 }
 
 /** @internal */
@@ -1018,6 +1019,7 @@ export interface WebsocketAuthRequest {
     data: [
         null | string
     ];
+    token?: number;
 }
 
 /** @internal */
@@ -1709,8 +1711,8 @@ export declare function validateSubRoutePageKey(key: string, basePaths: Iterable
 /** @internal */
 export declare const websocketAuthContract: {
     readonly key: "__auth";
-    readonly makeRequest: (jwt: null | string) => WebsocketAuthRequest;
-    readonly makeAck: (revokedRooms: string[]) => WebsocketAuthAckData;
+    readonly makeRequest: (jwt: null | string, token?: number) => WebsocketAuthRequest;
+    readonly makeAck: (revokedRooms: string[], token?: number) => WebsocketAuthAckData;
     readonly readJwt: (data: unknown) => null | string;
 };
 

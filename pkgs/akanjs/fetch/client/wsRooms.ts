@@ -9,6 +9,8 @@ interface FiledRoom {
   key: string;
   data: unknown[];
   token: number;
+  /** An ack named the last subscribe, so the room is in `joinedAs`, and another room of the server is one it left. */
+  settled: boolean;
 }
 
 export class WsRooms<Room extends FiledRoom> {
@@ -41,7 +43,7 @@ export class WsRooms<Room extends FiledRoom> {
   in(serverRoomId: string): Room[] {
     const joined = this.all().filter(({ joinedAs }) => joinedAs === serverRoomId);
     const room = this.#rooms.get(websocketRoomContract.baseOf(serverRoomId));
-    return joined.length || !room ? joined : [room];
+    return joined.length || !room || room.settled ? joined : [room];
   }
 
   sentAs(token: number | undefined): Room | undefined {
