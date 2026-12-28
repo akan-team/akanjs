@@ -29,6 +29,8 @@ paths:
 - **A client component a `_layout.tsx` wraps around the page holds still while the page hydrates**: a provider
   `value` built anew on each render (`useMemo` it) and redrawn by state set on mount drops the page's server HTML
   for its fallback, blank until the page draws again.
+- **What a client component draws first from a cookie comes as a prop** from the server, never from `getCookie` in
+  `useState`, a server snapshot or the render: the browser's may have changed since, and React drops the server's HTML.
 - **Server is the default.** `akan quality ssr` prints each app's and lib's server share: 50% is the floor, and a
   falling share is a regression to justify in the PR or revert. Why, what earns the directive and the ten-step
   playbook (wrap the interaction, split compound components, fetch in the route, hand promises across, …): `ssrRule`
