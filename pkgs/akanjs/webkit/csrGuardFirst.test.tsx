@@ -232,6 +232,70 @@ describe.each(kinds)("the guard of a %s", (kind) => {
   });
 });
 
+describe.each(kinds)("the first page opened, under the guard of a %s", (kind) => {
+  /** The guard lets the visitor in, and the session ends while the page still waits for its two reads. */
+  const openAsTheSessionEnds = async () => {
+    const waits = [200, 240];
+    const draw = async () => {
+      asked.push("room");
+      const reads = waits.map(async (ms) => {
+        await after(ms);
+        if (!session.isOn) throw new Error("room refused");
+      });
+      await Promise.all(reads);
+      return <main>room</main>;
+    };
+    const [, guarded, signin] = screensOf(kind);
+    openAt("room", [{ ...guarded, draw, loading: () => <i>loading</i> }, signin] as Screen[]);
+    expect(await seenFor(150)).toEqual(["loading"]);
+    asked = [];
+    waits.splice(0, 2, 20, 40);
+    session.isOn = false;
+    expect(await seenFor(140)).toEqual(["loading", "failure"]);
+  };
+  const refresh = () => client.router.refresh();
+
+  test("fails before them once, not again as the refresh asks the guard", async () => {
+    await openAsTheSessionEnds();
+    await press(refresh);
+    expect(await seenFor(500)).toEqual(["loading", "signin"]);
+    expect(asked.includes("room")).toBe(false);
+  });
+
+  test("nor as the refresh comes twice", async () => {
+    await openAsTheSessionEnds();
+    await press(refresh);
+    expect(await seenFor(50)).toEqual(["loading"]);
+    await press(refresh);
+    expect(await seenFor(500)).toEqual(["loading", "signin"]);
+  });
+
+  test.each([
+    ["before", [retry, refresh]],
+    ["after", [refresh, retry]],
+  ] as const)("nor as they press the button in the same moment, %s the refresh", async (_, moves) => {
+    await openAsTheSessionEnds();
+    await press(() => {
+      for (const move of moves) move();
+    });
+    expect(await seenFor(500)).toEqual(["loading", "signin"]);
+  });
+
+  test("fails again at once as the page alone is refreshed, which asks no guard", async () => {
+    await openAsTheSessionEnds();
+    await press(() => client.router.refresh({ scope: "page" }));
+    expect(await seenFor(500)).toEqual(["loading", "failure"]);
+    expect(asked).toEqual(["room"]);
+  });
+
+  test("is never seen to fail where the guard sends them off at once", async () => {
+    session.isOn = false;
+    openAt("room", screensOf(kind));
+    expect((await seenFor(500)).filter(Boolean)).toEqual(["signin"]);
+    expect(asked.includes("room")).toBe(false);
+  });
+});
+
 describe("a layout that keeps, whose own read is refused", () => {
   const keptScreens = (): Screen[] => {
     const kept = { guard: guardOf("both"), load: () => read("layout") };
