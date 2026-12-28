@@ -42,19 +42,21 @@ export class WaitingRooms {
 const seen = { big: 0, small: 0 };
 const work: Record<WorkerRole, (looked: LookedStore, report: WorkerReport) => Promise<void>> = {
   reads: async ({ store }, report) => {
+    //? Another number at each turn: a read that found its index gone would go out without a look for the rest of the run.
+    const limit = 20 + (report.turns % 30);
     for (const [room, waiting] of Object.entries(WaitingRooms.waiting) as ["big" | "small", number][]) {
       const query = q.all({ room }, q.empty("parent"));
       const reads: Record<string, () => Promise<boolean>> = {
         "the newest": async () => {
-          const scores = (await store.find(query, { limit: 20 })).map((row) => Number(row.score));
+          const scores = (await store.find(query, { limit })).map((row) => Number(row.score));
           const first = scores[0] ?? -1;
           const isNewer = first >= seen[room];
           seen[room] = first;
-          return isNewer && scores.length === 20 && scores.every((score, idx) => score === first - idx);
+          return isNewer && scores.length === limit && scores.every((score, idx) => score === first - idx);
         },
         "the oldest": async () => {
-          const rows = await store.find(query, { limit: 20, sort: { createdAt: 1 } });
-          return rows.length === 20 && rows.every((row, idx) => row.score === Number(rows[0]?.score) + idx);
+          const rows = await store.find(query, { limit, sort: { createdAt: 1 } });
+          return rows.length === limit && rows.every((row, idx) => row.score === Number(rows[0]?.score) + idx);
         },
         "all of them": async () => new Set(await store.findIds(query)).size === waiting,
         "their number": async () => (await store.count(query)) === waiting,
