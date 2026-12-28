@@ -64,7 +64,7 @@ interface SubscribeOption {
   resync: Set<() => void>;
   /** The numbering of the frames the room delivered, while the server numbers them. */
   cursor: { epoch: string | null; seq: number | null };
-  /** Resubscribed after a drop or a budget refusal: the ack says whether what was missed came back. */
+  /** Refused, or resubscribed after a drop: the ack says whether what was missed came back. */
   recovering: boolean;
   refused: Set<(error: unknown) => void>;
   reads: Set<LiveRoomReads>;
@@ -76,6 +76,8 @@ interface SubscribeOption {
   retries: number;
   /** The last subscribe frame sent for the room; an error frame carrying another answers an earlier one. */
   token: number;
+  /** The socket that was asked for the room and has not accepted it, `null` too while a refusal's own wait runs. */
+  askedOf: WebSocket | null;
 }
 interface Listener {
   callback: (data: unknown) => void;
@@ -157,12 +159,17 @@ export class WsClient {
 
   /**
    * For clients holding the token in memory (native, cross-origin): the handshake carries only a same-origin cookie.
-   * `null` drops that cookie server-side and revokes the rooms it authorized.
+   * `null` drops that cookie server-side and revokes the rooms it authorized. With a token, an open socket asks again for
+   * the rooms not accepted yet, such as those refused for the token before.
    */
   setJwt(jwt: string | null) {
     if (this.#jwt === jwt) return;
     this.#jwt = jwt;
-    if (this.#ws?.readyState === WebSocket.OPEN) this.#sendAuth();
+    if (this.#ws?.readyState !== WebSocket.OPEN) return;
+    this.#sendAuth();
+    if (!jwt) return;
+    for (const room of this.#rooms.all())
+      if (room.askedOf === this.#ws) this.#sendSubscribe(room, true, { rejoin: room.joined });
   }
 
   #sendAuth() {
@@ -399,6 +406,7 @@ export class WsClient {
     if (ack.token !== undefined && ack.token !== option.token) return;
     option.retries = 0;
     option.joined = true;
+    option.askedOf = null;
     if (ack.cursor) {
       const { epoch, seq } = option.cursor;
       //? A frame that came before the room's first ack is numbered by the room just left, unless the ack replayed it.
@@ -576,6 +584,7 @@ export class WsClient {
         asked: 0,
         retries: 0,
         token: 0,
+        askedOf: null,
       };
       this.#rooms.add(roomSubscribe);
       this.logger.verbose(`Websocket subscribe pubsub for ${roomId}`);
@@ -613,7 +622,10 @@ export class WsClient {
     subscribe: boolean,
     { since, rejoin }: Pick<WebsocketReqData, "since" | "rejoin"> = {},
   ) {
-    if (subscribe) option.token = nextSubscribeToken();
+    if (subscribe) {
+      option.token = nextSubscribeToken();
+      option.askedOf = this.#ws;
+    }
     const asked = subscribe ? [...option.reads].map((reads) => reads.cursors() ?? []) : [];
     option.asked = asked.filter(({ length }) => length).length;
     const reads = asked.flat();
@@ -658,13 +670,15 @@ const refuseSubscribe = (
   error: unknown,
   resend: (option: SubscribeOption) => void,
 ) => {
-  const held = refusal.statusCode === 429 ? rooms.sentAs(refusal.token) : undefined;
+  const held = rooms.sentAs(refusal.token);
   if (!held) return;
+  held.recovering = true;
+  if (refusal.statusCode !== 429) return;
   const retryInMs = subscribeRetryDelayOf(refusal, held);
   if (retryInMs !== null) {
+    held.askedOf = null;
     setTimeout(() => {
       if (rooms.get(held.roomId) !== held || held.token !== refusal.token) return;
-      held.recovering = true;
       resend(held);
     }, retryInMs).unref?.();
     return;

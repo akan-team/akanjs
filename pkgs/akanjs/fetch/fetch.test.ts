@@ -4543,6 +4543,170 @@ describe("WsClient", () => {
     client.destroy();
   });
 
+  describe("a new token on an open socket", () => {
+    const heard = { resyncs: [] as string[], refused: [] as string[], errors: 0 };
+    const join = (client: WsClient, room: string) =>
+      client.subscribe({
+        key: "commandOfPc",
+        data: [room],
+        handleEvent: () => undefined,
+        handleResync: () => heard.resyncs.push(room),
+        handleRefused: () => heard.refused.push(room),
+      });
+    const openWith = (...rooms: string[]) => {
+      Object.assign(heard, { resyncs: [], refused: [], errors: 0 });
+      setFakeWebSocket();
+      const client = new WsClient("ws://example/ws").configure({
+        onError: () => {
+          heard.errors += 1;
+        },
+      });
+      client.logger.warn = (() => undefined) as typeof client.logger.warn;
+      client.setJwt("ended");
+      for (const room of rooms) join(client, room);
+      client.connect();
+      const ws = FakeWebSocket.instances[0];
+      ws.open();
+      return { client, ws };
+    };
+    const reopen = (client: WsClient) => {
+      client.connect({ fresh: true });
+      const ws = FakeWebSocket.instances.at(-1) as FakeWebSocket;
+      ws.open();
+      return ws;
+    };
+    const accept = (ws: FakeWebSocket, room: string, token = subscribeTokenOf(ws, [room])) => {
+      const roomId = `commandOfPc-${room}`;
+      ws.receive({ type: "sub", roomId, requestRoomId: roomId, subscribe: true, token });
+    };
+    const refuse = (ws: FakeWebSocket, room: string, option: object = {}) =>
+      ws.receive({
+        error: "Access denied by guard: Device",
+        statusCode: 403,
+        key: "commandOfPc",
+        requestRoomId: `commandOfPc-${room}`,
+        token: subscribeTokenOf(ws, [room]),
+        ...option,
+      });
+    const sentBy = (ws: FakeWebSocket, act: () => void) => {
+      const before = ws.sent.length;
+      act();
+      return ws.sent.slice(before).map((frame) => {
+        const { key, data } = JSON.parse(frame) as { key: string; data: unknown[] };
+        return `${key} ${data[0]}`;
+      });
+    };
+
+    test("asks again, behind it, for every room not accepted, and has a room that was live read what it missed", () => {
+      const { client, ws: first } = openWith("live", "refused", "unanswered");
+      for (const room of ["live", "refused", "unanswered"]) accept(first, room);
+      const ws = reopen(client);
+      accept(ws, "live");
+      refuse(ws, "refused");
+      expect(heard).toEqual({ resyncs: ["live"], refused: [], errors: 1 });
+
+      expect(sentBy(ws, () => client.setJwt("renewed"))).toEqual([
+        "__auth renewed",
+        "commandOfPc refused",
+        "commandOfPc unanswered",
+      ]);
+      for (const room of ["refused", "unanswered"]) accept(ws, room);
+      expect(heard.resyncs).toEqual(["live", "refused", "unanswered"]);
+      expect(sentBy(ws, () => client.setJwt("renewed once more"))).toEqual(["__auth renewed once more"]);
+      client.destroy();
+    });
+
+    test("a room refused from the start reads what was published before it was accepted", () => {
+      const { client, ws } = openWith("refused", "unanswered");
+      refuse(ws, "refused");
+      client.setJwt("renewed");
+      for (const room of ["refused", "unanswered"]) accept(ws, room);
+      expect(heard.resyncs).toEqual(["refused"]);
+      client.destroy();
+    });
+
+    test("asks for nothing when the token is taken away or is the one it has", () => {
+      const { client, ws } = openWith("refused");
+      refuse(ws, "refused");
+      expect(sentBy(ws, () => client.setJwt("ended"))).toEqual([]);
+      expect(sentBy(ws, () => client.setJwt(null))).toEqual(["__auth null"]);
+      expect(sentBy(ws, () => client.setJwt(""))).toEqual(["__auth "]);
+      expect(sentBy(ws, () => client.setJwt("renewed"))).toEqual(["__auth renewed", "commandOfPc refused"]);
+      client.destroy();
+    });
+
+    test("asks once for each token, though it is refused as well and the answers to the frames before come late", () => {
+      const { client, ws } = openWith("refused");
+      const first = subscribeTokenOf(ws, ["refused"]);
+      client.setJwt("ended too");
+      const second = subscribeTokenOf(ws, ["refused"]);
+      expect(sentBy(ws, () => refuse(ws, "refused", { token: first }))).toEqual([]);
+      expect(sentBy(ws, () => refuse(ws, "refused", { token: second }))).toEqual([]);
+      expect(sentBy(ws, () => client.setJwt("renewed"))).toEqual(["__auth renewed", "commandOfPc refused"]);
+      accept(ws, "refused");
+      refuse(ws, "refused", { token: second });
+      expect(heard).toEqual({ resyncs: ["refused"], refused: [], errors: 3 });
+      expect(sentBy(ws, () => client.setJwt("renewed once more"))).toEqual(["__auth renewed once more"]);
+      client.destroy();
+    });
+
+    test("leaves a room refused for a budget to its own wait, which then asks once", () => {
+      const { client, ws } = openWith("busy", "full");
+      const waits: (() => void)[] = [];
+      const timeout = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void) => {
+        waits.push(run);
+        return { unref: () => undefined };
+      }) as never);
+      try {
+        const busy = { error: "base.error.tooManyRequests", statusCode: 429, data: { seconds: 3 } };
+        refuse(ws, "busy", busy);
+        refuse(ws, "full", { code: "liveRoomLimit", statusCode: 429, data: { limit: 1, per: "socket" } });
+        expect(heard.refused).toEqual(["full"]);
+        expect(sentBy(ws, () => client.setJwt("renewed"))).toEqual(["__auth renewed"]);
+        expect(sentBy(ws, () => waits[0]?.())).toEqual(["commandOfPc busy"]);
+
+        refuse(ws, "busy", busy);
+        ws.close();
+        client.connect();
+        const next = FakeWebSocket.instances.at(-1) as FakeWebSocket;
+        next.open();
+        refuse(next, "busy");
+        expect(sentBy(next, () => client.setJwt("renewed once more"))).toEqual([
+          "__auth renewed once more",
+          "commandOfPc busy",
+        ]);
+        for (const wait of waits) expect(sentBy(next, wait)).toEqual([]);
+      } finally {
+        timeout.mockRestore();
+        client.destroy();
+      }
+    });
+
+    test("a token set while the socket is away or opening is sent once, ahead of each room's one subscribe", () => {
+      const { client, ws: first } = openWith("refused");
+      refuse(first, "refused");
+      client.connect({ fresh: true });
+      const ws = FakeWebSocket.instances[1];
+      expect(sentBy(ws, () => client.setJwt("renewed"))).toEqual([]);
+      expect(sentBy(ws, () => ws.open())).toEqual(["__auth renewed", "commandOfPc refused"]);
+
+      refuse(ws, "refused");
+      client.configure({ onStateChange: (state) => state === "open" && client.setJwt("set by the hook") });
+      client.connect({ fresh: true });
+      const hooked = FakeWebSocket.instances[2];
+      expect(sentBy(hooked, () => hooked.open()).filter((frame) => frame.endsWith("refused"))).toHaveLength(1);
+      client.destroy();
+    });
+
+    test("a server of 4.0.0, whose answers name no subscribe, is not asked again for what it accepted", () => {
+      const { client, ws } = openWith("live", "refused");
+      ws.receive({ type: "sub", roomId: "commandOfPc-live", requestRoomId: "commandOfPc-live", subscribe: true });
+      refuse(ws, "refused");
+      expect(sentBy(ws, () => client.setJwt("renewed"))).toEqual(["__auth renewed", "commandOfPc refused"]);
+      client.destroy();
+    });
+  });
+
   test("a server-side client sends its headers and its token with the upgrade", () => {
     setFakeWebSocket();
     const client = new WsClient("wss://cloud.example/ws").configure({ headers: { "x-edge-version": "3" } });
