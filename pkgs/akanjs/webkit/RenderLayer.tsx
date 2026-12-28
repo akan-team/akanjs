@@ -38,6 +38,7 @@ import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { RenderFailure } from "./RenderFailure";
+import { RouteRun } from "./RouteRun";
 import { askerOfNow, staysDrawn } from "./staysDrawn";
 import { useFetch } from "./useFetch";
 import { usePageActivity } from "./usePageActivity";
@@ -396,7 +397,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     if (!isThenable(drawn)) return drawn;
     return (drawn as Promise<ReactNode>).then(
       (node) => {
-        if (isDrawing(node) || router.redirectCount() === redirectsBefore) return node;
+        if (isDrawing(node) || !RouteRun.hasRedirectedSince(redirectsBefore)) return node;
         settleDecided();
         return new Promise<ReactNode>(() => {});
       },
@@ -465,14 +466,14 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
         run.refusedAt = refusedAt;
         run.admittedKey = admittedKey;
         run.isEmptied = !!refusedAt || hasLeft;
-        run.redirected = run.isEmptied || router.redirectCount() !== redirectsBefore;
+        run.redirected = run.isEmptied || RouteRun.hasRedirectedSince(redirectsBefore);
         settleDecided();
       },
       (error: unknown) => {
         settleDecided();
         run.leavesDrawn = hasBroken ? staysDrawn(error, run.standing?.asker) : isUnreachable(error);
         logFailure(layer, run, error);
-        if (!input.location && router.redirectCount() !== redirectsBefore) return;
+        if (!input.location && RouteRun.hasRedirectedSince(redirectsBefore)) return;
         run.failure = { error };
         run.onFailure?.();
       },

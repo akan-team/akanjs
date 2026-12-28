@@ -1,4 +1,4 @@
-import type { RouteOptions, RouterInstance } from "akanjs/client";
+import { type RouteOptions, router, type RouterInstance } from "akanjs/client";
 import { isThenable, Logger } from "akanjs/common";
 import { RedirectCircle } from "../client/redirectCircle";
 import { VisitorMove } from "../client/visitorMove";
@@ -10,6 +10,8 @@ interface RouteRunOption {
   isInFront: () => boolean;
   /** The heads of a page, asked beside its render: a move that may be the render's own is not laid at their door. */
   isAside?: boolean;
+  /** A guard asked behind the failure a page shows: once that is gone, its redirect is laid at no other door. */
+  isBehind?: boolean;
 }
 
 //? A guard that goes on after its redirect is taken for the caller of the next one nobody can be named for this long.
@@ -28,6 +30,8 @@ export class RouteRun {
   static readonly #undecided = new Set<{ running: Set<RouteRun>; ended: RouteRun[]; decided: Promise<void> }>();
   static #calling: RouteRun | null = null;
   static readonly #askers = new WeakMap<RouteOptions, string>();
+  /** The router's count at each redirect dropped so: a render in front does not take it for one of its own. */
+  static readonly #droppedBehind: number[] = [];
 
   /** What a CSR app's router instance hands the router, which waits a task before it hands a `replace` over. */
   static readonly routerHooks: Required<Pick<RouterInstance, "noteMove" | "makeRedirect" | "laysUnder">> = {
@@ -48,22 +52,30 @@ export class RouteRun {
     return options && RouteRun.#askers.get(options);
   }
 
+  /** Whether a render that began at that count of redirects may have asked for one itself. */
+  static hasRedirectedSince(redirects: number): boolean {
+    const dropped = RouteRun.#droppedBehind.filter((at) => at > redirects).length;
+    return router.redirectCount() - dropped !== redirects;
+  }
+
   #mayHaveMoved = false;
   /** Settles with `hasSentOn`, and never for a run that lets the visitor stay. */
   readonly sentOn: Promise<void>;
   readonly entryId: string | undefined;
   readonly #isInFront: () => boolean;
   readonly #isAside: boolean;
+  readonly #isBehind: boolean;
   #noteSentOn: () => void = () => undefined;
   #hasSentOn = false;
   #redirectedAt: number | null = null;
   #isCounted = false;
   #isUnderWay = false;
 
-  constructor({ entryId, isInFront, isAside = false }: RouteRunOption) {
+  constructor({ entryId, isInFront, isAside = false, isBehind = false }: RouteRunOption) {
     this.entryId = entryId;
     this.#isInFront = isInFront;
     this.#isAside = isAside;
+    this.#isBehind = isBehind;
     this.sentOn = new Promise((resolve) => (this.#noteSentOn = resolve));
   }
 
@@ -137,7 +149,14 @@ export class RouteRun {
       make(undefined);
       return;
     }
+    const at = router.redirectCount();
     RouteRun.#lay((likely, others) => {
+      if (likely.length && likely.every((run) => run.#isBehind && !run.#isInFront())) {
+        for (const run of likely) run.#sendOn();
+        RouteRun.#droppedBehind.push(at);
+        onDropped();
+        return;
+      }
       const now = Date.now();
       const isFree = (run: RouteRun) => run.#redirectedAt === null && run.#isInFront();
       const isMade = likely.length

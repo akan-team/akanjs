@@ -67,6 +67,12 @@ const seenFor = async (ms: number) => {
   return seen;
 };
 
+const seenUntilFailed = async () => {
+  const seen: string[] = [];
+  while (seen.at(-1) !== "failure" && seen.length < 40) seen.push(...(await seenFor(5)));
+  return [...new Set(seen)];
+};
+
 const press = async (move: () => void) => await act(async () => move());
 const pressRetry = async () =>
   await press(() => document.querySelector<HTMLButtonElement>('[role="alert"] button')?.click());
@@ -115,9 +121,7 @@ describe.each(kinds)("a page behind the guard of a %s, opened as the one before 
     session.refusesReads = true;
     await refreshOnTheWay();
     asked = [];
-    const seen: string[] = [];
-    while (seen.at(-1) !== "failure" && seen.length < 20) seen.push(...(await seenFor(5)));
-    expect([...new Set(seen)]).toEqual(["hall", "failure"]);
+    expect(await seenUntilFailed()).toEqual(["hall", "failure"]);
     Object.assign(session, change);
   };
 
@@ -151,6 +155,16 @@ describe.each(kinds)("a page behind the guard of a %s, opened as the one before 
     session.refusesReads = false;
     await pressRetry();
     expect((await seenFor(200)).at(-1)).toBe("room");
+  });
+
+  test("is read once for a refresh, though a guard asked behind it refuses meanwhile", async () => {
+    await failBefore({ isOn: false });
+    await seenFor(35);
+    Object.assign(session, isAnswering);
+    await press(() => client.router.refresh());
+    asked = [];
+    expect((await seenFor(130)).at(-1)).toBe("room");
+    expect(guardsAsked()).toEqual([]);
   });
 
   test("sends nobody on who has left it before its guard answers", async () => {
@@ -187,6 +201,103 @@ test.each([
     expect(await seenFor(500)).toEqual(["hall", "failure", "signin"]);
   },
 );
+
+describe("a guard asked behind a page that failed refuses once the visitor has left it", () => {
+  const room = (more: Partial<Screen> = {}): Screen => ({
+    segment: "room",
+    guard: guardOf("room"),
+    draw: async () => {
+      await read("room");
+      return <main>room</main>;
+    },
+    ...more,
+  });
+  const failRoom = async (screens: Screen[], refreshedAfter = 100) => {
+    await openAt("hall", [...screens, { segment: "signin" }]);
+    session.refusesReads = true;
+    await press(() => client.router.push("/room"));
+    await seenFor(refreshedAfter);
+    session.isOn = false;
+    await press(() => client.router.refresh());
+    expect((await seenUntilFailed()).at(-1)).toBe("failure");
+  };
+  /** The guard has looked at the session, and refuses 45 ms after the visitor has gone on. */
+  const goOnToAttic = async (attic: Partial<Screen>) => {
+    await failRoom([{ segment: "hall" }, room(), { segment: "attic", ...attic }]);
+    await seenFor(35);
+    Object.assign(session, isAnswering);
+    asked = [];
+    await press(() => client.router.push("/attic"));
+  };
+
+  test("and the guard of the page they went on to is asked once", async () => {
+    const draw = async () => {
+      await read("attic", 20);
+      return <main>attic</main>;
+    };
+    await goOnToAttic({ guard: guardOf("attic"), draw });
+    expect((await seenFor(130)).at(-1)).toBe("attic");
+    expect(asked).toEqual(["guard of attic", "attic"]);
+  });
+
+  test("and the page they went on to is read once, under a layout slower than it", async () => {
+    const draw = async () => {
+      await read("attic", 100);
+      return <main>attic</main>;
+    };
+    await goOnToAttic({ layout: () => after(200), draw });
+    expect((await seenFor(210)).at(-1)).toBe("attic");
+    expect(asked).toEqual(["attic"]);
+  });
+
+  test("and it is asked no more as they slide back", async () => {
+    const guard = async () => {
+      asked.push("guard of room");
+      const { isOn } = session;
+      await after(10);
+      if (!isOn) client.router.redirect("/signin");
+    };
+    await failRoom([{ segment: "hall", config: slide }, room({ config: slide, guard })], 25);
+    asked = [];
+    await press(() => void client.router.back());
+    expect((await seenFor(600)).at(-1)).toBe("hall");
+    expect(asked).toEqual([]);
+  });
+});
+
+describe("a page that failed as the server was out of reach comes back by itself", () => {
+  const unreachable = "base.error.serverUnreachable";
+  const answers = {
+    "never answers": () => new Promise<void>(() => undefined),
+    "takes a request that failed for signed out": () => client.router.redirect("/signin"),
+    "leads round to the page itself": () => client.router.redirect("/room"),
+  };
+  test.each(Object.entries(answers))("under a guard that %s", async (_, answer) => {
+    let isDown = false;
+    const guard = async () => {
+      asked.push("guard of room");
+      await after(20);
+      if (isDown) await answer();
+    };
+    const draw = async () => {
+      await after(20);
+      if (isDown) throw Object.assign(new Error(unreachable), { error: unreachable });
+      return <main>room</main>;
+    };
+    await openAt("hall", [{ segment: "hall" }, { segment: "room", guard, draw }, { segment: "signin" }]);
+    await press(() => client.router.push("/room"));
+    await seenFor(25);
+    isDown = true;
+    await press(() => client.router.refresh());
+    expect((await seenUntilFailed()).at(-1)).toBe("failure");
+    for (let seconds = 0; seconds < 180; seconds++) await elapse(1000);
+    expect(onScreen()).toBe("failure");
+    expect(guardsAsked().length).toBe(1);
+    isDown = false;
+    await press(() => window.dispatchEvent(new Event("online")));
+    expect((await seenFor(100)).at(-1)).toBe("room");
+  });
+});
 
 describe("the guard of a page that shows it failed is not asked", () => {
   const room: Screen = {
@@ -290,7 +401,7 @@ describe("a page whose read has failed", () => {
     await press(() => client.router.push("/room"));
     await seenFor(5);
     await press(() => client.router.refresh());
-    await seenFor(110);
+    await seenFor(130);
     await press(() => client.router.refresh());
     await seenFor(45);
     session.isOn = false;

@@ -1,4 +1,5 @@
 import type { Location, PageActivity } from "akanjs/client";
+import { isUnreachable } from "akanjs/common";
 import { useEffect, useState } from "react";
 import { AppRestart } from "./AppRestart";
 import { CsrGoneScript } from "./CsrGoneScript";
@@ -55,7 +56,8 @@ export const useShownFailure = (
   useEffect(() => {
     if (!shown || !isInFront) return;
     CsrPageErrors.shown(shown.error);
-    return guarded ? CsrGuards.askBehind(guarded) : undefined;
+    //? The layer reads again by itself as the line returns, and a guard may take a request that failed for signed out.
+    return guarded && !isUnreachable(shown.error) ? CsrGuards.askBehind(guarded) : undefined;
   }, [shown, isInFront]);
   return shown ? { error: shown.error, onRestart: isTold && told?.needsRestart ? AppRestart.now : undefined } : null;
 };

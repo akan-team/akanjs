@@ -132,24 +132,25 @@ export class CsrGuards {
 
   /**
    * Asks the guards of a page that shows it failed, if a refresh has come since they were asked: that one asked those of
-   * the page left meanwhile, whose redirect was dropped with it. Nothing but a move they make comes of it, and none once
-   * the call it returns has been made, as that failure is no longer what the visitor sees.
+   * the page left meanwhile, whose redirect was dropped with it. Nothing but a move they make comes of it, and once the
+   * call it returns has been made, as that failure is no longer what the visitor sees, no redirect either.
    */
   static askBehind(location: GuardedLocation): (() => void) | undefined {
     const verdict = CsrGuards.#admitted.get(CsrGuards.keyOf(location));
     if (!verdict || verdict.server !== CsrServer.active) return;
     const refreshes = CsrGuards.#refreshes;
     if (verdict.refreshes === refreshes) return;
-    let isStanding = true;
-    void CsrGuards.#run(location, () => isStanding)
-      .catch((error: unknown) =>
-        Logger.warn(`the guards of ${location.pathRoute.path} failed behind its notice: ${String(error)}`),
-      )
-      .then(() => {
-        if (isStanding) verdict.refreshes = refreshes;
+    let isShown = true;
+    void CsrGuards.#run(location, () => isShown)
+      .catch((error: unknown) => {
+        Logger.warn(`the guards of ${location.pathRoute.path} failed behind its notice: ${String(error)}`);
+        return true;
+      })
+      .then((isAnswered) => {
+        if (isAnswered && isShown) verdict.refreshes = refreshes;
       });
     return () => {
-      isStanding = false;
+      isShown = false;
     };
   }
 
@@ -185,15 +186,16 @@ export class CsrGuards {
     return { params, searchParams, path };
   }
 
-  static async #run(asked: GuardedLocation, isStanding = () => true): Promise<boolean> {
+  static async #run(asked: GuardedLocation, isShownBehind?: () => boolean): Promise<boolean> {
     let location = asked;
     const { pathRoute } = location;
     const guards = CsrGuards.#rendersOf(pathRoute).flatMap((render) => render?.guard ?? []);
     for (let at = 0; at < guards.length;) {
       const props = CsrGuards.#propsOf(location);
       if (RedirectCircle.ends()) throw CsrGuards.circleAt(props.path ?? pathRoute.path);
-      const { end, failure, answeredOn } = await CsrGuards.#ask(guards[at], props, location, isStanding);
-      const now = end === "left" || !isStanding() ? null : CsrGuards.#standing(location);
+      const { end, failure, answeredOn } = await CsrGuards.#ask(guards[at], props, location, isShownBehind);
+      if (isShownBehind && (end !== "here" || !isShownBehind())) return false;
+      const now = end === "left" ? null : CsrGuards.#standing(location);
       if (!now) return false;
       location = now;
       //? The app changed its server once the guard had answered, not the guard as it ran.
@@ -228,9 +230,10 @@ export class CsrGuards {
     guard: RouteGuard,
     props: Parameters<RouteGuard>[0],
     location: GuardedLocation,
-    isStanding: () => boolean,
+    isShownBehind?: () => boolean,
   ) {
-    const run = CsrDeparture.runOf(location.entryId, false, isStanding);
+    const { entryId } = location;
+    const run = isShownBehind ? CsrDeparture.runBehind(entryId, isShownBehind) : CsrDeparture.runOf(entryId);
     let answeredOn: string | null | undefined;
     const answered = run.call(async () => {
       try {
