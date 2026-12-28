@@ -59,6 +59,7 @@ describe("a room's arguments, over a real socket", () => {
     fetch.instance.connect();
     return {
       ws,
+      fetch,
       close: () => fetch.instance.disconnect(),
       open: async (key: string, args: unknown[]) => {
         const seen: unknown[] = [];
@@ -98,6 +99,7 @@ describe("a room's arguments, over a real socket", () => {
   afterEach(() => {
     page.close();
     RoomArgHeld.withdrawn.clear();
+    RoomArgHeld.isAway = false;
   });
 
   const subscribeOf = (key: string) => `subscribe${key[0]?.toUpperCase()}${key.slice(1)}`;
@@ -181,6 +183,40 @@ describe("a room's arguments, over a real socket", () => {
     await until(() => blue.seen.length > 0);
     expect([red.seen, blue.seen]).toEqual([[], ["for blue"]]);
   });
+
+  test.each([
+    ["a pubsub room", "subscribeRoomOf", async (tag: string) => await publish("roomOf", [{ tag }], tag)],
+    [
+      "a live list",
+      "subscribeRoomArgLiveMatching",
+      async (tag: string) => await server.getService<RoomArgService>("roomArg").createRoomArg({ ...row, tag }),
+    ],
+  ])(
+    "%s that failed while the database was away reads what it missed, and is told what follows",
+    async (_, key, write) => {
+      const failures: unknown[] = [];
+      page.ws.configure({ onError: (error) => failures.push(error) });
+      const tag = `failed ${key}`;
+      const list = { seen: [] as unknown[], resyncs: 0 };
+      RoomArgHeld.isAway = true;
+      page.fetch[key]?.({ tag }, (event: unknown) => list.seen.push(event), {
+        onResync: () => {
+          list.resyncs += 1;
+        },
+      });
+      await until(() => failures.length > 0);
+      expect(failures).toMatchObject([{ statusCode: 500 }]);
+      await write(tag);
+      RoomArgHeld.isAway = false;
+      await until(() => list.resyncs > 0);
+      expect(list.seen).toEqual([]);
+
+      await write(tag);
+      await until(() => list.seen.length > 0);
+      expect(list).toMatchObject({ seen: [expect.anything()], resyncs: 1 });
+      expect(failures).toHaveLength(1);
+    },
+  );
 
   test("after a lost connection each room is told what follows in its own", async () => {
     page.ws.configure({ reconnect: { min: 1, jitter: 0 } });
