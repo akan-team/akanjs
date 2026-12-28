@@ -18,7 +18,7 @@ import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie }
 import { readPageCookies, writePageCookie } from "../common/pageStorage";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import type { GrowingPause } from "../fetch/client/growingPause";
-import { waitingJwt } from "./clientRuntime";
+import { isClientRuntimeRegistered, waitingJwt } from "./clientRuntime";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
 import { documentsDatabase, signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
@@ -373,11 +373,13 @@ export interface FollowingSocket extends GrowingPause {
 /** Follows the account of the origin's other tabs; `onMoved` runs once `fetch` and the socket act for the new one. */
 export const followTabAccount = (onMoved: () => void): (() => void) => {
   const socket: FollowingSocket = { claims: getSessionClaims(), pauseMs: 0, until: 0 };
-  fetch.ws?.configure?.({
-    onHandshake: () => {
-      socket.claims = getSessionClaims();
-    },
-  });
+  //? A CSR page can boot before its app client registers, and is sent no session cookie to note.
+  if (isClientRuntimeRegistered())
+    fetch.ws?.configure?.({
+      onHandshake: () => {
+        socket.claims = getSessionClaims();
+      },
+    });
   //? Loaded when a tab first tells: most pages close without one.
   const adopt = () =>
     void import("./tabAccount")

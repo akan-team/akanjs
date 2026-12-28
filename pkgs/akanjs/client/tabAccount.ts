@@ -32,15 +32,17 @@ export const adoptTabAccount = async (
 ): Promise<boolean> => {
   const before = accountOf(actingToken);
   const claims = getSessionClaims();
-  if (!fetch.ws?.awaitsRooms) Object.assign(socket, { pauseMs: 0, until: 0 });
-  const waitMs = socket.until - performance.now();
-  if (waitMs > 0 && claims && accountOf(claims) === before) {
-    //? A token sent meanwhile stays too: the server would take back the rooms of a socket that is to stay open.
-    socket.later ??= setTimeout(() => {
-      socket.later = undefined;
-      adoptLater();
-    }, waitMs);
-    return false;
+  if (claims && accountOf(claims) === before) {
+    if (!fetch.ws?.awaitsRooms) Object.assign(socket, { pauseMs: 0, until: 0 });
+    const waitMs = socket.until - performance.now();
+    if (waitMs > 0) {
+      //? A token sent meanwhile stays too: the server would take back the rooms of a socket that is to stay open.
+      socket.later ??= setTimeout(() => {
+        socket.later = undefined;
+        adoptLater();
+      }, waitMs);
+      return false;
+    }
   }
   const wasSentToken = !!sentAuthToken();
   try {
