@@ -62,6 +62,12 @@ const screensOf = (kind: GuardKind, config: Screen["config"] = { previousPageSta
   ];
 };
 
+/** The same behind a hall anyone may see, whose refresh sends nobody off. */
+const underOpenHall = (kind: GuardKind, config?: Screen["config"]): Screen[] => [
+  { segment: "hall" },
+  ...screensOf(kind, config).slice(1),
+];
+
 /** A layout that keeps holds the pages behind the one in front as well. */
 const onScreen = () => {
   const page = document.querySelector('[id^="pageContainer-"][data-page-type="current"]')?.cloneNode(true) as Element;
@@ -82,9 +88,9 @@ const seenFor = async (ms: number) => {
 
 const press = async (move: () => void) => await act(async () => move());
 
-const openHall = async (screens: Screen[]) => {
+const openAt = (segment: string, screens: Screen[]) => {
   const { csrContext } = client;
-  mountFrame("/en/hall", screens, {
+  mountFrame(`/en/${segment}`, screens, {
     draws: (values) => (
       <csrContext.Provider value={values}>
         <CSR.Wrapper appName="csrvaluestest" lang="en">
@@ -93,6 +99,10 @@ const openHall = async (screens: Screen[]) => {
       </csrContext.Provider>
     ),
   });
+};
+
+const openHall = async (screens: Screen[]) => {
+  openAt("hall", screens);
   await seenFor(200);
   expect(onScreen()).toBe("hall");
   asked = [];
@@ -106,8 +116,8 @@ const refreshOnTheWay = async () => {
   await elapse(justBeforeItReads);
   await press(() => client.router.refresh());
 };
-const pressRetry = async () =>
-  await press(() => document.querySelector<HTMLButtonElement>('[role="alert"] button')?.click());
+const retry = () => document.querySelector<HTMLButtonElement>('[role="alert"] button')?.click();
+const pressRetry = async () => await press(retry);
 
 describe.each(kinds)("the guard of a %s", (kind) => {
   test("sends a visitor on their way to a page off before they see it fail", async () => {
@@ -149,11 +159,11 @@ describe.each(kinds)("the guard of a %s", (kind) => {
   });
 
   test("never answers, and they are told so as on a first opening", async () => {
-    await openHall(screensOf(kind, { previousPageStays: 0 }));
+    await openHall(screensOf(kind, { previousPageStays: 150 }));
     session.refusesReads = true;
     setTimeout(() => (session.endsWith = () => new Promise(() => undefined)), justBeforeItReads);
     await refreshOnTheWay();
-    expect(await seenFor(1000)).toEqual([""]);
+    expect(await seenFor(1000)).toEqual(["hall", ""]);
     await elapse(60_000);
     expect(onScreen()).toBe("failure");
     session = { ...isAnswering };
@@ -187,6 +197,29 @@ describe.each(kinds)("the guard of a %s", (kind) => {
     await elapse(40);
     await press(() => client.router.refresh());
     expect(await seenFor(500)).toEqual(["hall", "signin"]);
+  });
+
+  test("is asked once more as the session ends after it looked and a second refresh follows", async () => {
+    await openHall(underOpenHall(kind));
+    session.refusesReads = true;
+    await refreshOnTheWay();
+    await seenFor(65);
+    session.isOn = false;
+    await press(() => client.router.refresh());
+    expect(await seenFor(500)).toEqual(["hall", "signin"]);
+  });
+
+  test("is asked once more as well when that refresh is of the page itself, on screen by now", async () => {
+    await openHall(underOpenHall(kind, { previousPageStays: 50 }));
+    session.refusesReads = true;
+    await press(() => client.router.push("/room"));
+    await elapse(40);
+    await press(() => client.router.refresh());
+    await seenFor(100);
+    expect(onScreen()).toBe("");
+    session.isOn = false;
+    await press(() => client.router.refresh());
+    expect(await seenFor(500)).toEqual(["", "signin"]);
   });
 
   test("is heard on the page the visitor went back to meanwhile", async () => {
@@ -223,5 +256,98 @@ describe("a layout that keeps, whose own read is refused", () => {
     session.isOn = false;
     await press(() => client.router.push("/attic"));
     expect(await seenFor(500)).toEqual(["room", "signin"]);
+  });
+});
+
+describe("a page the visitor has seen, long after another was refreshed over it", () => {
+  const openListAgain = async () => {
+    const list: Screen = {
+      segment: "hall",
+      search: "q",
+      layoutGuard: guardOf("hall"),
+      draw: (async ({ q = "" }: { q?: string }) => {
+        await read("hall");
+        return <main>{`hall${q}`}</main>;
+      }) as never,
+    };
+    await openHall([list, { segment: "room", guard: guardOf("room") }]);
+    await press(() => client.router.push("/room"));
+    await seenFor(300);
+    await press(() => client.router.refresh());
+    await seenFor(300);
+    await press(() => client.router.back());
+    await elapse(30_000);
+    expect(onScreen()).toBe("hall");
+    session.refusesReads = true;
+    asked = [];
+  };
+
+  test("stays as it was drawn as it alone is refreshed and the server is down", async () => {
+    await openListAgain();
+    session.endsWith = () => Promise.reject(new Error("the guard broke"));
+    await press(() => client.router.refresh({ scope: "page" }));
+    expect(await seenFor(500)).toEqual(["hall"]);
+    expect(asked).toEqual(["hall"]);
+  });
+
+  test("shows at once that its next query failed, and again as it is retried, whatever its guard does", async () => {
+    await openListAgain();
+    session.endsWith = () => new Promise(() => undefined);
+    await press(() => client.router.replace("/hall?q=2"));
+    expect(await seenFor(50)).toEqual(["hall", "failure"]);
+    await pressRetry();
+    expect((await seenFor(50)).at(-1)).toBe("failure");
+    expect(asked).toEqual(["hall", "hall"]);
+  });
+});
+
+describe("a guard is asked only so often", () => {
+  test("not at all for a read of an address the visitor has left", async () => {
+    const seen: string[] = [];
+    const hall: Screen = {
+      segment: "hall",
+      search: "code",
+      guard: (async ({ code = "" }: { code?: string }) => {
+        if (code && seen.includes(code)) client.router.redirect("/signin");
+        seen.push(code);
+      }) as never,
+      draw: (async ({ code }: { code?: string }) => {
+        await after(code ? 60 : 20);
+        if (code) throw new Error("the code is spent");
+        return <main>hall</main>;
+      }) as never,
+    };
+    await openHall([hall, { segment: "signin" }]);
+    await press(() => client.router.replace("/hall?code=once"));
+    await elapse(30);
+    await press(() => client.router.replace("/hall"));
+    expect(await seenFor(300)).toEqual(["hall"]);
+    expect(seen).toEqual(["", "once", ""]);
+  });
+
+  test("where it asks for a refresh itself each time it runs", async () => {
+    const guard = async () => {
+      asked.push("guard");
+      await after(20);
+      client.router.refresh();
+      await after(5);
+    };
+    await openHall([{ segment: "hall" }, { segment: "room", guard, draw: () => read("room") as never }]);
+    session.refusesReads = true;
+    await press(() => client.router.push("/room"));
+    expect((await seenFor(3000)).at(-1)).toBe("failure");
+    expect(asked).toEqual(["guard", "room", "guard", "guard"]);
+  });
+
+  test("where a read that fails asks for a refresh each time", async () => {
+    const draw = async () => {
+      setTimeout(() => client.router.refresh(), 25);
+      return (await read("room")) as never;
+    };
+    await openHall([{ segment: "hall" }, { segment: "room", guard: guardOf("room"), draw }]);
+    session.refusesReads = true;
+    await press(() => client.router.push("/room"));
+    await seenFor(3000);
+    expect(asked.length).toBeLessThan(6);
   });
 });

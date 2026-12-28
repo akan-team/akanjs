@@ -1,5 +1,7 @@
 import type { Location } from "akanjs/client";
 import { CsrGuards } from "./CsrGuards";
+import { CsrPageReadiness } from "./csrPageReadiness";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 export type CsrRefreshScope = "all" | "page";
 
@@ -21,8 +23,11 @@ export class CsrRefresh {
   static request(location: Location, scope: CsrRefreshScope = "all") {
     //? A page asked to draw again alone keeps its guards' verdict: they read the session, which the page's data leaves be.
     if (scope === "all") {
-      if (CsrGuards.declared(location)) CsrGuards.expire(location);
-      CsrGuards.outdate();
+      const targetId = CsrPendingNavigation.targetId();
+      CsrGuards.refresh(
+        location,
+        (entryId) => entryId !== location.entryId && (entryId === targetId || !CsrPageReadiness.isDrawn(entryId)),
+      );
     }
     CsrRefresh.#request = { epoch: CsrRefresh.#request.epoch + 1, locationId: CsrRefresh.idOf(location), scope };
     for (const listener of CsrRefresh.#listeners) listener();

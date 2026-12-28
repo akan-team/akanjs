@@ -31,8 +31,10 @@ export class CsrGuards {
   static readonly #holds = new Map<string, number>();
   //? Keys whose last layer let go while their run was in flight: the run forgets itself as it settles.
   static readonly #released = new Set<string>();
-  //? Keys whose verdict was asked for before the last refresh.
-  static readonly #outdated = new Set<string>();
+  //? Keys let in before a refresh for a page the visitor has not seen since: whether its guards are due to be asked
+  //? again, and how often they were. A guard may ask for a refresh itself each time it runs, hence the limit.
+  static readonly #outdated = new Map<string, { isDue: boolean; times: number }>();
+  static readonly #asksAgainLimit = 2;
   static readonly #keptRuns = 64;
   //? The account each key's guards last let in, past the verdict itself. A page under the one in front draws on this: its
   //? guards cannot be asked there, since nothing tells a move they make from one the visitor makes meanwhile.
@@ -129,31 +131,50 @@ export class CsrGuards {
   }
 
   /**
-   * A refresh asks the guards of the page on screen again. A page on its way there goes on as its own guards let it in,
-   * and they are asked again only if it fails: what refused its reads may be what they send the visitor away for.
+   * A refresh asks the guards of `shown`, the page on screen, again. A page `isUnseen` as yet, such as one on its way
+   * there, goes on as its own guards let it in, and they are asked again only if it fails.
    */
-  static outdate() {
-    for (const key of CsrGuards.#runs.keys()) CsrGuards.#outdated.add(key);
+  static refresh(shown: GuardedLocation, isUnseen: (entryId: string) => boolean) {
+    if (CsrGuards.declared(shown)) {
+      const key = CsrGuards.keyOf(shown);
+      const times = CsrGuards.#isAskedAgain(key) ? (CsrGuards.#outdated.get(key)?.times ?? 0) : 0;
+      if (times < CsrGuards.#asksAgainLimit) {
+        CsrGuards.#forget(key);
+        if (times) CsrGuards.#outdated.set(key, { isDue: false, times: times + 1 });
+      }
+    }
+    for (const key of CsrGuards.#runs.keys()) {
+      if (!isUnseen(key.slice(0, key.indexOf(" ")))) continue;
+      const { times } = CsrGuards.#outdated.get(key) ?? { times: 0 };
+      if (times < CsrGuards.#asksAgainLimit) CsrGuards.#outdated.set(key, { isDue: true, times });
+    }
   }
 
-  static isOutdated(key: string | null): boolean {
-    return !!key && CsrGuards.#outdated.has(key);
+  /** The visitor sees the page: how it goes on from here is not for a refresh of the past. */
+  static stand(key: string) {
+    CsrGuards.#outdated.delete(key);
   }
 
   /**
-   * Whether `location` may show that it failed: not before its guards have let the visitor in since the last refresh.
-   * One that is not in front asks nobody, as nobody sees it fail.
+   * Whether a page that has failed is to wait for its guards before it shows that: what refused its reads may be what
+   * they send the visitor away for.
    */
-  static async mayShowFailure(location: GuardedLocation): Promise<boolean> {
-    if (!location.entryId || !CsrGuards.declared(location)) return true;
+  static asksAgain(location: GuardedLocation): boolean {
     const key = CsrGuards.keyOf(location);
-    let isLetIn = CsrGuards.admitted(key);
-    while (CsrDeparture.isInFront(location.entryId) && (!isLetIn || CsrGuards.isOutdated(key))) {
-      if (CsrGuards.isOutdated(key)) CsrGuards.#forget(key);
-      isLetIn = await CsrGuards.of(location);
-      if (!isLetIn) return false;
-    }
+    if (!CsrGuards.isOutdated(key)) return CsrGuards.#isAskedAgain(key);
+    const times = (CsrGuards.#outdated.get(key)?.times ?? 0) + 1;
+    CsrGuards.#forget(key);
+    CsrGuards.#outdated.set(key, { isDue: false, times });
+    void CsrGuards.of(location);
     return true;
+  }
+
+  static isOutdated(key: string | null): boolean {
+    return key !== null && !!CsrGuards.#outdated.get(key)?.isDue;
+  }
+
+  static #isAskedAgain(key: string): boolean {
+    return !!CsrGuards.#outdated.get(key)?.times && CsrGuards.#runs.has(key) && !CsrGuards.#admitted.has(key);
   }
 
   static #remember(key: string, account: string) {
