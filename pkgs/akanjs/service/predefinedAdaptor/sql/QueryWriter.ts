@@ -31,6 +31,7 @@ import { RowBatches, type RowBatchesOptions } from "./RowBatches";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 import type { DocumentDatabaseOwner, DocumentRecord, MutableDocumentRecord, SqlDialect, SqlFrag } from "./types";
 import type { UniqueKeys } from "./UniqueKeys";
+import type { ValueLook } from "./ValueLook";
 import { assertStorableJson, invalidField, isLostInJson, jsonStr, quoteIdent, stableJson } from "./values";
 import type { WrittenDates } from "./WrittenDates";
 
@@ -46,6 +47,7 @@ export interface QueryWriterOptions {
   scope: QueryScope;
   referee: ListReferee;
   members: MemberReads;
+  look: ValueLook;
   unique: UniqueKeys;
   dates: WrittenDates;
   written: () => Promise<void>;
@@ -63,6 +65,7 @@ export class QueryWriter {
   readonly #scope: QueryScope;
   readonly #referee: ListReferee;
   readonly #members: MemberReads;
+  readonly #look: ValueLook;
   readonly #unique: UniqueKeys;
   readonly #written: () => Promise<void>;
   readonly #looks: IdLooks;
@@ -75,6 +78,7 @@ export class QueryWriter {
     scope,
     referee,
     members,
+    look,
     unique,
     dates,
     written,
@@ -86,6 +90,7 @@ export class QueryWriter {
     this.#scope = scope;
     this.#referee = referee;
     this.#members = members;
+    this.#look = look;
     this.#unique = unique;
     this.#written = written;
     this.#looks = new IdLooks({ owner, table: store.table, ...looks });
@@ -181,11 +186,19 @@ export class QueryWriter {
       found,
     });
     if (matchesNone) return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
-    const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${where}`;
-    const statement = this.#owner.getConnection().prepare(sql);
-    const changes = this.#dialect.affectedRows(
-      await this.#unique.guard(() => statement.run(...params, ...whereParams)),
+    const of = (table: string) => ({
+      sql: `UPDATE ${table} SET ${assignments.join(", ")} WHERE ${where}`,
+      params: [...params, ...whereParams],
+    });
+    const written = await this.#look.read(
+      of(quoteIdent(this.#store.table)),
+      found ? null : { query, of },
+      async (update) => {
+        const statement = this.#owner.getConnection().prepare(update.sql);
+        return await this.#unique.guard(() => statement.run(...update.params));
+      },
     );
+    const changes = this.#dialect.affectedRows(written);
     await this.#written();
     return { acknowledged: true, matchedCount: changes, modifiedCount: changes };
   }

@@ -20,6 +20,7 @@ import { NewestMatches } from "./NewestMatches";
 import { QueryCompiler } from "./QueryCompiler";
 import { SearchRace } from "./SearchRace";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
+import type { LookedRead } from "./ValueLook";
 import { quoteIdent } from "./values";
 import type { WholeRead } from "./WholeRead";
 
@@ -102,9 +103,14 @@ export class QueryScope {
         matchesNone,
         race: null,
         deep: null,
+        looked: null,
         tail: `${each.sql} ${order}${page.sql}`,
         args: [...each.params, ...page.params],
       };
+    const tailOf = (table: string, until?: SqlFrag) => ({
+      sql: `FROM ${table}${this.joinSql(joins)} WHERE ${where}${until ? ` AND ${until.sql}` : ""} ${order}${page.sql}`,
+      params: [...this.joinParams(joins), ...params, ...(until?.params ?? []), ...page.params],
+    });
     const raceOf = () => {
       if (!joins.length) return this.raceOf(query, options);
       const [{ hits, ...join }] = joins;
@@ -120,12 +126,24 @@ export class QueryScope {
         };
       });
     };
+    const plain = tailOf(quoteIdent(this.#table));
     return {
       matchesNone,
       race: raws.length || matchesNone ? null : raceOf(),
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
-      tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(joins)} WHERE ${where} ${order}${page.sql}`,
-      args: [...this.joinParams(joins), ...params, ...page.params],
+      looked: this.#lookedOf(query, options, tailOf),
+      tail: plain.sql,
+      args: plain.params,
+    };
+  }
+
+  #lookedOf(query: DocumentQuery | undefined, options: FindManyOptions, of: LookedRead["of"]): LookedRead {
+    const [limit, skip] = [Number(options.limit ?? 0), Number(options.skip ?? 0)];
+    const [by = null] = options.sample ? [] : Object.entries(QueryScope.#keysOf(options.sort));
+    return {
+      query,
+      of,
+      ...(limit > 0 && { page: { by, size: limit, rows: limit + skip } }),
     };
   }
 

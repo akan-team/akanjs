@@ -2253,6 +2253,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
     preparing<T>(run: () => Promise<T>): Promise<T>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
+    readPlans(): ReadPlans | null;
     readsIndexOnly(sql: string): Promise<boolean>;
     narrowsByIndex(sql: string, terms?: number): Promise<boolean>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
@@ -2977,6 +2978,7 @@ interface DocumentDatabaseOwner {
     schemaName?(): string;
     readsIndexOnly?(sql: string): Promise<boolean>;
     narrowsByIndex?(sql: string, terms?: number): Promise<boolean>;
+    readPlans?(): ReadPlans | null;
     hasValidIndex?(name: string): Promise<boolean>;
     indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     grantInsight?(table: string): Promise<void>;
@@ -3364,6 +3366,13 @@ declare const RateLimit_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
 
+interface ReadPlans {
+    schemaVersion(): number;
+    plannedVersion(): number;
+    explain(sql: string): Promise<string[]>;
+    indexesOf(table: string): ReadonlyMap<string, SqliteIndexKey>;
+}
+
 type ReadValues = Map<string, string | undefined>;
 
 declare const RedisCache_base: import("..").AdaptorCls<{}, {
@@ -3565,6 +3574,16 @@ declare const SqliteDatabase_base: import("../..").AdaptorCls<{}, {
 interface SqliteEnv {
     workspaceRoot?: string;
     database?: DatabaseConfig;
+}
+
+declare class SqliteIndexKey {
+    readonly columns: string[];
+    readonly order: string[];
+    readonly where: null | string;
+    private constructor();
+    static leadsWithRemoval(table: string, definition: null | string): boolean;
+    static ofColumns(columns: string[]): SqliteIndexKey;
+    static of(table: string, definition: string): SqliteIndexKey | null;
 }
 
 type SqliteReader = () => Database | null;

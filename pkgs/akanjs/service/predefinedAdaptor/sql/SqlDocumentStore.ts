@@ -52,6 +52,7 @@ import type {
 } from "./types";
 import { UniqueKeys } from "./UniqueKeys";
 import { UpdateCompiler } from "./UpdateCompiler";
+import { ValueLook } from "./ValueLook";
 import { WholeRead } from "./WholeRead";
 import { WriteConflicts } from "./WriteConflicts";
 import { WriteListeners } from "./WriteListeners";
@@ -143,6 +144,7 @@ export class SqlDocumentStore {
       isList: (path) => this.compiler.isArrayPath(path),
       ready: () => tables.ready(),
     });
+    const look = new ValueLook(owner, this.table, schema, this.compiler, (sql) => statements.of(sql));
     this.#reader = new DocumentReader({
       owner,
       store: this,
@@ -152,9 +154,10 @@ export class SqlDocumentStore {
       scope,
       statements,
       sides: memberRoutes,
+      look,
       inherits: (key) => this.#hydrator.inherits(key),
     });
-    const referee = new ListReader({ owner, prepare: (sql) => statements.of(sql, { isForWrite: true }) });
+    const referee = new ListReader({ owner, look, prepare: (sql) => statements.of(sql, { isForWrite: true }) });
     this.#queryWriter = new QueryWriter({
       owner,
       store: this,
@@ -162,6 +165,7 @@ export class SqlDocumentStore {
       scope,
       referee,
       members: new MemberReads({ table: this.table, dialect, scope, routes: memberRoutes, referee }),
+      look,
       unique,
       dates,
       written: () => this.#writes.tell(),
