@@ -1,5 +1,9 @@
 # create-akan-workspace
 
+## 4.0.4
+
+No changes in this release.
+
 ## 4.0.3
 
 ### Patch Changes
