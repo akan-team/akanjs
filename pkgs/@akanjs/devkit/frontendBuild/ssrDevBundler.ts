@@ -20,7 +20,7 @@ import { VendorFileImports } from "./vendorFileImports";
 //* (the app's client runtime) and every `"use client"` entry; React and the akanjs vendor facets stay the import map's,
 //* so the page keeps one React and one store registry.
 export class SsrDevBundler extends DevRegistryBundler {
-  static readonly #formatVersion = 4;
+  static readonly #formatVersion = 5;
   static readonly bootstrapKey = "";
   readonly reloadsOnEntryChange = false;
   #discovery: ClientEntryDiscovery | null = null;
@@ -44,7 +44,8 @@ export class SsrDevBundler extends DevRegistryBundler {
     const akanConfig = await this.app.getConfig();
     const define = this.target.define("ssr");
     const optimizeImports = [...akanConfig.optimizeImports];
-    const externals = await VendorFileImports.specifiersIn(this.app.workspace.workspaceRoot);
+    const vendorFiles = await VendorFileImports.of(this.app.workspace.workspaceRoot);
+    const externals = vendorFiles.specifiers;
     //? The framework barrels narrow as in a route build: `akanjs/ui` whole names every model runtime marker, which
     //? would load every module's store on every page.
     const barrelImports = [...new Set(akanConfig.barrelImports)].filter(
@@ -75,9 +76,15 @@ export class SsrDevBundler extends DevRegistryBundler {
       configKey,
       refreshFile: null,
       externals,
+      vendorFiles,
       barrelImports,
       ...(routeRuntime ? { modelRuntime, routeRuntime } : {}),
     };
+  }
+
+  async vendorFilesAmong(files: string[]): Promise<string[]> {
+    const vendorFiles = await VendorFileImports.of(this.app.workspace.workspaceRoot);
+    return files.filter((file) => vendorFiles.vendorOf(file, file));
   }
 
   //? A runtime that could not be read is never kept: syncing a lib it mounts changes none of the app's own inputs.

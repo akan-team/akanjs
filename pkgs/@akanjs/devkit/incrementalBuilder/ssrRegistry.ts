@@ -255,6 +255,7 @@ export class SsrRegistry {
           });
         },
       });
+      if (files.length > 0) await this.#tellOfVendorFiles(files);
       if (result.kind === "delegate") {
         this.#logger.verbose(
           `ssr-patch handed to a build worker (${this.#links.countDelegation("ssr", result.reason)}): ${result.reason}`,
@@ -286,5 +287,12 @@ export class SsrRegistry {
     } finally {
       await rm(marker, { force: true });
     }
+  }
+
+  async #tellOfVendorFiles(files: string[]): Promise<void> {
+    const saved = await this.#ssrBundler.vendorFilesAmong(files);
+    if (saved.length === 0) return;
+    const names = saved.map((file) => path.relative(this.#app.workspace.workspaceRoot, file)).join(", ");
+    this.#logger.info(`${names}: restart the dev server for a page's scripts to take this save.`);
   }
 }

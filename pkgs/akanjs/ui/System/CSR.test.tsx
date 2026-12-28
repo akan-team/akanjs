@@ -102,6 +102,35 @@ describe("CSR.Wrapper", () => {
     frame.unmount();
   });
 
+  test("a page takes the drag of a swipe back as the frame now moves it, whatever its own config says", async () => {
+    const { CsrSlide } = await import("../../webkit/csrSlide");
+    const drawnWith = (gesture: boolean, framed: boolean) => {
+      const path = "/:lang/swipe";
+      const pageState = { ...client.defaultPageState, gesture };
+      const pathRoute = {
+        path,
+        pageState,
+        renderRootLayouts: [],
+        renderLayouts: [],
+        renderPage: { kind: "page", render: () => null },
+      };
+      const location = { href: "/en/swipe", pathname: "/en/swipe", params: {}, searchParams: {}, pathRoute };
+      CsrSlide.follow(new Map([[path, { ...pageState, gesture: framed }]]));
+      let bound = 0;
+      const pageBind = () => {
+        bound += 1;
+        return {};
+      };
+      const entry = { key: "swipe", location, pageType: "current", zIndex: 1 };
+      mount(frameOf("frame", [], 1, [entry], { location, pageBind })).unmount();
+      CsrSlide.follow(new Map());
+      return bound > 0;
+    };
+
+    expect(drawnWith(false, true)).toBe(true);
+    expect(drawnWith(true, false)).toBe(false);
+  });
+
   test("a bar whose inset is 0 is not painted, even when it rides a page in a layer that lets it overflow", () => {
     const pathRoute = {
       path: "/:lang/wide",

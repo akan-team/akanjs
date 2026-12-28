@@ -51,10 +51,13 @@ export class VendorFileImports {
   #mapModules(akanjsRoot: string): Map<string, VendorSpecifier> {
     const specifierByModule = new Map<string, VendorSpecifier>();
     const packaged = this.specifiers.filter((specifier) => fileVendors.includes(specifier));
+    const entries = VendorNarrowing.entriesIn(path.join(akanjsRoot, "server"));
     for (const specifier of packaged) {
       const barrel = VendorFileImports.#fileOf(path.join(akanjsRoot, specifier.slice("akanjs/".length)));
       if (!barrel) continue;
-      for (const file of [barrel, ...VendorFileImports.wholeReexports(barrel)])
+      const entry = entries.find((vendor) => vendor.specifier === specifier)?.absPath;
+      const held = [barrel, ...(entry ? [entry] : [])].flatMap((file) => VendorFileImports.wholeReexports(file));
+      for (const file of [barrel, ...held])
         for (const root of this.#akanjsRoots)
           for (const key of VendorFileImports.#moduleKeys(path.join(root, path.relative(akanjsRoot, file))))
             if (!specifierByModule.has(key)) specifierByModule.set(key, specifier);

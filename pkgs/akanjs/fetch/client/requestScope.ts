@@ -87,14 +87,16 @@ const ownServerHeaders: readonly string[] = [
 /** Those of them that name the visitor, for the way back there: without one the call would name this machine instead. */
 const visitorHeaders: readonly string[] = ["x-real-ip", CALLER_HOPS_HEADER];
 //? Where an answer redirects to another server, `fetch` leaves only the credential behind. No browser sends these.
-export const sendCall = (url: string, init: RequestInit): Promise<Response> => {
-  if (typeof window !== "undefined") return fetch(url, init);
+const sendFromServer = (url: string, init: RequestInit): Promise<Response> => {
   const outside = new Headers(init.headers);
   const sent = ownServerHeaders.filter((name) => outside.has(name));
   if (!sent.length) return fetch(url, init);
   for (const name of sent) outside.delete(name);
   return HomeRedirects.fetch(url, init, { home: url, outside, returning: visitorHeaders });
 };
+//? Bun writes `true` for `process.browser` in a browser's bundle, which so leaves out what only a server runs.
+export const sendCall = (url: string, init: RequestInit): Promise<Response> =>
+  typeof window === "undefined" && !process.browser ? sendFromServer(url, init) : fetch(url, init);
 
 // Security: a call made while rendering arrives over loopback, a trusted hop, so all it sends is believed. The page's
 // forwarded host and scheme may pass because the router drops them unless a trusted hop sent them; `host` is the person's.

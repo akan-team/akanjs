@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { tempDirs, writeText as write } from "../test/testHelpers";
@@ -97,6 +98,25 @@ describe("SsrDevBundler loading per module", () => {
     expect(context.configKey).not.toBe(whole.configKey);
     expect(whole.routeRuntime).toBeUndefined();
     expect(whole.modelRuntime).toBeUndefined();
+  });
+
+  test("tells which files the page's vendors hold, to the registry and of a save", async () => {
+    const root = await makeTempRoot();
+    const akanjsRoot = path.dirname(Bun.resolveSync("akanjs/package.json", import.meta.dir));
+    await mkdir(path.join(root, "pkgs"), { recursive: true });
+    await symlink(akanjsRoot, path.join(root, "pkgs/akanjs"), "dir");
+
+    const bundler = new SsrDevBundler(appOf(root));
+    const { externals, vendorFiles } = await bundler.context();
+
+    expect(externals).toContain("akanjs/client");
+    expect(vendorFiles?.vendorOf("../../client/cookie", path.join(root, "pkgs/akanjs/ui/System/Client.tsx"))).toBe(
+      "akanjs/client",
+    );
+    const saved = ["client/href.ts", "client/cookie.ts", "client/nativeThemeColor.ts", "ui/System/Client.tsx"];
+    expect(await bundler.vendorFilesAmong(saved.map((file) => path.join(akanjsRoot, file)))).toEqual(
+      ["client/href.ts", "client/cookie.ts"].map((file) => path.join(akanjsRoot, file)),
+    );
   });
 
   for (const missing of pageFiles.slice(2))

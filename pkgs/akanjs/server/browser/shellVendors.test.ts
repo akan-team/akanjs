@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 const vendor = (name: string) => path.join(import.meta.dir, "../vendor", `${name}.ts`);
@@ -46,5 +47,64 @@ describe("the vendors a store-less page loads", () => {
       ),
     ).toEqual([]);
     expect(storeEntries.map((entry) => (eager.get(entry) ?? []).some(isImmer))).toEqual([true, true]);
+  }, 60_000);
+});
+
+const akanjsRoot = path.join(import.meta.dir, "../..");
+const bundled = async (entries: string[], target: "browser" | "bun", external: string[] = []) => {
+  const result = await Bun.build({
+    entrypoints: entries.map((entry) => path.join(akanjsRoot, entry)),
+    target,
+    format: "esm",
+    splitting: true,
+    metafile: true,
+    minify: { syntax: true },
+    throw: true,
+    conditions: ["production"],
+    external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "scheduler", ...external],
+  });
+  return Object.values(result.metafile?.outputs ?? {});
+};
+const heldIn = (outputs: Awaited<ReturnType<typeof bundled>>) =>
+  outputs.flatMap(({ inputs }) =>
+    Object.entries(inputs).flatMap(([input, { bytesInOutput }]) =>
+      bytesInOutput > 0 ? [path.relative(akanjsRoot, path.resolve(input)).replaceAll(path.sep, "/")] : [],
+    ),
+  );
+
+describe("the akanjs/client vendor", () => {
+  test("has every name of the barrel and of each file it adds: `export *` drops one that two files give", async () => {
+    const exportsOf = async (entry: string) =>
+      (await bundled([entry], "browser")).find(({ entryPoint }) => entryPoint)?.exports ?? [];
+    const { imports } = new Bun.Transpiler({ loader: "ts" }).scan(await Bun.file(vendor("akanjs-client")).text());
+    const added = imports.map(({ path: from }) => from).filter((from) => from.startsWith("."));
+    expect(added).toContain("../../client/cookie");
+    const files = added.map((from) => {
+      const file = path.join("server/vendor", from);
+      return existsSync(path.join(akanjsRoot, `${file}.ts`)) ? `${file}.ts` : `${file}.tsx`;
+    });
+    const names = (await Promise.all(["client/index.ts", ...files].map(exportsOf))).flat();
+    const held = new Set(await exportsOf("server/vendor/akanjs-client.ts"));
+    expect(names.length).toBeGreaterThan(100);
+    expect(names.filter((name) => !held.has(name))).toEqual([]);
+  }, 60_000);
+});
+
+describe("a browser's bundle", () => {
+  const serverOnly = ["base/databaseModes.ts", "common/homeRedirects.ts"];
+  const entries = ["base/baseEnv.ts", "fetch/client/requestScope.ts"];
+
+  test("carries none of what only a server runs, and a server's carries it", async () => {
+    const [browser, server] = await Promise.all(
+      (["browser", "bun"] as const).map((target) => bundled(entries, target)),
+    );
+    expect(heldIn(browser ?? []).filter((file) => serverOnly.includes(file))).toEqual([]);
+    expect(new Set(heldIn(server ?? []).filter((file) => serverOnly.includes(file)))).toEqual(new Set(serverOnly));
+  }, 60_000);
+
+  test("of a page a server draws does without the slide of the app shell's pages", async () => {
+    const held = heldIn(await bundled(["ui/System/Client.tsx"], "browser", ["akanjs/*", "@akanjs/*"]));
+    expect(held).toContain("webkit/FrameRootVars.ts");
+    expect(held).not.toContain("webkit/csrSlide.ts");
   }, 60_000);
 });

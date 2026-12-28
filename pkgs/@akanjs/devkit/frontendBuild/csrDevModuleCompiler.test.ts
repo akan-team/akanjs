@@ -9,6 +9,7 @@ import { CsrDevModuleCompiler } from "./csrDevModuleCompiler";
 import { CsrDevPaths } from "./csrDevPaths";
 import { CsrDevResolver } from "./csrDevResolver";
 import type { CsrDevCompiledModule, CsrDevContext } from "./csrDevTypes";
+import { VendorFileImports } from "./vendorFileImports";
 
 const context: CsrDevContext = {
   pageEntries: [],
@@ -63,16 +64,20 @@ describe("CsrDevModuleCompiler", () => {
   const origin = "http://localhost:8283";
   const file = (relative: string) => path.join(root, relative);
   const logged: string[] = [];
-  const compile = async (relative: string | string[], { prepass = false }: { prepass?: boolean } = {}) => {
+  const compile = async (
+    relative: string | string[],
+    { prepass = false, ...page }: { prepass?: boolean } & Partial<CsrDevContext> = {},
+  ) => {
     const files = (Array.isArray(relative) ? relative : [relative]).map(file);
     const paths = new CsrDevPaths(root);
-    const resolver = new CsrDevResolver({ paths, context, entryFiles: prepass ? files : [] });
+    const pageContext = { ...context, ...page };
+    const resolver = new CsrDevResolver({ paths, context: pageContext, entryFiles: prepass ? files : [] });
     if (prepass) await resolver.prepass();
     const compiler = new CsrDevModuleCompiler({
       app: { verbose: () => undefined, logger: { error: (message: string) => logged.push(message) } } as unknown as App,
       paths,
       resolver,
-      context,
+      context: pageContext,
       outDir: file("out"),
       routePrefix: "/_akan/registry/",
     });
@@ -213,6 +218,41 @@ describe("CsrDevModuleCompiler", () => {
     for (const marker of markers)
       expect(modules.find((module) => module.file === marker)?.deps).toEqual([file("apps/demo/lib/st.ts")]);
     expect(modules.map((module) => module.file)).toContain(file("apps/demo/lib/st.ts"));
+  });
+
+  test("a file the page's vendor holds is no module of the registry: a page loads one copy of it", async () => {
+    const sources = {
+      "client/held.ts":
+        "let held = 0;\nexport const hold = (next: number) => {\n  held = next;\n};\nexport const heldNow = () => held;\n",
+      "client/own.ts": "export const own = 1;\n",
+      "client/index.ts": 'export { hold } from "./held";\n',
+      "server/vendor/akanjs-client.ts": 'export * from "akanjs/client";\nexport * from "../../client/held";\n',
+      "ui/Panel.ts": [
+        'import { hold } from "akanjs/client";',
+        'import { heldNow } from "../client/held";',
+        'import { own } from "../client/own";',
+        "export const panel = (next: number) => {",
+        "  hold(next);",
+        "  return [heldNow(), own];",
+        "};",
+        "",
+      ].join("\n"),
+    };
+    for (const [name, source] of Object.entries(sources)) await Bun.write(file(`pkgs/holding/${name}`), source);
+    const vendorFiles = new VendorFileImports(file("pkgs/holding"), ["akanjs/client"]);
+
+    const { modules } = await compile("pkgs/holding/ui/Panel.ts", {
+      externals: vendorFiles.specifiers,
+      vendorFiles,
+    });
+
+    expect(modules.map(({ id }) => id).sort()).toEqual(["pkgs/holding/client/own.ts", "pkgs/holding/ui/Panel.ts"]);
+    const moduleOf = (id: string) => modules.find((module) => module.id === id);
+    const page = run(moduleOf("pkgs/holding/ui/Panel.ts"), {
+      "vendor:akanjs/client": await import(file("pkgs/holding/client/held.ts")),
+      "akan-module:pkgs/holding/client/own.ts": run(moduleOf("pkgs/holding/client/own.ts")),
+    });
+    expect((page.panel as (next: number) => unknown)(7)).toEqual([7, 1]);
   });
 
   test("a pre-bundled file keeps its own __reExport and __toESM, which Bun leaves in place of its own", async () => {

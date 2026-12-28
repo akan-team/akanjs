@@ -431,6 +431,9 @@ export class CsrDevModuleCompiler {
           if (args.kind === "entry-point-build" || !args.importer) return undefined;
           if (this.#context.externals?.includes(args.path))
             return { path: `${CsrDevPaths.vendorPrefix}${args.path}`, external: true };
+          const vendor =
+            args.kind === "import-statement" && this.#context.vendorFiles?.vendorOf(args.path, args.importer);
+          if (vendor) return { path: `${CsrDevPaths.vendorPrefix}${vendor}`, external: true };
           const importer = CsrDevPaths.realpath(args.importer);
           const target = this.#resolver.resolve(
             importer,
