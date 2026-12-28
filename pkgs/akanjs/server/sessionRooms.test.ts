@@ -13,8 +13,9 @@ import { until } from "../test/until";
 setTestEnv("sessionRooms");
 const { FetchClient } = await import("akanjs/fetch");
 const { AkanServer } = await import("./akanServer");
-const { CookiePage, createNewsLib, newsSignal } = await import("./sessionRooms.fixture");
+const { createNewsLib, newsSignal } = await import("./sessionRooms.fixture");
 const { resetEnvCache } = await import("../base/baseEnv");
+const { CookiePage } = await import("../client/cookiePage.fixture");
 const { followTabAccount, initAuth } = await import("../client/cookie");
 const { registerClientRuntime } = await import("../client/clientRuntime");
 await import("../client/tabAccount");
@@ -215,6 +216,24 @@ describe("the rooms of a socket whose session ended while the device slept", () 
       });
     },
   );
+
+  test("a tab with a room no session opens hears its others while another tab renews without end", async () => {
+    await inCookiePage(tokenEndingIn(3_600), async ({ page }) => {
+      const before = join("before");
+      join("closed");
+      ws.connect();
+      await until(() => before.joins + refused === 2);
+      const { handshakes } = page;
+      const renewing = setInterval(() => page.renewInAnotherTab(tokenEndingIn(3_600)), 1);
+      try {
+        await until(() => before.joins + refused === 4, 900);
+        await publish("renewed", before);
+        expect(page.handshakes - handshakes).toBeLessThanOrEqual(2);
+      } finally {
+        clearInterval(renewing);
+      }
+    });
+  });
 
   test.each([
     ["had ended", -1, null, 1],

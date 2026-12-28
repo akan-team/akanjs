@@ -17,6 +17,7 @@ import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
 import { readPageCookies, writePageCookie } from "../common/pageStorage";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
+import type { GrowingPause } from "../fetch/client/growingPause";
 import { waitingJwt } from "./clientRuntime";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
@@ -207,12 +208,9 @@ declare global {
 let actingToken: string | undefined;
 let isSigningOut = false;
 export const heldToken = () => getAuthToken() ?? getSessionClaims();
-export const actForHeldToken = () => {
-  actingToken = heldToken();
-};
 export const announceAuth = (detail: AuthEventDetail = { fromTab: false }) => {
   if (typeof window === "undefined") return;
-  actForHeldToken();
+  actingToken = heldToken();
   const signedOut = isSigningOut;
   isSigningOut = false;
   window.dispatchEvent(new CustomEvent("akan:auth", { detail: { ...detail, ...(signedOut ? { signedOut } : {}) } }));
@@ -304,7 +302,7 @@ export const initAuth = ({ jwt }: InitAuthOption = {}) => {
     //? Not written back: rewriting a parent-domain copy as host-only would keep it after its writer clears it.
     fetch.setJwt(token);
     announceAuth();
-  } else actForHeldToken();
+  } else actingToken = heldToken();
   // Whether, never which: a record at this level reaches the rotating log file and every live subscriber.
   Logger.verbose(`JWT ${token ? "restored" : "not found"}`);
 };
@@ -365,22 +363,37 @@ export const tellTabs = async (stored: Promise<unknown> | null) => {
   }
 };
 
+/** The socket of a tab that follows the others, which open it again at the first renewal, then after a pause. */
+export interface FollowingSocket extends GrowingPause {
+  /** Of the session cookie that its last handshake carried. */
+  claims: string | undefined;
+  later?: ReturnType<typeof setTimeout>;
+}
+
 /** Follows the account of the origin's other tabs; `onMoved` runs once `fetch` and the socket act for the new one. */
 export const followTabAccount = (onMoved: () => void): (() => void) => {
-  const hear = (event: StorageEvent | PageTransitionEvent) => {
-    //? A page in the back/forward cache is sent no storage event while it is away.
-    if ("persisted" in event ? !event.persisted : event.key !== tabsKey() || !event.newValue) return;
-    //? Loaded when a tab first tells: most pages close without one.
+  const socket: FollowingSocket = { claims: getSessionClaims(), pauseMs: 0, until: 0 };
+  fetch.ws?.configure?.({
+    onHandshake: () => {
+      socket.claims = getSessionClaims();
+    },
+  });
+  //? Loaded when a tab first tells: most pages close without one.
+  const adopt = () =>
     void import("./tabAccount")
       .then(
-        ({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken),
+        ({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken, socket, adopt),
         () => false,
       )
       .then((moved) => moved && onMoved());
+  const hear = (event: StorageEvent | PageTransitionEvent) => {
+    //? A page in the back/forward cache is sent no storage event while it is away.
+    if ("persisted" in event ? event.persisted : event.key === tabsKey() && event.newValue) adopt();
   };
   window.addEventListener("storage", hear);
   window.addEventListener("pageshow", hear);
   return () => {
+    clearTimeout(socket.later);
     window.removeEventListener("storage", hear);
     window.removeEventListener("pageshow", hear);
   };

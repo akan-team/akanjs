@@ -468,6 +468,8 @@ export interface WsClientOptions {
     onRevoked?: (roomId: string) => void;
     onError?: (error: unknown, key?: string) => void;
     onCredentialExpired?: () => unknown;
+    /** @internal */
+    onHandshake?: () => void;
     outboxLimit?: number;
 }
 

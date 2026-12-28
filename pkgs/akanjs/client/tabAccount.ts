@@ -1,8 +1,9 @@
 import { isOwnAuthToken, Logger, websocketCredentialContract } from "akanjs/common";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
+import { grown } from "../fetch/client/growingPause";
 import {
-  actForHeldToken,
   announceAuth,
+  type FollowingSocket,
   getSessionClaims,
   getStoredAuthToken,
   heldToken,
@@ -14,9 +15,33 @@ import {
 import { accountOf } from "./sessionIdentity";
 import { fetch } from "./useClient";
 
-/** Takes over the account another tab of the origin moved to; whether it is another one than this tab acted for. */
-export const adoptTabAccount = async (appName: string, actingToken: string | undefined): Promise<boolean> => {
+const hasEnded = (claims: string | undefined) => {
+  const endsAt = claims ? websocketCredentialContract.expiresAtOf(claims) : 0;
+  return endsAt !== null && endsAt <= Date.now();
+};
+
+/**
+ * Takes over the account another tab of the origin moved to; whether it is another one than this tab acted for. While
+ * the socket is not to be opened again for the same one, `adoptLater` runs once instead, after the pause.
+ */
+export const adoptTabAccount = async (
+  appName: string,
+  actingToken: string | undefined,
+  socket: FollowingSocket,
+  adoptLater: () => void,
+): Promise<boolean> => {
   const before = accountOf(actingToken);
+  const claims = getSessionClaims();
+  if (!fetch.ws?.awaitsRooms) Object.assign(socket, { pauseMs: 0, until: 0 });
+  const waitMs = socket.until - performance.now();
+  if (waitMs > 0 && claims && accountOf(claims) === before) {
+    //? A token sent meanwhile stays too: the server would take back the rooms of a socket that is to stay open.
+    socket.later ??= setTimeout(() => {
+      socket.later = undefined;
+      adoptLater();
+    }, waitMs);
+    return false;
+  }
   const wasSentToken = !!sentAuthToken();
   try {
     const token = (isCsrClient() ? await getStoredAuthToken() : undefined) || readCookieSession();
@@ -26,15 +51,20 @@ export const adoptTabAccount = async (appName: string, actingToken: string | und
     return false;
   }
   if (accountOf(heldToken()) === before) {
-    actForHeldToken();
-    //? A socket is given a session only the server holds at its handshake. One whose cookie has not ended and whose rooms
-    //? are all accepted keeps it until the server ends it; the `null` in place of a token has just had the server drop it.
-    const hasDroppedToken = wasSentToken && !sentAuthToken();
-    const endsAt = actingToken ? websocketCredentialContract.expiresAtOf(actingToken) : null;
-    const hasEnded = endsAt !== null && endsAt <= Date.now();
-    if (getSessionClaims() && (hasDroppedToken || hasEnded || fetch.ws?.awaitsRooms)) reopenSocket();
+    const { ws } = fetch;
+    //? A socket is given a session only the server holds at its handshake. One given a session that still runs, and whose
+    //? rooms are all accepted, keeps it until the server ends it; the `null` in place of a token has the server drop it.
+    const hasDroppedToken = wasSentToken && !sentAuthToken() && ws?.state === "open";
+    const isOutrun = hasEnded(socket.claims) && !hasEnded(claims);
+    const isOutdated = socket.claims !== claims && (isOutrun || ws?.awaitsRooms);
+    const isUp = ws?.state === "open" || ws?.state === "connecting";
+    if (claims && isUp && (hasDroppedToken || isOutdated)) {
+      Object.assign(socket, grown(socket));
+      reopenSocket();
+    }
     return false;
   }
+  Object.assign(socket, { pauseMs: 0, until: 0 });
   EarlyReadsSlot.forget(appName);
   announceAuth({ fromTab: true });
   reopenSocket();

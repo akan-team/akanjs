@@ -48,6 +48,8 @@ export interface WsClientOptions {
    * credential's expiry: renew the session cookie, or call `setJwt`, so the new handshake carries a live credential.
    */
   onCredentialExpired?: () => unknown;
+  /** @internal Called right before a handshake, which carries the cookies of that moment. */
+  onHandshake?: () => void;
   /**
    * Messages kept while the socket is down, the oldest dropped past it; 100 unless named, `0` keeps none and says so
    * once, and a negative limit or `Infinity` keeps every one. Subscribes never queue here: every room is sent again
@@ -380,6 +382,7 @@ export class WsClient {
   #tryOpen(): WebSocket | null {
     this.#opening = true;
     try {
+      this.#options.onHandshake?.();
       return this.#open();
     } catch (error) {
       this.logger.error(`Cannot open a WebSocket to ${this.url}: ${error instanceof Error ? error.message : error}`);
