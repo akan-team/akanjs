@@ -42,11 +42,13 @@ export class CsrDeparture {
   }
 
   static runOf(entryId: string | undefined, isAside = false): RouteRun {
-    return new RouteRun({
-      entryId,
-      isAside,
-      isInFront: () => !entryId || !CsrDeparture.#hasFront() || CsrDeparture.isInFront(entryId),
-    });
+    return new RouteRun({ entryId, isAside, isInFront: () => CsrDeparture.#mayBeInFront(entryId) });
+  }
+
+  /** Of a guard asked behind the failure of a page, for as long as that failure `isShown`. */
+  static runBehind(entryId: string | undefined, isShown: () => boolean): RouteRun {
+    const isInFront = () => isShown() && CsrDeparture.#mayBeInFront(entryId);
+    return new RouteRun({ entryId, isInFront, isBehind: true });
   }
 
   /** Whether the visitor is on `entryId`, or on the way to it, and not on the way back from it. */
@@ -61,6 +63,10 @@ export class CsrDeparture {
   static hasLeft(options: RouteOptions | undefined): boolean {
     const asker = isRedirectMove(options) ? RouteRun.askerOf(options) : undefined;
     return !!asker && !CsrDeparture.isInFront(asker);
+  }
+
+  static #mayBeInFront(entryId: string | undefined): boolean {
+    return !entryId || !CsrDeparture.#hasFront() || CsrDeparture.isInFront(entryId);
   }
 
   static #hasFront(): boolean {

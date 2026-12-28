@@ -27,6 +27,8 @@ export interface Screen {
   wrap?: (page: ReactNode) => ReactNode;
   /** The guard of a layout over the page, which reads nothing of the address. */
   layoutGuard?: () => void | Promise<void>;
+  /** A layout that keeps, over every page given the same one. */
+  kept?: { guard?: () => void | Promise<void>; load?: () => Promise<void> };
   head?: Head | ((args: never) => Head | Promise<Head>);
   /** A query name the page declares, which its head and its render read. */
   search?: string;
@@ -125,6 +127,13 @@ export const loadCsrFrame = async () => {
     return { kind: "layout", isAsync: true, render: mod.default, guard: mod.guard };
   };
 
+  const keptLayouts = new Map<Screen["kept"], unknown>();
+  const keptLayoutOf = (kept: NonNullable<Screen["kept"]>) => {
+    const { guard, load = async () => undefined } = kept;
+    if (!keptLayouts.has(kept)) keptLayouts.set(kept, { ...layoutRenderOf(load), guard, keep: true });
+    return keptLayouts.get(kept);
+  };
+
   const screenRouteOf = ({
     segment,
     transition = "none",
@@ -134,6 +143,7 @@ export const loadCsrFrame = async () => {
     layout,
     wrap,
     layoutGuard,
+    kept,
     head,
     search,
     cache,
@@ -172,6 +182,7 @@ export const loadCsrFrame = async () => {
       },
       renderLayouts: [
         ...(isKept ? [keptLayout] : []),
+        ...(kept ? [keptLayoutOf(kept)] : []),
         ...(wrap ? [wrappingLayoutOf(wrap)] : []),
         ...(layoutGuard ? [guardedLayoutOf(layoutGuard)] : []),
         ...(layout ? [layoutRenderOf(layout)] : []),

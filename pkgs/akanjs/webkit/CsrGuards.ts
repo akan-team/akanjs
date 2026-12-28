@@ -1,4 +1,5 @@
 import { type PathRoute, RouteDefinition, type RouteGuard, RouteGuards, router } from "akanjs/client";
+import { Logger } from "akanjs/common";
 import { RedirectCircle } from "../client/redirectCircle";
 import { sessionIdentity } from "../client/sessionIdentity";
 import { isServerSwitched } from "../fetch/client/serverSwitched";
@@ -26,8 +27,10 @@ export class CsrGuards {
   //? Keyed, not tied to the location object: the path context makes a new one on every render, so a layer mounting
   //? after its parent drew would run the chain again.
   static readonly #runs = new Map<string, Promise<boolean>>();
-  //? With the server they let the visitor in on: who may see a page is each server's own to say.
-  static readonly #admitted = new Map<string, string | null>();
+  //? With the server they let the visitor in on: who may see a page is each server's own to say. `refreshes` is how
+  //? many had come as they were asked: one that came as they ran may have found them done with the session.
+  static readonly #admitted = new Map<string, { server: string | null; refreshes: number }>();
+  static #refreshes = 0;
   static readonly #holds = new Map<string, number>();
   //? Keys whose last layer let go while their run was in flight: the run forgets itself as it settles.
   static readonly #released = new Set<string>();
@@ -55,6 +58,7 @@ export class CsrGuards {
     const kept = CsrGuards.#runs.get(key);
     if (kept) return kept;
     const run = CsrGuards.#run(location);
+    const refreshes = CsrGuards.#refreshes;
     CsrGuards.#runs.set(key, run);
     for (const oldest of CsrGuards.#runs.keys()) {
       if (CsrGuards.#runs.size <= CsrGuards.#keptRuns) break;
@@ -66,8 +70,8 @@ export class CsrGuards {
       if (CsrGuards.#runs.get(key) !== run) return;
       if (admitted) CsrGuards.#remember(key, sessionIdentity());
       else CsrGuards.#lastAdmitted.delete(key);
-      if (admitted && !CsrGuards.#released.has(key)) CsrGuards.#admitted.set(key, CsrServer.active);
-      else CsrGuards.#forget(key);
+      if (!admitted || CsrGuards.#released.has(key)) return CsrGuards.#forget(key);
+      CsrGuards.#admitted.set(key, { server: CsrServer.active, refreshes });
     };
     run.then(settle, () => settle(false));
     return run;
@@ -122,6 +126,34 @@ export class CsrGuards {
     };
   }
 
+  static noteRefresh() {
+    CsrGuards.#refreshes += 1;
+  }
+
+  /**
+   * Asks the guards of a page that shows it failed, if a refresh has come since they were asked: that one asked those of
+   * the page left meanwhile, whose redirect was dropped with it. Nothing but a move they make comes of it, and once the
+   * call it returns has been made, as that failure is no longer what the visitor sees, no redirect either.
+   */
+  static askBehind(location: GuardedLocation): (() => void) | undefined {
+    const verdict = CsrGuards.#admitted.get(CsrGuards.keyOf(location));
+    if (!verdict || verdict.server !== CsrServer.active) return;
+    const refreshes = CsrGuards.#refreshes;
+    if (verdict.refreshes === refreshes) return;
+    let isShown = true;
+    void CsrGuards.#run(location, () => isShown)
+      .catch((error: unknown) => {
+        Logger.warn(`the guards of ${location.pathRoute.path} failed behind its notice: ${String(error)}`);
+        return true;
+      })
+      .then((isAnswered) => {
+        if (isAnswered && isShown) verdict.refreshes = refreshes;
+      });
+    return () => {
+      isShown = false;
+    };
+  }
+
   static expire(location: GuardedLocation) {
     CsrGuards.#forget(CsrGuards.keyOf(location));
   }
@@ -136,8 +168,8 @@ export class CsrGuards {
   }
 
   static #forgetOfLastServer(key: string) {
-    const server = CsrGuards.#admitted.get(key);
-    if (server !== undefined && server !== CsrServer.active) CsrGuards.#forget(key);
+    const verdict = CsrGuards.#admitted.get(key);
+    if (verdict && verdict.server !== CsrServer.active) CsrGuards.#forget(key);
   }
 
   static #forget(key: string) {
@@ -154,14 +186,15 @@ export class CsrGuards {
     return { params, searchParams, path };
   }
 
-  static async #run(asked: GuardedLocation): Promise<boolean> {
+  static async #run(asked: GuardedLocation, isShownBehind?: () => boolean): Promise<boolean> {
     let location = asked;
     const { pathRoute } = location;
     const guards = CsrGuards.#rendersOf(pathRoute).flatMap((render) => render?.guard ?? []);
     for (let at = 0; at < guards.length;) {
       const props = CsrGuards.#propsOf(location);
       if (RedirectCircle.ends()) throw CsrGuards.circleAt(props.path ?? pathRoute.path);
-      const { end, failure, answeredOn } = await CsrGuards.#ask(guards[at], props, location);
+      const { end, failure, answeredOn } = await CsrGuards.#ask(guards[at], props, location, isShownBehind);
+      if (isShownBehind && (end !== "here" || !isShownBehind())) return false;
       const now = end === "left" ? null : CsrGuards.#standing(location);
       if (!now) return false;
       location = now;
@@ -193,8 +226,14 @@ export class CsrGuards {
     );
   }
 
-  static async #ask(guard: RouteGuard, props: Parameters<RouteGuard>[0], location: GuardedLocation) {
-    const run = CsrDeparture.runOf(location.entryId);
+  static async #ask(
+    guard: RouteGuard,
+    props: Parameters<RouteGuard>[0],
+    location: GuardedLocation,
+    isShownBehind?: () => boolean,
+  ) {
+    const { entryId } = location;
+    const run = isShownBehind ? CsrDeparture.runBehind(entryId, isShownBehind) : CsrDeparture.runOf(entryId);
     let answeredOn: string | null | undefined;
     const answered = run.call(async () => {
       try {

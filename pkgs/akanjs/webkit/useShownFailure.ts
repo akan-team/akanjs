@@ -1,7 +1,9 @@
-import type { PageActivity } from "akanjs/client";
+import type { Location, PageActivity } from "akanjs/client";
+import { isUnreachable } from "akanjs/common";
 import { useEffect, useState } from "react";
 import { AppRestart } from "./AppRestart";
 import { CsrGoneScript } from "./CsrGoneScript";
+import { CsrGuards } from "./CsrGuards";
 import { CsrPageErrors } from "./CsrPageErrors";
 
 const keptPageMs = 10_000;
@@ -20,7 +22,11 @@ const mayBeGone = (error: unknown) => CsrGoneScript.mayBe(error) || AppRestart.m
  * is asked about, nor while the document that names the new one is on its way. An app is asked whether its package's
  * upgrade took it, and the notice then restarts the app.
  */
-export const useShownFailure = (failure: LayerFailure | null | undefined, activity: PageActivity) => {
+export const useShownFailure = (
+  failure: LayerFailure | null | undefined,
+  activity: PageActivity,
+  guarded: Location | null,
+) => {
   const [told, setTold] = useState<ToldFailure | null>(null);
   const isTold = !!failure && failure === told?.failure;
   const isInFront = activity === "current";
@@ -48,7 +54,10 @@ export const useShownFailure = (failure: LayerFailure | null | undefined, activi
   }, [isHeld, failure]);
   const shown = isHeld ? null : failure;
   useEffect(() => {
-    if (shown && isInFront) CsrPageErrors.shown(shown.error);
+    if (!shown || !isInFront) return;
+    CsrPageErrors.shown(shown.error);
+    //? The layer reads again by itself as the line returns, and a guard may take a request that failed for signed out.
+    return guarded && !isUnreachable(shown.error) ? CsrGuards.askBehind(guarded) : undefined;
   }, [shown, isInFront]);
   return shown ? { error: shown.error, onRestart: isTold && told?.needsRestart ? AppRestart.now : undefined } : null;
 };
