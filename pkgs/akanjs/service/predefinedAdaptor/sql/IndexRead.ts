@@ -10,12 +10,15 @@ export class IndexRead {
   readonly name: string;
   /** The first columns, each held to a value or to several, `removedAt` among them. */
   readonly columns: readonly string[];
+  /** The one behind them, which a range of the filter bounds the read by. */
+  readonly next: string;
   /** Whether every row is sorted, where the index does not give them in order at least by the first key. */
   readonly isSorted: boolean;
 
-  private constructor(name: string, columns: string[], isSorted: boolean) {
+  private constructor(name: string, columns: string[], next: string, isSorted: boolean) {
     this.name = name;
     this.columns = columns;
+    this.next = next;
     this.isSorted = isSorted;
   }
 
@@ -27,7 +30,8 @@ export class IndexRead {
     const key = keys.get(name);
     if (key?.where !== null || !IndexRead.#terms.test(terms)) return null;
     const held = terms.split("=?").length - 1;
-    return new IndexRead(name, key.columns.slice(0, held), plan.includes("USE TEMP B-TREE FOR ORDER BY"));
+    const isSorted = plan.includes("USE TEMP B-TREE FOR ORDER BY");
+    return new IndexRead(name, key.columns.slice(0, held), key.columns[held] ?? "", isSorted);
   }
 
   /** The columns it looks for a value in, `removedAt` aside. */

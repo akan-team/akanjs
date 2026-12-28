@@ -137,6 +137,67 @@ describe("a filter with an empty field beside a value (sqlite)", () => {
     expect(answer).toEqual(plain.answer);
   });
 
+  test.each([
+    ["beside the rest", q.raw(`json_extract(_doc, '$.room') IN ('r7', 'big')`)],
+    ["at a depth", q.any({ score: 5 }, q.not(q.raw(`json_extract(_doc, '$.room') = 'big'`)))],
+  ])("goes out as it is where a part of the filter is SQL %s", async (_, part) => {
+    const looked = await open();
+    const reads = {
+      ...readsOf(looked, q.all(inRoom("r7"), part)),
+      "an update": () => looked.store.updateManyByQuery(q.all(inRoom("r7"), part), { note: "seen" }),
+    };
+    for (const [name, read] of Object.entries(reads)) {
+      const plain = await looked.plainly(read);
+      const { answer, sent } = await looked.watch(read);
+      expect([name, sent.map(({ sql }) => sql)]).toEqual([name, plain.sent.map(({ sql }) => sql)]);
+      expect(answer).toEqual(plain.answer);
+    }
+  });
+
+  test("counts the empty rows of a time the filter asks for alone", async () => {
+    const looked = await open(
+      new DocumentSchema()
+        .index({ removedAt: 1, room: 1 }, { name: "by_room" })
+        .index({ removedAt: 1, parent: 1, createdAt: 1 }, { name: "by_parent" }),
+    );
+    const since = async (createdAt: DocumentQuery) => {
+      const read = () => looked.store.count(q.all(inRoom("r7"), { createdAt }));
+      const { answer, sent } = await looked.watch(read);
+      expect(answer).toEqual((await looked.plainly(read)).answer);
+      return sent.some(isHeld);
+    };
+    expect(await since(q.gt(rowCount - 300))).toBe(false);
+    expect(await since(q.between(2000, 2300))).toBe(false);
+    expect(await since({ gte: 2000, lt: 2300 })).toBe(false);
+    expect(await since(q.gt(rowCount - 3000))).toBe(true);
+  });
+
+  test("takes a value of up to 500 rows where all is read, and of up to 200 where a full page ends the read", async () => {
+    const sized = (room: string, count: number) =>
+      Array.from({ length: count }, (_, idx) => ({
+        ...rowOf(rowCount + idx * 4),
+        id: `${room}${String(idx).padStart(20, "0")}`,
+        doc: { room, phase: "x", score: idx, tags: [] },
+      }));
+    const looked = await open(
+      new DocumentSchema()
+        .index({ removedAt: 1, room: 1 }, { name: "by_room" })
+        .index({ removedAt: 1, parent: 1, ...at }, { name: "by_parent" }),
+      [...rows, ...sized("a190", 190), ...sized("b480", 480), ...sized("c520", 520)],
+    );
+    const early: ReadName[] = ["a page", "a page from the oldest", "a further page"];
+    for (const [room, held] of [
+      ["a190", () => true],
+      ["b480", (name) => !early.includes(name)],
+      ["c520", () => false],
+    ] as [string, (name: ReadName) => boolean][])
+      for (const [name, read] of Object.entries(readsOf(looked, inRoom(room)))) {
+        const { answer, sent } = await looked.watch(read);
+        expect([room, name, sent.some(isHeld)]).toEqual([room, name, held(name as ReadName)]);
+        expect(answer).toEqual((await looked.plainly(read)).answer);
+      }
+  });
+
   test("goes out as it is where nothing proves another way shorter", async () => {
     const looked = await open(
       schemaOf()

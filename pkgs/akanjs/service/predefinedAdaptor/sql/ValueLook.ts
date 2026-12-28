@@ -43,6 +43,8 @@ interface ValueRead {
 interface Route {
   emptied: IndexRead;
   values: ValueRead[];
+  /** The rows of a value its index is still taken for. */
+  most: number;
 }
 
 interface Taken extends SqlFrag {
@@ -53,10 +55,13 @@ interface Taken extends SqlFrag {
 //? leaves empty looks like the narrowest there is, and is read from end to end for the few rows of another value.
 //? Nothing it was told says how many rows that value has, so the first of them are looked up before each such read.
 export class ValueLook {
-  static readonly #fewRows = 200;
+  static readonly #mostToAnEnd = 500;
+  //? A full page ends SQLite's own read after a few rows, which it is then compared with.
+  static readonly #mostToAPage = 200;
   static readonly #routesAtMost = 256;
   static readonly #plainAtMost = 512;
   static readonly #plainMs = 10_000;
+  static readonly #ranges = new Set(["gt", "gte", "lt", "lte", "between"]);
   static readonly #timed = new Set(["createdAt", "updatedAt"]);
   static readonly #gone = /no such index|no query solution/;
   readonly #owner: DocumentDatabaseOwner;
@@ -141,23 +146,30 @@ export class ValueLook {
     const route = await this.#routeOf(plans, plain.sql, read, conjuncts);
     if (!route) return null;
     const direction = read.page?.by?.[1] ?? 1;
-    const looks = [{ read: route.emptied, time: null }, ...route.values].map(({ read: { name, columns }, time }) => {
+    const ranges = conjuncts.filter(
+      (part) => "path" in part && ValueLook.#ranges.has(part.node.op) && this.#isOn(route.emptied.next, part),
+    );
+    const lookOf = ({ name, columns }: IndexRead, time: string | null, within: Conjunct[] = []) => {
       const order = time && ` ORDER BY ${time} ${direction === 1 ? "ASC" : "DESC"}`;
-      const { where, params } = this.#compiler.compile(this.#heldBy(columns, conjuncts));
+      const { where, params } = this.#compiler.compile(this.#heldBy(columns, conjuncts, within));
       return {
-        sql: `(SELECT ${time ?? 1} FROM ${this.#by(name)} WHERE ${where}${order ?? ""} LIMIT 1 OFFSET ${ValueLook.#fewRows})`,
+        sql: `(SELECT ${time ?? 1} FROM ${this.#by(name)} WHERE ${where}${order ?? ""} LIMIT 1 OFFSET ${route.most})`,
         params,
       };
-    });
-    const row = await this.#prepare(`SELECT ${looks.map(({ sql }, idx) => `${sql} AS "${idx}"`).join(", ")}`).get<
-      Record<number, unknown>
-    >(...looks.flatMap(({ params }) => params));
-    if (!row || row[0] === null) return null;
-    const values = route.values.map((value, idx) => ({ ...value, next: row[idx + 1] }));
+    };
+    const [emptied, looks] = [
+      lookOf(route.emptied, null, ranges),
+      route.values.map((one) => lookOf(one.read, one.time)),
+    ];
+    const row = await this.#prepare(
+      `SELECT ${looks.map(({ sql }, idx) => `${sql} AS "${idx}"`).join(", ")} WHERE ${emptied.sql}`,
+    ).get<Record<number, unknown>>(...looks.flatMap(({ params }) => params), ...emptied.params);
+    if (!row) return null;
+    const values = route.values.map((value, idx) => ({ ...value, next: row[idx] }));
     const few = values.find(({ next }) => next === null);
     if (few) return { ...read.of(this.#by(few.read.name)), isPart: false };
     const timed = values.find(({ time }) => time);
-    if (!timed || !read.page || read.page.rows > ValueLook.#fewRows) return null;
+    if (!timed || !read.page || read.page.rows > route.most) return null;
     const until = { sql: `${timed.time} ${direction === 1 ? "<" : ">"} ?`, params: [timed.next] };
     return { ...read.of(this.#by(timed.read.name), until), isPart: true };
   }
@@ -181,7 +193,9 @@ export class ValueLook {
     const columnsOf = (is: (part: Condition) => boolean) =>
       new Set(conjuncts.flatMap((part) => ("path" in part && is(part) ? [this.#compiler.fieldExpr(part.path)] : [])));
     const [empties, values] = [columnsOf(ValueLook.#isEmpty), columnsOf(ValueLook.#isValue)];
-    const { where: filter } = this.#compiler.compile(read.query);
+    const { where: filter, raws, joins } = this.#compiler.compile(read.query);
+    //? What is written in SQL may name a field in a spelling of its own, which SQLite finds and this does not.
+    if (raws.length || joins.length) return null;
     const namesOf = (column: string) => filter.split(column).length - 1;
     //? SQLite looks for one of two conditions on a column, and does not tell which.
     const isTold = ({ asked, columns }: IndexRead) =>
@@ -203,7 +217,8 @@ export class ValueLook {
       const held = by?.columns.join() ?? "";
       if (by && isTold(by) && !found.get(held)?.time) found.set(held, { read: by, time: by.isSorted ? null : time });
     }
-    return found.size ? { emptied, values: [...found.values()] } : null;
+    const most = read.page && !emptied.isSorted ? ValueLook.#mostToAPage : ValueLook.#mostToAnEnd;
+    return found.size ? { emptied, values: [...found.values()], most } : null;
   }
 
   #by(index: string) {
@@ -215,8 +230,9 @@ export class ValueLook {
   }
 
   /** What the filter asks of `columns`; a read of live rows does not name `removedAt`. */
-  #heldBy(columns: readonly string[], conjuncts: Conjunct[]): DocumentQuery {
+  #heldBy(columns: readonly string[], conjuncts: Conjunct[], ranges: Conjunct[]): DocumentQuery {
     return documentQueryHelper.all(
+      ...ranges.map(({ query }) => query),
       ...columns.map(
         (column) => conjuncts.find((part) => this.#isOn(column, part))?.query ?? documentQueryHelper.empty("removedAt"),
       ),

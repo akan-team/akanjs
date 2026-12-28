@@ -131,7 +131,7 @@ export class QueryScope {
       matchesNone,
       race: raws.length || matchesNone ? null : raceOf(),
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
-      looked: joins.length || raws.length ? null : this.#lookedOf(query, options, tailOf),
+      looked: this.#lookedOf(query, options, tailOf),
       tail: plain.sql,
       args: plain.params,
     };
