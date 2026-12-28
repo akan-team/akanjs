@@ -226,6 +226,27 @@ describe("the guard of a page that shows it failed is not asked", () => {
   });
 });
 
+test.each([1, 3])("a guard that asks for a refresh the first %d times it runs comes to rest", async (times) => {
+  const guard = async () => {
+    asked.push("guard");
+    await after(20);
+    if (guardsAsked().length <= times) client.router.refresh();
+    await after(5);
+  };
+  const draw = async () => {
+    await read("room");
+    return <main>room</main>;
+  };
+  await openAt("hall", [{ segment: "hall" }, { segment: "room", guard, draw }]);
+  session.refusesReads = true;
+  await press(() => client.router.push("/room"));
+  expect((await seenFor(1000)).at(-1)).toBe("failure");
+  expect(guardsAsked().length).toBe(times + 1);
+  asked = [];
+  expect(await seenFor(3000)).toEqual(["failure"]);
+  expect(asked).toEqual([]);
+});
+
 describe("a page whose read has failed", () => {
   test("is read again as the visitor comes back to it from another that was refreshed", async () => {
     let reads = 0;
