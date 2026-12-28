@@ -13,7 +13,10 @@ import { until } from "../test/until";
 setTestEnv("sessionRooms");
 const { FetchClient } = await import("akanjs/fetch");
 const { AkanServer } = await import("./akanServer");
-const { createNewsLib, newsSignal } = await import("./sessionRooms.fixture");
+const { CookiePage, createNewsLib, newsSignal } = await import("./sessionRooms.fixture");
+const { resetEnvCache } = await import("../base/baseEnv");
+const { followTabAccount, initAuth } = await import("../client/cookie");
+const { registerClientRuntime } = await import("../client/clientRuntime");
 
 type Publish = (topic: string, event: string) => Promise<void>;
 type Subscribe = (topic: string, onEvent: (event: string) => void, policy: LiveSubscribePolicy) => () => void;
@@ -24,7 +27,7 @@ interface Room {
 }
 
 const tokenEndingIn = (seconds: number) =>
-  `header.${Buffer.from(JSON.stringify({ exp: Date.now() / 1000 + seconds })).toString("base64url")}.signature`;
+  `header.${Buffer.from(JSON.stringify({ self: { id: "u1" }, exp: Date.now() / 1000 + seconds })).toString("base64url")}.signature`;
 
 describe("the rooms of a socket whose session ended while the device slept", () => {
   let dir: string;
@@ -82,6 +85,7 @@ describe("the rooms of a socket whose session ended while the device slept", () 
       });
       return room;
     };
+    return fetch;
   };
   afterEach(() => ws.destroy());
 
@@ -118,5 +122,43 @@ describe("the rooms of a socket whose session ended while the device slept", () 
     await until(() => never.joins === 1);
     await publish("renewed", never);
     expect(never.heard).toEqual(["renewed"]);
+  });
+
+  test.each([
+    ["had ended", -1, null],
+    ["had not, in a tab that was handed its token", 3_600, tokenEndingIn(3_600)],
+  ])("a session only the server holds, renewed in another tab once it %s, keeps its rooms", async (_, left, handed) => {
+    process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
+    const page = new CookiePage(tokenEndingIn(3_600));
+    resetEnvCache();
+    registerClientRuntime({ fetch: openPage() });
+    let moves = 0;
+    const unfollow = followTabAccount(() => {
+      moves += 1;
+    });
+    try {
+      initAuth();
+      ws.setJwt(handed);
+      const before = join("before");
+      ws.connect();
+      await until(() => before.joins === 1);
+      page.jwt = tokenEndingIn(left);
+      ws.connect({ fresh: true });
+      await until(() => before.joins + refused === 2);
+      expect(refused).toBe(left < 0 ? 1 : 0);
+
+      const { joins } = before;
+      page.renewInAnotherTab(tokenEndingIn(3_600));
+      await until(() => before.joins > joins);
+      await publish("renewed", before);
+      expect([before.heard, moves]).toEqual([["renewed"], 0]);
+    } finally {
+      unfollow();
+      ws.destroy();
+      page.leave();
+      delete process.env.AKAN_PUBLIC_RENDER_ENV;
+      FetchClient.resetSharedClient();
+      resetEnvCache();
+    }
   });
 });

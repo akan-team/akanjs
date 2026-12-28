@@ -1,6 +1,14 @@
 import { isOwnAuthToken, Logger } from "akanjs/common";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
-import { announceAuth, getStoredAuthToken, heldToken, isCsrClient, readCookieSession, reopenSocket } from "./cookie";
+import {
+  announceAuth,
+  getSessionClaims,
+  getStoredAuthToken,
+  heldToken,
+  isCsrClient,
+  readCookieSession,
+  reopenSocket,
+} from "./cookie";
 import { accountOf } from "./sessionIdentity";
 import { fetch } from "./useClient";
 
@@ -14,7 +22,12 @@ export const adoptTabAccount = async (appName: string, actingToken: string | und
     Logger.warn(`The account another tab changed could not be read: ${String(error)}`);
     return false;
   }
-  if (accountOf(heldToken()) === before) return false;
+  if (accountOf(heldToken()) === before) {
+    //? A session only the server holds: the tab that renewed it reopens its own socket, and this one's still carries the
+    //? cookie of its handshake.
+    if (getSessionClaims()) reopenSocket();
+    return false;
+  }
   EarlyReadsSlot.forget(appName);
   announceAuth({ fromTab: true });
   reopenSocket();

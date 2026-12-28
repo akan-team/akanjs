@@ -1045,6 +1045,16 @@ describe("the account of every tab", () => {
     tabs.leave();
   });
 
+  test("a refresh of a session only the server holds reopens the other tab's socket and moves nothing", async () => {
+    const claimsKey = sessionCookie.SessionCookie.claimsKey();
+    const tabs = await openTabs("held-refresh", account("u1", 1), claimsKey);
+    documentCookies.set(claimsKey, account("u1", 2));
+    //* Counted once the tab that refreshed has reopened its own.
+    expect(await tabs.act((tab) => tab.setAuth({}), null, false)).toEqual({ moved: 0, jwt: null, handshakes: 1 });
+    expect(tabs.heard).toEqual([false]);
+    tabs.leave();
+  });
+
   test("a page back from the back/forward cache follows a sign-out it was not told of", async () => {
     const tabs = await openTabs("bfcache", account("u1", 1));
     documentCookies.clear();
