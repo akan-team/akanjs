@@ -2036,9 +2036,7 @@ export declare class WsCredentialRevocation {
     static untrack(ws: Bun.ServerWebSocket<unknown>): void;
     static revoke(claims: WsCredentialClaims): void;
     static recheckRooms(claims: WsCredentialClaims): void;
-    static recheckSocket(ws: Bun.ServerWebSocket<unknown>, option?: {
-        failOpen?: boolean;
-    }): Promise<void>;
+    static recheckSocket(ws: Bun.ServerWebSocket<unknown>, option?: RoomLook): Promise<void>;
 }
 
 /** @internal */
@@ -2207,6 +2205,11 @@ interface PathLookup {
     env?: NodeJS.ProcessEnv;
 }
 
+interface RoomLook {
+    failOpen?: boolean;
+    rebuild?: boolean;
+}
+
 type RouteBuildFn = (routeId: string, info: {
     seeds: string[];
     knownEntries: Set<string>;
@@ -2229,7 +2232,5 @@ interface SitemapUrl {
 
 declare const WEB_PROXY_RESULT: unique symbol;
 
-type WsRoomRecheck = (option?: {
-    failOpen?: boolean;
-}) => Promise<string[]>;
+type WsRoomRecheck = (option?: RoomLook) => Promise<string[]>;
 ```

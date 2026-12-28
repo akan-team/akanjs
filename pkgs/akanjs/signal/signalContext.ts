@@ -25,6 +25,7 @@ import { ModelUpdate } from "./modelUpdate";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
 import { ReturnResolver } from "./returnResolver";
 import { RoomKey } from "./roomKey";
+import { RoomQuery } from "./roomQuery";
 import { RowAnswer } from "./rowAnswer";
 import { SignalArgs } from "./signalArgs";
 import { SignalContractError } from "./signalContractError";
@@ -52,6 +53,14 @@ interface SocketHandshake {
   headers?: Headers;
   peer?: ReturnType<HttpPeerResolver>;
   hops?: CallerHops | null;
+}
+
+/** How a room a socket holds is looked at again. */
+export interface RoomLook {
+  /** Keeps a room whose look failed (a 5xx, such as a database that is away) rather than refused. */
+  failOpen?: boolean;
+  /** Builds a live room's query again whatever its arguments: a right was taken away that no token tells of. */
+  rebuild?: boolean;
 }
 
 interface SignalContextOption<Ctx, Env extends BackendEnv> {
@@ -181,17 +190,39 @@ export class SignalContext<
    * passes a guard that failed (a 5xx, such as a database that is away) rather than refused.
    */
   async authorize({ failOpen = false }: { failOpen?: boolean } = {}): Promise<boolean> {
+    return (await this.standing({ failOpen })) !== "refused";
+  }
+  /**
+   * @internal `authorize`, and `moved` where a live room's guards let the caller in, but the slice would answer them
+   * another query than the one the room is routed by, or none. A live room is looked at within the slice's own
+   * middlewares as well, as the subscribe was: one can change the query, or tell the arguments who is asking.
+   */
+  async standing({ failOpen = false, rebuild = false }: RoomLook = {}): Promise<"held" | "moved" | "refused"> {
     const fresh = new SignalContext<Ctx, Env>(this.key, this.#request, {
       ...this.#option,
       ctx: undefined,
       trace: null,
     });
     fresh.#signalArgs.adopt(this.#signalArgs);
+    const { live: isLive, middlewares } = this.endpointInfo.signalOption;
+    const found = { isAdmitted: false, isSameCall: false };
+    const look = async () => {
+      await fresh.#checkGuards();
+      found.isAdmitted = true;
+      if (!isLive) return;
+      //? What is left for the end of the room from here on is kept with it, as after a second subscribe.
+      fresh.getWebSocketContext().cleanups = this.getWebSocketContext().cleanups;
+      const now = await InternalArgValues.resolve(fresh, this.endpointInfo.internalArgs);
+      found.isSameCall = !rebuild && !middlewares?.length && RoomQuery.isBuiltFor(this, now);
+      if (found.isSameCall) return;
+      return await this.endpointInfo.execFn?.call(this.adaptor, ...fresh.#signalArgs.anew(), ...now);
+    };
     try {
-      await fresh.#withMiddleware(async () => await fresh.#checkGuards(), { endpointMiddlewares: false })();
-      return true;
+      const query = await fresh.#withMiddleware(look, { endpointMiddlewares: !!isLive })();
+      return !isLive || found.isSameCall || RoomQuery.isRoutedBy(this, query) ? "held" : "moved";
     } catch (error) {
-      return failOpen && SignalFailure.statusOf(error) >= 500;
+      if (failOpen && SignalFailure.statusOf(error) >= 500) return "held";
+      return found.isAdmitted ? "moved" : "refused";
     }
   }
   /**
@@ -293,6 +324,8 @@ export class SignalContext<
       ModelUpdate.refuseOverwrite(this);
       const { internalArgs, defaultArgs } = this.endpointInfo;
       if (internalArgs.length > 0) this.internalArgs = await InternalArgValues.resolve(this, internalArgs);
+      //? Before the handler, which can change what it is given.
+      RoomQuery.keepArgs(this);
       const execArgs = [...this.args, ...this.internalArgs];
       if (defaultArgs.length > 0) execArgs.push(...(await InternalArgValues.resolve(this, defaultArgs)));
       const rowExec = passesAnswer && !this.#spanned ? RowAnswer.execOf(this) : null;
@@ -316,7 +349,10 @@ export class SignalContext<
     const next = this.#withMiddleware(coreExec);
     const result = this.#spanned ? await traceSpan("execChain", () => next()) : await next();
     // A pubsub's return is not sent; a live slice's exec returns the resolved query its room is routed by.
-    if (this.endpointInfo.type === "pubsub") return result;
+    if (this.endpointInfo.type === "pubsub") {
+      RoomQuery.keep(this, result);
+      return result;
+    }
     if (result instanceof Response) return result;
     if (result instanceof RowAnswer) return LiveReadCursor.stamp(result, result.toResponse());
     const resolved = await this.#resolve(result);

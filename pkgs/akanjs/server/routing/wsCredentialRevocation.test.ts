@@ -106,6 +106,26 @@ describe("WsCredentialRevocation", () => {
     expect(published).toEqual([]);
   });
 
+  test("checks the rooms of a crowd 64 sockets at a time, and those of every one", async () => {
+    otherServers();
+    const looks: (() => void)[] = [];
+    const seen = { running: 0, most: 0, done: 0 };
+    const look = async () => {
+      seen.most = Math.max(seen.most, ++seen.running);
+      await new Promise<void>((resolve) => looks.push(resolve));
+      seen.running -= 1;
+      seen.done += 1;
+      return [];
+    };
+    for (let n = 0; n < 200; n++) bearer({ team: "t-1" }, look);
+    WsCredentialRevocation.recheckRooms({ team: ["t-1"] });
+    while (looks.length) {
+      for (const end of looks.splice(0)) end();
+      await Bun.sleep(0);
+    }
+    expect(seen).toEqual({ running: 0, most: 64, done: 200 });
+  });
+
   test("matches the credential `__auth` swapped in, and leaves a closed socket and an empty revocation alone", () => {
     const { published } = otherServers();
     const renewedAway = bearer({ sid: "s-1" });

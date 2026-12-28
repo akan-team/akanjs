@@ -97,6 +97,11 @@ export class SignalArgs {
     this.#parsed ??= this.#parse();
   }
 
+  /** Parsed once more, as a handler can have changed the ones it was given. */
+  anew(): unknown[] {
+    return this.#isAssigned ? this.values : this.#parse();
+  }
+
   adopt(other: SignalArgs) {
     this.#raw = other.#raw;
     this.#parsed = other.#parsed;

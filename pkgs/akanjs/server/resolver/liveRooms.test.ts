@@ -1,7 +1,8 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { adapt, getDefaultInjectRegistry, getDefaultLiveRegistry, SolidPubSub } from "akanjs/service";
 import { endpoint, type EndpointCls } from "../../signal/endpoint";
+import type { Guard, GuardScope } from "../../signal/guard";
 import { Public } from "../../signal/guards";
 import { Ws } from "../../signal/internalArg";
 import type { SignalContext } from "../../signal/signalContext";
@@ -231,6 +232,61 @@ describe("a subscribe that is still running", () => {
     });
     expect(asked).toEqual(["member", "member", "guest"]);
     expect(flushed()).toEqual([]);
+  });
+});
+
+describe("a look at many rooms", () => {
+  const looks: (() => void)[] = [];
+  let isWaiting = false;
+  class Slow implements Guard {
+    static name = "Slow";
+    static scope: GuardScope = "account";
+    async canPass() {
+      if (isWaiting) await new Promise<void>((resolve) => looks.push(resolve));
+      return true;
+    }
+  }
+  class SlowEndpoint extends endpoint(serverResolverTestServiceModel, (builder) => ({
+    slow: builder
+      .pubsub(Int, { guards: [Slow] })
+      .room("roomId", ID)
+      .exec(() => undefined),
+  })) {}
+  const idOf = (n: number) => n.toString(16).padStart(24, "0");
+  const started = async (count: number) => {
+    for (let turn = 0; turn < 1_000 && looks.length < count; turn++) await Promise.resolve();
+    expect(looks).toHaveLength(count);
+    return looks.splice(0);
+  };
+  const joined = async (count: number) => {
+    const { wsRoutes, socket, recheck } = roomsOf(SlowEndpoint);
+    const ws = socket();
+    for (let n = 0; n < count; n++) await wsRoutes.slow?.(ws, [idOf(n)], "subscribe");
+    isWaiting = true;
+    jest.useFakeTimers();
+    return () => recheck(ws);
+  };
+  beforeEach(() => void (isWaiting = false));
+  afterEach(() => void jest.useRealTimers());
+
+  test("keeps every room that is judged within ten seconds, however long all of them take", async () => {
+    const recheck = await joined(40);
+    const revoked = recheck();
+    for (let round = 0; round < 5; round++) {
+      const ends = await started(8);
+      jest.advanceTimersByTime(9_000);
+      for (const end of ends) end();
+    }
+    expect(await revoked).toEqual([]);
+  });
+
+  test("gives up one that never answers after ten seconds, and goes on with the rooms after it", async () => {
+    const recheck = await joined(12);
+    const revoked = recheck();
+    await started(8);
+    jest.advanceTimersByTime(10_000);
+    for (const end of await started(4)) end();
+    expect(await revoked).toEqual(Array.from({ length: 8 }, (_, n) => `slow-${idOf(n)}`));
   });
 });
 

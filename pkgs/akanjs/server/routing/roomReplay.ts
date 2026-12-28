@@ -61,6 +61,8 @@ export class RoomReplay {
   /** Rooms keeping frames, oldest last frame first: the stale and the over-budget ones sit at the front. */
   readonly #published = new RecencyList<RoomLog>();
   #bytes = 0;
+  //? A client drops a frame numbered at or below the last it took, so a room numbered anew counts on from every number.
+  #highest = 0;
 
   constructor({
     vouches,
@@ -105,7 +107,7 @@ export class RoomReplay {
         roomId,
         room ?? {
           epoch: `${this.#process}.${++this.#generation}`,
-          seq: 0,
+          seq: this.#highest,
           watchedAt: now,
           unnumberedAfter: -1,
           frames: [],
@@ -149,6 +151,7 @@ export class RoomReplay {
       return JSON.stringify(publishData);
     }
     room.seq += 1;
+    this.#highest = Math.max(this.#highest, room.seq);
     const frame = JSON.stringify({ ...publishData, seq: room.seq });
     if (this.vouches) {
       const bytes = Buffer.byteLength(frame);
