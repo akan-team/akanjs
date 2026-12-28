@@ -1,18 +1,25 @@
 import "../../test/registerDom";
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { RedirectCircle } from "../../client/redirectCircle";
 import { TranslatorState } from "../../client/translatorState";
+import { getAllDictionary } from "../../dictionary/dictionary";
 import { chunkServedAgain, claimEmptiedPageReload } from "./rscClientChunks";
-import { RscEmptiedPage } from "./rscEmptiedPage";
 
 const origin = "http://localhost";
 const htmlOf = (main: unknown) =>
-  `["$","html",null,{"children":[["$","head","h",{}],["$","body","b",{"children":["$","main",null,{"children":${JSON.stringify(main)}}]}]]}]`;
+  `["$","html",null,{"lang":"ko","children":[["$","head","h",{}],["$","body","b",{"children":["$","main",null,{"children":${JSON.stringify(main)}}]}]]}]`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const host = "/_akan/client/blank-page-host-a1.js";
 const late = `${origin}/_akan/client/chunks/late.js`;
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "akan-blank-page-"));
+const korean = path.join(root, "ko.js");
+
+let RscEmptiedPage: typeof import("./rscEmptiedPage").RscEmptiedPage;
 
 let failure: Error;
 let answers: (number | "unanswered")[] = [];
@@ -44,6 +51,7 @@ beforeAll(async () => {
     __webpack_require__: Object.assign(() => ({}), { u: () => "" }),
     __RSC_CHUNKS__: [[1, `0:${htmlOf("/home")}\n`]],
     __RSC_CLOSED__: true,
+    __AKAN_DICT_URL__: korean,
     fetch: async (input: string | URL, init?: RequestInit) => {
       if (init?.method === "HEAD") {
         probes.push(String(input));
@@ -59,10 +67,16 @@ beforeAll(async () => {
       );
     },
   });
+  fs.writeFileSync(
+    korean,
+    `export const lang = "ko"; export default ${JSON.stringify((getAllDictionary() as Record<string, unknown>).ko)};`,
+  );
+  document.documentElement.lang = "ko";
   document.documentElement.innerHTML = "<head></head><body><main>/home</main></body>";
   await act(async () => {
     await import("./rscClient");
   });
+  ({ RscEmptiedPage } = await import("./rscEmptiedPage"));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
   const spies = [
     spyOn(window.location, "reload").mockImplementation(() => {
@@ -84,6 +98,7 @@ beforeEach(() => {
 
 afterAll(() => {
   for (const restore of restorers) restore();
+  fs.rmSync(root, { recursive: true, force: true });
 });
 
 describe("rscClient page an uncaught error emptied because a script did not arrive", () => {
@@ -97,24 +112,32 @@ describe("rscClient page an uncaught error emptied because a script did not arri
     expect(reloadedAt).toEqual([]);
     await until(() => !!reloadedAt.length, 9_000);
 
-    expect(document.querySelector('body > [role="alert"] > p')?.textContent).toBe("This page could not be loaded.");
+    expect(document.querySelector('body > [role="alert"] > p')?.textContent).toBe("이 화면을 불러오지 못했습니다.");
     expect(new Set(probes)).toEqual(new Set([late]));
     expect(reloadedAt).toEqual([`${origin}/blank`]);
   }, 20_000);
 });
 
 describe("RscEmptiedPage", () => {
-  test("a page emptied by an error of its own says so, in the page's language, and loads itself again when asked", async () => {
+  const noticeOf = async (activeLocale?: string) => {
     document.body.replaceChildren();
-    TranslatorState.get().activeLocale = "ko";
-    TranslatorState.get().langDictionaryMap.set("ko", {
-      base: { pageLoadFailed: "못 불러왔어요", retry: "다시 시도" },
-    });
+    TranslatorState.get().activeLocale = activeLocale;
     RscEmptiedPage.onEmptied(new Error("render bug"));
     await sleep(20);
+    return document.querySelector<HTMLElement>('body > [role="alert"]');
+  };
 
-    const notice = document.querySelector<HTMLElement>('body > [role="alert"]');
-    expect(notice?.textContent).toBe("못 불러왔어요다시 시도");
+  test("it speaks the language the page was drawn in last, and English where that one's texts never came", async () => {
+    TranslatorState.replace("ja", { base: { pageLoadFailed: { t: "読み込めませんでした" }, retry: { t: "再試行" } } });
+    expect((await noticeOf("ja"))?.textContent).toBe("読み込めませんでした再試行");
+    expect((await noticeOf("ko"))?.textContent).toBe("이 화면을 불러오지 못했습니다.다시 시도");
+    expect((await noticeOf())?.textContent).toBe("이 화면을 불러오지 못했습니다.다시 시도");
+    expect((await noticeOf("fr"))?.textContent).toBe("This page could not be loaded.Try again");
+  });
+
+  test("a page emptied by an error of its own says so, and loads itself again when asked", async () => {
+    const notice = await noticeOf();
+    expect(notice).not.toBeNull();
     expect(reloadedAt).toEqual([]);
     notice?.querySelector("button")?.click();
     expect(reloadedAt).toHaveLength(1);
