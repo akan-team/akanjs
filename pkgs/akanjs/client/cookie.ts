@@ -136,7 +136,7 @@ export const getHeader = (key: string): string | undefined => {
 
 export { authTokenKey };
 
-const sentAuthToken = (): string | undefined => {
+export const sentAuthToken = (): string | undefined => {
   try {
     return (fetch.instance as { jwt?: string | null } | undefined)?.jwt ?? undefined;
   } catch {

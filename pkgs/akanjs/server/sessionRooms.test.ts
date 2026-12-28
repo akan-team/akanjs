@@ -166,6 +166,7 @@ describe("the rooms of a socket whose session ended while the device slept", () 
   test.each([
     ["had ended", -1, null, 1],
     ["had not, in a tab that was handed its token", 3_600, tokenEndingIn(3_600), 1],
+    ["had not, in a tab whose rooms are all accepted", 3_600, null, 0],
   ])(
     "a session only the server holds, renewed in another tab once it %s, keeps its rooms",
     async (_, left, handed, more) => {

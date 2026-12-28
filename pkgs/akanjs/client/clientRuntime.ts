@@ -42,6 +42,7 @@ type RuntimeWs = {
   connected: boolean;
   state?: "connecting" | "open" | "closed" | "gaveUp";
   connect?: (option?: { fresh?: boolean }) => void;
+  awaitsRooms?: boolean;
   on: (event: string, handler: (...args: unknown[]) => void) => void;
   off: (event: string, handler: (...args: unknown[]) => void) => void;
 };
