@@ -92,7 +92,10 @@ test.if(TwoSides.areBuilt && TwoSides.isReleasedAfter("4.0.2"))(
   async () => {
     const sides = await TwoSides.open("cluster");
     await using _ = { [Symbol.asyncDispose]: async () => await sides.close() };
-    await sides.startBoth();
+    await sides.old.start();
+    //? Up to 4.0.4 a server takes the names it read at its start for all there are, for a second.
+    if (!TwoSides.isReleasedAfter("4.0.4")) await Bun.sleep(1_000);
+    await sides.new.start();
     await sides.addParcel("old", "first", "front");
     await isDrawnOnce(sides);
   },
