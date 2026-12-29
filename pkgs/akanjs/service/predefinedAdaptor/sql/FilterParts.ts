@@ -73,6 +73,12 @@ export class FilterParts {
     return [...values].every((each) => ["string", "number", "boolean"].includes(typeof each)) ? values : null;
   }
 
+  //? Beside a list, `eq` asks for the list itself, and a plain value for an element of it. Taken apart, both are `eq`.
+  /** Whether a condition written with `eq` holds a list to be one value, which none is. */
+  static isNoList({ node: { op, value } }: Condition): boolean {
+    return op === "eq" && !!FilterParts.plainOf([value]);
+  }
+
   /** Whether every live row that meets `conjuncts` meets `part`: they name it, or ask a value where it asks for any. */
   static isMet(part: Condition, conjuncts: Conjunct[]): boolean {
     if (part.path === "removedAt" && FilterParts.isEmpty(part)) return true;

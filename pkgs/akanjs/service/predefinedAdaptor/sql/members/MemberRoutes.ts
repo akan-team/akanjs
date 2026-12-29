@@ -124,12 +124,17 @@ export class MemberRoutes {
       for (const index of this.#options.ready()) {
         if (index.list !== element.part.path) continue;
         const known = index.where ? FilterParts.of(index.where) : [];
-        if (!known.every((fact) => "path" in fact && FilterParts.isMet(fact, conjuncts))) continue;
+        if (!known.every((fact) => "path" in fact && this.#isMet(fact, conjuncts))) continue;
         const found = this.#through(index, element, conjuncts, FilterParts.factsOf(known), sort);
         if (found && (!best || found.score > best.score)) best = found;
       }
     }
     return best?.branches ?? null;
+  }
+
+  #isMet(fact: Condition, conjuncts: Conjunct[]) {
+    const isNever = this.#options.isList(fact.path) && FilterParts.isNoList(fact);
+    return !isNever && FilterParts.isMet(fact, conjuncts);
   }
 
   #through(
