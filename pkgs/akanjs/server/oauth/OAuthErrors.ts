@@ -48,7 +48,20 @@ export class OAuthErrors {
   }
 
   static page(status: number, title: string, detail: string) {
-    const body = `<!doctype html><meta charset="utf-8"><title>${OAuthErrors.#escape(title)}</title><main style="font:16px system-ui;max-width:32rem;margin:4rem auto"><h1>${OAuthErrors.#escape(title)}</h1><p>${OAuthErrors.#escape(detail)}</p></main>`;
+    const body = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${OAuthErrors.#escape(title)}</title>
+</head>
+<body>
+<main style="font:16px/1.5 system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem;overflow-wrap:anywhere">
+<h1 style="line-height:1.25">${OAuthErrors.#escape(title)}</h1>
+<p>${OAuthErrors.#escape(detail)}</p>
+</main>
+</body>
+</html>`;
     return new Response(body, {
       status,
       headers: applySecurityHeaders(
