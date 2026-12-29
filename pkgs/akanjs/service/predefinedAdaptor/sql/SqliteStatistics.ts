@@ -7,6 +7,12 @@ interface IndexStatistics extends SqliteIndex {
   stat: string;
 }
 
+/** An index with a condition that was counted while most rows of a large table were in it. */
+export interface FullIndex extends IndexStatistics {
+  where: string;
+  tableRows: number;
+}
+
 export interface GatheredStatistics {
   tables: TableFigures[];
   /**
@@ -39,6 +45,10 @@ export class SqliteStatistics {
   static readonly #filledRows = 1000;
   static readonly #countedEntries = 1000;
   static readonly #grownTimes = 10;
+  //? So that one that goes up and down around the lower number is not told of again every minute.
+  static readonly #refilledTimes = 4;
+  //? What was counted, beside what is told until the index fills again. SQLite skips it like the mark.
+  static readonly #emptied = /^[\d ]+ counted=([\d,]+)/;
   static readonly #sign = quoteIdent("_akan_counted");
   readonly #liveShares = new Map<string, number>();
   readonly #lastRows = new Map<string, number>();
@@ -85,7 +95,7 @@ export class SqliteStatistics {
   }
 
   write(db: Database, { tables, counted }: GatheredStatistics) {
-    db.transaction(() => {
+    this.#publish(db, () => {
       if (!SqliteStatistics.#exists(db)) db.run("ANALYZE sqlite_schema");
       const names = SqliteStatistics.#all<{ name: string }>(db, `SELECT "name" FROM "sqlite_master"`);
       const kept = new Set(names.map(({ name }) => name));
@@ -93,6 +103,12 @@ export class SqliteStatistics {
       //? With this limit it reads the pages of one narrow index and a few of its entries.
       db.run(`PRAGMA analysis_limit = ${SqliteStatistics.#countedEntries}`);
       for (const name of counted) if (kept.has(name)) db.run(`ANALYZE ${quoteIdent(name)}`);
+    });
+  }
+
+  #publish(db: Database, tell: () => void) {
+    db.transaction(() => {
+      tell();
       db.run("ANALYZE sqlite_schema");
       //? Every other connection goes on with what it read at its start until the schema changes.
       db.run(`CREATE TABLE ${SqliteStatistics.#sign} ("x")`);
@@ -158,6 +174,58 @@ export class SqliteStatistics {
     });
   }
 
+  fullOf(db: Database): FullIndex[] {
+    const told = SqliteStatistics.#read(db);
+    const tables = SqliteStatistics.#rowsOf(told);
+    return told.flatMap((index) => {
+      const tableRows = tables.get(index.table) ?? 0;
+      const [counted = ""] = SqliteStatistics.#emptied.exec(index.stat)?.slice(1) ?? [index.stat];
+      if (tableRows < SqliteStatistics.#filledRows * SqliteStatistics.#grownTimes) return [];
+      if (Number.parseInt(counted, 10) * 2 <= tableRows) return [];
+      const where = SqliteIndexKey.of(index.table, index.definition ?? "")?.where;
+      return where ? [{ ...index, where, tableRows }] : [];
+    });
+  }
+
+  /** Whether few rows are left in an index, as in that of a queue once it is worked off, or many are again. */
+  hasTurned(db: Database, { table, name, stat, where }: FullIndex): boolean {
+    const isEmptied = SqliteStatistics.#emptied.test(stat);
+    const least = SqliteStatistics.#filledRows * (isEmptied ? SqliteStatistics.#refilledTimes : 1);
+    const entries = `SELECT 1 FROM ${quoteIdent(table)} INDEXED BY ${quoteIdent(name)} WHERE ${where}`;
+    const isReached = SqliteStatistics.#all(db, `${entries} LIMIT 1 OFFSET ${least - 1}`).length > 0;
+    return isReached === isEmptied;
+  }
+
+  //? SQLite passes an index of nearly the whole table over and counts in the table. Told how few rows are left, it takes
+  //? every search through another index for no dearer than passing those few, and may walk one of the whole table for a
+  //? row a third index leads to. Half the table is what it takes an index with a condition for by itself: it then counts
+  //? in that index, and goes on with everything else as before.
+  retell(db: Database, turned: FullIndex[]) {
+    this.#publish(db, () => {
+      for (const { table, name, stat, tableRows } of turned) {
+        const [emptied, counted] = SqliteStatistics.#emptied.exec(stat) ?? [];
+        const [numbers = ""] = /^\d+(?: \d+)*/.exec(stat) ?? [];
+        const halved = numbers.split(" ").map((shared) => Math.min(Math.round(tableRows / 2), Number(shared)));
+        const now = counted
+          ? stat.replace(emptied ?? "", counted.replaceAll(",", " "))
+          : stat.replace(numbers, `${halved.join(" ")} counted=${numbers.replaceAll(" ", ",")}`);
+        db.run(`UPDATE "sqlite_stat1" SET "stat" = ? WHERE "tbl" = ? AND "idx" = ? AND "stat" = ?`, [
+          now,
+          table,
+          name,
+          stat,
+        ]);
+      }
+    });
+  }
+
+  static #rowsOf(told: IndexStatistics[]) {
+    const tables = new Map<string, number>();
+    for (const { table, stat } of told)
+      tables.set(table, Math.max(tables.get(table) ?? 0, Number.parseInt(stat, 10) || 0));
+    return tables;
+  }
+
   /**
    * The tables that hold ten times the rows they were counted with, where SQLite itself would count again. The place of
    * the last row stands for their number: it is found without reading the others, and only rows deleted for good part
@@ -165,10 +233,11 @@ export class SqliteStatistics {
    */
   grownOf(db: Database): string[] {
     const keyed = new Set(SqliteStatistics.#keyedOf(db));
-    const counted = new Map<string, number>();
-    for (const { table, stat } of SqliteStatistics.#read(db))
-      if (!keyed.has(table) && !SqliteStatistics.#assumed.test(stat))
-        counted.set(table, Math.max(counted.get(table) ?? 0, Number.parseInt(stat, 10) || 0));
+    const counted = SqliteStatistics.#rowsOf(
+      SqliteStatistics.#read(db).filter(
+        ({ table, stat }) => !keyed.has(table) && !SqliteStatistics.#assumed.test(stat),
+      ),
+    );
     return [...counted].flatMap(([table, rows]) => {
       const sql = `SELECT max(rowid) AS "last" FROM ${quoteIdent(table)}`;
       const last = SqliteStatistics.#all<{ last: number | null }>(db, sql).at(0)?.last ?? 0;
