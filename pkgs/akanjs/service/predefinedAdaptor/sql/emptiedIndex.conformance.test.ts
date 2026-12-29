@@ -136,7 +136,6 @@ describe("an index with a condition that emptied since it was counted (sqlite)",
       const sorts: SortOption[] = [{ createdAt: 1 }, { createdAt: -1 }, { score: 1 }, { score: -1, createdAt: -1 }];
       const wrong: string[] = [];
       let shorter = 0;
-      let copies = 0;
       for (const [live, are] of [
         [{}, "oldest"],
         [{ removedAt: 1 }, "newest"],
@@ -166,10 +165,7 @@ describe("an index with a condition that emptied since it was counted (sqlite)",
           ];
         });
         const costs = async () => {
-          //? A copy: on Linux this is another SQLite than the server's, and its close would delete the log of the server.
-          const copy = `${looked.file}.${copies++}`;
-          await connectionOf(looked).execute(`VACUUM INTO '${copy}'`);
-          const steps = new SqliteSteps(copy);
+          const steps = await looked.steps();
           const taken: { steps: number; answer: unknown; sql: string }[] = [];
           for (const read of reads) {
             const { sent, answer } = await looked.watch<unknown>(read);
