@@ -1453,6 +1453,36 @@ export default page()
       },
     ];
 
+    const seedRows = [
+      {
+        name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
+        desc: l.trans({
+          en: "`akan update` calls them older. The commands it names change only the version noted in their `package.json`.",
+          ko: "`akan update`가 이전 버전이라고 알려 줍니다. 거기 나온 명령은 `package.json`에 적힌 버전만 바꿉니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A date in partial or edit", ko: "partial이나 edit에 넣은 날짜" }),
+        desc: l.trans({
+          en: "It was dropped until now. From now on the form opens on it.",
+          ko: "지금까지는 버려졌습니다. 이제 폼이 그 날짜로 열립니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The present time in a seed", ko: "첫 값에 넣은 지금 시각" }),
+        desc: l.trans({
+          en: "`partial={{ at: dayjs() }}` gives the moment the page was drawn. Use the field's `default` function.",
+          ko: "`partial={{ at: dayjs() }}`는 페이지를 그린 시각을 넣습니다. 필드의 `default` 함수를 쓰세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A day given as text", ko: "글자로 넣은 날짜" }),
+        desc: l.trans({
+          en: '`"2026-03-15"` is midnight in UTC, which is 14 March in New York.',
+          ko: '`"2026-03-15"`는 UTC 자정입니다. 뉴욕에서는 3월 14일입니다.',
+        }),
+      },
+    ];
     const liveRows = [
       {
         name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
@@ -1556,6 +1586,10 @@ export default page()
               {" · "}
               <Link href="#from-4-0-4" className="text-primary">
                 4.0.4
+              </Link>
+              {" · "}
+              <Link href="#from-4-0-5" className="text-primary">
+                4.0.5
               </Link>
             </div>
             <Docs.IntroTable
@@ -2262,6 +2296,39 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
               items={liveRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-5" title={l.trans({ en: "From 4.0.5 To 4.0.6", ko: "4.0.5에서 4.0.6으로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.5 To 4.0.6", ko: "4.0.5에서 4.0.6으로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.6"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "Nothing in your code has to change unless a form opens with a date (see the table). `libs/util` and `libs/shared` are those of 4.0.5. Servers of both versions can run over one database and one Redis. Installed phone apps take 4.0.6 as a web update.",
+                ko: "날짜를 넣어 여는 폼만 아래 표를 보고 확인하세요. 그 밖에 고칠 코드는 없습니다. `libs/util`과 `libs/shared`도 4.0.5 그대로입니다. 두 버전의 서버가 데이터베이스 하나와 Redis 하나를 함께 써도 됩니다. 이미 설치된 폰 앱은 4.0.6을 웹 업데이트로 받습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "To go back to 4.0.5, `git revert` the commit of the update, run `bun install` and build again.",
+                ko: "4.0.5로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
+              items={seedRows}
             />
           </Docs.Description>
         </Scroll.Slide>

@@ -359,6 +359,10 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await idsOf({ room: { oneOf: rooms.slice(0, 3) } }, { by: "room" })).toEqual(
         newestOf(live(({ room }) => rooms.slice(0, 3).includes(room ?? ""))),
       );
+      const [first, second] = rooms;
+      expect(await idsOf({ org, room: q.oneOf([first, second, first]) }, { by: "room" })).toEqual(
+        newestOf(live((row) => row.org === org && [first, second].includes(row.room ?? ""))),
+      );
       expect(await store.latestPer({ org, pinned: true }, { by: "pinned" })).toHaveLength(1);
       expect(await store.latestPer({}, { by: "stars", at: "updatedAt" })).toHaveLength(6);
     });

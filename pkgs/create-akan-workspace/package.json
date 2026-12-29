@@ -1,7 +1,7 @@
 {
   "sourceType": "module",
   "name": "create-akan-workspace",
-  "version": "4.0.5",
+  "version": "4.0.6",
   "bin": {
     "create-akan-workspace": "index.js"
   },
