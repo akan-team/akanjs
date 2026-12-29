@@ -25,6 +25,13 @@ const inRoom = { ...rare, room: "r5", score: q.gte(1) };
 const besideTwo = () => byTime().index({ removedAt: 1, room: 1 }).index({ removedAt: 1, score: 1 });
 
 const cases: Record<string, Case> = {
+  "the order of the score, beside an index of the list by the time that a third of the rows are in": {
+    schema: () => new DocumentSchema().index({ score: 1 }).index({ createdAt: -1 }, { name: "part", where: rare }),
+    doc: (idx) => ({ phase: idx % 3 ? "done" : "open" }),
+    query: rare,
+    read: "by score",
+    index: "lookRow_score",
+  },
   "the better of two indexes for a count, beside one of the list in the order of the time": {
     schema: () => besideTwo().index({ removedAt: 1, createdAt: -1, id: -1 }, { name: "part", where: rare }),
     doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx) }),
@@ -119,7 +126,7 @@ describe("a filter that says what an index of no use to it says (sqlite)", () =>
   for (const [name, { schema, doc, index, ...asked }] of Object.entries(cases))
     test(`is read by ${name}`, async () => {
       const { looked } = await start(schema(), doc);
-      expect(await planOf(looked, asked)).toContain(`INDEX ${index} `);
+      expect((await planOf(looked, asked)).split(/\s/)).toContain(index);
     });
 
   test("goes back to the order of the time once most rows have come to be in the index, within a minute", async () => {

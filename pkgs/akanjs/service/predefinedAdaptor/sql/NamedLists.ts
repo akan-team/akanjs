@@ -107,6 +107,9 @@ export class NamedLists {
       return reached;
     };
     const own = reachedBy(fields);
+    //? An index it would read from end to end has it take a search through all live rows for no dearer than that, and
+    //? sort those of the small one for a page that a walk along another index soon fills.
+    if (!own.size && askedOf("removedAt").some(FilterParts.isEmpty)) return true;
     //? SQLite takes an index that is searched by all of these fields and more for no dearer than this small one.
     const rivals = new Set(
       this.#every.flatMap((other) => {
