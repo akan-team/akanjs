@@ -56,9 +56,14 @@ export class WalkModel {
 
   /** A navigation guard of the app thinks about each move, and a newer one takes the place of the one it thinks about. */
   readonly #isGuarded: boolean;
+  /** How long after a press the guard may still think about it: it thinks about the move before that one first. */
+  readonly #thinksMs: number;
+  #backPressedAt = Number.NEGATIVE_INFINITY;
 
   constructor({ pages, opensOn, asksMs }: Walk, indexPath: string) {
     this.#isGuarded = asksMs !== undefined;
+    //? A timer of no time at all still ends a millisecond later.
+    this.#thinksMs = asksMs === undefined ? 0 : 2 * Math.max(asksMs, 1);
     this.#pages = new Map(pages.map((page) => [`/${page.name}`, page]));
     this.#indexPath = indexPath;
     this.#worlds = [{ entries: [opensOn], at: 0, open: null }];
@@ -99,8 +104,9 @@ export class WalkModel {
     for (const path of left) if (this.#pages.get(path)?.sends?.how === "replace") this.#left.add(path);
   }
 
-  /** A press on the page already on its way asks for nothing new. */
+  /** A press on the page already on its way asks for nothing new, nor does a back the guard still thinks about. */
   #isAsked({ open }: World, act: OpenAct): boolean {
+    if (act.does === "back") return !open && Date.now() - this.#backPressedAt < this.#thinksMs;
     return "to" in act && !!open && "to" in open && this.chainOf(open.to).includes(act.to);
   }
 
@@ -358,6 +364,7 @@ export class WalkModel {
         ...(this.#mayBeLost(world, act) ? this.#made(world) : []),
       ]),
     );
+    if (act.does === "back") this.#backPressedAt = Date.now();
   }
 
   /** Behind a guard that thinks, a `replace` to the page a back takes away is taken for that page's own, asked in vain. */
