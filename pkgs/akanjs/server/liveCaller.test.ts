@@ -205,8 +205,12 @@ describe("what a socket is told when its caller changes", () => {
   });
 
   test("a room subscribed to many times is asked for again by its last few subscribes", async () => {
-    for (let token = 1; token <= 40; token++) subscribe("OfCaller", [], token);
-    expect(await got(40)).toHaveLength(40);
+    //? One after the other: the last few are the last answered, and answers may overtake each other.
+    for (let token = 1; token <= 40; token++) {
+      subscribe("OfCaller", [], token);
+      await until(() => frames.length === token, 5_000, 1);
+    }
+    frames.splice(0);
     signIn("eve");
     expect(await got(9)).toEqual([...[33, 34, 35, 36, 37, 38, 39, 40].map(askedFor), ...kept]);
   });

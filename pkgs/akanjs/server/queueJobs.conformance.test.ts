@@ -12,7 +12,8 @@ import { metricRegistry } from "./metrics/metricRegistry";
 import { QueueGauges } from "./metrics/queueGauges";
 import { createCrossLib, CrossItemEndpoint, crossItemServiceModel, CrossItemSlice } from "./multiInstance.fixture";
 
-const seen = { now: 0, most: 0, runs: [] as number[], failed: [] as string[], isMended: false };
+const fresh = () => ({ now: 0, most: 0, full: 1, runs: [] as number[], failed: [] as string[], isMended: false });
+const seen = fresh();
 
 class BillInternal extends internal(crossItemServiceModel, (builder) => ({
   bill: builder
@@ -22,6 +23,7 @@ class BillInternal extends internal(crossItemServiceModel, (builder) => ({
       seen.runs.push(job.attemptsMade);
       seen.now += 1;
       seen.most = Math.max(seen.most, seen.now);
+      await until(() => seen.most >= seen.full);
       await Bun.sleep(50);
       seen.now -= 1;
       if (!seen.isMended) throw new Error(`no paper for ${title}`);
@@ -58,7 +60,7 @@ for (const mode of modes)
     const cleanups: (() => Promise<unknown> | unknown)[] = [];
     afterEach(async () => {
       for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-      Object.assign(seen, { now: 0, most: 0, runs: [], failed: [], isMended: false });
+      Object.assign(seen, fresh());
     });
 
     const deployment = async () => {
@@ -100,6 +102,7 @@ for (const mode of modes)
 
     test("shows the jobs of each process in its metrics, and runs as many at once as one says", async () => {
       const bill = await started(await deployment());
+      seen.full = 3;
       for (let idx = 0; idx < 6; idx++) await bill(`bill ${idx}`);
       await until(() => jobsShown("bill").failed === 6);
       expect(jobsShown("bill")).toEqual({ waiting: 0, delayed: 0, running: 0, failed: 6 });

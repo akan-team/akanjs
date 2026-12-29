@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import type { SsrUpdatedPayload } from "../artifact";
 import { type SsrUpdateMessage, SsrUpdateQueue } from "./ssrUpdateQueue";
+
+useFakeClock();
 
 const update = (generation: number, extra: Partial<SsrUpdatedPayload> = {}): SsrUpdatedPayload => ({
   generation,
@@ -97,20 +100,20 @@ describe("SsrUpdateQueue", () => {
   test("a patch held after the first waits its own full time once the first is released", async () => {
     const { queue, generations } = makeQueue({ maxHoldMs: 80 });
     queue.push(update(3, { hold: true, batchGeneration: 10 }));
-    await Bun.sleep(60);
+    await pass(60);
     queue.push(update(4, { hold: true, batchGeneration: 11 }));
     queue.release(10);
     expect(generations()).toEqual([3]);
-    await Bun.sleep(40);
+    await pass(40);
     expect(generations()).toEqual([3]);
-    await Bun.sleep(80);
+    await pass(80);
     expect(generations()).toEqual([3, 4]);
   });
 
   test("a pages build that never reports cannot strand held patches", async () => {
     const { queue, generations } = makeQueue({ maxHoldMs: 5 });
     queue.push(update(3, { hold: true, batchGeneration: 10 }));
-    await Bun.sleep(20);
+    await pass(20);
     expect(generations()).toEqual([3]);
   });
 });

@@ -98,12 +98,12 @@ describe("a job past its `timeout`", () => {
         poll: interval(30, { timeout: 20 }).exec(async () => {
           runs += 1;
           if (runs > 1) return;
-          await Bun.sleep(60);
+          await until(() => linesOf("poll ran past its timeout").length > 0, 5_000, 5);
           throw new TypeError("the row was not written");
         }),
       })) {} as unknown as InternalCls,
     );
-    await until(() => runs > 1 && linesOf("the row was not written").length > 0, 2_000, 5);
+    await until(() => runs > 1 && linesOf("the row was not written").length > 0, 5_000, 5);
     await ErrorReporting.flush();
     const [late] = linesOf("the row was not written");
     expect(late).toMatchObject({ level: "error", attrs: { type: "TypeError", stack: expect.any(String) } });

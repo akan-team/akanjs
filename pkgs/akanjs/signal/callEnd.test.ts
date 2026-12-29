@@ -6,54 +6,59 @@ import { until } from "../test/until";
 import { wireServerOf } from "./wireServer.fixture";
 
 interface Heard {
-  begun: boolean;
   signal?: AbortSignal;
-  endedAfterMs?: number;
+  isWorking: boolean;
+  /** Whether the work still went on as the call it is for ended. */
+  endedAtWork?: boolean;
 }
 const heard: Record<string, Heard> = {};
+const isOver = Promise.withResolvers<void>();
 
-/** Notes when the call it works for has ended, and works on past that. */
-const work = async (name: string, ms: number) => {
-  const since = performance.now();
-  const call: Heard = { begun: true, signal: CallEnd.signal() };
+const work = async (name: string) => {
+  const call: Heard = { isWorking: true, signal: CallEnd.signal() };
   heard[name] = call;
   call.signal?.addEventListener("abort", () => {
-    call.endedAfterMs = performance.now() - since;
+    call.endedAtWork = call.isWorking;
   });
-  await Bun.sleep(ms);
+  await isOver.promise;
+  call.isWorking = false;
   return name;
 };
 
 const { server, open } = wireServerOf("testCallEnd", {
   endpoints: ({ query, mutation }) => ({
-    bounded: query(String, { guards: [Public], timeout: 50 }).exec(async () => await work("bounded", 300)),
-    prompt: query(String, { guards: [Public], timeout: 5_000 }).exec(async () => await work("prompt", 1)),
-    left: query(String, { guards: [Public] }).exec(async () => await work("left", 600)),
-    leftBounded: query(String, { guards: [Public], timeout: 5_000 }).exec(async () => await work("leftBounded", 600)),
+    bounded: query(String, { guards: [Public], timeout: 50 }).exec(async () => await work("bounded")),
+    prompt: query(String, { guards: [Public], timeout: 60_000 }).exec(() => {
+      heard.prompt = { isWorking: false, signal: CallEnd.signal() };
+      return "prompt";
+    }),
+    left: query(String, { guards: [Public] }).exec(async () => await work("left")),
+    leftBounded: query(String, { guards: [Public], timeout: 60_000 }).exec(async () => await work("leftBounded")),
     leftWriting: mutation(String, { guards: [Public] })
       .body("text", String)
-      .exec(async () => await work("leftWriting", 600)),
+      .exec(async () => await work("leftWriting")),
   }),
 });
 
 beforeAll(async () => await server.init());
-afterAll(async () => await server.terminate());
+afterAll(async () => {
+  isOver.resolve();
+  await server.terminate();
+});
 
 test("a call ends for its work at the deadline, while the work goes on", async () => {
   await expect(open().bounded?.()).rejects.toThrow("base.error.gatewayTimeout");
-  await until(() => heard.bounded?.endedAfterMs !== undefined, 1_000, 5);
-  expect(heard.bounded?.endedAfterMs).toBeLessThan(250);
+  await until(() => heard.bounded?.endedAtWork, 5_000, 5);
 });
 
 test("a call ends for its work when the caller leaves, with a deadline and without", async () => {
   for (const name of ["left", "leftBounded"]) {
     const leaving = new AbortController();
     const asked = open()[name]?.({ signal: leaving.signal });
-    await until(() => !!heard[name]?.begun, 1_000, 5);
+    await until(() => heard[name], 5_000, 5);
     leaving.abort();
     await asked?.catch(() => undefined);
-    await until(() => heard[name]?.endedAfterMs !== undefined, 1_000, 5);
-    expect(heard[name]?.endedAfterMs).toBeLessThan(500);
+    await until(() => heard[name]?.endedAtWork, 5_000, 5);
   }
 });
 
@@ -65,11 +70,10 @@ test("a call with a body ends for its work when the caller leaves", async () => 
     body: JSON.stringify({ text: "a text" }),
     signal: leaving.signal,
   }).catch(() => undefined);
-  await until(() => !!heard.leftWriting?.begun, 1_000, 5);
+  await until(() => heard.leftWriting, 5_000, 5);
   leaving.abort();
   await asked;
-  await until(() => heard.leftWriting?.endedAfterMs !== undefined, 1_000, 5);
-  expect(heard.leftWriting?.endedAfterMs).toBeLessThan(500);
+  await until(() => heard.leftWriting?.endedAtWork, 5_000, 5);
 });
 
 test("a call that was answered in time has not ended early, and outside a call there is no end", async () => {

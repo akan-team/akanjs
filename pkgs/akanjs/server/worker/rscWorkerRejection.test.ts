@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { type LogRecord, logSeverity } from "akanjs/common";
 import { ErrorReporting } from "../../signal/errorReporting";
+import { until } from "../../test/until";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { RscWorker } from "../web/rscWorkerHost";
 
@@ -85,9 +86,9 @@ describe("RscWorker and a promise a page left unhandled", () => {
   test("ends the worker on it when AKAN_FATAL_UNHANDLED_REJECTION asks for that", async () => {
     await withRejectionWorker({ AKAN_FATAL_UNHANDLED_REJECTION: "1" }, async ({ rsc, body, errors }) => {
       await body("loose").catch(() => undefined);
-      await Bun.sleep(150);
-      expect(rsc.getMetrics().rscWorkerRestartCount).toBe(1);
-      expect(errors().filter((line) => line.includes("second read failed"))).toHaveLength(1);
+      const lines = () => errors().filter((line) => line.includes("second read failed"));
+      await until(() => rsc.getMetrics().rscWorkerRestartCount === 1 && lines().length > 0);
+      expect(lines()).toHaveLength(1);
     });
   }, 20_000);
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { websocketBinaryFrameContract } from "akanjs/common";
 import { WsClient } from "../fetch/client/wsClient";
+import { until } from "../test/until";
 import { BinaryPubsub } from "./binaryPubsub";
 
 class FakeServer {
@@ -177,14 +178,14 @@ describe("BinaryPubsub over a real socket", () => {
     const received: unknown[] = [];
     client.subscribe({ key: "stream", data: ["ch1"], handleEvent: (data) => received.push(data) });
     client.connect();
-    await Bun.sleep(50);
+    await until(() => server.subscriberCount("stream-ch1") === 1);
 
     pubsub.publish(
       "stream-ch1",
       websocketBinaryFrameContract.encode({ roomId: "stream-ch1", payload: new Uint8Array([2, 148, 1, 2, 63]) }),
     );
     server.publish("stream-ch1", JSON.stringify({ type: "pub", roomId: "stream-ch1", data: { title: "json" } }));
-    await Bun.sleep(50);
+    await until(() => received.length === 2);
 
     expect(received[0]).toBeInstanceOf(Uint8Array);
     expect([...(received[0] as Uint8Array)]).toEqual([2, 148, 1, 2, 63]);

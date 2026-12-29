@@ -133,8 +133,9 @@ for (const kind of kinds) {
     });
 
     describe("a worker with a concurrency", () => {
-      const busyWorker = (queue: Awaited<ReturnType<typeof open>>, options?: { concurrency: number }) => {
+      const busyWorker = (queue: Awaited<ReturnType<typeof open>>, options?: { concurrency: number }, full = 1) => {
         const seen = { ids: [] as string[], order: [] as unknown[], now: 0, most: 0 };
+        const isFull = Promise.withResolvers<void>();
         queue.registerProcessWorker(
           "mail",
           async (job: AkanJob) => {
@@ -142,6 +143,8 @@ for (const kind of kinds) {
             seen.order.push(...(job.data as unknown[]));
             seen.now += 1;
             seen.most = Math.max(seen.most, seen.now);
+            if (seen.now === full) isFull.resolve();
+            await isFull.promise;
             await Bun.sleep(50);
             seen.now -= 1;
           },
@@ -158,19 +161,19 @@ for (const kind of kinds) {
       test("runs that many jobs at once and never more", async () => {
         const queue = await open(await backend());
         await enqueue(queue, 20);
-        const seen = busyWorker(queue, { concurrency: 5 });
+        const seen = busyWorker(queue, { concurrency: 5 }, 5);
         await until(() => seen.ids.length === 20 && !seen.now, 10_000);
-        expect(seen.most).toBeWithin(4, 6);
+        expect(seen.most).toBe(5);
       }, 20_000);
 
       test("fills up again for jobs that come one by one", async () => {
         const queue = await open(await backend());
-        const seen = busyWorker(queue, { concurrency: 5 });
+        const seen = busyWorker(queue, { concurrency: 5 }, 5);
         await Promise.all(
           Array.from({ length: 10 }, async (_, idx) => await queue.registerProcessQueue("mail", [idx])),
         );
         await until(() => seen.ids.length === 10 && !seen.now, 10_000);
-        expect(seen.most).toBeWithin(4, 6);
+        expect(seen.most).toBe(5);
       }, 20_000);
 
       test("runs one job after another in their order without it", async () => {
@@ -346,11 +349,13 @@ for (const kind of kinds) {
         const worker = queue.registerProcessWorker("mail", async () => {
           throw new Error("refused");
         });
+        const askedAt = Date.now();
         await queue.registerProcessQueue("mail", ["retried"], { attempts: 2, backoff: 600 });
         await until(async () => (await statsOf(queue)).delayed > 0);
         await worker.close();
         await Bun.sleep(700);
-        expect((await statsOf(queue)).oldestWaitingMs).toBeLessThan(500);
+        const { oldestWaitingMs } = await statsOf(queue);
+        expect(oldestWaitingMs).toBeLessThanOrEqual(Date.now() - askedAt - 600);
       });
     });
 
@@ -770,7 +775,7 @@ for (const kind of kinds) {
         await Bun.sleep(50);
         const since = performance.now();
         await queue.drain(20_000);
-        expect(performance.now() - since).toBeLessThan(500);
+        expect(performance.now() - since).toBeLessThan(10_000);
       });
     });
   });

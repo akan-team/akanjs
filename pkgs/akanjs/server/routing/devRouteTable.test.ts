@@ -3,6 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { getDefaultInjectRegistry, getDefaultLiveRegistry } from "akanjs/service";
 import { resetEnvCache } from "../../base/baseEnv";
+import { until } from "../../test/until";
 import { AkanApp } from "../akanApp";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { ClientErrorReport } from "../clientErrorReport";
@@ -290,7 +291,7 @@ describe("the route table a server registers", () => {
       await Bun.sleep(20);
       expect(builds()).toBe(before);
       ask(table["/__csr"], "/__csr", "localhost:4200");
-      await Bun.sleep(20);
+      await until(() => builds() > before);
       expect(builds()).toBe(before + 1);
     });
   });
