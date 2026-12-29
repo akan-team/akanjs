@@ -136,10 +136,15 @@ export class RouterMoves {
   }
 
   #queue(move: () => void) {
-    const { promise, resolve } = Promise.withResolvers<void>();
-    const follow = () => resolve(this.#last === promise ? undefined : this.#last);
-    this.#next.push({ ask: () => (move(), follow()), drop: () => queueMicrotask(follow) });
-    this.track(promise);
+    const settled: Promise<void> = new Promise((resolve) => {
+      const follow = () => resolve(this.#last === settled ? undefined : this.#last);
+      const ask = () => {
+        move();
+        follow();
+      };
+      this.#next.push({ ask, drop: () => queueMicrotask(follow) });
+    });
+    this.track(settled);
   }
 
   //? A dev screen replaying a sibling's move was asked over there, and a move off the origin unloads the document,
