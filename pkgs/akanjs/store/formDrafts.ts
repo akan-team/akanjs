@@ -18,6 +18,11 @@ const draftedOf = <Form extends object>(form: Form, { changed }: { changed?: str
     ? (Object.fromEntries(Object.entries(form).filter(([field]) => changed.includes(field))) as Partial<Form>)
     : form;
 
+const isShownBy = (refName: string, form: object, record: DraftRecord) => {
+  const shown = DraftStore.encodeForm(refName, form);
+  return DraftStore.contentHash({ ...shown, ...draftedOf(record.form, record) }) === DraftStore.contentHash(shown);
+};
+
 /** Whether a form holds what it opened with, or what the draft restored into it once did. */
 export const isUntyped = (refName: string, draft: DraftState, form: object, opened?: OpenedForm) =>
   DraftStore.formHash(refName, form) === draft.baseHash ||
@@ -77,8 +82,7 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     if (current?.key !== draft.key) return;
     // Same content is not offered back: an autosaving form moves `updatedAt`, so its draft always reads as stale.
     const shownForm = (this.get() as { [key: string]: any })[names.modelForm] as object;
-    const shown = DraftStore.encodeForm(refName, shownForm);
-    if (DraftStore.contentHash({ ...shown, ...draftedOf(record.form, record) }) === DraftStore.contentHash(shown)) {
+    if (isShownBy(refName, shownForm, record)) {
       await DraftStore.remove(draft.key);
       return;
     }
@@ -151,7 +155,8 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
       const answer = await save();
       // A form opened under the key during the save may have written its own record since.
       const record = await DraftStore.read(draft.key);
-      const isOwn = JSON.stringify(record) === JSON.stringify(await own);
+      const isOwn =
+        !!record && JSON.stringify(record) === JSON.stringify(await own) && isShownBy(refName, form, record);
       if (record && (isOwn || holdsSavedForm(record, form))) await DraftStore.remove(draft.key);
       return answer;
     } catch (error) {

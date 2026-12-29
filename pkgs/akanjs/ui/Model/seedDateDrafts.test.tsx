@@ -404,6 +404,22 @@ describe("the same text typed into the next form while the first one saves", () 
   });
 });
 
+test("a text another tab kept under the same key outlives this one's save", async () => {
+  await show(<Calendar />);
+  await click("plain");
+  await pick(other);
+  await type("Checkup");
+  const [key] = drafts();
+  const record = JSON.parse(localStorage.getItem(key) as string) as { form: object };
+  localStorage.setItem(key, JSON.stringify({ ...record, form: { ...record.form, title: "Of another tab" } }));
+  const answer = await submitSlowly();
+  await reopen("plain");
+  await act(async () => answer.resolve());
+  await settle();
+  await reopen("plain");
+  expect([saved.length, form().title]).toEqual([1, "Of another tab"]);
+});
+
 test("a form the app opens anew by itself right after a key leaves no draft", async () => {
   await show(<Calendar />);
   await click("plain");
