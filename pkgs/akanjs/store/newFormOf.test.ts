@@ -93,10 +93,14 @@ const mergedStore = (isOverLibrary = false) => {
   rootIndex += 1;
   return StoreRegistry.merge(`newFormOfRoot${rootIndex}`, isOverLibrary ? AppStore : LibStore);
 };
+interface VisitState {
+  blankVisitForm: VisitForm;
+  defaultBlankVisit: VisitForm;
+}
 const makeVisits = (merged = mergedStore()) => {
   const instance = new StoreInstance(merged) as unknown as {
-    get: () => { blankVisitForm: VisitForm; defaultBlankVisit: VisitForm };
-    set: (state: object | ((state: { defaultBlankVisit: VisitForm }) => void)) => void;
+    get: () => VisitState;
+    set: (state: object | ((state: VisitState) => void)) => void;
     do: Record<string, (...args: unknown[]) => Promise<void>>;
     hasChangedForm: () => boolean;
   };
@@ -388,6 +392,40 @@ describe("a default worked out by a function, once an updater wrote `default<Mod
     visits.set((state) => {
       state.defaultBlankVisit = new VisitFull({ title: "set" } as never) as never;
     });
+    const set = visits.shownDefault();
+    expect(await shownInNextForms(visits)).toEqual(Array(3).fill(set));
+  });
+});
+
+describe("the open form or the default itself, set as the default once a page kept its seed", () => {
+  const ways: [string, (visits: Visits) => void][] = [
+    ["the open form", (visits) => visits.set({ defaultBlankVisit: visits.form() })],
+    ["a spread of the form", (visits) => visits.set({ defaultBlankVisit: { ...visits.form(), title: "again" } })],
+    ["a spread of the default", (visits) => visits.set({ defaultBlankVisit: { ...visits.held(), title: "again" } })],
+    [
+      "the open form, by an updater",
+      (visits) =>
+        visits.set((state) => {
+          state.defaultBlankVisit = state.blankVisitForm;
+        }),
+    ],
+    [
+      "a spread, by an updater",
+      (visits) =>
+        visits.set((state) => {
+          state.defaultBlankVisit = { ...state.defaultBlankVisit, title: "again" };
+        }),
+    ],
+    [
+      "a spread, by an updater that hands back a new state",
+      (visits) =>
+        visits.set((state) => ({ ...state, defaultBlankVisit: { ...state.defaultBlankVisit, title: "again" } })),
+    ],
+  ];
+  test.each(ways)("stays whole: %s", async (_name, way) => {
+    const visits = makeVisits();
+    await open(visits, { title: "seeded" }, { setDefault: true });
+    way(visits);
     const set = visits.shownDefault();
     expect(await shownInNextForms(visits)).toEqual(Array(3).fill(set));
   });

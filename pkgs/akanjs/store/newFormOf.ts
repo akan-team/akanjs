@@ -36,11 +36,12 @@ export const noteLike = <Model extends object>(from: object, defaultModel: Model
   return noteGiven(defaultModel, given);
 };
 
-//? The copy immer makes for an updater shares the dates it did not write; a model that an app made anew has its own.
+export const isNoted = (value: unknown) => notes.has(value as object);
+
+/** Notes the copy an updater made of a default as given what the default was. */
 export const noteCopy = (from: unknown, copy: unknown) => {
   const note = notes.get(from as object);
-  if (note && isRecord(copy) && !notes.has(copy) && Object.is(copy.updatedAt, note.was.updatedAt))
-    notes.set(copy, note);
+  if (note && isRecord(copy) && !notes.has(copy)) notes.set(copy, note);
 };
 
 /** The form a new record begins with. A default without a note was set by the app itself, so all of it counts. */
