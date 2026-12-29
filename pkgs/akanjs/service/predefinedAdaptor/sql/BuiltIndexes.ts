@@ -7,6 +7,7 @@ import { inlineParams } from "./values";
 interface BuiltIndexesOptions {
   table: string;
   compiler: QueryCompiler;
+  declared: () => DocumentIndexDescriptor[];
   plans: () => ReadPlans | null | undefined;
 }
 
@@ -33,12 +34,11 @@ export class BuiltIndexes {
     return name;
   }
 
-  /** Whether the table has an index beside `declared`, as one a person made or an earlier release left. */
-  holdsOthers(declared: readonly DocumentIndexDescriptor[]): boolean {
+  /** Whether the table has an index the schema does not declare, as one a person made or an earlier release left. */
+  holdsOthers(): boolean {
     if (!this.#isCurrent()) return false;
-    this.#others ??= new Set(this.#built.keys()).difference(
-      new Set(declared.map((index) => this.#definitionOf(index))),
-    );
+    const declared = () => this.#options.declared().map((index) => this.#definitionOf(index));
+    this.#others ??= new Set(this.#built.keys()).difference(new Set(declared()));
     return this.#others.size > 0;
   }
 

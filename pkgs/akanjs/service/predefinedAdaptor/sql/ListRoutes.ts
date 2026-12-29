@@ -60,13 +60,11 @@ export class ListRoutes {
   //? Any other key ties many rows, one most of them leave empty above all, and an index without the id sorts them all.
   static readonly #untied = new Set(["createdAt", "updatedAt", "id"]);
   static readonly #live: Written = { query: documentQueryHelper.empty("removedAt") };
-  readonly #declared: DocumentIndexDescriptor[];
   readonly #indexes: DocumentIndexDescriptor[];
   readonly #compiler: QueryCompiler;
   readonly #built: BuiltIndexes | null;
 
   constructor(schema: DocumentSchema, compiler: QueryCompiler, built: BuiltIndexes | null = null) {
-    this.#declared = schema.indexes;
     this.#indexes = schema.indexes.filter(IndexOrder.isOrdered);
     this.#compiler = compiler;
     this.#built = built;
@@ -92,7 +90,7 @@ export class ListRoutes {
 
   //? SQLite may answer a part that names no field, as an OR, by an index for each of its own parts, which no route is.
   #hasOtherWays(conjuncts: Conjunct[]) {
-    return conjuncts.some((part) => !("path" in part)) || !!this.#built?.holdsOthers(this.#declared);
+    return conjuncts.some((part) => !("path" in part)) || !!this.#built?.holdsOthers();
   }
 
   /**

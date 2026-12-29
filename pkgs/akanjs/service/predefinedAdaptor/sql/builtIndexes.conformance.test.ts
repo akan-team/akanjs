@@ -89,6 +89,11 @@ describe("a page held to a declared index by its name (sqlite)", () => {
       await connection.execute(`DROP INDEX "by_hand"`);
       expect((await read()).names).toContain("lookRow_removedAt_phase");
     });
+
+    test("does not take an index that ends before its list for one that nobody declared", async () => {
+      await open(byPhase().index({ room: 1, tags: 1 }).index({ removedAt: 1, score: 1, tags: 1, createdAt: -1 }));
+      expect((await read()).names).toContain("lookRow_removedAt_phase");
+    });
   });
 
   test("names none in a database of memory alone, and reads the same", async () => {

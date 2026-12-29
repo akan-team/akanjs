@@ -212,6 +212,18 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(asked?.narrow.map(({ paths }) => [...paths])).toEqual([["card.state"]]);
     });
 
+    test(`is ${kind === "sqlite" ? "" : "not "}looked for by its condition alone`, async () => {
+      const told = { "card.isTold": true, room: q.oneOf(["side", "r9"]) };
+      const spy = spyOn(ListRoutes.prototype, "of");
+      await store.find(told, latest);
+      const narrow = spy.mock.results.flatMap(({ value }) => (value as ReturnType<ListRoutes["of"]>)?.narrow ?? []);
+      spy.mockRestore();
+      expect(narrow.map(({ index, isByWhere }) => [index.name, isByWhere])).toEqual([
+        ["byRoom", false],
+        ...(kind === "sqlite" ? [["byToldOwner", true]] : []),
+      ]);
+    });
+
     if (kind !== "sqlite") return;
     const planOf = async (query: DocumentQuery, page: FindManyOptions) => {
       const sent = await firstSent(driver, async () => await store.find(query, page));
