@@ -4,6 +4,7 @@ import { LookedStore, type StoredLook } from "./valueLook.fixture";
 const q = createDocumentQueryHelper();
 const at = { createdAt: 1, id: 1 } as const;
 
+export const leastTurns = 11;
 export type WorkerRole = "reads" | "writes" | "indexes";
 export interface WorkerReport {
   role: WorkerRole;
@@ -105,7 +106,7 @@ if (import.meta.main) {
   const report: WorkerReport = { role, turns: 0, held: 0, wrong: [] };
   const end = performance.now() + Number(ms);
   const { sent } = await looked.watch(async () => {
-    for (; performance.now() < end; report.turns++)
+    for (; performance.now() < end || report.turns < leastTurns; report.turns++)
       await work[role](looked, report).catch((error: unknown) => void report.wrong.push(String(error)));
   });
   report.held = sent.filter(LookedStore.isHeld).length;

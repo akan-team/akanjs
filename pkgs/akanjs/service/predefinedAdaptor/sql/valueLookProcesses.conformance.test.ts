@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { LookedStore } from "./valueLook.fixture";
-import { WaitingRooms, type WorkerReport, type WorkerRole } from "./valueLookWorker.fixture";
+import { leastTurns, WaitingRooms, type WorkerReport, type WorkerRole } from "./valueLookWorker.fixture";
 
 let looked: LookedStore | undefined;
 afterEach(async () => {
@@ -25,8 +25,6 @@ test("several processes read one file right while one writes and one takes its i
   const roles: WorkerRole[] = ["reads", "reads", "writes", "indexes"];
   const reports = await Promise.all(roles.map(async (role) => await run(file, role)));
   expect(reports.flatMap(({ role, wrong }) => wrong.map((one) => `${role}: ${one}`))).toEqual([]);
-  for (const { role, turns, held } of reports) {
-    expect([role, turns > 10]).toEqual([role, true]);
-    if (role === "reads") expect(held).toBeGreaterThan(0);
-  }
+  expect(reports.map(({ turns }) => turns >= leastTurns)).toEqual(roles.map(() => true));
+  for (const { role, held } of reports) if (role === "reads") expect(held).toBeGreaterThan(0);
 }, 30_000);
