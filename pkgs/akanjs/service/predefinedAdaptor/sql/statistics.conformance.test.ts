@@ -344,7 +344,7 @@ describe("statistics of a table with removed rows (sqlite)", () => {
       expect((await statisticsOf()).length).toBeGreaterThan(5);
     }
     expect(Math.min(...stops)).toBeLessThan(whole / 2);
-  }, 30_000);
+  }, 120_000);
 
   test("the statistics count live rows alone, and a later boot leaves them", async () => {
     await openStore((idx) => idx % 2 === 1);

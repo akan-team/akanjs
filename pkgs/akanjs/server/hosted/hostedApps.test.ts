@@ -437,7 +437,7 @@ describe("HostedApps", () => {
 
   test("leaves an app up while it reports held work", async () => {
     const { hosted, origin } = host({
-      apps: { ticket: { ...fixture, idleMs: 100, env: { HOSTED_FIXTURE_HOLD_MS: "900" } } },
+      apps: { ticket: { ...fixture, idleMs: 100, env: { HOSTED_FIXTURE_HOLD_MS: "3000" } } },
     });
     await fetch(`${origin}/apps/ticket/a`);
     await Bun.sleep(500);

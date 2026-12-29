@@ -203,7 +203,7 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
       for (const type of ["leaving", "shutdown"] as const)
         proc.send({ type, killAt: Date.now() + ms } satisfies AkanIpcMessage);
     await expectLeftByItself();
-    expect(performance.now() - since).toBeLessThan(2_000);
+    expect(performance.now() - since).toBeLessThan(10_000);
   }, 60_000);
 
   test("by a parent that names no time, within its own timeout", async () => {

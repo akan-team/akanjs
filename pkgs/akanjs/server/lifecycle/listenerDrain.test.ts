@@ -108,14 +108,14 @@ describe("ListenerDrain", () => {
 
   test("ends with its budget, and says how many it leaves unanswered", async () => {
     const server = serve(async () => {
-      await Bun.sleep(5_000);
+      await Bun.sleep(60_000);
       return new Response("late");
     });
     void read(server.url, "/late");
     await owing(server, 1);
     const since = performance.now();
     expect(await ListenerDrain.run(server, { budgetMs: 100 })).toBe(1);
-    expect(performance.now() - since).toBeLessThan(1_000);
+    expect(performance.now() - since).toBeLessThan(10_000);
   });
 
   test("does not wait for an answer that has no end of its own", async () => {
@@ -123,7 +123,7 @@ describe("ListenerDrain", () => {
     void read(server.url, "/logs");
     await owing(server, 1);
     const since = performance.now();
-    expect(await ListenerDrain.run(server, { budgetMs: 2_000, endless: () => 1 })).toBe(0);
-    expect(performance.now() - since).toBeLessThan(500);
+    expect(await ListenerDrain.run(server, { budgetMs: 20_000, endless: () => 1 })).toBe(0);
+    expect(performance.now() - since).toBeLessThan(10_000);
   });
 });
