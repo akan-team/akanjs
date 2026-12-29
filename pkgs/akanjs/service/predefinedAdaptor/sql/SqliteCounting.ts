@@ -30,7 +30,7 @@ export class SqliteCounting {
     return this.#statistics.liveShareOf(table);
   }
 
-  crowdedOf(table: string) {
+  crowdedOf(table: string): ReadonlySet<string> | undefined {
     return this.#statistics.crowdedOf(table);
   }
 

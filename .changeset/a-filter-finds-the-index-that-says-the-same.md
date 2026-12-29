@@ -18,3 +18,6 @@ read every row that index led to.
 
 In a field of any kind (`Any`), a filter for an object is no longer answered by an index whose condition names the text
 that spells it.
+
+API-compatible: an adaptor of your own may say which conditions of indexes hold many rows by the new optional
+`crowdedOf`, and the compiler of filters, which an app does not construct, takes them beside the schema.

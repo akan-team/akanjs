@@ -206,7 +206,7 @@ export class SqliteDatabase
     return this.#counting.liveShareOf(table);
   }
 
-  crowdedOf(table: string) {
+  crowdedOf(table: string): ReadonlySet<string> | undefined {
     return this.#counting.crowdedOf(table);
   }
 
