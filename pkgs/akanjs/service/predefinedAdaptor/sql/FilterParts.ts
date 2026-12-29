@@ -68,6 +68,15 @@ export class FilterParts {
     });
   }
 
+  /** Whether one of `conjuncts` is `part` in the same words, its values in the same order. */
+  static isWritten({ path, node }: Condition, conjuncts: Conjunct[]): boolean {
+    const value = stableJson(node.value);
+    return conjuncts.some(
+      (asked) =>
+        "path" in asked && asked.path === path && asked.node.op === node.op && stableJson(asked.node.value) === value,
+    );
+  }
+
   static #sizeOf({ node: { value } }: Condition) {
     return Array.isArray(value) ? new Set(value).size : 1;
   }

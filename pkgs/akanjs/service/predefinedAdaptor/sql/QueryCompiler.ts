@@ -327,8 +327,9 @@ export class QueryCompiler {
                 const spelled = values.flatMap((each) => this.#spelledOf(path, each));
                 if (!spelled.length) return this.#isListOfNone(leaf, at, kind, negated);
                 //? By a list of one value SQLite does not find the index whose condition is that value.
-                const isOne = spelled.length === 1 && !ctx.writtenLists && !this.#named?.isCrowded(path, value);
-                if (isOne) return negated ? leaf.ne(at, spelled[0], kind) : leaf.eq(at, spelled[0], kind);
+                const isOne = spelled.length === 1 && !ctx.writtenLists;
+                if (isOne && !this.#named?.leavesOut(path, value, ctx.root))
+                  return negated ? leaf.ne(at, spelled[0], kind) : leaf.eq(at, spelled[0], kind);
                 return this.#inList(leaf, at, spelled, kind, ctx, negated);
               }
               const { sql, params } = this.#arrayHasAny(leaf, path, values, ctx);
@@ -461,6 +462,10 @@ export class QueryCompiler {
   //? that only where both are written out alike. Postgres sees the values of a parameter as it plans.
   #namedList(path: string, node: DocumentOperatorNode, filter: DocumentQuery): SqlFrag | null {
     return ModelPath.isList(this.fields, path) ? null : (this.#named?.of(path, node, filter) ?? null);
+  }
+
+  isCrowdedList({ path, node }: { path: string; node: DocumentOperatorNode }): boolean {
+    return Array.isArray(node.value) && !!this.#named?.isCrowded(path, node);
   }
 
   get #named() {

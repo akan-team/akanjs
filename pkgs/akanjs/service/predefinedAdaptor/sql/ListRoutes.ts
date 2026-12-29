@@ -182,7 +182,7 @@ export class ListRoutes {
     held: Map<string, Held>,
   ): IndexRoute | null {
     const { where } = index;
-    const left = where ? ListRoutes.#leftBy(where, columns, conjuncts) : [];
+    const left = where ? this.#leftBy(where, columns, conjuncts) : [];
     if (!left) return null;
     const conditions = columns.flatMap((column) => held.get(column)?.conditions ?? []);
     const written = new Set<Written>(conditions);
@@ -213,10 +213,12 @@ export class ListRoutes {
   }
 
   /** What an index of the rows that meet `where` narrows by beside its columns; null unless every match meets it. */
-  static #leftBy(where: DocumentQuery, columns: string[], conjuncts: Conjunct[]): string[] | null {
+  #leftBy(where: DocumentQuery, columns: string[], conjuncts: Conjunct[]): string[] | null {
     const left: string[] = [];
     for (const part of FilterParts.of(where)) {
       if (!("path" in part) || !FilterParts.isMet(part, conjuncts)) return null;
+      //? For values in other words or another order, SQLite is not told of an index that a large part of the rows is in.
+      if (this.#compiler.isCrowdedList(part) && !FilterParts.isWritten(part, conjuncts)) return null;
       if (part.path === "removedAt" || columns.includes(part.path)) continue;
       const [asked, ...others] = conjuncts.filter((other) => "path" in other && other.path === part.path);
       const fact = FilterParts.factOf(part);

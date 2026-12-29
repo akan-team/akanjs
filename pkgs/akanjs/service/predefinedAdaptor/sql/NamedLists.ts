@@ -56,22 +56,31 @@ export class NamedLists {
     const longest = this.#longest.get(path);
     if (!longest || (Array.isArray(node.value) && new Set(node.value).size > longest)) return null;
     if (!NamedLists.#isSpelled({ path, node })) return null;
-    const alike = this.#spelled.get(NamedLists.#factOf({ path, node }));
-    if (!alike) return null;
-    //? SQLite takes an empty field for as rare as any value of it, and would sort all the rows of an index led by one.
-    const emptied = FilterParts.of(filter).flatMap((part) =>
-      "path" in part && FilterParts.isEmpty(part) ? [part.path] : [],
-    );
-    const spelled = [...alike.values()].flatMap((each) =>
-      emptied.some((empty) => each.leads.has(empty)) || this.#isCrowded(each) ? [] : [{ sql: each.sql, params: [] }],
-    );
-    return spelled.length > 1 ? joinedSql(spelled, "AND") : (spelled[0] ?? null);
+    const spelled = this.#alikeOf({ path, node }).filter((each) => !this.#isLeftOut(each, filter));
+    const [first = null, ...others] = spelled.map(({ sql }) => ({ sql, params: [] }));
+    return first && others.length ? joinedSql([first, ...others], "AND") : first;
   }
 
-  /** Whether an index that a large part of the rows is in is found by the values of `node`. */
+  /** Whether the values of `node` name an index that `of` leaves out for this filter. */
+  leavesOut(path: string, node: DocumentOperatorNode, filter: DocumentQuery): boolean {
+    return this.#alikeOf({ path, node }).some((each) => this.#isLeftOut(each, filter));
+  }
+
   isCrowded(path: string, node: DocumentOperatorNode): boolean {
-    const alike = this.#spelled.get(NamedLists.#factOf({ path, node }));
-    return !!alike && [...alike.values()].some((each) => this.#isCrowded(each));
+    return this.#alikeOf({ path, node }).some((each) => this.#isCrowded(each));
+  }
+
+  #alikeOf(asked: Asked): Spelled[] {
+    return [...(this.#spelled.get(NamedLists.#factOf(asked))?.values() ?? [])];
+  }
+
+  #isLeftOut(spelled: Spelled, filter: DocumentQuery) {
+    return this.#isCrowded(spelled) || NamedLists.#isLedByNone(spelled, filter);
+  }
+
+  //? SQLite takes an empty field for as rare as any value of it, and would sort all the rows of an index led by one.
+  static #isLedByNone({ leads }: Spelled, filter: DocumentQuery) {
+    return FilterParts.of(filter).some((part) => "path" in part && FilterParts.isEmpty(part) && leads.has(part.path));
   }
 
   //? SQLite would sort all of them for a page, where a walk along the sort's own index soon meets enough.

@@ -175,6 +175,31 @@ describe("a filter that says what the condition of an index says (sqlite)", () =
       expect(await planOfPage(mostlyGone)).toContain("INDEX lookRow_some");
     });
 
+  test("a page of values in another order than an index with most rows in it has them walks the sort's own index", async () => {
+    const looked = await LookedStore.open(
+      new DocumentSchema()
+        .index({ createdAt: -1 })
+        .index({ phase: 1, createdAt: -1 })
+        .index({ removedAt: 1, createdAt: -1, id: -1 }, { where: { phase: q.oneOf(["done", "gone"]) } }),
+      rowsOf(),
+    );
+    stores.push(looked);
+    const page = () => looked.store.findIds({ phase: q.oneOf(["gone", "done"]) }, { sort: { createdAt: -1 } });
+    const { sent } = await looked.watch(page);
+    expect(await queryPlanOf(looked.driver, sent[sent.length - 1])).toContain("INDEX lookRow_createdAt");
+  });
+
+  test("a list of one value is sent as a list where its index is led by a field the filter asks to be empty", async () => {
+    const where = { phase: q.notOneOf(["done"]) };
+    const looked = await LookedStore.open(
+      new DocumentSchema().index({ room: 1, createdAt: -1 }).index({ parent: 1 }, { name: "lookRow_some", where }),
+      rowsOf(),
+    );
+    stores.push(looked);
+    const { sent } = await looked.watch(() => looked.store.findIds({ ...where, parent: null }, { limit: 20 }));
+    expect(await queryPlanOf(looked.driver, sent[sent.length - 1])).toContain("INDEX lookRow_some");
+  });
+
   test("an index of texts, which is never built, stops no read by a condition it could not hold", async () => {
     const looked = await storeWith();
     looked.store.schema.index({ phase: "text" }, { where: { nowhere: q.oneOf(["open", "gone"]) } });
