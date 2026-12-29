@@ -3,6 +3,7 @@ import { Any, type Dayjs, dayjs, Int } from "akanjs/base";
 import { deepObjectify, Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
+import { noteGiven } from "./newFormOf";
 import { seedDatesOf } from "./seedDates";
 import { store } from "./store";
 import { setTestEnv, stubSignal } from "./store.fixture";
@@ -35,6 +36,7 @@ const VisitInput = via((f) => ({
   at: f(Date, { default: () => dayjs(ask("at") * 1000) }),
   token: f(String, { default: () => `token-${ask("token")}` }),
   stay: f(Stay),
+  stops: f([Stay]),
 }));
 const VisitObject = via(VisitInput, () => ({}));
 const VisitLight = via(VisitObject, ["title"] as const, () => ({}));
@@ -60,6 +62,7 @@ interface VisitForm {
   at: Dayjs;
   token: string;
   stay: { serial: number; room: string };
+  stops: { serial: number; room: string }[];
 }
 
 const makeSignal = () => {
@@ -112,7 +115,7 @@ const lastAsked = () => [asked.at, `token-${asked.token}`, asked.serial];
 
 /** Opens a new form as a button or a page does, from a whole model that holds what its caller named. */
 const open = async (visits: Visits, named: object = {}, option: object = {}) => {
-  const seeded = new VisitFull().set(named as never);
+  const seeded = noteGiven(new VisitFull().set(named as never), named);
   await visits.do.newBlankVisit(seeded, { seedDates: seedDatesOf(VisitFull, named, seeded), ...option });
 };
 
@@ -286,6 +289,145 @@ describe("a default the app gave", () => {
     await visits.do.newBlankVisit();
     expect(visits.form().title).toBe("public");
     expect(visits.shown()).toEqual(lastAsked());
+  });
+});
+
+const shownInNextForms = async (visits: Visits) => {
+  const forms: (string | number)[][] = [];
+  const keep = async (begun: Promise<void>) => {
+    await begun;
+    forms.push(visits.shown());
+  };
+  await visits.do.setTitleOnBlankVisit("typed");
+  await keep(visits.do.createBlankVisitInForm());
+  await keep(visits.do.newBlankVisit());
+  await keep(visits.do.resetBlankVisit());
+  return forms;
+};
+const repeatedIn = (forms: (string | number)[][]) =>
+  forms.flatMap((form, idx) =>
+    form.filter((value, at) => forms.slice(0, idx).some((earlier) => earlier[at] === value)),
+  );
+
+describe("a default worked out by a function, once a page kept its seed as the default", () => {
+  const byPage = { setDefault: true };
+
+  test("is asked anew by the forms after it, which begin with what the seed named", async () => {
+    const visits = makeVisits();
+    await open(visits, { title: "seeded", count: 5 }, byPage);
+    const forms = [visits.shown(), ...(await shownInNextForms(visits))];
+    expect(repeatedIn(forms)).toEqual([]);
+    expect(visits.form()).toMatchObject({ title: "seeded", count: 5, tags: [] });
+  });
+
+  test("stays what the seed named, and what `init<Model>` gave for a date", async () => {
+    const visits = makeVisits();
+    await visits.do.initBlankVisit({ default: { at: dayjs(5000) } });
+    await open(visits, { token: "mine", stay: { serial: 9, room: "twin" } }, byPage);
+    expect(await shownInNextForms(visits)).toEqual(Array(3).fill([5, "mine", 9]));
+  });
+
+  test("stays what a whole model that was the seed came with", async () => {
+    const visits = makeVisits();
+    const copied = new VisitFull({ title: "copied" } as never) as unknown as VisitForm;
+    await open(visits, copied, byPage);
+    const kept = [copied.token, copied.stay.serial];
+    expect((await shownInNextForms(visits)).map(([, ...rest]) => rest)).toEqual(Array(3).fill(kept));
+  });
+
+  test("is asked anew inside an embedded value the seed named in part", async () => {
+    const visits = makeVisits();
+    await open(visits, { stay: { room: "twin" }, stops: [{ room: "one" }, { serial: 9 }] }, byPage);
+    const forms = [visits.shown(), ...(await shownInNextForms(visits))];
+    expect(repeatedIn(forms)).toEqual([]);
+    expect(visits.form().stay.room).toBe("twin");
+    expect(visits.form().stops).toMatchObject([{ room: "one" }, { serial: 9, room: "single" }]);
+  });
+});
+
+describe("a default worked out by a function, once an updater wrote `default<Model>`", () => {
+  const written = (visits: Visits, fields: object) =>
+    visits.set((state) => {
+      Object.assign(state.defaultBlankVisit, fields);
+    });
+
+  test("is asked anew where the updater wrote another field", async () => {
+    const visits = makeVisits();
+    written(visits, { title: "written" });
+    await visits.do.newBlankVisit();
+    expect(repeatedIn([visits.shown(), ...(await shownInNextForms(visits))])).toEqual([]);
+    expect(visits.form()).toMatchObject({ title: "written", count: 3 });
+    await open(visits);
+    const button = visits.shown();
+    await open(visits);
+    expect(repeatedIn([button, visits.shown()])).toEqual([]);
+  });
+
+  test("stays what the updater wrote", async () => {
+    const visits = makeVisits();
+    written(visits, { token: "mine", at: dayjs(5000) });
+    written(visits, { title: "written later" });
+    const forms = await shownInNextForms(visits);
+    expect(forms.map(([at, token]) => [at, token])).toEqual(Array(3).fill([5, "mine"]));
+    expect(repeatedIn(forms.map(([, , serial]) => [serial]))).toEqual([]);
+  });
+
+  test("stays what `init<Model>` or a page gave before the updater wrote another field", async () => {
+    const visits = makeVisits();
+    await visits.do.initBlankVisit({ default: { at: dayjs(5000), token: "init" } });
+    written(visits, { title: "written" });
+    expect((await shownInNextForms(visits)).map(([at, token]) => [at, token])).toEqual(Array(3).fill([5, "init"]));
+    await open(visits, { token: "page" }, { setDefault: true });
+    written(visits, { count: 9 });
+    expect((await shownInNextForms(visits)).map(([at, token]) => [at, token])).toEqual(Array(3).fill([5, "page"]));
+    expect(visits.form().count).toBe(9);
+  });
+
+  test("stays what a model came with that the updater put in its place", async () => {
+    const visits = makeVisits();
+    visits.set((state) => {
+      state.defaultBlankVisit = new VisitFull({ title: "set" } as never) as never;
+    });
+    const set = visits.shownDefault();
+    expect(await shownInNextForms(visits)).toEqual(Array(3).fill(set));
+  });
+});
+
+describe("an embedded default given in part", () => {
+  test("by `init<Model>` has its functions asked anew, and keeps what was given", async () => {
+    const visits = makeVisits();
+    await visits.do.initBlankVisit({ default: { stay: { room: "twin" }, stops: [{ room: "one" }, { serial: 9 }] } });
+    const seen: (string | number)[][] = [];
+    for (const _ of ["one", "two", "three"]) {
+      await visits.do.newBlankVisit();
+      seen.push([visits.form().stay.serial], [visits.form().stops[0].serial]);
+      expect(visits.form().stay.room).toBe("twin");
+      expect(visits.form().stops).toMatchObject([{ room: "one" }, { serial: 9, room: "single" }]);
+    }
+    expect(repeatedIn(seen)).toEqual([]);
+  });
+
+  test("stays as it is where all of it was given, or a model of it", async () => {
+    const visits = makeVisits();
+    const stay = new Stay({ room: "twin" } as never) as unknown as VisitForm["stay"];
+    await visits.do.initBlankVisit({ default: { stay } });
+    expect((await shownInNextForms(visits)).map(([, , serial]) => serial)).toEqual(Array(3).fill(stay.serial));
+    await visits.do.initBlankVisit({ default: { stay: { room: "twin", serial: 9 } } });
+    expect((await shownInNextForms(visits)).map(([, , serial]) => serial)).toEqual(Array(3).fill(9));
+  });
+
+  test("keeps the value worked out before where its function fails", async () => {
+    const said = spyOn(Logger, "warn").mockImplementation(() => undefined);
+    try {
+      const visits = makeVisits();
+      await visits.do.initBlankVisit({ default: { stay: { room: "twin" } } });
+      const { serial } = visits.held().stay;
+      isBroken = true;
+      await visits.do.newBlankVisit();
+      expect(visits.form().stay).toMatchObject({ serial, room: "twin" });
+    } finally {
+      said.mockRestore();
+    }
   });
 });
 

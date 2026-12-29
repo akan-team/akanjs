@@ -6,6 +6,7 @@ import type { ServerEdit, SliceMeta } from "akanjs/fetch";
 import { st, StoreRegistry } from "akanjs/store";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
+import { noteGiven } from "../../store/newFormOf";
 import { seedOpen } from "../../store/openSeq";
 import { seedDatesOf } from "../../store/seedDates";
 import { modelStateNow, namedStore } from "../namedStore";
@@ -78,7 +79,7 @@ export const useEditSeed = <Full extends { id: string }>({
       // A fresh payload skips `edit<Model>`, so the draft load it would have ended with happens here.
       else void namedStore.do[names.loadModelFormDraft](draftScope);
     } else {
-      const crystal: Full = new modelRef().set(modelEdit);
+      const crystal: Full = noteGiven(new modelRef().set(modelEdit), modelEdit);
       const seedDates = seedDatesOf(modelRef, modelEdit, crystal);
       const draftScope = newDraftScope(draft, {
         seed: modelEdit,

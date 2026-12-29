@@ -14,6 +14,7 @@ const [day, other, given] = [dayjs("2026-03-15T09:00:00Z"), dayjs("2026-07-01"),
 const unset = dayjs(-1);
 const dueOwn = dayjs(5000);
 let opened = 0;
+let codes = 0;
 
 interface VisitForm {
   title: string;
@@ -25,6 +26,7 @@ interface VisitForm {
   span: { from: Dayjs };
   spans: { from: Dayjs }[];
   times: Dayjs[];
+  code: string;
 }
 
 let Full: ConstantCls;
@@ -50,6 +52,7 @@ beforeAll(async () => {
     span: field(DatedSpan),
     spans: field([DatedSpan]),
     times: field([Date]),
+    code: field(String, { default: () => `code-${(codes += 1)}` }),
   }));
   Full = fixture.Full as never;
   const { registerClientRuntime } = await import("akanjs/client");
@@ -217,6 +220,49 @@ describe.each(openers)("a date named to %s", (name, open) => {
     await waitFor(() => form().title === "typed");
     expect(timeOf("day")).toBe(day.valueOf());
   });
+});
+
+describe("a page that keeps its seed as the default", () => {
+  const pages: [string, (seed: object) => ReactNode, boolean][] = [
+    [
+      "Load.Edit",
+      (seed) => (
+        <Edit slice={slice} type="form" edit={seed as never}>
+          {body}
+        </Edit>
+      ),
+      false,
+    ],
+    [
+      "Model.NewWrapper with `setDefault`",
+      (seed) => (
+        <NewWrapper setDefault slice={slice} partial={seed}>
+          {body}
+        </NewWrapper>
+      ),
+      true,
+    ],
+  ];
+
+  test.each(pages)(
+    "%s saves each record with a code of its own, and with the one it named",
+    async (_, page, pressed) => {
+      const savedTwice = async (seed: object) => {
+        created.mockClear();
+        await show(page(seed), pressed);
+        for (const title of ["one", "two"]) {
+          await run("setTitleOnDatedVisit", title);
+          await run("createDatedVisitInForm", { modal: "edit" });
+        }
+        await run("newDatedVisit", { title: "three" });
+        await run("createDatedVisitInForm");
+        return created.mock.calls.map(([input]) => (input as VisitForm).code);
+      };
+      const codesSent = await savedTwice({ leftOn: day });
+      expect([codesSent.length, new Set(codesSent).size]).toEqual([3, 3]);
+      expect(await savedTwice({ code: "mine" })).toEqual(["mine", "mine", "mine"]);
+    },
+  );
 });
 
 describe("a page drawn on the server with a date in its seed", () => {

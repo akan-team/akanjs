@@ -9,6 +9,7 @@ import { type ActionOwner, actionTagOf, tagAction } from "./actionTag";
 import { useFormTools } from "./agentic/useFormTools";
 import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import { useEffect, useRef, useSyncExternalStore } from "./hooks";
+import { noteCopy } from "./newFormOf";
 import { type OpenedFormsHolder, openedFormsKey } from "./openedForm";
 import type { RootStoreCls } from "./rootStore";
 import { sliceKeysOf } from "./sliceKeys";
@@ -86,6 +87,7 @@ export class StoreInstance {
             return (replaced === view ? draft : replaced) as StoreStateRecord | undefined;
           })
         : this.#patch(prev, stateOrUpdater);
+    for (const key of changedKeys) noteCopy(prev[key], next[key]);
     this.#derive(next, changedKeys);
     this.#state = next;
     this.#persistence.save(next, changedKeys);

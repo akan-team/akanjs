@@ -1,5 +1,5 @@
 import { DataList } from "akanjs/base";
-import { type DynamicRecord, type FetchPolicy, isQueryEqual, plainFieldsOf } from "akanjs/common";
+import { type DynamicRecord, type FetchPolicy, isQueryEqual } from "akanjs/common";
 import { type BaseInsight, type BaseObject, MAX_PAGE_SIZE } from "akanjs/constant";
 import type { BaseFilterSortKey, FilterInstance } from "akanjs/document";
 import type { FetchInitForm } from "akanjs/fetch";
@@ -204,7 +204,7 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
       } as FetchInitForm<Input, Filter> & FetchPolicy;
       const queryArgs = args.slice(0, slice.args.length);
       const given = initForm.default ?? {};
-      const defaultModel = noteGiven(new cnst.full().set(given) as unknown as Full, Object.keys(plainFieldsOf(given)));
+      const defaultModel = noteGiven(new cnst.full().set(given) as unknown as Full, given);
       if (!initForm.signal?.aborted) this.set({ [names.defaultModel]: defaultModel });
       await ((this as unknown as DynamicRecord)[namesOfSlice.refreshModel] as (...args: any[]) => Promise<void>)({
         ...initForm,
