@@ -70,7 +70,7 @@ function serve(): Server {
       if (path === "/missing") return new Response("nope", { status: 404 });
       if (path === "/empty") return new Response(null, { status: 204 });
       if (path === "/slow") {
-        await Bun.sleep(1000);
+        await Bun.sleep(5000);
         return new Response("late");
       }
       if (path === "/redirect") {
@@ -461,7 +461,7 @@ describe("http desktop implementation", () => {
     expect(await fails({ url: `${A}/slow`, timeout: 150 })).toBe(
       `INTERNAL: request to ${A}/slow timed out after 150 ms`,
     );
-    expect(performance.now() - started).toBeLessThan(900);
+    expect(performance.now() - started).toBeLessThan(4500);
     expect(await fails({ url: "http://127.0.0.1:1/" })).toStartWith("INTERNAL: request to http://127.0.0.1:1/ failed");
     expect(await fails({ url: `${A}/`, body: "x" })).toBe("INVALID_ARGS: a GET request cannot have a body");
     expect(await fails({ url: `${A}/../x` })).toStartWith("INVALID_ARGS");

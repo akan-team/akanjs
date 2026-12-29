@@ -97,7 +97,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await found({ meta: q.oneOf(objects) })).toEqual(["a", "b"]);
       expect(await found({ meta: q.notOneOf(objects) })).toEqual(["e"]);
       expect(await found({ parts: q.notOneOf([...objects, 7]) })).toEqual(["c", "e", "f"]);
-    });
+    }, 60_000);
 
     test("more than a thousand conditions are one filter", async () => {
       const either = Array.from({ length: 1_200 }, (_, idx) => ({ title: `t${idx}`, meta: idx }));

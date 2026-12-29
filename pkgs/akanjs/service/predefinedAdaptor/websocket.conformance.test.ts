@@ -50,7 +50,7 @@ const openServer = async (serverId: string, app: string) => {
   };
 };
 
-const until = async (condition: () => boolean, timeoutMs = 2_000) => {
+const until = async (condition: () => boolean, timeoutMs = 10_000) => {
   const deadline = Date.now() + timeoutMs;
   while (!condition() && Date.now() < deadline) await Bun.sleep(10);
 };

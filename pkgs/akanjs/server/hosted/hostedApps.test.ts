@@ -437,7 +437,7 @@ describe("HostedApps", () => {
 
   test("leaves an app up while it reports held work", async () => {
     const { hosted, origin } = host({
-      apps: { ticket: { ...fixture, idleMs: 100, env: { HOSTED_FIXTURE_HOLD_MS: "900" } } },
+      apps: { ticket: { ...fixture, idleMs: 100, env: { HOSTED_FIXTURE_HOLD_MS: "3000" } } },
     });
     await fetch(`${origin}/apps/ticket/a`);
     await Bun.sleep(500);
@@ -590,7 +590,7 @@ describe("HostedApps", () => {
       await fetch(`${origin}/apps/ticket/a`);
       await Bun.sleep(200);
       await fetch(`${origin}/apps/ticket/exit`);
-      expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
+      expect(await until(() => hosted.running.length === 0)).toBe(true);
       expect(await until(() => hosted.running.length === 1, 6_000)).toBe(true);
       expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
     } finally {
@@ -608,7 +608,7 @@ describe("HostedApps", () => {
       await fetch(`${origin}/apps/ticket/a`);
       await Bun.sleep(700);
       await fetch(`${origin}/apps/ticket/exit`);
-      expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
+      expect(await until(() => hosted.running.length === 0)).toBe(true);
       expect(await until(() => hosted.running.length === 1, 8_000)).toBe(true);
       expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
     } finally {
@@ -645,24 +645,24 @@ describe("HostedApps", () => {
 
   test.concurrent("a restarted host starts an app ahead of its wake time by what its last start took, or by the most it allows", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "akan-hosted-lead-"));
-    const record = async (id: string, mount: string, startMs?: number) =>
+    const record = async (id: string, mount: string, inMs: number, startMs?: number) =>
       await Bun.write(
         path.join(dir, `akan-hosted-${id}.wake`),
-        JSON.stringify({ mount, tenant: null, wakeAt: Date.now() + 5_000, ...(startMs ? { startMs } : {}) }),
+        JSON.stringify({ mount, tenant: null, wakeAt: Date.now() + inMs, ...(startMs ? { startMs } : {}) }),
       );
     try {
-      await record("0000000001", "/apps/timed", 200);
-      await record("0000000002", "/apps/untimed");
-      await record("0000000003", "/apps-sub/nested");
+      await record("0000000001", "/apps/timed", 8_000, 200);
+      await record("0000000002", "/apps/untimed", 25_000);
+      await record("0000000003", "/apps-sub/nested", 25_000);
       const { hosted } = host(
         { apps: { timed: fixture, untimed: fixture } },
         [{ path: "/apps-sub", apps: { nested: fixture } }],
         dir,
       );
       await hosted.restore();
-      expect(await until(() => hosted.running.length === 2, 2_000)).toBe(true);
+      expect(await until(() => hosted.running.length === 2)).toBe(true);
       expect([...hosted.running].sort((a, b) => a.localeCompare(b))).toEqual(["nested", "untimed"]);
-      expect(await until(() => hosted.running.includes("timed"), 5_000)).toBe(true);
+      expect(await until(() => hosted.running.includes("timed"), 8_000)).toBe(true);
     } finally {
       await stopHosts(dir);
       await TestFolders.remove(dir);
@@ -753,7 +753,7 @@ describe("HostedApps", () => {
       const saved = (await Bun.file(path.join(dir, file)).json()) as { wakeAt: number };
       expect(saved.wakeAt).toBeGreaterThanOrEqual(before + 60_000);
       process.kill(pid, "SIGKILL");
-      expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
+      expect(await until(() => hosted.running.length === 0)).toBe(true);
       expect(await wakeFiles()).toEqual([file]);
     } finally {
       HostedAppWake.refreshMs = refreshMs;

@@ -62,7 +62,7 @@ const ask = (extra: Partial<AgentLoopRequest> = {}): AgentLoopRequest =>
 
 const never = <T>() => new Promise<T>(() => undefined);
 
-const endOf = async (port: AgentLoopPort, request: AgentLoopRequest, ms = 1_000) => {
+const endOf = async (port: AgentLoopPort, request: AgentLoopRequest, ms = 10_000) => {
   const run = async () => {
     let last: AgentLoopEvent | undefined;
     for await (const event of new AgentLoop(port, request).run()) last = event;

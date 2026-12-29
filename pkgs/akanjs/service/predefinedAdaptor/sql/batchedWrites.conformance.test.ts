@@ -283,18 +283,22 @@ const describeDriver = (kind: SqlDriverKind) => {
       30_000,
     );
 
-    test.if(kind === "sqlite")("misses no row where the database is vacuumed between two batches", async () => {
-      await fill(1_500, { status: "done" });
-      await fill(2_500, {}, 1_501);
-      await store.purgeManyByQuery({ status: "done" });
-      const { modifiedCount } = await besides(
-        async (batch) => {
-          if (batch === 1) await (driver.database as SqliteDatabase).vacuum();
-        },
-        async () => await store.updateManyByQuery(waiting, { rank: u.inc(1) }, inBatches),
-      );
-      expect([modifiedCount, await store.count({ rank: 1 })]).toEqual([2_500, 2_500]);
-    });
+    test.if(kind === "sqlite")(
+      "misses no row where the database is vacuumed between two batches",
+      async () => {
+        await fill(1_500, { status: "done" });
+        await fill(2_500, {}, 1_501);
+        await store.purgeManyByQuery({ status: "done" });
+        const { modifiedCount } = await besides(
+          async (batch) => {
+            if (batch === 1) await (driver.database as SqliteDatabase).vacuum();
+          },
+          async () => await store.updateManyByQuery(waiting, { rank: u.inc(1) }, inBatches),
+        );
+        expect([modifiedCount, await store.count({ rank: 1 })]).toEqual([2_500, 2_500]);
+      },
+      30_000,
+    );
 
     test("looks for nothing where the filter lists the ids, and tests the rest of it", async () => {
       await fill(2_500);

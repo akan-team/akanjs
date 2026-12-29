@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { until } from "../../../../../akanjs/test/until.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
@@ -34,7 +35,7 @@ const rejects = (p: Promise<unknown>) =>
     () => null,
     (e: unknown) => e,
   );
-const tick = (ms = 1) => new Promise((r) => setTimeout(r, ms));
+const tick = () => new Promise((r) => setTimeout(r, 1));
 
 const inZone = (run: (zone: (id: string) => void) => void) => {
   const prev = process.env.TZ;
@@ -466,12 +467,12 @@ describe("web", () => {
     await ln.schedule({
       notifications: [
         { id: 1, title: "Now", body: "b", data: { k: 1 } },
-        { id: 2, title: "Soon", at: Date.now() + 30 },
+        { id: 2, title: "Soon", at: Date.now() + 500 },
       ],
     });
     expect(FakeNotification.instances.map((n) => [n.title, n.options.tag])).toEqual([["Now", "akan-native-1"]]);
     expect((await ln.getPending()).notifications.map((n) => n.id)).toEqual([2]);
-    await tick(60);
+    await until(() => FakeNotification.instances.length === 2);
     expect(FakeNotification.instances.map((n) => n.title)).toEqual(["Now", "Soon"]);
     expect(received.map((e) => e.id)).toEqual([1, 2]);
     expect((await ln.getDelivered()).notifications.map((n) => n.id)).toEqual([1, 2]);

@@ -106,7 +106,7 @@ const flush = async (ms = 5) => {
   });
 };
 const chunkRequested = async (chunk: string) => {
-  const deadline = performance.now() + 2_000;
+  const deadline = performance.now() + 10_000;
   while (!failChunk.has(chunk) && performance.now() < deadline) await flush(2);
   expect(failChunk.has(chunk)).toBe(true);
 };

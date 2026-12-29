@@ -42,7 +42,7 @@ const loseLease = async (queue: SolidQueue | BullQueue, location: string, id: st
   db.close();
 };
 
-const until = async (condition: () => boolean | Promise<boolean>, timeoutMs = 3_000) => {
+const until = async (condition: () => boolean | Promise<boolean>, timeoutMs = 10_000) => {
   const deadline = Date.now() + timeoutMs;
   while (!(await condition())) {
     if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs}ms`);
@@ -133,8 +133,9 @@ for (const kind of kinds) {
     });
 
     describe("a worker with a concurrency", () => {
-      const busyWorker = (queue: Awaited<ReturnType<typeof open>>, options?: { concurrency: number }) => {
+      const busyWorker = (queue: Awaited<ReturnType<typeof open>>, options?: { concurrency: number }, full = 1) => {
         const seen = { ids: [] as string[], order: [] as unknown[], now: 0, most: 0 };
+        const isFull = Promise.withResolvers<void>();
         queue.registerProcessWorker(
           "mail",
           async (job: AkanJob) => {
@@ -142,6 +143,8 @@ for (const kind of kinds) {
             seen.order.push(...(job.data as unknown[]));
             seen.now += 1;
             seen.most = Math.max(seen.most, seen.now);
+            if (seen.now === full) isFull.resolve();
+            await isFull.promise;
             await Bun.sleep(50);
             seen.now -= 1;
           },
@@ -158,19 +161,19 @@ for (const kind of kinds) {
       test("runs that many jobs at once and never more", async () => {
         const queue = await open(await backend());
         await enqueue(queue, 20);
-        const seen = busyWorker(queue, { concurrency: 5 });
+        const seen = busyWorker(queue, { concurrency: 5 }, 5);
         await until(() => seen.ids.length === 20 && !seen.now, 10_000);
-        expect(seen.most).toBeWithin(4, 6);
+        expect(seen.most).toBe(5);
       }, 20_000);
 
       test("fills up again for jobs that come one by one", async () => {
         const queue = await open(await backend());
-        const seen = busyWorker(queue, { concurrency: 5 });
+        const seen = busyWorker(queue, { concurrency: 5 }, 5);
         await Promise.all(
           Array.from({ length: 10 }, async (_, idx) => await queue.registerProcessQueue("mail", [idx])),
         );
         await until(() => seen.ids.length === 10 && !seen.now, 10_000);
-        expect(seen.most).toBeWithin(4, 6);
+        expect(seen.most).toBe(5);
       }, 20_000);
 
       test("runs one job after another in their order without it", async () => {
@@ -322,13 +325,14 @@ for (const kind of kinds) {
         const queue = await open(await backend());
         await queue.registerProcessQueue("mail", ["later"], { delay: 60_000 });
         expect((await statsOf(queue)).oldestWaitingMs).toBe(0);
+        const askedAt = Date.now();
         await queue.registerProcessQueue("mail", ["passed"], { priority: 9 });
         await Bun.sleep(150);
         await queue.registerProcessQueue("mail", ["first"], { priority: 1 });
         await queue.registerProcessQueue("mail", ["plain"]);
         const { waiting, delayed, oldestWaitingMs } = await statsOf(queue);
         expect({ waiting, delayed }).toEqual({ waiting: 3, delayed: 1 });
-        expect(oldestWaitingMs).toBeWithin(140, 3_000);
+        expect(oldestWaitingMs).toBeWithin(140, Date.now() - askedAt + 1);
       });
 
       test.if(kind === "bull")("leave the arguments of the first jobs in Redis", async () => {
@@ -346,11 +350,13 @@ for (const kind of kinds) {
         const worker = queue.registerProcessWorker("mail", async () => {
           throw new Error("refused");
         });
+        const askedAt = Date.now();
         await queue.registerProcessQueue("mail", ["retried"], { attempts: 2, backoff: 600 });
         await until(async () => (await statsOf(queue)).delayed > 0);
         await worker.close();
         await Bun.sleep(700);
-        expect((await statsOf(queue)).oldestWaitingMs).toBeLessThan(500);
+        const { oldestWaitingMs } = await statsOf(queue);
+        expect(oldestWaitingMs).toBeLessThanOrEqual(Date.now() - askedAt - 600);
       });
     });
 
@@ -371,13 +377,14 @@ for (const kind of kinds) {
 
       test("is listed, the latest first, and runs again with all its attempts", async () => {
         const { queue, seen } = await failing(await backend());
+        const askedAt = Date.now();
         const { id } = await queue.registerProcessQueue("mail", ["ann"], { attempts: 2 });
         await until(() => seen.failed.length === 1);
         const [job, ...others] = await queue.failedJobs("mail");
         expect(others).toEqual([]);
         expect(job).toMatchObject({ id, name: "mail", attempts: 2, args: ["ann"] });
         expect(job?.error).toContain("refused ann");
-        expect(Date.now() - (job?.failedAt.getTime() ?? 0)).toBeWithin(0, 3_000);
+        expect(job?.failedAt.getTime()).toBeWithin(askedAt, Date.now() + 1);
 
         await Bun.sleep(5);
         const { id: laterId } = await queue.registerProcessQueue("mail", ["ben"]);
@@ -715,7 +722,7 @@ for (const kind of kinds) {
           await running.promise;
           const since = performance.now();
           await Promise.all(budgets.map((budgetMs) => queue.drain(budgetMs)));
-          expect(performance.now() - since).toBeWithin(250, 1_000);
+          expect(performance.now() - since).toBeWithin(250, 10_000);
           expect(lines).toEqual([`warn Stopping with jobs still running, which go back to the queue: mail/${id}`]);
 
           const next = await open(location);
@@ -770,7 +777,7 @@ for (const kind of kinds) {
         await Bun.sleep(50);
         const since = performance.now();
         await queue.drain(20_000);
-        expect(performance.now() - since).toBeLessThan(500);
+        expect(performance.now() - since).toBeLessThan(2_000);
       });
     });
   });

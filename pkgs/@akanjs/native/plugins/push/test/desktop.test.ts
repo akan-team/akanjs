@@ -17,11 +17,12 @@ import { dialServer, PushConnection, TIMING, type Timing } from "../src/connecti
 import { createDesktopPush } from "../src/desktop.ts";
 import { PushServer } from "./push-server.fixture.ts";
 
-const FAST: Timing = { firstWaitMs: 30, longestWaitMs: 120, stableMs: 500, tickMs: 25, pingMs: 60, answerMs: 200 };
+//? A tick three ticks late counts as a sleep of the computer, so a stall of the machine has to stay under that.
+const FAST: Timing = { firstWaitMs: 30, longestWaitMs: 120, stableMs: 1_500, tickMs: 200, pingMs: 60, answerMs: 1_000 };
 const ADDRESS = { url: "wss://push.test/api/ws", userId: "user-1" };
 
 const until = async (holds: () => unknown, what = "a state") => {
-  for (const from = Date.now(); Date.now() - from < 3_000;) {
+  for (const from = Date.now(); Date.now() - from < 10_000;) {
     if (holds()) return;
     await Bun.sleep(5);
   }
@@ -540,14 +541,16 @@ describe("push on a desktop", () => {
     });
 
     test("is asked after a sleep whether it still stands, and is made anew at once when it does not", async () => {
+      //? Shorter than `pingMs`, after which any connection is asked.
+      const sleepMs = 30_000;
       let sleptMs = 0;
-      const timing = { ...FAST, tickMs: 100, firstWaitMs: 400, longestWaitMs: 60_000, pingMs: 60_000 };
+      const timing = { ...FAST, firstWaitMs: 400, longestWaitMs: 60_000, pingMs: 60_000 };
       await run(computer, server, { timing, now: () => Date.now() + sleptMs }).signIn();
-      sleptMs += 3_600_000;
+      sleptMs += sleepMs;
       await until(() => server.asked("__ping").length === 1, "the question after the first sleep");
       expect(server.bearers).toHaveLength(1);
       server.isSilent = true;
-      sleptMs += 3_600_000;
+      sleptMs += sleepMs;
       await until(() => server.asked("__ping").length === 2, "the question after the second sleep");
       server.isSilent = false;
       await until(() => server.joined.length === 1 && server.bearers.length === 2, "the new connection");
@@ -608,11 +611,11 @@ describe("push on a desktop", () => {
       await run(computer, server).signIn();
       server.refusal = { statusCode: 429, data: { seconds: 0.4 } };
       for (const ws of server.sockets) ws.terminate();
-      await until(() => server.bearers.length === 2);
-      await Bun.sleep(250);
-      expect(server.bearers).toHaveLength(2);
+      await until(() => server.askedAt.length > 2);
       server.refusal = null;
       await until(() => server.joined.length);
+      const [, refusedAt = 0, nextAt = 0] = server.askedAt;
+      expect(nextAt - refusedAt).toBeGreaterThan(3 * FAST.longestWaitMs);
     });
 
     test("opens with the app and no page, but asks a page for a server of this computer", async () => {

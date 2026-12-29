@@ -257,15 +257,15 @@ describe("a slow provider", () => {
   test.each<WireName>(["deepseek", "anthropic"])(
     "of %s is waited for while it writes, however long the whole takes",
     async (wire) => {
-      await using provider = fakeProvider(wire, [{ text: "slowly but surely", everyMs: 40 }]);
+      await using provider = fakeProvider(wire, [{ text: "slowly but surely", everyMs: 80 }]);
       const { timeout } = AbortSignal;
       // Stands in for the two minutes a whole answer used to have.
-      const whole = spyOn(AbortSignal, "timeout").mockImplementation(() => timeout.call(AbortSignal, 200));
+      const whole = spyOn(AbortSignal, "timeout").mockImplementation(() => timeout.call(AbortSignal, 1_000));
       const started = performance.now();
-      const llm = llmOf(wire, provider.host, { timeoutMs: 200 });
+      const llm = llmOf(wire, provider.host, { timeoutMs: 1_000 });
       const { text } = await runOf(llm, { messages: [user("go")] }).finally(() => whole.mockRestore());
       expect(text).toBe("slowly but surely");
-      expect(performance.now() - started).toBeGreaterThan(600);
+      expect(performance.now() - started).toBeGreaterThan(1_200);
     },
   );
 

@@ -100,7 +100,7 @@ function slowPictures() {
   return {
     asked,
     async arrives(url: string) {
-      const answer = await until(() => answers.get(url), 2_000, 1);
+      const answer = await until(() => answers.get(url), 10_000, 1);
       answer(new Response(url, { headers: { "content-type": "image/png" } }));
     },
   };
@@ -172,7 +172,7 @@ describe("while a picture is read", () => {
     const scheduled = schedule(later(1, { imageUrl: "/slow.png" }), later(2), later(3, { imageUrl: "/quick.png" }));
     expect((await ln.getPending()).notifications.map(({ id }) => id)).toEqual([1, 2, 3]);
     await pictures.arrives("/quick.png");
-    await until(() => pending.get(3)?.imageUrl, 2_000, 1);
+    await until(() => pending.get(3)?.imageUrl, 10_000, 1);
     expect(waiting()).toEqual([
       { id: 1, title: "T", imageUrl: undefined },
       { id: 2, title: "T", imageUrl: undefined },

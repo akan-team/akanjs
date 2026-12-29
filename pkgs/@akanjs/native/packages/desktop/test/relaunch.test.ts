@@ -27,9 +27,12 @@ function standIn(marker: string): string {
     return app;
   }
   const app = join(dir, "app.sh");
+  //? A process that has ended is still found until its own parent, here a test that may be busy, collects it.
+  const found = `kill -0 "$AKAN_NATIVE_PARENT" 2>/dev/null`;
+  const state = `ps -o stat= -p "$AKAN_NATIVE_PARENT" 2>/dev/null | cut -c1`;
   writeFileSync(
     app,
-    `#!/bin/sh\nif kill -0 "$AKAN_NATIVE_PARENT" 2>/dev/null; then echo "running$AKAN_NATIVE_QUIT_ON_STDIN" >> "${marker}"; else echo "gone$AKAN_NATIVE_QUIT_ON_STDIN" >> "${marker}"; fi\n`,
+    `#!/bin/sh\nif ${found} && [ "$(${state})" != Z ] && ${found}; then echo "running$AKAN_NATIVE_QUIT_ON_STDIN" >> "${marker}"; else echo "gone$AKAN_NATIVE_QUIT_ON_STDIN" >> "${marker}"; fi\n`,
   );
   chmodSync(app, 0o755);
   return app;
@@ -57,7 +60,7 @@ process.exit(0);
     await Bun.sleep(200);
     expect(existsSync(marker)).toBe(false);
     expect(await exiting.exited).toBe(0);
-    for (let waited = 0; !existsSync(marker) && waited < 15_000; waited += 100) await Bun.sleep(100);
+    for (let waited = 0; !Bun.file(marker).size && waited < 15_000; waited += 100) await Bun.sleep(100);
     expect(readFileSync(marker, "utf8").trim()).toBe("gone");
     expect([existsSync(join(dir, "old")), existsSync(join(dir, "new"))]).toEqual([false, true]);
   }, 30_000);
@@ -184,7 +187,7 @@ process.exit(0);
       stderr: "inherit",
     });
     expect(await exiting.exited).toBe(0);
-    for (let waited = 0; !existsSync(marker) && waited < 15_000; waited += 100) await Bun.sleep(100);
+    for (let waited = 0; !Bun.file(marker).size && waited < 15_000; waited += 100) await Bun.sleep(100);
     expect(readFileSync(marker, "utf8").trim()).toBe("[][][][][kept]");
   }, 30_000);
 });

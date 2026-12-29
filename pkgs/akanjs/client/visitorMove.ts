@@ -32,7 +32,7 @@ export class VisitorMove {
   }
 
   /** Of two presses the later one wins; what a page does by itself, or within the press of `move`, is none. */
-  static isLater(press: object | null | undefined, move: PendingNavigationEntry | null): boolean {
+  static isLater(press: object | null | undefined, move: Pick<PendingNavigationEntry, "press"> | null): boolean {
     return !!press && press !== move?.press;
   }
 

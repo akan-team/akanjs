@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { until } from "../../../../../akanjs/test/until.ts";
 import { createLiveValue, definePlugin, defineWebPlugin, env, isAkanNativeError, platform } from "../src/index.ts";
 import { validateRequest } from "../src/protocol.ts";
 import { installPrint, resetRuntime } from "../src/runtime.ts";
@@ -334,7 +335,7 @@ describe("transports", () => {
       expect(shellGot).toEqual(["akan-native:claim", "request", "request"]);
       expect((globalThis as any).__AKAN_NATIVE__.__runtime.transport.info()).toEqual({ ports: 1 });
       const stop = echo.listen("tick", (d) => seen.push(d.n));
-      await tick();
+      await until(() => seen.length > 0);
       expect(seen).toEqual([7]);
       stop();
       shell.close();

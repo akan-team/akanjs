@@ -223,7 +223,7 @@ export const pages: PagesContext = {
         "showBusy",
         "Show a board whose load holds the worker.",
         () => {
-          const until = Date.now() + 2_000;
+          const until = Date.now() + 4_000;
           while (Date.now() < until);
           return <h1>Busy</h1>;
         },

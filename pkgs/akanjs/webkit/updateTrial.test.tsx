@@ -64,7 +64,7 @@ const throwingOnImport = (then: () => Promise<unknown> = async () => ({ default:
 
 const until = async (check: () => boolean, what: string) => {
   for (const started = Date.now(); !check(); await Bun.sleep(10))
-    if (Date.now() - started > 3000) throw new Error(`${what} never came: ${document.body.textContent}`);
+    if (Date.now() - started > 10_000) throw new Error(`${what} never came: ${document.body.textContent}`);
   await Bun.sleep(50);
 };
 const currentPage = () => document.querySelector("[data-page-type=current]");
@@ -97,6 +97,7 @@ describe("a release on trial", () => {
       "./home.tsx": pageOf(drawing("home")),
     });
     await shows("home");
+    await until(() => confirms > 0, "the confirmation");
     expect(await verdict()).toBe(1);
   });
 
@@ -130,9 +131,12 @@ describe("a release on trial", () => {
       .page()
       .guard(() => new Promise<never>(() => undefined))
       .render(() => <p>members</p>);
+    const { NativeUpdates } = await import("./nativeUpdates");
+    //? Its own end after 2 s would confirm too: now only the looks do, however slow the machine is.
+    Object.assign(NativeUpdates, { maxWaitMs: 60_000 });
     await start({ "./_index.tsx": pageOf(async () => ({ default: waiting }), { hasGuard: true }) });
-    await Bun.sleep(1000);
-    expect(confirms).toBe(1);
+    await until(() => confirms > 0, "the confirmation");
+    expect([confirms, NativeUpdates.maxLooks * NativeUpdates.lookEveryMs]).toEqual([1, 500]);
   });
 
   test("that a link opens on a page that throws on import, before the index is in, is not confirmed", async () => {

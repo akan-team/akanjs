@@ -17,6 +17,8 @@ export interface WalkPage {
   sends?: WalkSend;
   /** Takes the query off its own address, shallow, so long after it came to the front. */
   cleansMs?: number;
+  /** Goes back by itself so long after it came to the front, as a payment page does once it is paid. */
+  goesBackMs?: number;
 }
 
 /** Where a page sends every visitor on to, and how: a replace of a guard's, a render's or an effect's own. */
@@ -81,6 +83,7 @@ const names = ["a", "b", "c", "d", "e"] as const;
 const waits = [0, 0, 5, 40, 90, 150] as const;
 //? Runs that end in one turn of the clock are not told apart, and a redirect of one may be taken for the other's.
 const sendWaits = [0, 0, 7, 43, 153, 307] as const;
+const backOdds = Number(process.env.CSR_MODEL_BACKS ?? 0.2);
 
 const sendOf = ({ pick }: Dice, later: readonly string[]): WalkSend => {
   const by = pick(["guard", "guard", "layoutGuard", "render", "effect", "effect"] as const);
@@ -145,8 +148,26 @@ const moveOf = (dice: Dice, after: WalkMove["after"]): WalkMove => {
   return { after, ...act, ...asker, ...(isPress && dice.chance(0.2) ? { and: nextOf(dice) } : {}) };
 };
 
+/** A page of the walk that goes back by itself, often under one a link opens, where a back brings it to the front. */
+const withBackOf = ({ pick, chance }: Dice, walk: Walk): Walk => {
+  const at = pick(walk.pages.flatMap(({ sends }, idx) => (sends ? [] : [idx])));
+  const over = chance(0.6) && at < names.length - 1 ? pick(names.slice(at + 1)) : null;
+  const goesBackMs = pick(sendWaits);
+  const pages = walk.pages.map((page, idx): WalkPage => {
+    if (idx === at) return { ...omit(page, "cleansMs"), goesBackMs };
+    return page.name === over ? { ...page, stackOn: `/${names[at]}` } : page;
+  });
+  return { ...walk, pages };
+};
+
 export const walkOf = (seed: number): Walk => {
   const dice = diceOf(seed);
+  const walk = plainWalkOf(dice);
+  //? Drawn last, so the plans of a seed that has no such page stay what they were before there was one.
+  return dice.chance(backOdds) ? withBackOf(dice, walk) : walk;
+};
+
+const plainWalkOf = (dice: Dice): Walk => {
   const { pick, chance, below } = dice;
   const pages = names.map((name, idx) => pageOf(dice, name, names.slice(idx + 1)));
   const moves = Array.from({ length: 1 + below(7) }, (): WalkMove => {
@@ -198,6 +219,7 @@ const simplerOf = (walk: Walk): Walk[] => {
           "sends",
           "stackOn",
           "cleansMs",
+          "goesBackMs",
           "isKept",
           "cache",
           "layoutMs",
@@ -220,6 +242,7 @@ const simplerOf = (walk: Walk): Walk[] => {
         ? [withPage(at, { ...page, transition: "stack" })]
         : []),
       ...(page.sends?.ms ? [withPage(at, { ...page, sends: { ...page.sends, ms: 0 } })] : []),
+      ...(page.goesBackMs ? [withPage(at, { ...page, goesBackMs: 0 })] : []),
     ]),
   ];
 };

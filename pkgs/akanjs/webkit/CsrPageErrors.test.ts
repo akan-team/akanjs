@@ -30,7 +30,7 @@ describe("CsrPageErrors", () => {
     CsrPageErrors.kept(kept);
     CsrPageErrors.shown(shown);
     CsrPageErrors.caught(caught);
-    await until(() => report.mock.calls.length >= 3, 3_000);
+    await until(() => report.mock.calls.length >= 3, 10_000);
     expect(report.mock.calls).toEqual([
       [kept, "caught", "android"],
       [shown, "caught", "android"],

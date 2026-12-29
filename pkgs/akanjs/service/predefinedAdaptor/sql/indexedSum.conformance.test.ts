@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { Any, Float, ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
@@ -15,6 +15,8 @@ import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../tes
 import { sqliteSince } from "../../../test/sqliteSince";
 import { queryPlanOf, sentQueries, type SentQuery } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
+
+setDefaultTimeout(60_000);
 
 const q = createDocumentQueryHelper();
 

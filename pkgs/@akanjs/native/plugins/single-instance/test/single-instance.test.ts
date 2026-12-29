@@ -317,7 +317,7 @@ describe("single-instance socket", () => {
       "-e",
       `require("node:net").createServer().listen(${JSON.stringify(path)}); setInterval(() => {}, 1000)`,
     ]);
-    await until(() => existsSync(path), 4_000, 20);
+    await until(() => existsSync(path), 10_000, 20);
     child.kill("SIGKILL");
     await child.exited;
     expect(existsSync(path)).toBe(true);

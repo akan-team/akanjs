@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
@@ -14,6 +14,8 @@ import {
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../../test/conformance";
 import { sentStatements } from "../sentStatements.fixture";
 import { SqlDocumentStore } from "../SqlDocumentStore";
+
+setDefaultTimeout(60_000);
 
 class RankedInput extends via((f) => ({
   headline: f(String, { text: "title" }),
@@ -214,7 +216,7 @@ const describeNear = (kind: SqlDriverKind, tokenizer?: string) => {
          SELECT ${idOf}, "i", "i", ${objectOf}('headline', 'common row', 'dept', ${ofRow("영업", "영업 1팀")},
            'buyer', ${ofRow(y, x)}, 'seller', ${ofRow(x, y)}) FROM "n"`,
       );
-    }, 60_000);
+    });
     afterAll(async () => {
       await driver?.close();
     });
@@ -238,7 +240,7 @@ const describeNear = (kind: SqlDriverKind, tokenizer?: string) => {
     test("gives each of the many rows once, on pages of any size", async () => {
       const query = q.all({ seller: y }, q.search("common"));
       expect(await store.count(query)).toBe(many);
-      for (const size of [977, limit, limit + 10]) {
+      for (const size of [4_999, limit, limit + 10]) {
         const found: string[] = [];
         for (let skip = 0; skip < many; skip += size)
           found.push(...((await store.findIds(query, { sort: {}, skip, limit: size })) as string[]));

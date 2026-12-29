@@ -19,7 +19,7 @@ const configOf = (overrides: Record<string, string> = {}): OtlpConfig => {
   return config;
 };
 
-const until = async (check: () => boolean, ms = 2_000) => {
+const until = async (check: () => boolean, ms = 10_000) => {
   const deadline = Date.now() + ms;
   while (!check() && Date.now() < deadline) await Bun.sleep(5);
 };

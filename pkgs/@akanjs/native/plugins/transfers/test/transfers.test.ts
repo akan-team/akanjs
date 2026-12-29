@@ -1,5 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { until as untilTime } from "../../../../../akanjs/test/until.ts";
@@ -22,6 +31,10 @@ const ETAG = '"v1"';
 let seen: { path: string; method: string; headers: Record<string, string>; body: Uint8Array }[] = [];
 /** The next answers to /flaky end after so many bytes. */
 let cuts: number[] = [];
+/** Where the app started last keeps what has arrived of a download. */
+let partsDir = "";
+/** Whether an answer that would end early stays open instead. */
+let isHeld = false;
 /** The next answers to /part, 201 once there are none left. */
 let refusals: number[] = [];
 /** How often the other end left /flood, which never ends by itself. */
@@ -32,14 +45,17 @@ let origin = "";
 
 const enqueueMegabyte = (controller: ReadableStreamDefaultController) => controller.enqueue(new Uint8Array(1 << 20));
 
-const answer = (from: number, until: number, status: number) =>
+const hasArrived = (bytes: number) =>
+  readdirSync(partsDir).some((name) => name.endsWith(".part") && statSync(join(partsDir, name)).size === bytes);
+
+const answer = (from: number, end: number, status: number) =>
   new Response(
     new ReadableStream({
       async start(controller) {
-        controller.enqueue(FILE.slice(from, until));
-        await Bun.sleep(20);
-        if (until < FILE.length) controller.error(new Error("cut"));
-        else controller.close();
+        controller.enqueue(FILE.slice(from, end));
+        if (end === FILE.length) return controller.close();
+        await until(() => hasArrived(end) && !isHeld);
+        controller.error(new Error("cut"));
       },
     }),
     { status, headers: { "content-length": String(FILE.length - from), etag } },
@@ -86,6 +102,7 @@ afterEach(() => {
   host = null;
   seen = [];
   cuts = [];
+  isHeld = false;
   refusals = [];
   etag = ETAG;
 });
@@ -98,6 +115,7 @@ const folder = () => {
 
 /** The plugin as the desktop host runs it: `page` says whether a window listens. */
 const start = (root: string, page = { listens: true }) => {
+  partsDir = join(root, "state/transfers");
   const ends: TransferEnd[] = [];
   const told: { bytes: number; total: number | null }[] = [];
   const emit = (event: string, data: unknown) => {
@@ -151,7 +169,7 @@ const signedIn = () => {
   };
 };
 
-const until = (seen: () => boolean | Promise<boolean>) => untilTime(seen, 4_000, 10);
+const until = (seen: () => boolean | Promise<boolean>) => untilTime(seen, 10_000, 10);
 
 const codeOf = async (work: Promise<unknown>) =>
   await work.then(
@@ -249,9 +267,11 @@ describe("a download", () => {
     const root = folder();
     const first = start(root, { listens: false });
     cuts = [100_000];
+    isHeld = true;
     const { id } = await first.call("download", { url: `${origin}/flaky`, to: { base: "cache", path: "a" } });
-    await until(async () => !!(await first.call("list")).transfers[0]?.bytes);
+    await until(async () => (await first.call("list")).transfers[0]?.bytes === 100_000);
     for (const quit of quits.splice(0)) quit();
+    isHeld = false;
 
     const second = start(root, { listens: false });
     await until(async () => !(await second.call("list")).transfers.length);

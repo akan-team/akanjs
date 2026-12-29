@@ -148,7 +148,7 @@ for (const mode of modes)
 
     test("hands a job that outlasts the stop to the next server, its only attempt not spent", async () => {
       const boot = await deployment();
-      const { server, bill } = await boot(1_000);
+      const { server, bill } = await boot(3_000);
       const attempts: number[] = [];
       const failed: unknown[] = [];
       const running = Promise.withResolvers<void>();
@@ -166,7 +166,7 @@ for (const mode of modes)
       await running.promise;
       const since = performance.now();
       await server.stop();
-      expect(performance.now() - since).toBeLessThan(1_000);
+      expect(performance.now() - since).toBeLessThan(3_000);
       expect(said.mock.calls.flat()).toEqual([expect.stringContaining("bill/")]);
 
       const { items } = await boot();

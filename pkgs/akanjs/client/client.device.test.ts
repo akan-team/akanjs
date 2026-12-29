@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
+import { pass } from "../test/fakeClock.fixture";
 import type { Device } from "./device";
 
 const deviceState = {
@@ -87,6 +88,7 @@ const expectWebDevice = (device: Device) => {
 };
 
 afterEach(async () => {
+  jest.useRealTimers();
   const { Device } = await import("./device");
   Device.instance = null;
   host?.uninstall();
@@ -268,29 +270,31 @@ describe("Device", () => {
     const changed: number[] = [];
     device.listenKeyboardChanged((height) => changed.push(height));
     await Bun.sleep(0);
+    jest.useFakeTimers();
 
     nativeHost.emit("keyboard", "willShow", { height: 320, duration: 250 });
     nativeHost.emit("app-state", "change", { state: "active" });
-    await Bun.sleep(10);
+    await pass(10);
     expect(changed).toEqual([320, 0]);
 
     nativeHost.emit("keyboard", "willShow", { height: 320, duration: 250 });
     nativeHost.emit("keyboard", "change", { visible: false, height: 0 });
-    await Bun.sleep(100);
+    await pass(100);
     expect(changed).toEqual([320, 0, 320]);
-    await Bun.sleep(300);
+    await pass(300);
     expect(changed).toEqual([320, 0, 320, 0]);
 
     nativeHost.emit("keyboard", "willShow", { height: 320, duration: 250 });
     nativeHost.emit("keyboard", "change", { visible: false, height: 0 });
     nativeHost.emit("keyboard", "willHide", { height: 0, duration: 250 });
-    await Bun.sleep(400);
+    await pass(400);
     expect(changed).toEqual([320, 0, 320, 0, 320, 0]);
 
     keyboardState = { visible: true, height: 320 };
     nativeHost.emit("app-state", "change", { state: "background" });
-    await Bun.sleep(10);
+    await pass(10);
     expect(changed).toEqual([320, 0, 320, 0, 320, 0]);
+    jest.useRealTimers();
     device.unlistenKeyboardChanged();
     await Bun.sleep(0);
     expect(nativeHost.subscriptions("app-state", "change")).toBe(0);

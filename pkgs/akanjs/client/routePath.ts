@@ -16,6 +16,22 @@ export const splitHref = (href: string) => {
 export const joinHref = ({ path, search, hash }: { path: string; search: string; hash: string }) =>
   `${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
 
+//? A bare `%`, as in `/50% 할인`, is the letter that `%25` stands for. That one stays an escape: `/a%252Fb` is no
+//? spelling of `/a%2Fb`.
+const decodedPath = (path: string) =>
+  path
+    .replace(/\/+$/, "")
+    .replace(/%(?![\da-f]{2})/gi, "%25")
+    .replace(/(?:%(?!25)[\da-f]{2})+/gi, (letters) => {
+      try {
+        return decodeURI(letters);
+      } catch {
+        return letters;
+      }
+    });
+/** Whether two paths are of the same page: the browser writes `/한글` percent-encoded, a push keeps it as it was given. */
+export const isSamePath = (a: string, b: string) => a === b || decodedPath(a) === decodedPath(b);
+
 export const normalizeRouteManifestPath = (href: string, prefix = "") => {
   const { path } = splitHref(href);
   const segments = path.split("/").filter(Boolean);

@@ -15,7 +15,11 @@ const riderOf = (kind = "") => {
   document.body.append(rider);
   return rider;
 };
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+//? A glide steps by frames, so only the first one after its time ends it.
+const wait = async (ms: number) => {
+  await Bun.sleep(ms);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+};
 //? happy-dom's style is a Proxy that refuses a property spy, so the inline style's history comes from the mutations.
 const styleHistoryOf = (element: HTMLElement) => {
   const observer = new MutationObserver(() => undefined);

@@ -242,7 +242,7 @@ describe("files a desktop app is opened with", () => {
       if (path === far) asked++;
       return path === far && !answers ? new Promise<null>(() => {}) : { path, size: 1, changedAt: 1 };
     };
-    const { open, list, send } = await start(mkdtempSync(join(root, "data-")), { find, withinMs: 40 });
+    const { open, list, send } = await start(mkdtempSync(join(root, "data-")), { find, withinMs: 1_000 });
     await open(far);
     answers = false;
     asked = 0;

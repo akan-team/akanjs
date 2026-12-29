@@ -53,7 +53,7 @@ const start = (dir: string, clock: { now: number }, schedule: Record<string, Des
   /** Once the clock was looked at a few times more. */
   const looked = async () => {
     const from = looks;
-    await until(() => looks > from + 6, 4_000, 2);
+    await until(() => looks > from + 6, 10_000, 2);
     return ran.map(({ name }) => name);
   };
   return { ran, list, looked };

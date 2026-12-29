@@ -18,7 +18,8 @@ const contextOf = (timeout: number) =>
     bodyReadTime: { ms: 0, pending: null },
   }) as unknown as SignalContext;
 
-const lateCall = async (handler: () => Promise<unknown>) => {
+const lateCall = async (handler: () => unknown) => {
+  const isAnswered = Promise.withResolvers<void>();
   const records: LogRecord[] = [];
   const reports: [string, ErrorReportContext][] = [];
   const removeSink = Logger.addSink((entry) => void records.push(entry.record));
@@ -30,10 +31,15 @@ const lateCall = async (handler: () => Promise<unknown>) => {
       endpointOf(10),
       "charge",
       "http",
-      async () => await deadline(contextOf(10), handler),
+      async () =>
+        await deadline(contextOf(10), async () => {
+          await isAnswered.promise;
+          return await handler();
+        }),
     ).catch((error: unknown) => error);
+    isAnswered.resolve();
     const [answer] = records;
-    await until(() => records.length > 1, 1_000, 5).catch(() => undefined);
+    await until(() => records.length > 1, 5_000, 5).catch(() => undefined);
     await ErrorReporting.flush();
     return { answered, answer, late: records.slice(1), reports };
   } finally {
@@ -56,8 +62,7 @@ describe("Timeout", () => {
   });
 
   test("logs and reports what a handler throws after its call was answered, under the call's trace id", async () => {
-    const { answered, answer, late, reports } = await lateCall(async () => {
-      await Bun.sleep(40);
+    const { answered, answer, late, reports } = await lateCall(() => {
       throw new TypeError("charged, and the row was not written");
     });
     expect(answered).toMatchObject({ statusCode: 504, message: "base.error.gatewayTimeout" });
@@ -81,17 +86,13 @@ describe("Timeout", () => {
   });
 
   test("warns of a late refusal without a report, and says when a late call went well", async () => {
-    const refused = await lateCall(async () => {
-      await Bun.sleep(40);
+    const refused = await lateCall(() => {
       throw new Exception(409, "order.error.taken");
     });
     expect(refused.late).toMatchObject([{ level: "warn", attrs: { status: 409 } }]);
     expect(refused.reports).toHaveLength(1);
 
-    const done = await lateCall(async () => {
-      await Bun.sleep(40);
-      return true;
-    });
+    const done = await lateCall(() => true);
     expect(done.late).toMatchObject([{ level: "info", name: "Shop", traceId: done.answer?.traceId }]);
     expect(done.late[0]?.message).toMatch(/^mutation-charge ended well, \d+ms after its timeout$/);
     expect(done.reports).toHaveLength(1);

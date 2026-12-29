@@ -32,7 +32,7 @@ describe("ServerMetrics", () => {
     const metrics = new ServerMetrics(owner, listenerOf(512, 3, 2), () => null);
     metrics.start();
     try {
-      const deadline = Date.now() + 2_000;
+      const deadline = Date.now() + 10_000;
       while (metrics.last.replayBytes === undefined && Date.now() < deadline) await Bun.sleep(5);
       expect(metrics.last).toMatchObject({ role: "all", replayBytes: 512, pubsubBufferedCount: 3, roomCount: 2 });
     } finally {
@@ -63,7 +63,7 @@ describe("ServerMetrics", () => {
       await Bun.sleep(50);
       const blockUntil = performance.now() + 700;
       while (performance.now() < blockUntil);
-      const deadline = Date.now() + 3_000;
+      const deadline = Date.now() + 10_000;
       while (!warned.length && Date.now() < deadline) await Bun.sleep(20);
       expect(warned[0]).toMatch(
         /^event loop stalled \d+(\.\d+)?ms \(p99 [\d.]+ms\) since the last sample, over AKAN_EVENT_LOOP_LAG_WARN_MS=100$/,
