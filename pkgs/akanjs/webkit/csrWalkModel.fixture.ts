@@ -291,7 +291,7 @@ export class WalkModel {
 
   /** What the page at `shown` writes on its address: everything on its way goes on over it. */
   #write(query: string, shown: string, inPress = false) {
-    this.#meet();
+    const isAtRest = this.#meet();
     this.#become(
       this.#worlds.flatMap((world) => {
         const written = [
@@ -303,8 +303,11 @@ export class WalkModel {
         const { open } = world;
         const isLed = !!open && "to" in open && this.chainOf(open.to).length > 1;
         const isKept = pathOf(topOf(world)) === pathOf(shown) && !this.#isTakenAway && !isLed;
+        //? A page of the server the app has left writes on its own entry, which this page asked of the next one replaces.
+        const isAskedAnew = this.#hasSwitched && !isAtRest;
         //? A page the press has opened at once has taken this one off the screen, and its address with it.
-        return isKept && written.length && !this.#isGuarded && !inPress ? written : [world, ...written];
+        const isAlone = isKept && !isAskedAnew && !this.#isGuarded && !inPress;
+        return isAlone && written.length ? written : [world, ...written];
       }),
     );
   }

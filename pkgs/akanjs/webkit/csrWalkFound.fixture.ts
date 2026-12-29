@@ -1160,4 +1160,16 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 30, does: "replace", to: "/c", by: "timer" },
     ],
   },
+  "a change of server given up for an address on the page, which that page writes anew as it is asked again": {
+    opensOn: "/d",
+    pages: [
+      { name: "c", transition: "none", guardMs: 90 },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "switch", to: "/c" },
+      { after: 30, does: "shallow", query: "q=1", by: "button" },
+      { after: 30, does: "shallow", query: "" },
+    ],
+  },
 };
