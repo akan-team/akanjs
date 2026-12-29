@@ -73,7 +73,8 @@ describe("BunSqliteClient beside a process that changes the schema", () => {
     db.run(`CREATE TABLE "person" ("id" INTEGER PRIMARY KEY, "name" TEXT NOT NULL)`);
     return { db, client: new BunSqliteClient(db) };
   };
-  const sentOf = (db: Database, sql: string) => SchemaStatements.on(db)?.of(sql) ?? db.query(sql);
+  const sentOf = (db: Database, sql: string) =>
+    (sql.includes("?") && SchemaStatements.on(db)?.of(sql)) || db.query(sql);
   const insert = `INSERT INTO "person" ("name") VALUES (?)`;
   const list = `SELECT "name" FROM "person"`;
 

@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { type DocumentQuery, DocumentSchema } from "akanjs/document";
 import { LookedStore, type StoredLook } from "./valueLook.fixture";
@@ -51,6 +52,16 @@ describe("a server that goes on while a newer release adds an index for one valu
     await releaseBeside(file);
     const after = [await ask(store, "rare"), await ask(store, "done"), await ask(store, "rare")];
     expect(after).toEqual([rare, done, rare]);
+  });
+
+  test("lets go of the file once it is closed, whatever it had asked", async () => {
+    const stopped = await LookedStore.start(paged());
+    await stopped.insert(rows.slice(0, 10));
+    await stopped.store.count(asked("rare"));
+    await stopped.sqlite.onDestroy();
+    const next = new Database(stopped.file);
+    expect(next.query("PRAGMA journal_mode = DELETE").values()).toEqual([["delete"]]);
+    next.close();
   });
 
   test("and inside a transaction, which reads by the connection it writes on", async () => {
