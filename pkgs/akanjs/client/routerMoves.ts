@@ -33,6 +33,12 @@ export class RouterMoves {
     return this.#last;
   }
 
+  /** Whether a guard still thinks about a move that the press being handled has asked for. */
+  get isThinkingOfPress() {
+    const { press } = VisitorMove;
+    return !!press && press === this.#pressAsked && this.guards.isThinking;
+  }
+
   track(result: void | Promise<void>) {
     this.#last = Promise.resolve(result);
     // Observed here so a refusal nobody awaited is not an unhandled rejection; `navigation()` still rejects.
@@ -90,11 +96,12 @@ export class RouterMoves {
     };
     const press = VisitorMove.press ?? (this.guards.isAsked(navigation) ? this.#pressAsked : null);
     const isLater = !!press && press !== this.#pressAsked;
-    //? Like `history.replaceState`, a page that writes its address stops no move that a guard still thinks about.
-    const isBehind = isWrite && !isLater && this.guards.isThinking;
+    const undoing = this.owner.undoing();
+    //? Like `history.replaceState`, a page that writes its address stops no move that a guard still thinks about, nor
+    //? one of the browser's that is made again once it is undone.
+    const isBehind = isWrite && !isLater && (this.guards.isThinking || !!undoing);
     if (!isBehind) this.#pressAsked = press;
     const verdict = isBehind ? this.guards.decideBehind(navigation) : this.guards.decide(navigation, isWrite);
-    const undoing = this.owner.undoing();
     if (verdict === true && !undoing) return this.track(move());
     const moved: Promise<void> = Promise.all([verdict, undoing]).then(([isAllowed]) => {
       if (isAllowed === false) throw new NavigationRefused(navigation);

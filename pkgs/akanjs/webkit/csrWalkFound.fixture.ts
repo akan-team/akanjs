@@ -775,4 +775,285 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     asksMs: 0,
   },
+  "a page that redirects as the browser goes back to it, which it goes forward from again before the back has landed": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "render", how: "redirect", to: "/b", ms: 0 } },
+      { name: "b", transition: "none" },
+      { name: "d", transition: "stack" },
+      { name: "e", transition: "stack", stackOn: "/a" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/e" },
+      { after: "rest", does: "browserBack" },
+      { after: 340, does: "browserForward" },
+    ],
+  },
+  "an address written during a back by the page being left, after the app has changed its server": {
+    opensOn: "/b",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "none" },
+      { name: "c", transition: "bottomUp" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/d", and: { does: "replace", to: "/c", by: "effect" } },
+      { after: "rest", does: "back" },
+      { after: 200, does: "switch", to: "/d" },
+      { after: 0, does: "shallow", query: "q=1", by: "button" },
+    ],
+  },
+  "a page the browser goes forward to again in the moment its back has landed": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "none", sends: { by: "effect", how: "replace", to: "/c", ms: 0 } },
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "back" },
+      { after: 60, does: "back" },
+      { after: 10, does: "browserBack" },
+      { after: 380, does: "browserForward" },
+    ],
+    asksMs: 90,
+  },
+  "an address written while the browser undoes a step forward a navigation guard has let through": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/e" },
+      { after: "rest", does: "back" },
+      { after: "rest", does: "browserForward" },
+      { after: 1, does: "shallow", query: "q=1" },
+    ],
+    asksMs: 0,
+  },
+  "an address written in the press of a back before the browser has made the last one": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "c", transition: "none", stackOn: "/a" },
+      { name: "e", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/c" },
+      { after: "rest", does: "back" },
+      { after: 1, does: "back", and: { does: "shallow", query: "q=1", by: "effect" } },
+    ],
+  },
+  "an address written in the press of a back that waits, as the browser has come back to the page": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "c", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/c" },
+      { after: "rest", does: "browserBack" },
+      { after: 30, does: "browserForward" },
+      { after: 10, does: "back", and: { does: "shallow", query: "q=1", by: "handler" } },
+    ],
+  },
+  "a page that leaves by itself during a back from it, over which a link was pressed that leads back to it": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "stack", sends: { by: "guard", how: "redirect", to: "/c", ms: 43 } },
+      { name: "c", transition: "fade" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/c" },
+      { after: "rest", does: "back" },
+      { after: 30, does: "link", to: "/b" },
+      { after: 0, does: "replace", to: "/d", by: "timer" },
+    ],
+  },
+  "an address written during a back over a page that waits for it, after the app has changed its server": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "none", sends: { by: "guard", how: "redirect", to: "/d", ms: 0 } },
+      { name: "d", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/e" },
+      { after: "rest", does: "back" },
+      { after: 0, does: "push", to: "/a" },
+      { after: 1, does: "switch" },
+      { after: 340, does: "shallow", query: "q=1", by: "button" },
+    ],
+  },
+  "an address written in the press of a page as the browser's own back slides away, behind a navigation guard": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/b" },
+      { after: "rest", does: "browserBack" },
+      { after: 30, does: "push", to: "/d", and: { does: "shallow", query: "q=2", by: "handler" } },
+    ],
+    asksMs: 0,
+  },
+  "a link a navigation guard thinks about as the second of two changes of the server is asked for": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "e", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "switch", to: "/b" },
+      { after: 30, does: "switch", to: "/b" },
+      { after: 30, does: "back" },
+      { after: 450, does: "link", to: "/b" },
+    ],
+    asksMs: 90,
+  },
+  "a link pressed to the page the one on screen leaves for by itself, once the visitor is back on it": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "c", transition: "none" },
+      { name: "d", transition: "none" },
+      { name: "e", transition: "none", layoutMs: 40 },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/e" },
+      { after: 30, does: "replace", to: "/c", by: "timer" },
+      { after: "rest", does: "back" },
+      { after: 10, does: "link", to: "/c" },
+    ],
+  },
+  "a page that redirects, opened on another server while a page pressed waits for a slide to end": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "layoutGuard", how: "redirect", to: "/d", ms: 0 } },
+      { name: "b", transition: "none" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: 100, does: "link", to: "/b" },
+      { after: 30, does: "push", to: "/d" },
+      { after: 60, does: "switch", to: "/a" },
+    ],
+  },
+  "a browser's back in the frame an app's back has landed in, over a page that slides": {
+    opensOn: "/b",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "d", transition: "stack", stackOn: "/b" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/a" },
+      { after: "rest", does: "link", to: "/d" },
+      { after: "rest", does: "back" },
+      { after: 340, does: "refresh" },
+      { after: 30, does: "browserBack" },
+    ],
+  },
+  "an address a button writes on a page being left, which drops the page pressed there just before": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/b" },
+      { after: "rest", does: "back" },
+      { after: 10, does: "replace", to: "/b" },
+      { after: 1, does: "shallow", query: "q=2", by: "button" },
+      { after: "rest", does: "browserForward" },
+    ],
+  },
+  "a browser's back beside the app's own, which the browser goes forward from again before either has landed": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none", cache: true, layoutMs: 40 },
+      { name: "b", transition: "bottomUp" },
+    ],
+    moves: [
+      { after: 16, does: "push", to: "/b" },
+      { after: "rest", does: "back" },
+      { after: 0, does: "browserBack" },
+      { after: 30, does: "link", to: "/a" },
+      { after: 0, does: "browserForward" },
+    ],
+  },
+  "a link to another address of the page that the second of two changes of the server has just opened": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "fade" },
+      { name: "e", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "switch", to: "/b" },
+      { after: 30, does: "switch", to: "/b" },
+      { after: 30, does: "back" },
+      { after: 450, does: "link", to: "/b?q=1" },
+    ],
+    asksMs: 90,
+  },
+  "a browser's back with nothing behind it yet, as a navigation guard thinks about the first page opened": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "back" },
+      { after: 1, does: "push", to: "/b" },
+      { after: 200, does: "link", to: "/e" },
+      { after: 30, does: "browserBack" },
+    ],
+    asksMs: 90,
+  },
+  "an address written in the press of a link by a page being left, which another page had led to": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "d", transition: "none", cache: true, sends: { by: "layoutGuard", how: "redirect", to: "/e", ms: 0 } },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/d" },
+      { after: 340, does: "back" },
+      { after: 10, does: "link", to: "/e", and: { does: "shallow", query: "q=2", by: "handler" } },
+      { after: "rest", does: "browserForward" },
+    ],
+  },
+  "a page's own push to its address during a back from it to the same page under another address": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "guard", how: "redirect", to: "/c", ms: 0 } },
+      { name: "b", transition: "stack", sends: { by: "effect", how: "replace", to: "/c", ms: 0 } },
+      { name: "c", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b", and: { does: "shallow", query: "q=2", by: "handler" } },
+      { after: "rest", does: "push", to: "/e" },
+      { after: "rest", does: "back" },
+      { after: "rest", does: "back" },
+      { after: 10, does: "replace", to: "/a", and: { does: "shallow", query: "q=1", by: "handler" } },
+      { after: 200, does: "push", to: "/c", by: "timer" },
+    ],
+  },
 };

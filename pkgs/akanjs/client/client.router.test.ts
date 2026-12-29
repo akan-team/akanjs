@@ -1802,6 +1802,35 @@ describe("router navigation guards", () => {
       ]);
     });
 
+    test("an address the page writes while the browser undoes a back that was let through gives way to it", async () => {
+      const { router, session, calls, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
+      router.push("/doc/1");
+      calls.length = 0;
+      holdMoves();
+      session.browserBack();
+      answers[0]?.(true);
+      await settleMicrotasks();
+      router.replace("/doc/1?tab=1", { shallow: true });
+      await session.settle();
+      expect([session.at(), asked, calls]).toEqual(["/en/admin/list", ["/list"], []]);
+    });
+
+    test("an address the page writes while the browser undoes a back that was refused is written", async () => {
+      const { router, session, calls, answers, holdMoves } = await decidingRouter("/en/admin/list");
+      const letGo = holdMoves();
+      router.push("/doc/1");
+      answers[0]?.(true);
+      await router.navigation();
+      letGo();
+      calls.length = 0;
+      router.addNavigationGuard(({ kind }) => kind !== "pop");
+      session.browserBack();
+      router.replace("/doc/1?tab=1", { shallow: true });
+      await session.settle();
+      expect(session.at()).toBe("/en/admin/doc/1");
+      expect(calls).toEqual([["replace", "/en/admin/doc/1?tab=1", { shallow: true }]]);
+    });
+
     test("the browser's back asked for meanwhile is made in its place", async () => {
       const { router, session, calls, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
       router.push("/doc/1");

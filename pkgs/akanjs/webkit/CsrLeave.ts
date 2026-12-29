@@ -4,9 +4,10 @@ import { LaidUnder } from "../client/laidUnder";
 import { BrowserEntry } from "./browserEntry";
 import { isSamePath } from "./csrLanding";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
-import { makeWaiting } from "./csrWaiting";
+import { CsrServer } from "./CsrServer";
+import { dropWaiting, makeWaiting } from "./csrWaiting";
 import { RouteRun } from "./RouteRun";
-import type { CsrRefs } from "./useCsrRefs";
+import type { CsrRefs, WaitingNavigation } from "./useCsrRefs";
 
 //? Well over the longest slide: a spring never comes back once its page is gone, nor does a native keyboard asked to
 //? hide as the app is suspended.
@@ -80,18 +81,31 @@ export class CsrLeave {
     this.#refs.leave.current = null;
     this.#write();
     const { pendingNavigation, waitingNavigation } = this.#refs;
+    if (this.#isOfPageLeft(waitingNavigation.current)) dropWaiting(this.#refs);
     //? A page that rewrote its address as it left is not drawn again, which would have ended that move.
     if (!pendingNavigation.current && !waitingNavigation.current) CsrPendingNavigation.end();
     makeWaiting(this.#refs);
+  }
+
+  /** Whether it is the redirect of a page the browser has gone on from before that redirect could be made. */
+  #isOfPageLeft(waiting: WaitingNavigation | null): boolean {
+    const isRedirect = !!waiting && isRedirectMove(waiting.options);
+    return isRedirect && RouteRun.askerOf(waiting.options) === this.#page.entryId && !this.isOf(this.#history.current);
   }
 
   isOf({ locations, idx }: History): boolean {
     return idx === this.#idx && locations[idx].entryId === this.#page.entryId;
   }
 
-  /** Whether it is the address of the page just left, asked for as the browser's own back landed on another. */
+  /**
+   * Whether it is the address of the page just left, asked for as the browser's own back landed on another, or of a page
+   * of the last server being left: written, that would open the page anew in place of the one under it.
+   */
   hasLeft(target: Location, location: Location, options: RouteOptions | undefined): boolean {
-    return !!options?.shallow && isSamePath(target, this.#page) && !isSamePath(target, location);
+    if (!options?.shallow || !isSamePath(target, this.#page)) return false;
+    return location.entryId === this.#page.entryId
+      ? CsrServer.isElsewhere(location.entryId)
+      : !isSamePath(target, location);
   }
 
   /** Whether a move is made only once this has landed: it is to the page being left or the one under it, or of the latter. */

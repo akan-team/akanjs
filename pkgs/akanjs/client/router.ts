@@ -302,7 +302,9 @@ class Router {
     if (this.#moves.deferredUntilInit(() => this.#replaceWith(href, routeOptions, isBack))) return;
     this.#checkInitialized();
     if (this.#moves.refusesOffsite("replace", href, routeOptions?.external)) return;
-    const isWrite = this.#keepsPage(href, routeOptions);
+    //? The browser's own back shows the address of the page under while the one pressed on still slides away.
+    const isOfPress = !!routeOptions?.shallow && this.#moves.isThinkingOfPress;
+    const isWrite = isOfPress || this.#keepsPage(href, routeOptions);
     //? A guard may think until the page that wrote its address is gone.
     const move = () =>
       isWrite && !this.#keepsPage(href, routeOptions) ? undefined : this.#move("replace", href, routeOptions);

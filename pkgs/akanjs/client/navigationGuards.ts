@@ -76,6 +76,7 @@ export class NavigationGuards {
     this.#newest = navigation;
     this.#isNewestWrite = isWrite;
     const verdict = this.#asking ? this.#decideAfter(this.#asking, navigation) : this.#decide(navigation);
+    this.#deciding = null;
     if (typeof verdict === "boolean") return verdict;
     const deciding = verdict.then((isAllowed) => (isAllowed && this.#newest !== navigation ? null : isAllowed));
     this.#deciding = deciding;
