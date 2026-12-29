@@ -7,6 +7,7 @@ import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { type ReactNode, useRef } from "react";
 
+import { noteGiven } from "../../store/newFormOf";
 import { seedDatesOf } from "../../store/seedDates";
 import { agentAttrs } from "../agentAttrs";
 import { classOfPressable, usePressable } from "../focusables";
@@ -53,7 +54,10 @@ export const NewWrapper_Client = <Full,>({
     .desc(`Open the form that creates a ${modelName}.`)
     .exec(() => {
       const cnst = ConstantRegistry.getDatabase(modelName);
-      const crystal = new cnst.full().set(partial as unknown as GetStateObject<Full>) as unknown as Full;
+      const crystal = noteGiven(
+        new cnst.full().set(partial as unknown as GetStateObject<Full>),
+        partial as object,
+      ) as Full;
       const seedDates = seedDatesOf(cnst.full, partial, crystal as object);
       const draftScope = newDraftScope(draft, {
         seed: partial,

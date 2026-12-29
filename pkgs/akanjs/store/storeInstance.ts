@@ -2,13 +2,14 @@ import { ACTION_META, ACTION_OWNER_META, STATE_DERIVED_META, STATE_INIT_META } f
 import { type DynamicRecord, stateSetterName } from "akanjs/common";
 import { ConstantRegistry } from "akanjs/constant";
 import type { SerializedArg, SerializedSlice } from "akanjs/signal";
-import { enableMapSet, produce } from "immer";
+import { enableMapSet, isDraft, original, produce } from "immer";
 import type { EffectCallback, RefObject } from "react";
 import { type AgentGate, useAgentGate, useScopePath } from "use-agentic";
 import { type ActionOwner, actionTagOf, tagAction } from "./actionTag";
 import { useFormTools } from "./agentic/useFormTools";
 import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import { useEffect, useRef, useSyncExternalStore } from "./hooks";
+import { isNoted, noteCopy } from "./newFormOf";
 import { type OpenedFormsHolder, openedFormsKey } from "./openedForm";
 import type { RootStoreCls } from "./rootStore";
 import { sliceKeysOf } from "./sliceKeys";
@@ -42,7 +43,15 @@ export type ReactAPI = {
 };
 
 const producedFrom = (prev: StoreStateRecord, updater: (draft: StoreStateRecord) => StoreStateRecord | undefined) => {
-  const produced = produce(prev, updater);
+  const copied: string[] = [];
+  const produced = produce(prev, (draft) => {
+    const replaced = updater(draft);
+    const made = replaced ?? draft;
+    for (const key of Object.keys(prev))
+      if (isNoted(prev[key]) && isDraft(made[key]) && original(made[key]) === prev[key]) copied.push(key);
+    return replaced;
+  });
+  for (const key of copied) noteCopy(prev[key], produced[key]);
   const changedKeys = new Set<string>();
   for (const key of Object.keys(produced)) if (!Object.is(produced[key], prev[key])) changedKeys.add(key);
   for (const key of Object.keys(prev)) if (!(key in produced)) changedKeys.add(key);
