@@ -109,6 +109,44 @@ describe("SqliteStatistics", () => {
     expect(statOf("line_owner")).toEndWith("share=80");
   });
 
+  test("an index SQLite refuses by its name keeps no table from being counted", async () => {
+    for (const rows of [30_000, 5000]) {
+      fill(rows);
+      db.run(`CREATE INDEX "line_dated" ON "line" ("removedAt", ${field("owner")}) WHERE "createdAt" IS NOT NULL`);
+      db.run(`CREATE INDEX "line_named" ON "line" (${field("owner")}) WHERE "createdAt" IS NOT NULL`);
+      db.run(`CREATE INDEX "line_day" ON "line" ("createdAt") WHERE 5 < "createdAt"`);
+      db.run(`CREATE INDEX "line_never" ON "line" ("createdAt") WHERE "createdAt" IS NULL`);
+      const statistics = await gather();
+      for (const index of ["line_owner", "line_dated"]) expect(statOf(index)).toEndWith("share=80");
+      for (const index of ["line_named", "line_day"]) expect(statOf(index)).toMatch(/^\d{4,5} \d+$/);
+      expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
+      db.close();
+    }
+  });
+
+  test("an index another process drops during the count is told nothing of, and the others are", async () => {
+    const dropped = ["line_owner", "line_some", "by_hand"];
+    for (const isRead of [true, false]) {
+      fill(5000);
+      db.run(`CREATE INDEX "line_some" ON "line" (${field("owner")}) WHERE ${field("score")} < 100`);
+      db.run(`CREATE INDEX "by_hand" ON line(createdAt DESC, id)`);
+      const drop = () => {
+        for (const name of dropped) db.run(`DROP INDEX IF EXISTS "${name}"`);
+      };
+      const statistics = new SqliteStatistics();
+      let reads = 0;
+      const gathered = await statistics.gather(["line"], async (read) => {
+        if (isRead && reads++ === 2) drop();
+        return read(db);
+      });
+      drop();
+      statistics.write(db, gathered);
+      expect(dropped.map(statOf)).toEqual(["", "", ""]);
+      expect(statOf("line_score")).toEndWith("share=80");
+      db.close();
+    }
+  });
+
   test("an index in mixed directions is counted as the ascending one is, by a sample and whole", async () => {
     for (const rows of [60_000, 5000]) {
       fill(rows);

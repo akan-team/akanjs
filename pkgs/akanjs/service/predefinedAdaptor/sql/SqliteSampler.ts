@@ -1,4 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { IndexRead } from "./IndexRead";
 import { SqliteIndexKey } from "./SqliteIndexKey";
 import { SqliteRunLengths } from "./SqliteRunLengths";
 import { quoteIdent } from "./values";
@@ -19,7 +20,7 @@ export interface TableFigures {
   /** Null for a table whose rows are not removed softly. */
   live: number | null;
   indexes: IndexFigures[];
-  /** The indexes whose definition `SqliteIndexKey` does not read. */
+  /** The indexes whose definition `SqliteIndexKey` does not read, and those SQLite does not read by their name. */
   unread: SqliteIndex[];
 }
 
@@ -72,7 +73,13 @@ export class SqliteSampler {
       ...new Set(keyed.flatMap(({ key }) => (key.where ? [key.where] : []))),
     ]);
     const indexes: IndexFigures[] = [];
-    if (count.rows) for (const { index, key } of keyed) indexes.push(await this.#figuresOfIndex(index, key, count));
+    for (const { index, key } of count.rows ? keyed : [])
+      try {
+        indexes.push(await this.#figuresOfIndex(index, key, count));
+      } catch (error) {
+        if (!IndexRead.isRefused(error)) throw error;
+        unread.push(index);
+      }
     return { table, rows: count.rows, live: count.live, indexes, unread };
   }
 

@@ -1,6 +1,7 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
+import { Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
   by,
@@ -272,6 +273,31 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     expect(gathered.some(({ stat }) => / assumed$/.test(stat))).toBe(false);
     await everyMinute?.();
     expect(await statisticsOf()).toEqual(gathered);
+  });
+
+  test("an index whose condition always holds keeps no table from being counted, and says nothing", async () => {
+    const [registered, warned] = [spyOn(Scheduler.prototype, "registerInterval"), spyOn(Logger.prototype, "warn")];
+    const schema = () =>
+      schemaOf()
+        .index({ createdAt: -1 }, { name: "statRow_dated", where: { createdAt: q.ne(null) } })
+        .index({ removedAt: 1, updatedAt: -1 }, { name: "statRow_touched", where: q.exists("updatedAt") })
+        .index({ score: 1 }, { name: "statRow_any", where: { phase: q.notOneOf([]) } });
+    driver = await ConformanceEnv.openSqlDriver("sqlite");
+    const everyMinute = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
+    await bootOn(driver, schema());
+    await fillEmpty(driver, () => false);
+    await everyMinute?.();
+    const told = async () => (await statisticsOf()).filter(({ stat }) => !/ assumed$/.test(stat)).map(({ idx }) => idx);
+    const names = ["statRow_dated", "statRow_touched", "statRow_any", "statRow_removedAt_owner_createdAt"];
+    expect(await told()).toEqual(expect.arrayContaining(names));
+    await (driver.database as SqliteDatabase).analyze();
+    driver = await driver.restart();
+    const store = await bootOn(driver, schema());
+    expect(await told()).toEqual(expect.arrayContaining(names));
+    expect(warned.mock.calls.map(([text]) => String(text)).filter((text) => text.includes("statistics"))).toEqual([]);
+    expect(await store.count({ createdAt: q.ne(null) })).toBe(rowCount);
+    expect(await store.find({ createdAt: q.ne(null) }, byScore)).toHaveLength(20);
+    for (const spy of [registered, warned]) spy.mockRestore();
   });
 
   test("what was assumed of an empty table gives way to its rows at the next boot", async () => {
