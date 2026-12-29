@@ -209,6 +209,24 @@ describe("SqliteStatistics", () => {
     expect(told()).toEqual(counted);
   });
 
+  test("the index of a larger table has emptied at a fortieth of it, and is full again at a tenth", async () => {
+    fill(60_000);
+    db.run(`CREATE INDEX "line_waiting" ON "line" ("createdAt") WHERE ${field("sentAt")} IS NULL`);
+    const statistics = await gather();
+    const look = () => {
+      const turned = statistics.fullOf(db).filter((index) => statistics.hasTurned(db, index));
+      if (turned.length) statistics.retell(db, turned);
+      return statOf("line_waiting");
+    };
+    const wait = (rows: number) =>
+      db.run(`UPDATE "line" SET "_doc" = json_set("_doc", '$.sentAt', iif("createdAt" <= ${rows}, NULL, 1))`);
+    const seen = [1500, 1499, 5999, 6000].map((rows) => {
+      wait(rows);
+      return look();
+    });
+    expect(seen).toEqual(["60000 1", "30000 1 counted=60000,1", "30000 1 counted=60000,1", "60000 1"]);
+  });
+
   test("the rows an earlier release told of are counted again, and those of this one are not", async () => {
     fill(5000);
     const statistics = await gather();

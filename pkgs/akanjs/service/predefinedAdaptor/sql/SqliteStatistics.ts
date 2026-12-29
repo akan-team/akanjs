@@ -45,7 +45,9 @@ export class SqliteStatistics {
   static readonly #filledRows = 1000;
   static readonly #countedEntries = 1000;
   static readonly #grownTimes = 10;
-  //? So that one that goes up and down around the lower number is not told of again every minute.
+  //? Measured: a count through an index gets dearer than one through the table at 14 % of its rows or later. So an index
+  //? is full again at a tenth. It has emptied at a quarter of that, lest one that goes up and down is told of each minute.
+  static readonly #emptiedPart = 40;
   static readonly #refilledTimes = 4;
   //? What was counted, beside what is told until the index fills again. SQLite skips it like the mark.
   static readonly #emptied = /^[\d ]+ counted=([\d,]+)/;
@@ -175,7 +177,7 @@ export class SqliteStatistics {
   }
 
   fullOf(db: Database): FullIndex[] {
-    const told = SqliteStatistics.#read(db);
+    const told = SqliteStatistics.#read(db).filter(({ stat }) => !SqliteStatistics.#assumed.test(stat));
     const tables = SqliteStatistics.#rowsOf(told);
     return told.flatMap((index) => {
       const tableRows = tables.get(index.table) ?? 0;
@@ -188,9 +190,10 @@ export class SqliteStatistics {
   }
 
   /** Whether few rows are left in an index, as in that of a queue once it is worked off, or many are again. */
-  hasTurned(db: Database, { table, name, stat, where }: FullIndex): boolean {
+  hasTurned(db: Database, { table, name, stat, where, tableRows }: FullIndex): boolean {
     const isEmptied = SqliteStatistics.#emptied.test(stat);
-    const least = SqliteStatistics.#filledRows * (isEmptied ? SqliteStatistics.#refilledTimes : 1);
+    const few = Math.max(SqliteStatistics.#filledRows, Math.round(tableRows / SqliteStatistics.#emptiedPart));
+    const least = few * (isEmptied ? SqliteStatistics.#refilledTimes : 1);
     const entries = `SELECT 1 FROM ${quoteIdent(table)} INDEXED BY ${quoteIdent(name)} WHERE ${where}`;
     const isReached = SqliteStatistics.#all(db, `${entries} LIMIT 1 OFFSET ${least - 1}`).length > 0;
     return isReached === isEmptied;

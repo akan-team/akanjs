@@ -95,6 +95,16 @@ describe("an index with a condition that emptied since it was counted (sqlite)",
     for (const server of both) expect(await readsTheQueue(server)).toBe(false);
   });
 
+  test("a table that is empty yet, of whose index nothing was counted, is left as it is", async () => {
+    const { looked, look } = await start(queue().index({ removedAt: 1, createdAt: 1 }, { where: waiting }));
+    const told = await statisticsOf(looked);
+    const version = async () => await connectionOf(looked).prepare("PRAGMA schema_version").get();
+    const before = await version();
+    expect(told.some(({ stat }) => stat.endsWith(" assumed"))).toBe(true);
+    await look();
+    expect([await statisticsOf(looked), await version()]).toEqual([told, before]);
+  });
+
   test("two servers that see it at once tell of it once, and one dropped meanwhile keeps no other from it", async () => {
     const schema = () => queue().index({ removedAt: 1, createdAt: 1 }, { name: "look_live", where: waiting });
     const { looked, look } = await start(schema());
@@ -126,6 +136,7 @@ describe("an index with a condition that emptied since it was counted (sqlite)",
       const sorts: SortOption[] = [{ createdAt: 1 }, { createdAt: -1 }, { score: 1 }, { score: -1, createdAt: -1 }];
       const wrong: string[] = [];
       let shorter = 0;
+      let copies = 0;
       for (const [live, are] of [
         [{}, "oldest"],
         [{ removedAt: 1 }, "newest"],
@@ -155,7 +166,10 @@ describe("an index with a condition that emptied since it was counted (sqlite)",
           ];
         });
         const costs = async () => {
-          const steps = new SqliteSteps(looked.file);
+          //? A copy: on Linux this is another SQLite than the server's, and its close would delete the log of the server.
+          const copy = `${looked.file}.${copies++}`;
+          await connectionOf(looked).execute(`VACUUM INTO '${copy}'`);
+          const steps = new SqliteSteps(copy);
           const taken: { steps: number; answer: unknown; sql: string }[] = [];
           for (const read of reads) {
             const { sent, answer } = await looked.watch<unknown>(read);
