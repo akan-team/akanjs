@@ -9,7 +9,7 @@ interface Case {
   schema: () => DocumentSchema;
   doc: (idx: number) => Record<string, unknown>;
   query: DocumentQuery;
-  read?: "page" | "count";
+  read?: "page" | "count" | "by score" | "by score with removed";
   /** What 4.0.5 reads, which is told of no list. */
   index: string;
 }
@@ -21,7 +21,35 @@ const rare = { phase: q.oneOf(["open", "held"]) };
 const rarely = (idx: number) => (idx % 1000 === 7 ? "open" : "done");
 const roomOf = (idx: number) => `r${(idx * 7919) % 101}`;
 
+const inRoom = { ...rare, room: "r5", score: q.gte(1) };
+const besideTwo = () => byTime().index({ removedAt: 1, room: 1 }).index({ removedAt: 1, score: 1 });
+
 const cases: Record<string, Case> = {
+  "the better of two indexes for a count, beside one of the list in the order of the time": {
+    schema: () => besideTwo().index({ removedAt: 1, createdAt: -1, id: -1 }, { name: "part", where: rare }),
+    doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx) }),
+    query: inRoom,
+    read: "count",
+    index: "lookRow_removedAt_room",
+  },
+  "the better of two indexes for a page, beside one of the list in the order of the time": {
+    schema: () => besideTwo().index({ removedAt: 1, createdAt: -1, id: -1 }, { name: "part", where: rare }),
+    doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx) }),
+    query: inRoom,
+    read: "by score",
+    index: "lookRow_removedAt_room",
+  },
+  "the better of two indexes that lead to removed rows too, beside one of the list": {
+    schema: () =>
+      new DocumentSchema()
+        .index({ room: 1 })
+        .index({ score: 1 })
+        .index({ createdAt: -1 }, { name: "part", where: rare }),
+    doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx) }),
+    query: inRoom,
+    read: "by score with removed",
+    index: "lookRow_room",
+  },
   "an index of the room, beside one of the list that is led by the time": {
     schema: () => byTime().index({ removedAt: 1, room: 1 }).index({ createdAt: -1 }, { name: "part", where: rare }),
     doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx) }),
@@ -77,8 +105,10 @@ describe("a filter that says what an index of no use to it says (sqlite)", () =>
   };
   const planOf = async (looked: LookedStore, { query, read }: Pick<Case, "query" | "read">) => {
     const { store, driver } = looked;
+    const sort: Record<string, 1 | -1> | undefined = read?.startsWith("by score") ? { score: 1 } : undefined;
+    const options = { limit: 20, sort, withRemoved: read === "by score with removed" || undefined };
     const { sent } = await looked.watch<unknown>(() =>
-      read === "count" ? store.count(query) : store.findIds(query, { limit: 20 }),
+      read === "count" ? store.count(query) : store.findIds(query, options),
     );
     return await queryPlanOf(driver, sent[sent.length - 1]);
   };

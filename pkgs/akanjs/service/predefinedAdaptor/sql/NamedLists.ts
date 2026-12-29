@@ -14,7 +14,7 @@ export interface DeclaredConditions {
 
 /** An index with a condition: its first field, the first beside `removedAt`, and the condition whole. */
 interface PartIndex {
-  first: string;
+  fields: string[];
   lead: string;
   where: string;
 }
@@ -31,13 +31,15 @@ export class NamedLists {
   readonly #spelled = new Map<string, Map<string, Spelled>>();
   readonly #longest = new Map<string, number>();
   readonly #crowded: DeclaredConditions["crowded"];
+  readonly #every: string[][];
 
   constructor({ schema, crowded }: DeclaredConditions, spell: (where: DocumentQuery) => string) {
     this.#crowded = crowded;
+    this.#every = schema.indexes.filter(IndexOrder.isOrdered).map(({ fields }) => Object.keys(fields));
     for (const { fields, where } of schema.indexes.filter(IndexOrder.isOrdered)) {
       if (!where) continue;
       const [first = "", second = ""] = Object.keys(fields);
-      const index = { first, lead: first === "removedAt" ? second : first, where: spell(where) };
+      const index = { fields: Object.keys(fields), lead: first === "removedAt" ? second : first, where: spell(where) };
       for (const part of FilterParts.of(where)) {
         if (!("path" in part) || !NamedLists.#valuesOf(part)) continue;
         if (Array.isArray(part.node.value) && NamedLists.#isSpelled(part))
@@ -85,17 +87,34 @@ export class NamedLists {
   #isNoUse(alike: Spelled[], conjuncts: Conjunct[]) {
     const crowded = this.#crowded();
     return alike.some(({ indexes }) =>
-      indexes.some((index) => crowded?.has(index.where) || NamedLists.#isBesideThePoint(index, conjuncts)),
+      indexes.some((index) => crowded?.has(index.where) || this.#isBesideThePoint(index, conjuncts)),
     );
   }
 
-  static #isBesideThePoint({ first, lead }: PartIndex, conjuncts: Conjunct[]) {
+  #isBesideThePoint({ fields, lead }: PartIndex, conjuncts: Conjunct[]) {
     const askedOf = (field: string) => conjuncts.filter((part) => "path" in part && part.path === field) as Condition[];
     //? SQLite takes an empty field for as rare as any value of it, and most rows may leave it empty.
     if (askedOf(lead).some(FilterParts.isEmpty)) return true;
-    //? An index it would read from end to end has it take a search through all live rows for no dearer than that.
-    const isSought = first === "removedAt" || askedOf(first).some(({ node }) => NamedLists.#sought.has(node.op));
-    return !isSought && askedOf("removedAt").some(FilterParts.isEmpty);
+    const reachedBy = (columns: string[]) => {
+      const reached = new Set<string>();
+      for (const column of columns) {
+        const asked = askedOf(column);
+        const isOne = asked.some((part) => FilterParts.isEmpty(part) || ["eq", "oneOf"].includes(part.node.op));
+        if (!isOne && !asked.some(({ node }) => NamedLists.#sought.has(node.op))) break;
+        reached.add(column);
+        if (!isOne) break;
+      }
+      return reached;
+    };
+    const own = reachedBy(fields);
+    //? SQLite takes an index that is searched by all of these fields and more for no dearer than this small one.
+    const rivals = new Set(
+      this.#every.flatMap((other) => {
+        const theirs = reachedBy(other);
+        return theirs.size > own.size && own.isSubsetOf(theirs) ? [[...theirs].sort().join()] : [];
+      }),
+    );
+    return rivals.size > (own.size ? 1 : 0);
   }
 
   static #valuesOf({ node: { op, value } }: Asked): Set<unknown> | null {
