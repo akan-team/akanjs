@@ -95,16 +95,17 @@ export class NamedLists {
     const askedOf = (field: string) => conjuncts.filter((part) => "path" in part && part.path === field) as Condition[];
     //? SQLite takes an empty field for as rare as any value of it, and most rows may leave it empty.
     if (askedOf(lead).some(FilterParts.isEmpty)) return true;
+    const isHeld = (field: string) =>
+      askedOf(field).some((part) => FilterParts.isEmpty(part) || ["eq", "oneOf"].includes(part.node.op));
     const reachedBy = (columns: string[]) => {
       const reached = new Set<string>();
       for (const column of columns) {
         const asked = askedOf(column);
         //? With few values in the first column SQLite looks behind each of them.
         if (column === "removedAt" && !asked.length) continue;
-        const isOne = asked.some((part) => FilterParts.isEmpty(part) || ["eq", "oneOf"].includes(part.node.op));
-        if (!isOne && !asked.some(({ node }) => NamedLists.#sought.has(node.op))) break;
+        if (!asked.some(({ node }) => node.op === "empty" || NamedLists.#sought.has(node.op))) break;
         reached.add(column);
-        if (!isOne) break;
+        if (!isHeld(column)) break;
       }
       return reached;
     };
@@ -113,13 +114,12 @@ export class NamedLists {
     //? sort those of the small one for a page that a walk along another index soon fills.
     if (!own.size && askedOf("removedAt").some(FilterParts.isEmpty)) return true;
     //? SQLite takes an index that is searched by all of these fields and more for no dearer than this small one.
-    const rivals = new Set(
-      this.#every.flatMap((other) => {
-        const theirs = reachedBy(other);
-        return theirs.size > own.size && own.isSubsetOf(theirs) ? [[...theirs].sort().join()] : [];
-      }),
-    );
-    return rivals.size > (own.size ? 1 : 0);
+    const reaches = this.#every.map(reachedBy);
+    const rivals = reaches.filter((theirs) => theirs.size > own.size && own.isSubsetOf(theirs));
+    if (new Set(rivals.map((theirs) => [...theirs].sort().join())).size > (own.size ? 1 : 0)) return true;
+    //? A range may hold most rows, and beside this one SQLite would sooner read them all than go by an index of one value.
+    const isWide = rivals.some((theirs) => ![...theirs.difference(own)].every(isHeld));
+    return isWide && reaches.some((theirs) => !own.isSubsetOf(theirs) && [...theirs].slice(0, 1).some(isHeld));
   }
 
   static #valuesOf({ node: { op, value } }: Asked): Set<unknown> | null {

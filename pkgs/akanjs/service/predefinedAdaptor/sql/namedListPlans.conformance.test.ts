@@ -64,6 +64,15 @@ const cases: Record<string, Case> = {
     read: "by score with removed",
     index: "lookRow_removedAt_createdAt",
   },
+  "an index of the parent beside a range that all rows are in, and one of the list": {
+    schema: () =>
+      byTime()
+        .index({ parent: 1 })
+        .index({ removedAt: 1, gone: 1 }, { name: "part", where: { phase: q.notOneOf(["done", "late"]) } }),
+    doc: (idx) => ({ phase: idx % 1200 === 7 ? "open" : idx % 3 ? "done" : "late", parent: `p${idx % 300}` }),
+    query: { phase: q.notOneOf(["late", "done"]), parent: "p31", createdAt: q.gte(10) },
+    index: "lookRow_parent",
+  },
   "an index of the room, beside one of the list that is led by the time": {
     schema: () => byTime().index({ removedAt: 1, room: 1 }).index({ createdAt: -1 }, { name: "part", where: rare }),
     doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx) }),
