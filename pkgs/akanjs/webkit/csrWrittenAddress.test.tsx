@@ -65,6 +65,13 @@ describe("a page that writes its address loses no press", () => {
   });
 });
 
+test.each(cases)("a filter opened on /$name, $spelling, is no page of its own", async ({ name, addressOf }) => {
+  const frame = await openOn(name);
+  await press(() => client.router.push(`${addressOf(name)}?tab=1`));
+  await pass(1000);
+  expect([frame.stack().length, window.location.search]).toEqual([2, "?tab=1"]);
+});
+
 test("an address written while a guard thinks stays though a page left before asks to redirect", async () => {
   history.open("/en/list");
   const isKnown = Promise.withResolvers<void>();
