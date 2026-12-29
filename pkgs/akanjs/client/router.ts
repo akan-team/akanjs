@@ -56,6 +56,8 @@ export interface RouterInstance {
   prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
   /** A CSR app's: hears a `push`, `replace` or `back` as it is made, to lay it at the door of the guard that asked. */
   noteMove?: (options?: RouteOptions) => void;
+  /** A CSR app's: the address of the page on screen, which the browser's own back has left before the page slides away. */
+  shownHref?: () => string;
   /** A CSR app's: lays the pages under a deep link in the one move that opens it; without it each is opened in turn. */
   laysUnder?: boolean;
   /** A CSR app's: makes the redirect to `href`, or drops one whose page has redirected already or was left. */
@@ -178,7 +180,7 @@ class Router {
       this.postPathChange({ path, pathname, hash });
       return CsrRuntimeParams.carry(fullHref);
     };
-    const { noteMove, makeRedirect, laysUnder } = options.router;
+    const { noteMove, makeRedirect, laysUnder, shownHref } = options.router;
     const asked = new Set<() => void>();
     //? A replace begins a timer turn after it is asked, and a move asked in between is the later one.
     const beginAsked = (last?: () => void) => {
@@ -202,6 +204,7 @@ class Router {
       noteMove,
       makeRedirect,
       laysUnder,
+      shownHref,
       push: (href: string, routeOptions) => makeAtOnce(() => options.router.push(posted(href), routeOptions)),
       replace: (href: string, routeOptions) => {
         const left = VisitorMove.press && leftIn.get(VisitorMove.press);
@@ -302,9 +305,7 @@ class Router {
     if (this.#moves.deferredUntilInit(() => this.#replaceWith(href, routeOptions, isBack))) return;
     this.#checkInitialized();
     if (this.#moves.refusesOffsite("replace", href, routeOptions?.external)) return;
-    //? The browser's own back shows the address of the page under while the one pressed on still slides away.
-    const isOfPress = !!routeOptions?.shallow && this.#moves.isThinkingOfPress;
-    const isWrite = isOfPress || this.#keepsPage(href, routeOptions);
+    const isWrite = this.#keepsPage(href, routeOptions);
     //? A guard may think until the page that wrote its address is gone.
     const move = () =>
       isWrite && !this.#keepsPage(href, routeOptions) ? undefined : this.#move("replace", href, routeOptions);
@@ -332,18 +333,17 @@ class Router {
   }
   //? A shallow move writes the address of the page on screen and leaves it drawn, so it is no guard's refusal of it.
   #keepsPage(href: string, routeOptions?: RouteOptions) {
-    return (
-      !!routeOptions?.shallow &&
-      getEnv().side === "client" &&
-      this.#address.pathInfo(href).pathname === splitHref(this.#history.shownHref).path
-    );
+    if (!routeOptions?.shallow || getEnv().side !== "client") return false;
+    const shownHref = this.#instance.shownHref?.() ?? this.#history.shownHref;
+    return this.#address.pathInfo(href).pathname === splitHref(shownHref).path;
   }
   /**
    * Asks `guard` before every in-app move — `push`, `replace`, `back`, a `Link`, the browser's back and forward, the
    * agent's navigate — and keeps the page when it answers `false`; returns the call that removes it. A redirect, a
    * not-found, a locale switch and a move off the origin are not asked. While one decides, a newer move takes the place
-   * of the one it decides on and is asked about next; an address a page writes by itself does not. A page holds one with
-   * `useNavigationGuard` from `akanjs/webkit`, which lets go while the page is not the current one.
+   * of the one it decides on and is asked about next; an address a page writes by itself does not, and a `replace` of
+   * the same press is asked about once that one is made or refused. A page holds one with `useNavigationGuard` from
+   * `akanjs/webkit`, which lets go while the page is not the current one.
    */
   addNavigationGuard(guard: NavigationGuard) {
     //? The server's router is shared by every request, and nothing navigates there for a guard to keep.

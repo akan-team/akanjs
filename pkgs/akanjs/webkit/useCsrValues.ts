@@ -93,6 +93,9 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     const isHere = at === idx;
     if (isHere && getCurrentLocation().href === href) return;
     CsrSlide.release();
+    const { current: landed } = refs.leave;
+    //? React may not have drawn yet where the last one landed, and a page just slid away takes its place only anew.
+    if (landed && !landed.isAhead && !landed.isOf(history.current)) flushSync(() => settle(getPrevLocation()));
     //? The browser has moved already: a page the frame has not shown yet would be pushed onto the wrong entry. What was
     //? asked for since that move waits.
     if (!isFollowing) {
@@ -143,8 +146,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
       if (isOvertaken(location)) return;
       if (routeType === "back") setHistoryBack({ type: "popBack", location: getCurrentLocation(), scrollTop });
       else setHistoryForward({ type: "popForward", location, scrollTop });
-      //? Drawn at once: where the browser comes back to the page just slid away, that page takes its place only anew.
-      flushSync(() => settle(routeType === "back" ? getPrevLocation() : location));
+      settle(routeType === "back" ? getPrevLocation() : location);
       leave.isAhead = false;
       await new Promise((resolve) => window.setTimeout(resolve, 16));
       if (BrowserEntry.isOnTop(history.current)) return;
@@ -284,16 +286,16 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         if (!targetLocation) return;
         const location = getCurrentLocation();
         const leaving = refs.leave.current;
-        if (leaving?.isOf(history.current)) {
-          //? A second back asked for while this page leaves would take the one under it off the stack too. A browser that
-          //? has gone forward again meanwhile brings it back, and only then is it left.
-          if (!leaving.isAhead || !BrowserEntry.isOnTop(history.current)) return leaving.landed;
+        //? A second back asked for while this page leaves would take the one under it off the stack too. A browser that
+        //? has gone forward again meanwhile brings it back, and only then is it left.
+        if (leaving?.isOf(history.current) && (!leaving.isAhead || !BrowserEntry.isOnTop(history.current)))
+          return leaving.landed;
+        //? The browser makes one at a time, and the page under is on screen a moment before it has made this one.
+        if (leaving?.isSplit) {
           const { press } = VisitorMove;
-          const href = targetLocation.href;
+          const { href } = targetLocation;
           return queueMove(refs, { kind: "back", href, options: { scrollToTop }, press }, location.href);
         }
-        //? The browser has not made the last back yet, and what is asked for meanwhile waits for that one.
-        if (leaving?.isSplit) return leaving.landed;
         debugFrame("router.back", { from: location.href, to: targetLocation.href, scrollToTop });
         CsrLaidPages.reveal(history.current, targetLocation);
         //? Sent before the animation, so the screens following this one play their back alongside it, not after it.
@@ -337,6 +339,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
     prefetch: (href, priority) => currentRouter(latestRouter).prefetch?.(href, priority),
     back: (routeOptions) => currentRouter(latestRouter).back(routeOptions),
     refresh: (options) => currentRouter(latestRouter).refresh(options),
+    shownHref: () => getCurrentLocation().href,
     ...RouteRun.routerHooks,
   }));
   return router;

@@ -75,8 +75,9 @@ export class NavigationGuards {
   decide(navigation: NavigationAttempt, isWrite = false): boolean | Promise<boolean | null> {
     this.#newest = navigation;
     this.#isNewestWrite = isWrite;
-    const verdict = this.#asking ? this.#decideAfter(this.#asking, navigation) : this.#decide(navigation);
+    //? Before the guards are asked: one that moves elsewhere as it refuses has that move decided on next.
     this.#deciding = null;
+    const verdict = this.#asking ? this.#decideAfter(this.#asking, navigation) : this.#decide(navigation);
     if (typeof verdict === "boolean") return verdict;
     const deciding = verdict.then((isAllowed) => (isAllowed && this.#newest !== navigation ? null : isAllowed));
     this.#deciding = deciding;

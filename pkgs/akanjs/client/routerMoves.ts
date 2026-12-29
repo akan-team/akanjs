@@ -24,6 +24,8 @@ export class RouterMoves {
   #last: Promise<void> = Promise.resolve();
   /** The press of the last move a guard was asked about. */
   #pressAsked: object | null = null;
+  /** Each `replace` that press went on to ask for while a guard thinks about its first move. */
+  #next: (() => void)[] = [];
   //? A page's mount effects run before the root layout's, and the root layout is what initializes the client router.
   #beforeInit: (() => void)[] = [];
 
@@ -31,12 +33,6 @@ export class RouterMoves {
 
   get last() {
     return this.#last;
-  }
-
-  /** Whether a guard still thinks about a move that the press being handled has asked for. */
-  get isThinkingOfPress() {
-    const { press } = VisitorMove;
-    return !!press && press === this.#pressAsked && this.guards.isThinking;
   }
 
   track(result: void | Promise<void>) {
@@ -85,7 +81,8 @@ export class RouterMoves {
     move: () => void | Promise<void>,
     { isBack = kind === "back", isWrite = false }: { isBack?: boolean; isWrite?: boolean } = {},
   ) {
-    if (VisitorMove.isPressed) this.pressed += 1;
+    const { press: asker, isPressed } = VisitorMove;
+    if (isPressed) this.pressed += 1;
     if (!this.asks(href)) return this.track(move());
     const { address } = this.owner;
     const navigation: NavigationAttempt = {
@@ -94,22 +91,41 @@ export class RouterMoves {
       from: address.routeShown(this.owner.shownHref()),
       to: href === null ? null : joinHref(address.pathInfo(href)),
     };
-    const press = VisitorMove.press ?? (this.guards.isAsked(navigation) ? this.#pressAsked : null);
+    const { isThinking } = this.guards;
+    const isAsked = this.guards.isAsked(navigation);
+    //? It takes the place of what the same press has just opened, as with no guard, not of the page on screen.
+    if (kind === "replace" && !isWrite && isThinking && !isAsked && !!asker && asker === this.#pressAsked) {
+      const ask = () => this.guarded(kind, href, move, { isBack });
+      this.#next.push(() => VisitorMove.as(asker, ask));
+      return;
+    }
+    const press = asker ?? (isAsked ? this.#pressAsked : null);
     const isLater = !!press && press !== this.#pressAsked;
     const undoing = this.owner.undoing();
     //? Like `history.replaceState`, a page that writes its address stops no move that a guard still thinks about, nor
     //? one of the browser's that is made again once it is undone.
-    const isBehind = isWrite && !isLater && (this.guards.isThinking || !!undoing);
-    if (!isBehind) this.#pressAsked = press;
+    const isBehind = isWrite && !isLater && (isThinking || !!undoing);
+    if (!isBehind) {
+      this.#pressAsked = press;
+      this.#next = [];
+    }
     const verdict = isBehind ? this.guards.decideBehind(navigation) : this.guards.decide(navigation, isWrite);
     if (verdict === true && !undoing) return this.track(move());
     const moved: Promise<void> = Promise.all([verdict, undoing]).then(([isAllowed]) => {
+      const made = isAllowed ? VisitorMove.as(press, move) : undefined;
+      const next = !isBehind && this.guards.isNewest(navigation) ? this.#next.splice(0) : [];
+      if (next.length) {
+        this.track(made);
+        for (const ask of next) ask();
+        return this.#last;
+      }
       if (isAllowed === false) throw new NavigationRefused(navigation);
-      if (isAllowed) return VisitorMove.as(press, move);
+      if (isAllowed) return made;
       //? What took its place is the last move, or a back or forward of the browser's, which `navigation()` never holds.
       if (this.#last !== moved) return this.#last;
     });
-    if (isBehind) void moved.catch(() => undefined);
+    //? Behind a step of the browser's that `navigation()` does not hold, it is the last move.
+    if (isBehind && isThinking) void moved.catch(() => undefined);
     else this.track(moved);
   }
 

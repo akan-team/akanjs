@@ -1125,6 +1125,7 @@ export interface RouterInstance {
     canGoBack?: () => boolean;
     prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
     noteMove?: (options?: RouteOptions) => void;
+    shownHref?: () => string;
     laysUnder?: boolean;
     makeRedirect?: (href: string, options: RouteOptions, make: () => void) => void;
 }
