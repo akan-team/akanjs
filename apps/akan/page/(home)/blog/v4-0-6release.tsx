@@ -117,6 +117,31 @@ const changes: Change[] = [
     },
     links: [{ href: "/conventions/module/document#schema-hooks", label: { en: "Indexes", ko: "인덱스" } }],
   },
+  {
+    id: "indexes",
+    nav: { en: "SQLite indexes", ko: "SQLite 인덱스" },
+    title: { en: "An index made for several values is used", ko: "여러 값을 조건으로 단 인덱스가 쓰입니다" },
+    lead: {
+      en: "The newest 20 of 200,000 rows: from about 170 ms to 0.1 ms.",
+      ko: "20만 행에서 최신 20행을 읽는 시간이 170ms쯤에서 0.1ms로 줄었습니다.",
+    },
+    body: [
+      {
+        en: "An index can hold only the rows of some values, as the calls that are open or ringing. SQLite never read such an index, not even for the very same two values, and went through the table instead. Now it does, whatever the order of the values.",
+        ko: "진행 중이거나 벨이 울리는 통화처럼, 몇 가지 값의 행만 담는 인덱스를 만들 수 있습니다. 그런데 SQLite는 똑같은 두 값으로 찾을 때도 이 인덱스를 쓰지 않고 표를 훑었습니다. 이제 값을 적은 순서와 상관없이 인덱스를 씁니다.",
+      },
+      {
+        en: "An index with a condition is also used where its first field is not removedAt. The filter has to name all the values of the index: one that asks for the open calls alone is still read without it. Postgres did all of this already.",
+        ko: "조건을 단 인덱스의 첫 필드가 removedAt이 아니어도 씁니다. 다만 인덱스에 적은 값을 필터에도 모두 적어야 합니다. 진행 중인 통화만 찾으면 여전히 이 인덱스를 쓰지 않습니다. Postgres에서는 원래 모두 되던 일입니다.",
+      },
+    ],
+    snippet: {
+      title: "call.document.ts",
+      language: "typescript",
+      code: `schema.index({ createdAt: -1 }, { where: { status: q.oneOf(["open", "ringing"]) } });`,
+    },
+    links: [{ href: "/conventions/module/document#schema-hooks", label: { en: "Indexes", ko: "인덱스" } }],
+  },
 ];
 
 const fixes: Point[] = [
@@ -132,6 +157,13 @@ const fixes: Point[] = [
     desc: {
       en: "In an app, a link pressed in the very moment a redirect changed the page could bring the old page back, if its handler also wrote the address of the page. The pressed page now opens.",
       ko: "앱에서 리다이렉트로 화면이 바뀌는 바로 그 순간에 링크를 누르면, 누를 때 주소도 함께 바꾸는 코드가 있는 경우 떠난 페이지가 다시 나타나기도 했습니다. 이제 누른 페이지가 열립니다.",
+    },
+  },
+  {
+    title: { en: "The server's notices fit a phone.", ko: "서버의 안내 화면이 폰에 맞게 나옵니다." },
+    desc: {
+      en: 'Pages such as "The server is busy", and the page of a refused sign-in request of an AI client, were drawn for a wide screen and shrunk to small print.',
+      ko: '"서버가 혼잡합니다" 같은 안내와 AI 클라이언트의 로그인 요청이 거절됐을 때의 화면이, 폰에서는 넓은 화면을 줄인 것처럼 글씨가 아주 작았습니다.',
     },
   },
   {
@@ -181,8 +213,8 @@ export default page()
         : "Akan.js 4.0.6: a form opens on the date its button names | Akan.js Blog";
     const description =
       lang === "ko"
-        ? "Akan.js 4.0.6에서는 버튼이나 페이지가 정한 날짜로 폼이 열리고, 주문 번호처럼 함수로 만드는 기본값이 폼마다 새로 만들어집니다. SQLite에서는 비워진 대기열을 빠르게 셉니다. 달라진 것과 확인할 것을 정리했습니다."
-        : "With Akan.js 4.0.6 a form opens on the date its button names, and a value made by a default function, such as an order code, is made anew for each form. On SQLite, a queue that was worked off is counted fast. What is new, and what to look at.";
+        ? "Akan.js 4.0.6에서는 버튼이나 페이지가 정한 날짜로 폼이 열리고, 주문 번호처럼 함수로 만드는 기본값이 폼마다 새로 만들어집니다. SQLite에서는 비워진 대기열을 빠르게 세고, 여러 값을 조건으로 단 인덱스를 씁니다. 달라진 것과 확인할 것을 정리했습니다."
+        : "With Akan.js 4.0.6 a form opens on the date its button names, and a value made by a default function, such as an order code, is made anew for each form. On SQLite, a queue that was worked off is counted fast, and an index made for several values is used. What is new, and what to look at.";
     return (
       <>
         <title>{title}</title>
