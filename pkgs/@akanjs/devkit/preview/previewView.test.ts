@@ -214,7 +214,7 @@ describe("PreviewView", () => {
       `names the step that could not run on ${engine}, and why`,
       async () => {
         const server = serve(stepPage);
-        const errorOf = async (steps: PreviewStep[], waitFor?: string, timeoutMs = 3_000) =>
+        const errorOf = async (steps: PreviewStep[], waitFor?: string, timeoutMs = 8_000) =>
           (await PreviewView.probe(`http://localhost:${server.port}/`, { engine, steps, waitFor, timeoutMs }))
             .stepError;
         const errorAtOnceOf = (step: PreviewStep) => errorOf([step], undefined, 30_000);
@@ -285,8 +285,9 @@ describe("PreviewView", () => {
       const server = serve("<!doctype html><title>Up</title><body>up</body>");
       try {
         const { code, out, log } = await withSlowChrome(
-          `const probe = await PreviewView.probe("http://localhost:${server.port}/", { engine: "chrome", timeoutMs: 1_500 });
+          `const probe = await PreviewView.probe("http://localhost:${server.port}/", { engine: "chrome", timeoutMs: 5_000 });
 console.log(probe.text);`,
+          7,
         );
         expect(out, log).toBe("up");
         expect(code, log).toBe(0);

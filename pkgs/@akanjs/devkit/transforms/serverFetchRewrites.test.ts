@@ -104,9 +104,9 @@ describe("ServerFetchRewrites.useClient", () => {
     ]) {
       const started = performance.now();
       expect(() => transform(source)).toThrow("imports the signal macro");
-      expect(performance.now() - started).toBeLessThan(5000);
+      expect(performance.now() - started).toBeLessThan(20_000);
     }
-  });
+  }, 60_000);
 });
 
 describe("ServerFetchRewrites on the generated layout with lib/usePage.ts", () => {

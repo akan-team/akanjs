@@ -134,7 +134,7 @@ describe("a stdio MCP server that ends", () => {
 
 describe("a slow MCP tool", () => {
   test("has the server's own time limit, after which the server is told the call is cancelled", async () => {
-    const client = await startedClient({ timeout: 200 });
+    const client = await startedClient({ timeout: 1_000 });
     try {
       const late = await client.callTool("slow", {});
       expect(late.isError).toBe(true);
@@ -175,7 +175,7 @@ describe("a slow MCP tool", () => {
     });
     const url = `http://127.0.0.1:${server.port}/mcp`;
     try {
-      const client = await new McpClient({ name: "web", transport: "http", url, timeout: 200 }).connect();
+      const client = await new McpClient({ name: "web", transport: "http", url, timeout: 1_000 }).connect();
       expect((await client.callTool("slow", {})).text).toContain("timed out on tools/call");
       for (let tries = 0; !cancelled.length && tries < 100; tries += 1) await Bun.sleep(20);
       expect(cancelled).toEqual([expect.objectContaining({ requestId: expect.any(Number) })]);
