@@ -541,14 +541,16 @@ describe("push on a desktop", () => {
     });
 
     test("is asked after a sleep whether it still stands, and is made anew at once when it does not", async () => {
+      //? Shorter than `pingMs`, after which any connection is asked.
+      const sleepMs = 30_000;
       let sleptMs = 0;
       const timing = { ...FAST, firstWaitMs: 400, longestWaitMs: 60_000, pingMs: 60_000 };
       await run(computer, server, { timing, now: () => Date.now() + sleptMs }).signIn();
-      sleptMs += 3_600_000;
+      sleptMs += sleepMs;
       await until(() => server.asked("__ping").length === 1, "the question after the first sleep");
       expect(server.bearers).toHaveLength(1);
       server.isSilent = true;
-      sleptMs += 3_600_000;
+      sleptMs += sleepMs;
       await until(() => server.asked("__ping").length === 2, "the question after the second sleep");
       server.isSilent = false;
       await until(() => server.joined.length === 1 && server.bearers.length === 2, "the new connection");

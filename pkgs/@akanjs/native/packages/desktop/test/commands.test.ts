@@ -14,7 +14,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isAkanNativeError } from "../../core/src/index.ts";
-import { appBinFirst, batchCommandLine, createCommands, findCommand, usualToolDirs } from "../src/commands.ts";
+import {
+  appBinFirst,
+  batchCommandLine,
+  createCommands,
+  findCommand,
+  PROBE_TIMEOUT,
+  usualToolDirs,
+} from "../src/commands.ts";
 import type { DocumentScope } from "../src/plugin.ts";
 
 const posix = process.platform !== "win32";
@@ -209,7 +216,7 @@ describe.if(posix)("userPath", () => {
     expect(await stuck.userPath()).toBe(
       [`/usr/bin:${hung}/.bun/bin:/bin`, join(hung, ".local", "bin"), ...system].join(":"),
     );
-    expect(performance.now() - started).toBeLessThan(15_000);
+    expect(performance.now() - started).toBeLessThan(PROBE_TIMEOUT);
 
     const quiet = createCommands({ binDir: null, shell: "/usr/bin/true", env: { PATH: "/opt/app:/bin" } });
     expect(await quiet.userPath()).toBe(["/opt/app:/bin", ...system].join(":"));
@@ -222,7 +229,7 @@ describe.if(posix)("userPath", () => {
     });
     const asked = performance.now();
     expect(await daemon.userPath()).toBe(`${dir}/tools:/usr/bin:/bin`);
-    expect(performance.now() - asked).toBeLessThan(15_000);
+    expect(performance.now() - asked).toBeLessThan(PROBE_TIMEOUT);
   });
 });
 

@@ -187,7 +187,7 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
   };
 
   test("told ahead of the stop, while it goes on answering", async () => {
-    const { proc, expectLeftByItself, job, socketPath } = await replica("30000");
+    const { proc, expectLeftByItself, job, socketPath } = await replica("120000");
     proc.send({ type: "leaving", killAt: Date.now() + 1_000 } satisfies AkanIpcMessage);
     await until(() => (job() as { status: string }).status === "pending", 20_000);
     const answered = await fetch("http://replica/api/crossItem/crossHostRoleOrNone", { unix: socketPath });

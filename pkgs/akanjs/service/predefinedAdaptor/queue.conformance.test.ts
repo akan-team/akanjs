@@ -777,7 +777,7 @@ for (const kind of kinds) {
         await Bun.sleep(50);
         const since = performance.now();
         await queue.drain(20_000);
-        expect(performance.now() - since).toBeLessThan(10_000);
+        expect(performance.now() - since).toBeLessThan(2_000);
       });
     });
   });

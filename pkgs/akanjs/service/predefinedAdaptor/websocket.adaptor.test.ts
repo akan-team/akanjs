@@ -91,6 +91,11 @@ const until = async (condition: () => boolean) => {
   }
 };
 
+//? Every wait for Redis ends by itself after 3 s, so an `until` that lasts longer passes without the answer.
+const turns = async () => {
+  for (let turn = 0; turn < 5; turn += 1) await Bun.sleep(0);
+};
+
 const openAdaptor = async (serverId = "server-a") => {
   const publisher = new FakeRedis();
   const subscriber = new FakeRedis();
@@ -440,7 +445,8 @@ describe("WebSocketRedisAdaptor buffer", () => {
     subscriber.emit("close");
     await adaptor.joinRoom(newSocket(), "chat-1");
     subscriber.emit("ready");
-    await until(() => recovered === 1);
+    await turns();
+    expect(recovered).toBe(1);
     expect(warns).toEqual(["Subscriber reconnected; asking every room on this server to resynchronize"]);
   });
 
@@ -676,7 +682,8 @@ describe("WebSocketRedisAdaptor channels", () => {
     expect([first.settled, second.settled]).toEqual([false, false]);
     expect(subscriber.subscribed).toEqual(["app:ws:change:task"]);
     subscriber.reply();
-    await until(() => first.settled && second.settled);
+    await turns();
+    expect([first.settled, second.settled]).toEqual([true, true]);
   });
 
   test("unsubscribes a channel when its last room here goes, and subscribes again for the next", async () => {
@@ -708,7 +715,8 @@ describe("WebSocketRedisAdaptor channels", () => {
     await Bun.sleep(5);
     expect(waiting.settled).toBe(false);
     subscriber.emit("close");
-    await until(() => waiting.settled);
+    await turns();
+    expect(waiting.settled).toBe(true);
   });
 
   test("stops waiting for a SUBSCRIBE reply after 3 s on a link that stalls without closing", async () => {
@@ -741,7 +749,8 @@ describe("WebSocketRedisAdaptor channels", () => {
     await Bun.sleep(5);
     expect(rejoin.settled).toBe(false);
     subscriber.reply();
-    await until(() => rejoin.settled);
+    await turns();
+    expect(rejoin.settled).toBe(true);
   });
 
   test("hands every room held here to the recovery handler once Redis answers the resubscribes, not on the first ready", async () => {
@@ -758,8 +767,8 @@ describe("WebSocketRedisAdaptor channels", () => {
     await Bun.sleep(5);
     expect(recovered).toEqual([]);
     subscriber.reply();
-    await until(() => recovered.length === 1);
-    expect(recovered[0].sort()).toEqual(["chat-1", "chat-2", "task-a::1"]);
+    await turns();
+    expect(recovered.map((rooms) => rooms.sort())).toEqual([["chat-1", "chat-2", "task-a::1"]]);
   });
 
   test("tells the rooms to recover after 3 s on a link that stalls, and again once Redis answers", async () => {
@@ -845,7 +854,7 @@ describe("WebSocketRedisAdaptor channels", () => {
     subscriber.holdReplies = true;
     subscriber.emit("ready");
     subscriber.reply(true);
-    await until(() => recovered.length === 1);
+    await turns();
     expect(recovered).toEqual([["chat-1"]]);
   });
 

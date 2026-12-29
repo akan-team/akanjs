@@ -47,7 +47,7 @@ describe("CsrHeadWriter", () => {
       CsrHeadWriter.use(async () => await new Promise<never>(() => undefined));
       const since = Date.now();
       expect(await CsrHeadWriter.resolve(new Request("http://app/en/q/1"))).toBeNull();
-      expect(Date.now() - since).toBeLessThan(4_000);
+      expect(Date.now() - since).toBeLessThan(timeoutMs);
       CsrHeadWriter.timeoutMs = 4_000;
       CsrHeadWriter.use(async () => {
         await Bun.sleep(5);

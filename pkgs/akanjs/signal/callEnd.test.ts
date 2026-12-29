@@ -47,8 +47,11 @@ afterAll(async () => {
 });
 
 test("a call ends for its work at the deadline, while the work goes on", async () => {
-  await expect(open().bounded?.()).rejects.toThrow("base.error.gatewayTimeout");
+  //? Not by the client: it leaves at the same deadline by itself, which ends the call too.
+  const answer = await fetch(`http://127.0.0.1:${process.env.PORT}${getApiPrefix()}/bounded`);
+  expect(answer.status).toBe(504);
   await until(() => heard.bounded?.endedAtWork, 5_000, 5);
+  expect(heard.bounded?.signal?.reason).toMatchObject({ message: "base.error.gatewayTimeout" });
 });
 
 test("a call ends for its work when the caller leaves, with a deadline and without", async () => {

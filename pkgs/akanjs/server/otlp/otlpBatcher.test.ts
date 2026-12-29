@@ -206,7 +206,7 @@ describe("OTLP batching outside a failure", () => {
     expect(answering.sent.map((call) => call.body)).toEqual([[0, 1, 2]]);
     expect(answering.batcher.stats).toEqual({ queued: 0, exported: 3, dropped: 0, failedBatches: 0 });
 
-    const hanging = harness(never);
+    const hanging = harness(never, { timeoutMs: 60_000 });
     for (let i = 0; i < 6; i++) hanging.batcher.push(i);
     const startedAt = performance.now();
     await hanging.batcher.shutdown(100);

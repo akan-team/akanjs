@@ -131,9 +131,11 @@ describe("a release on trial", () => {
       .page()
       .guard(() => new Promise<never>(() => undefined))
       .render(() => <p>members</p>);
+    const { NativeUpdates } = await import("./nativeUpdates");
+    //? Its own end after 2 s would confirm too: now only the looks do, however slow the machine is.
+    Object.assign(NativeUpdates, { maxWaitMs: 60_000 });
     await start({ "./_index.tsx": pageOf(async () => ({ default: waiting }), { hasGuard: true }) });
     await until(() => confirms > 0, "the confirmation");
-    const { NativeUpdates } = await import("./nativeUpdates");
     expect([confirms, NativeUpdates.maxLooks * NativeUpdates.lookEveryMs]).toEqual([1, 500]);
   });
 

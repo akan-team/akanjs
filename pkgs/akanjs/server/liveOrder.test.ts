@@ -142,7 +142,8 @@ type Written = DatabaseService & {
 };
 type Frame = { type: string; key?: string; data?: Record<string, unknown> & { light?: Partial<Job> } };
 
-const settled = async (done: () => boolean) => await until(done, 10_000, 10);
+//? Under the 10 s after which an event no longer waits for the one ahead of it.
+const settled = async (done: () => boolean) => await until(done, 8_000, 10);
 
 let dir: string;
 let port = 0;
