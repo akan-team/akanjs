@@ -53,7 +53,7 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     seedDates?: object,
   ) {
     //? What is still to be written was typed into the form opened before, and only that one tells what was typed.
-    (this as SetGet & Partial<DraftFlushing>)[flushDraftsKey]?.();
+    if (draftScope) (this as SetGet & Partial<DraftFlushing>)[flushDraftsKey]?.();
     openedFormsOf(this)?.set(names.modelForm, new OpenedForm(form, modelRef, seedDates));
     if (!draftScope) return null;
     // Catches a sign-out and sign-in that happened without a reload.
@@ -128,8 +128,7 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     return null;
   };
   const holdsSavedForm = (record: DraftRecord, form: object) =>
-    DraftStore.contentHash(draftedOf(record.form, record)) ===
-    DraftStore.contentHash(draftedOf(DraftStore.encodeForm(refName, form), record));
+    DraftStore.contentHash(record.form) === DraftStore.contentHash(DraftStore.encodeForm(refName, form));
   const restoreSavedDraft = async (draft: DraftState, form: object, opened: OpenedForm | undefined) => {
     // A record still there is the saved form's or one a form opened meanwhile wrote; an unchanged form never had one.
     if ((await DraftStore.read(draft.key)) || isUntyped(refName, draft, form, opened)) return;
@@ -147,11 +146,13 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     const thisSave: DraftSave = { restore: true };
     keySaves.add(thisSave);
     const opened = openedForm(ctx);
+    const own = DraftStore.read(draft.key);
     try {
       const answer = await save();
       // A form opened under the key during the save may have written its own record since.
       const record = await DraftStore.read(draft.key);
-      if (record && holdsSavedForm(record, form)) await DraftStore.remove(draft.key);
+      const isOwn = JSON.stringify(record) === JSON.stringify(await own);
+      if (record && (isOwn || holdsSavedForm(record, form))) await DraftStore.remove(draft.key);
       return answer;
     } catch (error) {
       if (thisSave.restore)

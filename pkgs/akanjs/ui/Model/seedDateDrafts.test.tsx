@@ -19,6 +19,7 @@ interface Visit {
   at: Dayjs;
 }
 let clock = 1_000;
+let tick = 1_000;
 let Full: ConstantCls;
 let New: typeof import("./New").default;
 let NewWrapper: typeof import("./NewWrapper").default;
@@ -39,7 +40,7 @@ beforeAll(async () => {
   const fixture = await itemFixtureOf(refName, (field) => ({
     day: field(Date),
     leftOn: field(Date).optional(),
-    at: field(Date, { default: () => dayjs((clock += 1_000)) }),
+    at: field(Date, { default: () => dayjs((clock += tick)) }),
   }));
   Full = fixture.Full as never;
   const { registerClientRuntime } = await import("akanjs/client");
@@ -74,6 +75,7 @@ const close = async () => {
 beforeEach(async () => {
   spyOn(console, "warn").mockImplementation(() => undefined);
   saved = [];
+  tick = 1_000;
   makeStore();
   localStorage.clear();
   await close();
@@ -138,6 +140,16 @@ const Calendar = ({ children = <Shown />, more }: { children?: ReactNode; more?:
     <EditModal slice={slice}>{children}</EditModal>
   </>
 );
+const submitSlowly = async () => {
+  const answer = Promise.withResolvers<void>();
+  create.mockImplementationOnce(async (input: Visit) => {
+    await answer.promise;
+    saved.push(input);
+    return new Full({ ...input, id: "b".repeat(24) } as never);
+  });
+  await act(async () => void (st.do as any).createCalVisitInForm());
+  return answer;
+};
 const click = async (name: string) => {
   await act(async () => void document.getElementById(name)?.click());
   await waitFor(() => state().calVisitModal === "edit");
@@ -357,13 +369,7 @@ describe("a draft begun behind one button and saved behind another", () => {
     await type("Checkup");
     await reopen("b");
     expect([form().title, nameOfDay(form().leftOn)]).toEqual(["Checkup", july.toISOString()]);
-    const answer = Promise.withResolvers<void>();
-    create.mockImplementationOnce(async (input: Visit) => {
-      await answer.promise;
-      saved.push(input);
-      return new Full({ ...input, id: "b".repeat(24) } as never);
-    });
-    await act(async () => void (st.do as any).createCalVisitInForm());
+    const answer = await submitSlowly();
     await reopen(next);
     expect(form().title).toBe("");
     await act(async () => answer.resolve());
@@ -373,6 +379,38 @@ describe("a draft begun behind one button and saved behind another", () => {
     await click(next);
     expect([form().title, drafts().length]).toEqual(["", 0]);
   });
+});
+
+describe("the same text typed into the next form while the first one saves", () => {
+  test.each([
+    ["a day somebody picked", "plain", other, null],
+    ["a day the app sets for its button", "march", march, july],
+  ])("keeps its draft when the answer comes, behind %s", async (_, first, firstDay, nextDay) => {
+    //? A default that moves with the clock tells the two forms apart, whatever else is in them.
+    tick = 0;
+    await show(<Calendar />);
+    await click(first);
+    await pick(firstDay);
+    await type("Checkup");
+    const answer = await submitSlowly();
+    await reopen("july");
+    if (nextDay) await pick(nextDay);
+    await type("Checkup");
+    await act(async () => answer.resolve());
+    await settle();
+    expect([saved.length, drafts().length]).toEqual([1, 1]);
+    await reopen("july");
+    expect(form().title).toBe("Checkup");
+  });
+});
+
+test("a form the app opens anew by itself right after a key leaves no draft", async () => {
+  await show(<Calendar />);
+  await click("plain");
+  await run("setTitleOnCalVisit", "Checkup");
+  await run("newCalVisit");
+  await flush();
+  expect(drafts()).toEqual([]);
 });
 
 describe("a whole record as a seed", () => {
