@@ -7,6 +7,7 @@ import { st, StoreRegistry } from "akanjs/store";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { seedOpen } from "../../store/openSeq";
+import { seedDatesOf } from "../../store/seedDates";
 import { modelStateNow, namedStore } from "../namedStore";
 import { type DraftProp, editDraftScope, newDraftScope } from "./draftScope";
 import { EditSeed } from "./editSeed";
@@ -78,13 +79,14 @@ export const useEditSeed = <Full extends { id: string }>({
       else void namedStore.do[names.loadModelFormDraft](draftScope);
     } else {
       const crystal: Full = new modelRef().set(modelEdit);
+      const seedDates = seedDatesOf(modelRef, modelEdit, crystal);
       const draftScope = newDraftScope(draft, {
         seed: modelEdit,
         modal: modal ?? "edit",
         sliceName,
         routePath: path,
       });
-      void namedStore.do[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope });
+      void namedStore.do[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope, seedDates });
     }
   }, [modelEdit, isEditPayloadStale]);
 };

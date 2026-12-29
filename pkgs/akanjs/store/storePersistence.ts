@@ -1,8 +1,8 @@
 import { Logger } from "akanjs/common";
 import { pageStorage } from "../common/pageStorage";
 import { DraftStore } from "./draftStore";
-import { isUntyped } from "./formDrafts";
-import { OpenedForm } from "./openedForm";
+import { draftRecordOf, isUntyped } from "./formDrafts";
+import type { OpenedForm } from "./openedForm";
 import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
 import type { DraftMeta, PersistSessionMeta, StateDerivedMeta } from "./stateBuilder";
@@ -173,21 +173,14 @@ export class StorePersistence {
     const draft = state[draftKey] as DraftState | null;
     const form = state[formKey] as object | null;
     if (!draft?.key || !form) return;
+    const opened = this.openedForms.get(formKey);
     try {
-      const hash = DraftStore.formHash(refName, form);
       // Back at the opened value: a leftover record would offer to restore what is already on screen.
-      if (isUntyped(draft, hash)) {
+      if (isUntyped(refName, draft, form, opened)) {
         await DraftStore.remove(draft.key);
         return;
       }
-      await DraftStore.write(draft.key, {
-        v: 1,
-        savedAt: new Date().toISOString(),
-        baseUpdatedAt: draft.baseUpdatedAt,
-        baseHash: draft.draftedHash ?? draft.baseHash,
-        form: DraftStore.encodeForm(refName, form),
-        ...OpenedForm.draftedIn(this.openedForms.get(formKey), form),
-      });
+      await DraftStore.write(draft.key, draftRecordOf(refName, draft, form, opened));
     } catch (error) {
       Logger.warn(`Failed to save the ${refName} form draft: ${String(error)}`);
     }

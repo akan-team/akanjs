@@ -25,6 +25,8 @@ export interface DraftState {
   baseHash: string;
   /** The same of the form a restored draft was typed into, whose worked-out defaults this opening does not have. */
   draftedHash?: string;
+  /** The fields that hash stands for; none for the whole form. */
+  drafted?: string[];
   /** The edited record's `updatedAt` at open time, or null for a new form. */
   baseUpdatedAt: string | null;
   /** Read from storage, awaiting the user's decision. Drives the restore bar. */

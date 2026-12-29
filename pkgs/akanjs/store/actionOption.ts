@@ -1,3 +1,5 @@
+import type { Dayjs } from "akanjs/base";
+
 export interface ErrorReportOption {
   /** Called with the failed request's dictionary key, as a `Button`'s `onError` takes it; the action still rejects. */
   onError?: (key: string) => void;
@@ -19,6 +21,8 @@ export interface NewOption {
   sliceName?: string;
   /** Built by the shell from the raw seed (merged date defaults would rotate the key). Absent means no draft. */
   draftScope?: string;
+  /** Built by the shell from the raw seed: the dates it names. They are this form's alone, also under `setDefault`. */
+  seedDates?: Record<string, Dayjs | null>;
 }
 export interface EditOption {
   modal?: string | null;

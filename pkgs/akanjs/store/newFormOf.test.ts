@@ -3,6 +3,7 @@ import { Any, type Dayjs, dayjs, Int } from "akanjs/base";
 import { deepObjectify, Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
+import { seedDatesOf } from "./seedDates";
 import { store } from "./store";
 import { setTestEnv, stubSignal } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
@@ -110,8 +111,10 @@ type Visits = ReturnType<typeof makeVisits>;
 const lastAsked = () => [asked.at, `token-${asked.token}`, asked.serial];
 
 /** Opens a new form as a button or a page does, from a whole model that holds what its caller named. */
-const open = async (visits: Visits, named: object = {}, option: object = {}) =>
-  visits.do.newBlankVisit(new VisitFull().set(named as never), option);
+const open = async (visits: Visits, named: object = {}, option: object = {}) => {
+  const seeded = new VisitFull().set(named as never);
+  await visits.do.newBlankVisit(seeded, { seedDates: seedDatesOf(VisitFull, named, seeded), ...option });
+};
 
 beforeEach(() => {
   isBroken = false;
@@ -362,13 +365,13 @@ describe("a value that no function works out", () => {
   );
 
   test.each(dates)(
-    "%s given as %p shows in a form of `new<Model>` and of a button, not of a seed",
+    "%s given as %p shows in a form of `new<Model>` and of a button, and one of a seed in its own form alone",
     async (field, value) => {
       const [given, own] = [valueOf(value), valueOf(blank[field])];
       expect(await shownBy(field, value)).toEqual({
         byNew: [given, given, given, given],
         byButton: [given, given],
-        bySeed: [own, own],
+        bySeed: [value ? given : own, own],
       });
     },
   );

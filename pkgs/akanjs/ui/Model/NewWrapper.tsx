@@ -20,6 +20,8 @@ interface NewWrapperProps<Full = any> {
 }
 
 export default function NewWrapper<Full>({ partial = {}, ...props }: NewWrapperProps<Full>) {
-  const serializedPartial = deepObjectify(typeof partial === "function" ? partial() : partial, { serializable: true });
+  const seed = typeof partial === "function" ? partial() : partial;
+  //? The spread leaves a whole model's dates behind: its defaults among them cannot be told from those somebody chose.
+  const serializedPartial = deepObjectify({ ...seed }, { serializable: true });
   return <NewWrapper_Client {...props} partial={serializedPartial} />;
 }
