@@ -60,8 +60,10 @@ const schemaOf = () =>
   new DocumentSchema()
     .index({ removedAt: 1, place: 1, createdAt: -1 })
     .index({ removedAt: 1, meta: 1, createdAt: -1 })
-    .index({ removedAt: 1, tags: 1, place: 1, createdAt: -1 });
+    .index({ removedAt: 1, tags: 1, place: 1, createdAt: -1 })
+    .index({ createdAt: -1 }, { name: "wholeConf_texts", where: { meta: q.oneOf([spelled, '{"c":3}']) } });
 
+const spelled = '{"a":1,"b":{"c":null,"d":[1,2]}}';
 const seoul = { city: "Seoul", floor: 2 };
 const busan = { city: "Busan", floor: 1 };
 const metas: [label: string, meta: unknown][] = [
@@ -69,7 +71,7 @@ const metas: [label: string, meta: unknown][] = [
   ["object with more", { a: 1, b: { d: [1, 2], c: null }, e: 0 }],
   ["object without the null", { a: 1, b: { d: [1, 2] } }],
   ["its list turned", { a: 1, b: { d: [2, 1], c: null } }],
-  ["its text", '{"a":1,"b":{"d":[1,2],"c":null}}'],
+  ["its text", spelled],
   ["text that is no JSON", "{a"],
   ["a list", [{ a: 1, b: 2 }]],
   ["a number", 7],
@@ -106,6 +108,11 @@ const describeDriver = (kind: SqlDriverKind) => {
         "a number",
         "object",
       ]);
+    });
+
+    test("finds the objects, not the texts that spell them, beside an index that names those", async () => {
+      expect(await labelsOf({ meta: q.oneOf([{ a: 1, b: { c: null, d: [1, 2] } }, { c: 3 }]) })).toEqual(["object"]);
+      expect(await labelsOf({ meta: q.oneOf(['{"c":3}', spelled]) })).toEqual(["its text"]);
     });
 
     test("leaves an empty field out of the rows that hold another value", async () => {

@@ -49,10 +49,6 @@ export class DeclaredIndexes {
     this.#compiler = compiler;
   }
 
-  static builds(index: DocumentIndexDescriptor) {
-    return Object.values(index.fields).every((order) => order === 1 || order === -1);
-  }
-
   // Named by what it indexes, never by position: a name that moved when an index was added rebuilt every later one.
   async read(): Promise<DeclaredIndex[]> {
     this.#assertValidRefName(this.#table);
@@ -155,7 +151,7 @@ export class DeclaredIndexes {
   // the list: over the list itself it answers for the whole list only, and Postgres refuses a row whose entry in it is
   // over 2704 bytes, some hundred ids. Postgres's index on a list alone is a GIN one, which finds elements.
   #built(): DocumentIndexDescriptor[] {
-    const indexes = this.#schema.indexes.filter(DeclaredIndexes.builds);
+    const indexes = this.#schema.indexes.filter(IndexOrder.isOrdered);
     const isWhole = (index: DocumentIndexDescriptor) =>
       !DeclaredMembers.listOf(index, this.#compiler) ||
       (this.#dialect.name === "postgres" && Object.keys(index.fields).length === 1);

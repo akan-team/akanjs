@@ -26,6 +26,7 @@ import { DocumentWriter } from "./DocumentWriter";
 import { LeadingNulls } from "./LeadingNulls";
 import { ListReader } from "./ListReader";
 import { ListRoutes } from "./ListRoutes";
+import { LiveUnindexed } from "./LiveUnindexed";
 import { MemberReads } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
 import { PreparedStatements } from "./PreparedStatements";
@@ -53,7 +54,6 @@ import type {
 import { UniqueKeys } from "./UniqueKeys";
 import { UpdateCompiler } from "./UpdateCompiler";
 import { ValueLook } from "./ValueLook";
-import { WholeRead } from "./WholeRead";
 import { WriteConflicts } from "./WriteConflicts";
 import { WriteListeners } from "./WriteListeners";
 import { WrittenDates } from "./WrittenDates";
@@ -104,9 +104,9 @@ export class SqlDocumentStore {
     const dates = new WrittenDates(this.table, fields);
     this.#codec = new DocumentRowCodec({ database, table: this.table, dialect, compiler: this.compiler, dates });
     const leadingNulls = dialect.name === "postgres" ? new LeadingNulls(schema, this.compiler) : null;
-    const wholeRead =
+    const liveUnindexed =
       dialect.name === "sqlite"
-        ? new WholeRead(schema, this.compiler, () => this.owner.liveShareOf?.(this.table))
+        ? new LiveUnindexed(schema, this.compiler, () => this.owner.liveShareOf?.(this.table))
         : null;
     const scope = new QueryScope({
       table: this.table,
@@ -114,7 +114,7 @@ export class SqlDocumentStore {
       dialect,
       leadingNulls,
       listRoutes,
-      wholeRead,
+      liveUnindexed,
     });
     this.#rows = new StoredRows(owner, this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);

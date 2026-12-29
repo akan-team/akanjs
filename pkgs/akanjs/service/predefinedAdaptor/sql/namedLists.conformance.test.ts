@@ -8,6 +8,12 @@ const rowCount = 6_000;
 const phases = ["open", "it's ?", "gone"];
 const phaseOf = (idx: number) => (idx % 1000 ? "done" : phases[(idx / 1000) % 3]);
 const scoreOf = (idx: number) => (idx % 1000 ? 0 : 1 + ((idx / 1000) % 3));
+const rowsOf = () =>
+  Array.from({ length: rowCount }, (_, idx) => ({
+    id: idx.toString(16).padStart(24, "0"),
+    createdAt: rowCount - idx,
+    doc: { room: `r${idx % 7}`, phase: phaseOf(idx), score: scoreOf(idx), tags: [] },
+  }));
 
 /** Filters that say the same, which each find an index whose condition is any one of them. */
 const alike: Record<string, DocumentQuery[]> = {
@@ -33,13 +39,7 @@ describe("a filter that says what the condition of an index says (sqlite)", () =
     if (where) schema.index({ removedAt: 1, createdAt: -1, id: -1 }, { name: "lookRow_some", where });
     const looked = await LookedStore.start(schema);
     stores.push(looked);
-    await looked.insert(
-      Array.from({ length: rowCount }, (_, idx) => ({
-        id: idx.toString(16).padStart(24, "0"),
-        createdAt: rowCount - idx,
-        doc: { room: `r${idx % 7}`, phase: phaseOf(idx), score: scoreOf(idx), tags: [] },
-      })),
-    );
+    await looked.insert(rowsOf());
     await looked.sqlite.analyze();
     return looked;
   };
@@ -95,5 +95,38 @@ describe("a filter that says what the condition of an index says (sqlite)", () =
     const { result, isIndexed } = await plansOf(looked, readsOf(looked, { phase: q.oneOf(["gone", "open"]) }).page);
     expect(isIndexed).toBe(true);
     expect(result).toHaveLength(3);
+  });
+
+  for (const [name, [first, second]] of Object.entries({
+    "a value and a list of it": [{ phase: q.ne("done") }, { phase: q.notOneOf(["done"]) }],
+    "two lists in another order": [{ phase: q.oneOf(["open", "gone"]) }, { phase: q.oneOf(["gone", "open"]) }],
+  } satisfies Record<string, [DocumentQuery, DocumentQuery]>))
+    test(`of two indexes that name ${name}, each is found by either filter`, async () => {
+      for (const wheres of [
+        [first, second],
+        [second, first],
+      ]) {
+        const schema = new DocumentSchema()
+          .index({ removedAt: 1, createdAt: -1 })
+          .index({ removedAt: 1, createdAt: -1, id: -1 }, { name: "lookRow_some", where: wheres[0] })
+          .index({ removedAt: 1, score: 1, id: 1 }, { name: "lookRow_other", where: wheres[1] });
+        const looked = await LookedStore.start(schema);
+        stores.push(looked);
+        await looked.insert(rowsOf());
+        await looked.sqlite.analyze();
+        for (const query of wheres) {
+          const { store } = looked;
+          const byTime = await looked.watch(() => store.findIds(query, { limit: 3, sort: { createdAt: -1 } }));
+          const byScore = await looked.watch(() => store.findIds(query, { limit: 3, sort: { score: 1 } }));
+          expect(await queryPlanOf(looked.driver, byTime.sent[0])).toContain("INDEX lookRow_some");
+          expect(await queryPlanOf(looked.driver, byScore.sent[0])).toContain("INDEX lookRow_other");
+        }
+      }
+    });
+
+  test("an index of texts, which is never built, stops no read by a condition it could not hold", async () => {
+    const looked = await storeWith();
+    looked.store.schema.index({ phase: "text" }, { where: { nowhere: q.oneOf(["open", "gone"]) } });
+    expect(await looked.store.count({ phase: q.oneOf(["open", "gone"]) })).toBe(4);
   });
 });

@@ -6,7 +6,6 @@ import {
   documentQueryHelper,
   type DocumentSchema,
 } from "akanjs/document";
-import { DeclaredIndexes } from "./DeclaredIndexes";
 import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
 import { IndexOrder } from "./IndexOrder";
 import { otherValuesOf } from "./otherValues";
@@ -58,7 +57,7 @@ export class ListRoutes {
   readonly #compiler: QueryCompiler;
 
   constructor(schema: DocumentSchema, compiler: QueryCompiler) {
-    this.#indexes = schema.indexes.filter(DeclaredIndexes.builds);
+    this.#indexes = schema.indexes.filter(IndexOrder.isOrdered);
     this.#compiler = compiler;
   }
 

@@ -35,8 +35,15 @@ export class FilterParts {
     return op === "oneOf" && Array.isArray(value) && !value.length;
   }
 
-  static factOf({ path, node }: Condition): string {
-    return stableJson([path, node.op, encodeSqlValue(node.value) ?? null]);
+  /** The same for a value and a list of it alone, and for the same values in another order. */
+  static factOf({ path, node: { op, value } }: Pick<Condition, "path" | "node">): string {
+    const listed = { eq: "oneOf", ne: "notOneOf" }[op as string] ?? op;
+    const isListed = (listed === "oneOf" || listed === "notOneOf") && (op === listed) === Array.isArray(value);
+    if (!isListed) return stableJson([path, op, encodeSqlValue(value) ?? null]);
+    const values = (op === listed ? (value as unknown[]) : [value]).map((each) =>
+      stableJson(encodeSqlValue(each) ?? null),
+    );
+    return stableJson([path, listed, [...new Set(values)].sort()]);
   }
 
   /** Whether every live row that meets `conjuncts` meets `part`: they name it, or ask a value where it asks for any. */
@@ -48,8 +55,13 @@ export class FilterParts {
       if (!("path" in asked) || asked.path !== part.path) return false;
       const { op, value } = asked.node;
       if (isAnyValue && value !== null && FilterParts.#valued.has(op)) return true;
-      return FilterParts.factOf(asked) === FilterParts.factOf(part);
+      const isAsMany = FilterParts.#sizeOf(asked) === FilterParts.#sizeOf(part);
+      return isAsMany && FilterParts.factOf(asked) === FilterParts.factOf(part);
     });
+  }
+
+  static #sizeOf({ node: { value } }: Condition) {
+    return Array.isArray(value) ? new Set(value).size : 1;
   }
 
   static factsOf(conjuncts: Conjunct[]): Set<string> {
