@@ -87,7 +87,8 @@ describe("VerifyLibraries", () => {
       await writeJson(path.join(root, "node_modules/akanjs/package.json"), { name: "akanjs", version });
       return (await VerifyLibraries.withUpdates(workspace, errors)).map(({ fix }) => fix);
     };
-    const named = "libs/late is of a release before akanjs 4.0.1: akan update-library late";
+    const named =
+      "libs/late is of a release before akanjs 4.0.1. Unless this code is your own: akan update-library late";
 
     expect((await VerifyLibraries.withUpdates(workspace, errors)).map(({ fix }) => fix)).toEqual([
       undefined,
@@ -96,6 +97,35 @@ describe("VerifyLibraries", () => {
     ]);
     expect(await fixesAt("4.0.0")).toEqual([undefined, undefined, undefined]);
     expect(await fixesAt("4.0.1")).toEqual([named, undefined, undefined]);
+  });
+
+  test("a type error in code this workspace wrote in the library names no update", async () => {
+    const { root, workspace } = await makeLib("mixed", release);
+    const [shipped, own, untracked] = ["settle", "own", "untracked"].map((name) => `libs/mixed/common/${name}.ts`);
+    const git = (...args: string[]) => new Executor("fixture", root).spawn("git", args);
+    await git("init", "--quiet");
+    await git("add", "libs");
+    const lib = LibExecutor.from(workspace, "mixed");
+    await new LibReleasedTree(lib).write({ sha: release.sha, tree: (await git("write-tree")).trim() });
+    await writeText(path.join(root, shipped), "export const settle = async () => 1;\nexport const mine = 1;\n");
+    await writeText(path.join(root, own), "export const own = 1;\n");
+    await git("add", "libs");
+    await writeText(path.join(root, untracked), "export const untracked = 1;\n");
+    await writeJson(path.join(root, "node_modules/akanjs/package.json"), { name: "akanjs", version: "4.0.1" });
+
+    const errors: VerifyDiagnostic[] = [
+      errorIn(shipped),
+      { ...errorIn(shipped), line: 2 },
+      errorIn(own),
+      errorIn(untracked),
+    ];
+    const named = "libs/mixed is of a release before akanjs 4.0.1: akan update-library mixed";
+    expect((await VerifyLibraries.withUpdates(workspace, errors)).map(({ fix }) => fix)).toEqual([
+      named,
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 
   test("verify passes over the warnings in a library as released, and reports them once it is edited", async () => {
