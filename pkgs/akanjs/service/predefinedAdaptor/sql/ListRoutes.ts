@@ -62,18 +62,18 @@ export class ListRoutes {
     this.#compiler = compiler;
   }
 
-  /** Null where one index is known to be the shorter: no range and no list in the filter, or a value one row has. */
+  //? A value counts as unknown too: SQLite expects as many rows of any value as of the average one, so it sorts all of
+  //? one that most rows have, and passes the whole table along the sort for one that few have or none.
+  /** Null where one index is known to be the shorter: none narrows the filter beside the sort's, or one finds one row. */
   of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query ?? {});
     const held = this.#withOtherValues(this.#heldOf(conjuncts), conjuncts);
-    if (!held || ![...held.values()].some(({ hold }) => hold !== "one")) return null;
+    if (!held?.size) return null;
     const walks = this.#walksOf(conjuncts, held, sort);
     if (!walks.length) return null;
     const narrow = this.#narrowOf(conjuncts, held, walks);
     const walked = new Set(walks.flatMap(({ paths }) => [...paths]));
-    const isUncertain = narrow.some(({ paths }) =>
-      [...paths].some((path) => !walked.has(path) && held.get(path)?.hold !== "one"),
-    );
+    const isUncertain = narrow.some(({ paths }) => [...paths].some((path) => !walked.has(path)));
     return isUncertain && !this.#isSingle(held) ? { walks, narrow } : null;
   }
 

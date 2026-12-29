@@ -172,7 +172,7 @@ describe("a filter with an empty field beside a value (sqlite)", () => {
     expect(await since(q.gt(rowCount - 3000))).toBe(true);
   });
 
-  test("takes a value of up to 500 rows where all is read, and of up to 200 where a full page ends the read", async () => {
+  test("takes a value of up to 500 rows where all is read, and leaves a list in the order of an index to a race", async () => {
     const sized = (room: string, count: number) =>
       Array.from({ length: count }, (_, idx) => ({
         ...rowOf(rowCount + idx * 4),
@@ -185,10 +185,10 @@ describe("a filter with an empty field beside a value (sqlite)", () => {
         .index({ removedAt: 1, parent: 1, ...at }, { name: "by_parent" }),
       [...rows, ...sized("a190", 190), ...sized("b480", 480), ...sized("c520", 520)],
     );
-    const early: ReadName[] = ["a page", "a page from the oldest", "a further page"];
+    const raced: ReadName[] = ["a page", "a page from the oldest", "a further page", "every match"];
     for (const [room, held] of [
-      ["a190", () => true],
-      ["b480", (name) => !early.includes(name)],
+      ["a190", (name) => !raced.includes(name)],
+      ["b480", (name) => !raced.includes(name)],
       ["c520", () => false],
     ] as [string, (name: ReadName) => boolean][])
       for (const [name, read] of Object.entries(readsOf(looked, inRoom(room)))) {
