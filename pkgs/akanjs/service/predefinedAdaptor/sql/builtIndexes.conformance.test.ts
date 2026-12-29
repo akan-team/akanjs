@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createDocumentQueryHelper, type DocumentQuery, DocumentSchema } from "akanjs/document";
 import { BuiltIndexes } from "./BuiltIndexes";
@@ -27,8 +28,8 @@ describe("a page held to a declared index by its name (sqlite)", () => {
     return looked;
   };
   const byPhase = () => new DocumentSchema().index({ removedAt: 1, createdAt: -1 }).index({ removedAt: 1, phase: 1 });
-  const read = async (query: DocumentQuery = waiting) => {
-    const { answer, sent } = await looked.watch(() => looked.store.findIds(query, { limit: 5 }));
+  const read = async (query: DocumentQuery = waiting, limit: number | null = 5) => {
+    const { answer, sent } = await looked.watch(() => looked.store.findIds(query, { limit }));
     const names = sent.map(({ sql }) => / INDEXED BY "(\w+)"/.exec(sql)?.[1] ?? null);
     return { answer, names, last: sent[sent.length - 1] };
   };
@@ -62,6 +63,32 @@ describe("a page held to a declared index by its name (sqlite)", () => {
       expect(answer).toEqual(oldest(rowCount / 5));
       expect(names).toEqual(["some", null]);
     });
+
+    test("reads a whole list by it too", async () => {
+      const inOrder = { name: "some", where: waiting };
+      await open(new DocumentSchema().index({ removedAt: 1, room: 1 }).index({ createdAt: -1 }, inOrder));
+      const { answer, last } = await read(q.all(waiting, { room: "r3" } as DocumentQuery), null);
+      expect(answer).toHaveLength(9);
+      expect(last.sql).toContain('INDEXED BY "some"');
+    });
+  });
+
+  describe("beside a way that is no declared index of one field", () => {
+    const either = q.any({ room: "none" } as DocumentQuery, { score: -7 } as DocumentQuery);
+
+    test("leaves an OR to SQLite, which may read an index for each of its parts", async () => {
+      await open(byPhase().index({ removedAt: 1, room: 1 }).index({ removedAt: 1, score: 1 }));
+      expect((await read(q.all({ phase: "done" } as DocumentQuery, either))).names).toEqual([null]);
+    });
+
+    test("leaves the choice to SQLite while the table has an index the schema does not name", async () => {
+      await open(byPhase());
+      const connection = looked.driver.database.getConnection();
+      await connection.execute(`CREATE INDEX "by_hand" ON "lookRow" ("removedAt", json_extract("_doc", '$.room'))`);
+      expect((await read({ phase: "done", room: "none" } as DocumentQuery)).names).toEqual([null]);
+      await connection.execute(`DROP INDEX "by_hand"`);
+      expect((await read()).names).toContain("lookRow_removedAt_phase");
+    });
   });
 
   test("names none in a database of memory alone, and reads the same", async () => {
@@ -81,6 +108,39 @@ describe("a page held to a declared index by its name (sqlite)", () => {
     expect(names).not.toContain("lookRow_removedAt_phase");
     await connection.execute(`CREATE INDEX "lookRow_removedAt_phase" ON "lookRow" ("removedAt", "createdAt")`);
     expect((await read()).names).not.toContain("lookRow_removedAt_phase");
+  });
+
+  const asks: [name: string, ask: () => Promise<unknown>, answer: unknown][] = [
+    ["a page", async () => (await looked.store.findIds(waiting, { limit: 5 })).length, 5],
+    ["a whole list", async () => (await looked.store.findIds(waiting, { limit: null })).length, 60],
+    ["an update", async () => (await looked.store.updateOneByQuery(waiting, { gone: "g" })).matchedCount, 1],
+    [
+      "an upsert",
+      async () => (await looked.store.updateOneByQuery(waiting, { gone: "g" }, { upsert: true })).matchedCount,
+      1,
+    ],
+    ["a removal", async () => (await looked.store.removeOneByQuery(waiting)).matchedCount, 1],
+  ];
+  test.each(asks)("goes on where another process drops the index after a look: %s", async (_name, ask, answer) => {
+    await open(byPhase());
+    const other = new Database(looked.file);
+    const drop = () => other.run(`DROP INDEX IF EXISTS "lookRow_removedAt_phase"`);
+    const watched = await looked.watch(ask, async (sent) => void (LookedStore.isHeld(sent) && drop()));
+    other.close();
+    expect(watched.answer).toEqual(answer);
+  });
+
+  test("waits where another process holds the file of a rollback journal", async () => {
+    looked = await LookedStore.start(byPhase(), { journalMode: "DELETE" });
+    await looked.insert([{ id: "a".repeat(24), createdAt: 1, doc: { room: "r", phase: "open", score: 1, tags: [] } }]);
+    expect((await read()).answer).toEqual(["a".repeat(24)]);
+    const other = new Database(looked.file);
+    other.run("BEGIN EXCLUSIVE");
+    const reading = looked.store.findIds(waiting, { limit: 5 });
+    await Bun.sleep(20);
+    other.run("COMMIT");
+    other.close();
+    expect(await reading).toEqual(["a".repeat(24)]);
   });
 
   test("goes on without a name that SQLite refuses, and does not ask for it again", async () => {

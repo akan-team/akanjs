@@ -248,7 +248,7 @@ export class QueryScope {
       walk: (route) => {
         const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(route.paths) });
         //? Read whole, a list may have a shorter way than the race knows of, as by an index for each part of an OR.
-        const from = { sql: limit ? ListRoutes.sourceOf(route, table) : table, params: [] };
+        const from = { sql: limit || route.known ? ListRoutes.sourceOf(route, table) : table, params: [] };
         return readBy({ sql: route.known ? `${route.known} AND ${sql}` : sql, params }, order, from);
       },
       through: (route) => {

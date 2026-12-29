@@ -16,6 +16,7 @@ export class BuiltIndexes {
   readonly #names = new Map<DocumentIndexDescriptor, string | null>();
   readonly #refused = new Set<string>();
   #built = new Map<string, string>();
+  #others: ReadonlySet<string> | null = null;
   #version = -1;
 
   constructor(options: BuiltIndexesOptions) {
@@ -32,6 +33,15 @@ export class BuiltIndexes {
     return name;
   }
 
+  /** Whether the table has an index beside `declared`, as one a person made or an earlier release left. */
+  holdsOthers(declared: readonly DocumentIndexDescriptor[]): boolean {
+    if (!this.#isCurrent()) return false;
+    this.#others ??= new Set(this.#built.keys()).difference(
+      new Set(declared.map((index) => this.#definitionOf(index))),
+    );
+    return this.#others.size > 0;
+  }
+
   /** Told of names a statement was refused for, which are not given again before the schema changes. */
   refuse(names: string[]) {
     for (const name of names) this.#refused.add(name);
@@ -39,6 +49,14 @@ export class BuiltIndexes {
   }
 
   #isCurrent() {
+    try {
+      return this.#isKnown();
+    } catch {
+      return false;
+    }
+  }
+
+  #isKnown() {
     const plans = this.#options.plans();
     if (!plans) return false;
     const version = plans.schemaVersion();
@@ -47,6 +65,7 @@ export class BuiltIndexes {
     if (plans.plannedVersion() !== version) return false;
     this.#names.clear();
     this.#refused.clear();
+    this.#others = null;
     const keys = [...plans.indexesOf(this.#options.table)];
     this.#built = new Map(keys.map(([name, { order, where }]) => [BuiltIndexes.#keyOf(order, where), name]));
     this.#version = version;
