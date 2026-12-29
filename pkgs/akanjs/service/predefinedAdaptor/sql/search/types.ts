@@ -96,6 +96,8 @@ export interface IndexReplacement {
 export interface SearchEngine {
   /** What the index structure is built from; a change rebuilds it from `search_doc`. */
   schemaDescriptor(): unknown;
+  /** Makes what the schema needs of the whole database. Runs before `ensureSchema`, outside its lock. */
+  prepare?(): Promise<void>;
   /**
    * Runs under the owner's schema lock or write transaction. `current` means the stored descriptor matches, so only a
    * missing index is rebuilt. `hash` names the descriptor. Returns the columns the mirror gained, for which every ref

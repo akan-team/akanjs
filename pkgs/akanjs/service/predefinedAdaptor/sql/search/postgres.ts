@@ -183,7 +183,7 @@ export class PostgresSearchEngine implements SearchEngine {
   async #ensureDoc(current: boolean) {
     const mode = this.#mode;
     const conn = this.#owner.getConnection();
-    const extension = await this.#extension(mode);
+    const extension = this.#extensionName && (await this.#schemaOf(this.#extensionName));
     await this.#warnOnAsciiOnlyCase();
     await conn.execute(
       `CREATE TABLE IF NOT EXISTS ${this.#doc} ("ref" TEXT NOT NULL, "refId" TEXT NOT NULL, ${textFieldRoles
@@ -426,27 +426,15 @@ END
 $akan$`;
   }
 
-  async #extension(mode: PostgresSearchMode) {
-    const name = mode.kind === "trigram" ? "pg_trgm" : mode.unaccent ? "unaccent" : null;
-    if (!name) return null;
-    const conn = this.#owner.getConnection();
-    const schemaOf = async () =>
-      (
-        await conn
-          .prepare(
-            `SELECT n.nspname AS "schema" FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = ?`,
-          )
-          .get<{ schema: string }>(name)
-      )?.schema ?? null;
-    const found = await schemaOf();
-    if (found) return found;
-    //? An extension belongs to the whole database, and `lockSchema` holds back only the servers of one schema.
-    await conn.execute(`SELECT pg_advisory_xact_lock(hashtext('akan:extension:${name}'))`);
-    const madeMeanwhile = await schemaOf();
-    if (madeMeanwhile) return madeMeanwhile;
+  //? An extension belongs to the whole database, while the schema's lock holds back only the servers of one app.
+  async prepare() {
+    const name = this.#extensionName;
+    if (!name || (await this.#schemaOf(name))) return;
     try {
-      await conn.execute(`CREATE EXTENSION IF NOT EXISTS ${name}`);
+      await this.#owner.getConnection().execute(`CREATE EXTENSION IF NOT EXISTS ${name}`);
     } catch (error) {
+      //? The database refuses it as well where another app made it in the same moment.
+      if (await this.#schemaOf(name)) return;
       const message = error instanceof Error ? error.message : String(error);
       throw new DocumentStoreError(
         "searchMisconfigured",
@@ -454,7 +442,22 @@ $akan$`;
         { cause: error },
       );
     }
-    return await schemaOf();
+  }
+
+  get #extensionName() {
+    const mode = this.#mode;
+    if (mode.kind === "trigram") return "pg_trgm";
+    return mode.unaccent ? "unaccent" : null;
+  }
+
+  async #schemaOf(extension: string) {
+    const row = await this.#owner
+      .getConnection()
+      .prepare(
+        `SELECT n.nspname AS "schema" FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = ?`,
+      )
+      .get<{ schema: string }>(extension);
+    return row?.schema ?? null;
   }
 
   async #warnOnAsciiOnlyCase() {
