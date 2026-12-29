@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { act } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf } from "./csrFrame.fixture";
@@ -27,24 +27,50 @@ const writes: Record<string, (name: string) => string> = {
   "as it was pushed": (name) => `/${name}`,
 };
 
-for (const name of ["tag", "한글", "a b", "100%", "50% 할인", "한글/"])
-  for (const [spelling, address] of Object.entries(writes))
-    test(`a page at /${name} that writes its address ${spelling} while a guard thinks loses no press`, async () => {
-      history.open("/en/list");
-      const frame = mountFrame("/en/list", [{ segment: "list" }, { segment: name }, { segment: "other" }]);
-      await pass(100);
-      await press(() => client.router.push(`/${name}`));
-      await pass(1000);
-      const thinks = Promise.withResolvers<boolean>();
-      const stop = client.router.addNavigationGuard(({ to }) => (to?.includes("/other") ? thinks.promise : true));
-      await press(() => client.router.push("/other"));
-      await go(() => client.router.replace(`${address(name)}?tab=1`, { shallow: true }));
-      await pass(50);
-      await go(() => thinks.resolve(true));
-      await pass(1000);
-      stop();
-      expect([frame.text(), window.location.pathname]).toEqual(["other", "/en/other"]);
-    });
+const names = ["tag", "한글", "a b", "100%", "50% 할인", "한글/"];
+const cases = names.flatMap((name) =>
+  Object.entries(writes).map(([spelling, addressOf]) => ({ name, spelling, addressOf })),
+);
+const openOn = async (name: string) => {
+  history.open("/en/list");
+  const screens = [{ segment: "list" }, { segment: name }, { segment: "other", drawsAfterMs: 100 }];
+  const frame = mountFrame("/en/list", screens);
+  await pass(100);
+  await press(() => client.router.push(`/${name}`));
+  await pass(1000);
+  return frame;
+};
+
+describe("a page that writes its address loses no press", () => {
+  test.each(cases)("at /$name, $spelling, while a guard thinks", async ({ name, addressOf }) => {
+    const frame = await openOn(name);
+    const thinks = Promise.withResolvers<boolean>();
+    const stop = client.router.addNavigationGuard(({ to }) => (to?.includes("/other") ? thinks.promise : true));
+    await press(() => client.router.push("/other"));
+    await go(() => client.router.replace(`${addressOf(name)}?tab=1`, { shallow: true }));
+    await pass(50);
+    await go(() => thinks.resolve(true));
+    await pass(1000);
+    stop();
+    expect([frame.text(), window.location.pathname]).toEqual(["other", "/en/other"]);
+  });
+
+  test.each(cases)("at /$name, $spelling, while the page pressed is drawn", async ({ name, addressOf }) => {
+    const frame = await openOn(name);
+    await press(() => client.router.push("/other"));
+    await pass(30);
+    await go(() => client.router.replace(`${addressOf(name)}?tab=1`, { shallow: true }));
+    await pass(1000);
+    expect([frame.text(), window.location.pathname, frame.stack().length]).toEqual(["other", "/en/other", 3]);
+  });
+});
+
+test.each(cases)("a filter opened on /$name, $spelling, is no page of its own", async ({ name, addressOf }) => {
+  const frame = await openOn(name);
+  await press(() => client.router.push(`${addressOf(name)}?tab=1`));
+  await pass(1000);
+  expect([frame.stack().length, window.location.search]).toEqual([2, "?tab=1"]);
+});
 
 test("an address written while a guard thinks stays though a page left before asks to redirect", async () => {
   history.open("/en/list");

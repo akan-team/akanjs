@@ -843,3 +843,22 @@ describe("the page a link opens still sends the visitor on", () => {
     expect(await opened({ guard: later }, leave)).toEqual([...signedOut.slice(0, 3), "/en/desk", "desk"]);
   });
 });
+
+describe("the app's push, and then its replace to the page on screen", () => {
+  for (const [when, ms] of Object.entries({ "slides in": 150, "is at rest": 1000 }))
+    test(`gives the push up while that page ${when}`, async () => {
+      const frame = mountFrame("/en/home", [
+        { segment: "home" },
+        { segment: "room", transition: "stack" },
+        { segment: "desk", transition: "stack", drawsAfterMs: 200 },
+      ]);
+      await drawnWithin(100);
+      await press(() => client.router.push("/room"));
+      await drawnWithin(ms);
+      await go(() => client.router.push("/desk"));
+      await drawnWithin(20);
+      await go(() => client.router.replace("/room"));
+      await drawnWithin(1500);
+      expect([address(), frame.text()]).toEqual(["/en/room", "room"]);
+    });
+});

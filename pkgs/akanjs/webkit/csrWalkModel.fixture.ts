@@ -40,6 +40,9 @@ export class WalkModel {
   /** Pages the visitor has left or given up on the way, whose own `replace` moves them all the same. */
   readonly #left = new Set<string>();
   #hasSwitched = false;
+  /** The server was changed since the app last rested, and then the page on screen asked anew of it. */
+  #isSwitching = false;
+  #isAskedAnew = false;
   /** A change of server asked for during another waits for that one, and is asked about after what was pressed since. */
   #switchesNext: string[] = [];
   /** Behind a guard a page's own move may take the place of a press, and the one before that is made after all. */
@@ -303,10 +306,13 @@ export class WalkModel {
         const { open } = world;
         const isLed = !!open && "to" in open && this.chainOf(open.to).length > 1;
         const isKept = pathOf(topOf(world)) === pathOf(shown) && !this.#isTakenAway && !isLed;
+        //? A page of the server the app has left writes on its own entry, which this page asked of the next one replaces.
         //? A page the press has opened at once has taken this one off the screen, and its address with it.
-        return isKept && written.length && !this.#isGuarded && !inPress ? written : [world, ...written];
+        const isAlone = isKept && !this.#isAskedAnew && !this.#isGuarded && !inPress;
+        return isAlone && written.length ? written : [world, ...written];
       }),
     );
+    this.#isAskedAnew ||= this.#isSwitching;
   }
 
   #writtenOn(worlds: World[], query: string, shown: string): World[] {
@@ -389,6 +395,7 @@ export class WalkModel {
       return;
     }
     if (act.does === "shallow") {
+      this.#isAskedAnew ||= this.#isSwitching;
       this.#become(
         this.#worlds.flatMap((world) => {
           const written = this.#writtenOn([{ ...world, open: null }, ...this.#made(world)], act.query, shown);
@@ -436,6 +443,7 @@ export class WalkModel {
   #switch(to: string | undefined, shown: string) {
     if (to && this.#isGuarded && this.#hasSwitched && !this.#isAtRest) this.#switchesNext.push(to);
     this.#hasSwitched = true;
+    this.#isSwitching = true;
     this.#mayStack = true;
     if (!to) return;
     const before = this.#isAtRest ? [] : this.#worlds;
@@ -478,6 +486,8 @@ export class WalkModel {
         ),
     );
     this.#isAtRest = true;
+    this.#isSwitching = false;
+    this.#isAskedAnew = false;
     this.#mayStack = false;
     this.#isTakenAway = false;
     this.#switchesNext = [];
