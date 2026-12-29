@@ -373,7 +373,7 @@ describe("a filter with an empty field beside a value (sqlite)", () => {
       const plain = await looked.plainly(() => looked.store.count(inRoom(room)));
       expect([room, sent.some(isHeld), answer]).toEqual([room, false, plain.answer]);
       if (!SqliteSteps.isAvailable) continue;
-      const steps = new SqliteSteps(looked.file);
+      const steps = await looked.steps();
       expect(steps.of(sent) - steps.of(plain.sent)).toBeLessThan(8000);
       steps.close();
     }

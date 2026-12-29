@@ -91,7 +91,7 @@ describe.skipIf(!SqliteSteps.isAvailable)("random filters with an empty field (s
       const dice = new Dice(seed);
       looked = await LookedStore.open(schemaOf(dice), rowsOf(dice));
       const { store } = looked;
-      const steps = new SqliteSteps(looked.file);
+      const steps = await looked.steps();
       const wrong: string[] = [];
       let shorter = 0;
       for (let count = 0; count < 200; count++) {
@@ -131,8 +131,8 @@ describe.skipIf(!SqliteSteps.isAvailable)("random filters with an empty field (s
         doc: { room: idx % 11 ? `r${idx % 25}` : "big", score: idx, ...(idx % 4 === 0 && { parent: `p${idx}` }) },
       })),
     );
-    const { store, file } = looked;
-    const steps = new SqliteSteps(file);
+    const { store } = looked;
+    const steps = await looked.steps();
     const dearer: string[] = [];
     for (const part of [
       q.any({ createdAt: q.lt(50) }, { createdAt: q.gt(count - 50) }),

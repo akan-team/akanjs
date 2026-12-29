@@ -160,6 +160,73 @@ describe("SqliteStatistics", () => {
     }
   });
 
+  test("an index with a condition that emptied is told of as half the table until it fills again", async () => {
+    fill(20_000);
+    const waiting = `${field("sentAt")} IS NULL`;
+    db.run(`CREATE INDEX "line_waiting" ON "line" ("createdAt") WHERE ${waiting}`);
+    db.run(`CREATE INDEX "line_queue" ON "line" ("removedAt", "createdAt") WHERE ${waiting}`);
+    db.run(`CREATE INDEX "line_child" ON "line" ("createdAt") WHERE ${field("parent")} IS NOT NULL`);
+    const statistics = await gather();
+    const look = () => {
+      const turned = statistics.fullOf(db).filter((index) => statistics.hasTurned(db, index));
+      if (turned.length) statistics.retell(db, turned);
+      return turned.map(({ name }) => name).sort();
+    };
+    const told = () => db.query("SELECT * FROM sqlite_stat1 ORDER BY idx").all();
+    //? In a copy: bun:sqlite leaves an EXPLAIN open, and the next change of the schema is then refused.
+    const explain = (sql: string) => {
+      const copy = Database.deserialize(db.serialize());
+      const plan = copy.query<{ detail: string }, []>(`EXPLAIN QUERY PLAN SELECT ${sql}`).all();
+      copy.close();
+      return plan.map(({ detail }) => detail).join("\n");
+    };
+    const count = `count(*) FROM "line" WHERE +"removedAt" IS NULL AND ${waiting}`;
+    const others = ["owner", "parent"].map(
+      (name) => `* FROM "line" WHERE "removedAt" IS NULL AND ${field(name)} = 'u77' AND ${waiting} ${sorted}`,
+    );
+    const [counted, plans] = [told(), others.map(explain)];
+    expect(explain(count)).toBe("SCAN line");
+    expect(look()).toEqual([]);
+
+    const send = (left: number) =>
+      db.run(`UPDATE "line" SET "_doc" = json_set("_doc", '$.sentAt', 1) WHERE "createdAt" > ${left}`);
+    send(1000);
+    expect(look()).toEqual([]);
+    send(30);
+    expect(look()).toEqual(["line_queue", "line_waiting"]);
+    expect(statOf("line_waiting")).toBe("10000 1 counted=20000,1");
+    expect(statOf("line_queue")).toMatch(/^10000 (\d+) 1 counted=20000,\1,1 share=80$/);
+    expect(explain(count)).toMatch(/^SCAN line USING (COVERING )?INDEX line_(queue|waiting)$/);
+    expect(others.map(explain)).toEqual(plans);
+    expect(look()).toEqual([]);
+
+    const receive = (rows: number) =>
+      db.run(`UPDATE "line" SET "_doc" = json_remove("_doc", '$.sentAt') WHERE "createdAt" <= ${rows}`);
+    receive(3999);
+    expect(look()).toEqual([]);
+    receive(4000);
+    expect(look()).toEqual(["line_queue", "line_waiting"]);
+    expect(told()).toEqual(counted);
+  });
+
+  test("the index of a larger table has emptied at a fortieth of it, and is full again at a tenth", async () => {
+    fill(60_000);
+    db.run(`CREATE INDEX "line_waiting" ON "line" ("createdAt") WHERE ${field("sentAt")} IS NULL`);
+    const statistics = await gather();
+    const look = () => {
+      const turned = statistics.fullOf(db).filter((index) => statistics.hasTurned(db, index));
+      if (turned.length) statistics.retell(db, turned);
+      return statOf("line_waiting");
+    };
+    const wait = (rows: number) =>
+      db.run(`UPDATE "line" SET "_doc" = json_set("_doc", '$.sentAt', iif("createdAt" <= ${rows}, NULL, 1))`);
+    const seen = [1500, 1499, 5999, 6000].map((rows) => {
+      wait(rows);
+      return look();
+    });
+    expect(seen).toEqual(["60000 1", "30000 1 counted=60000,1", "30000 1 counted=60000,1", "60000 1"]);
+  });
+
   test("the rows an earlier release told of are counted again, and those of this one are not", async () => {
     fill(5000);
     const statistics = await gather();

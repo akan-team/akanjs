@@ -7,6 +7,7 @@ import { ListWays } from "./ListWays";
 import type { SentQuery } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { SqliteDatabase } from "./SqliteDatabase";
+import { SqliteSteps } from "./sqliteSteps.fixture";
 import type { AkanSqlClient, AkanSqlStatement } from "./types";
 
 class LookInput extends via((f) => ({
@@ -68,6 +69,7 @@ const clientOf = (client: AkanSqlClient, around: (sent: SentQuery, send: () => P
 export class LookedStore {
   readonly driver: SqlDriver;
   readonly store: SqlDocumentStore;
+  #copies = 0;
 
   private constructor(driver: SqlDriver, store: SqlDocumentStore) {
     this.driver = driver;
@@ -163,6 +165,13 @@ export class LookedStore {
   async plainly<T>(run: () => Promise<T>) {
     const spy = spyOn(this.sqlite, "readPlans").mockReturnValue(null);
     return await this.watch(run).finally(() => spy.mockRestore());
+  }
+
+  //? Of a copy: on Linux it is another SQLite than the server's, and its close would delete the log the server writes to.
+  async steps() {
+    const copy = `${this.file}.${this.#copies++}`;
+    await this.driver.database.getConnection().execute(`VACUUM INTO '${copy}'`);
+    return new SqliteSteps(copy);
   }
 
   async close() {

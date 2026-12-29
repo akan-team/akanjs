@@ -190,7 +190,7 @@ const openStore = async ({ enabled = true } = {}) => {
 };
 
 const build = async ({ enabled = true, tokenizer = DEFAULT_TOKENIZER } = {}) => {
-  const index = new SearchIndex(owner as never, { enabled, tokenizer });
+  const index = new SearchIndex(owner as never, { enabled, tokenizer, startWaitMs: 60_000 });
   await index.ensureSchema();
   await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
   return index;

@@ -1,9 +1,9 @@
-import type { Database } from "bun:sqlite";
+import { type Database, SQLiteError } from "bun:sqlite";
 import type { Logger } from "akanjs/common";
 import { BulkWrites } from "./BulkWrites";
 import type { SqliteWait } from "./driver/sqliteWriteLine";
 import type { ReadInTurn, SqliteIndex } from "./SqliteSampler";
-import { SqliteStatistics } from "./SqliteStatistics";
+import { type FullIndex, SqliteStatistics } from "./SqliteStatistics";
 import type { DocumentDatabaseOwner } from "./types";
 
 export interface SqliteCountingOptions {
@@ -67,7 +67,10 @@ export class SqliteCounting {
     });
   }
 
-  /** Takes what another process counted, and counts the tables that are of another size by now. */
+  /**
+   * Takes what another process counted, counts the tables that are of another size by now, and tells of the indexes with
+   * a condition that were emptied or filled again since.
+   */
   async keepUp() {
     const { read, reload } = this.#options;
     if (await read((db) => this.#statistics.isBehind(db))) {
@@ -76,6 +79,22 @@ export class SqliteCounting {
     }
     const grown = await read((db) => [...this.#statistics.filledOf(db), ...this.#statistics.grownOf(db)]);
     if (grown.length) await this.rowsWritten(new Map(grown.map((table) => [table, Number.POSITIVE_INFINITY])));
+    await this.#warning(async () => {
+      const turned: FullIndex[] = [];
+      for (const index of await read((db) => this.#statistics.fullOf(db)))
+        if (await this.#hasTurned(index)) turned.push(index);
+      if (turned.length) await this.#tell((db) => this.#statistics.retell(db, turned));
+    });
+  }
+
+  async #hasTurned(index: FullIndex) {
+    try {
+      return await this.#options.read((db) => this.#statistics.hasTurned(db, index));
+    } catch (error) {
+      //? Another server dropped the index since, or its condition always holds: SQLite then refuses it by its name.
+      if (error instanceof SQLiteError) return false;
+      throw error;
+    }
   }
 
   async #assume(untold: SqliteIndex[]) {
@@ -86,14 +105,14 @@ export class SqliteCounting {
   }
 
   async #gather(tables: string[]) {
-    const { owner, read, write, reload } = this.#options;
     if (!tables.length) return;
-    const gathered = await this.#statistics.gather(tables, read);
-    await owner.transaction(async () => {
-      await write((db) => {
-        this.#statistics.write(db, gathered);
-      });
-    });
+    const gathered = await this.#statistics.gather(tables, this.#options.read);
+    await this.#tell((db) => this.#statistics.write(db, gathered));
+  }
+
+  async #tell(tell: (db: Database) => void) {
+    const { owner, write, reload } = this.#options;
+    await owner.transaction(async () => await write(tell));
     await owner.afterCommit(reload);
   }
 

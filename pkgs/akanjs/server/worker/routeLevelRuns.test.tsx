@@ -188,19 +188,16 @@ describe("RouteElementComposer starts the levels of a route together", () => {
   });
 
   test("a start still running when its level renders is that level's run, its failure reported once", async () => {
-    const pageGate = createDeferred();
+    const [layoutGate, pageGate] = [createDeferred(), createDeferred()];
     const failure = new Error("page failed late");
     const page = level("page", async () => {
       await pageGate.promise;
       throw failure;
     });
-    const { html, reported } = await renderLevels([
-      level("layout", async () => {
-        await sleep(1);
-      }),
-      page,
-    ]);
-    await sleep(20);
+    const { html, reported } = await renderLevels([level("layout", () => layoutGate.promise), page]);
+    await ticks();
+    layoutGate.resolve();
+    await ticks();
     pageGate.resolve();
     await html;
 
