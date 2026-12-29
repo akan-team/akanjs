@@ -217,8 +217,7 @@ export class ListRoutes {
     const left: string[] = [];
     for (const part of FilterParts.of(where)) {
       if (!("path" in part) || !FilterParts.isMet(part, conjuncts)) return null;
-      //? For values in other words or another order, SQLite is not told of an index that a large part of the rows is in.
-      if (this.#compiler.isCrowdedList(part) && !FilterParts.isWritten(part, conjuncts)) return null;
+      if (this.#compiler.isUntold(part, conjuncts)) return null;
       if (part.path === "removedAt" || columns.includes(part.path)) continue;
       const [asked, ...others] = conjuncts.filter((other) => "path" in other && other.path === part.path);
       const fact = FilterParts.factOf(part);

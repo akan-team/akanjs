@@ -21,10 +21,6 @@ interface Spelled {
 
 /** The values that the conditions of a model's indexes name, each spelled as its index spells it. */
 export class NamedLists {
-  static readonly #canonical = new Map<string, DocumentOperatorNode["op"]>([
-    ["eq", "oneOf"],
-    ["ne", "notOneOf"],
-  ]);
   readonly #spelled = new Map<string, Map<string, Spelled>>();
   readonly #longest = new Map<string, number>();
   readonly #crowded: DeclaredConditions["crowded"];
@@ -39,7 +35,7 @@ export class NamedLists {
         if (!values || !("path" in part)) continue;
         if (Array.isArray(part.node.value) && NamedLists.#isSpelled(part))
           this.#longest.set(part.path, Math.max(this.#longest.get(part.path) ?? 0, part.node.value.length));
-        const [fact, sql] = [NamedLists.#factOf(part), spell(part.query)];
+        const [fact, sql] = [FilterParts.factOf(FilterParts.asList(part)), spell(part.query)];
         const alike = this.#spelled.get(fact) ?? new Map<string, Spelled>();
         const { wheres, leads } = alike.get(sql) ?? { wheres: new Set(), leads: new Set() };
         alike.set(sql, { sql, wheres: wheres.add(spell(where)), leads: leads.add(lead) });
@@ -61,17 +57,18 @@ export class NamedLists {
     return first && others.length ? joinedSql([first, ...others], "AND") : first;
   }
 
-  /** Whether the values of `node` name an index that `of` leaves out for this filter. */
-  leavesOut(path: string, node: DocumentOperatorNode, filter: DocumentQuery): boolean {
-    return this.#alikeOf({ path, node }).some((each) => this.#isLeftOut(each, filter));
+  /** Whether the values of `node` name an index, and none that `of` leaves out for this filter. */
+  finds(path: string, node: DocumentOperatorNode, filter: DocumentQuery): boolean {
+    const alike = this.#alikeOf({ path, node });
+    return alike.length > 0 && !alike.some((each) => this.#isLeftOut(each, filter));
   }
 
-  isCrowded(path: string, node: DocumentOperatorNode): boolean {
-    return this.#alikeOf({ path, node }).some((each) => this.#isCrowded(each));
+  isCrowded(asked: Asked): boolean {
+    return !!this.#crowded()?.size && this.#alikeOf(asked).some((each) => this.#isCrowded(each));
   }
 
   #alikeOf(asked: Asked): Spelled[] {
-    return [...(this.#spelled.get(NamedLists.#factOf(asked))?.values() ?? [])];
+    return [...(this.#spelled.get(FilterParts.factOf(FilterParts.asList(asked)))?.values() ?? [])];
   }
 
   #isLeftOut(spelled: Spelled, filter: DocumentQuery) {
@@ -87,15 +84,6 @@ export class NamedLists {
   #isCrowded({ wheres }: Spelled) {
     const crowded = this.#crowded();
     return !!crowded && [...wheres].some((where) => crowded.has(where));
-  }
-
-  /** The same for one value and a list of it alone, which is so in no list field. */
-  static #factOf({ path, node: { op, value } }: Asked): string {
-    const canonical = NamedLists.#canonical.get(op);
-    return FilterParts.factOf({
-      path,
-      node: { kind: "op", ...(canonical ? { op: canonical, value: [value] } : { op, value }) },
-    });
   }
 
   static #valuesOf({ node: { op, value } }: Asked): Set<unknown> | null {

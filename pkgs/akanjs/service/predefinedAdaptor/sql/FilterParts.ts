@@ -18,6 +18,10 @@ export type Conjunct = Condition | Written;
 
 export class FilterParts {
   static readonly #valued = new Set(["eq", "oneOf", "gt", "gte", "lt", "lte", "between", "has", "contains"]);
+  static readonly #listed = new Map<string, DocumentOperatorNode["op"]>([
+    ["eq", "oneOf"],
+    ["ne", "notOneOf"],
+  ]);
 
   //? A plain value stays one in `query`: it asks an array field for an element, which `eq` does not.
   static of(query: DocumentQuery): Conjunct[] {
@@ -46,6 +50,14 @@ export class FilterParts {
     //? Encoded, an object or a list is the text that spells it, which a field of any kind may hold as well.
     const isSpelled = Array.isArray(value) || holdsObject(value);
     return stableJson([path, op, encodeSqlValue(value) ?? null, isSpelled]);
+  }
+
+  /** One value to be equal to, or to differ from, as a list of it alone. On a list field the two are not the same. */
+  static asList<Part extends Pick<Condition, "path" | "node">>(part: Part): Part {
+    const op = FilterParts.#listed.get(part.node.op);
+    return op && FilterParts.plainOf([part.node.value])
+      ? { ...part, node: { ...part.node, op, value: [part.node.value] } }
+      : part;
   }
 
   /** The values of a list as the database compares them; null where one is empty, a list or an object. */

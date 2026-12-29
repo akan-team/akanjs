@@ -20,6 +20,7 @@ export class WholeRead {
   readonly #indexed: ReadonlySet<string>;
   readonly #parts: PartIndex[];
   readonly #liveShare: () => number | undefined;
+  readonly #compiler: QueryCompiler;
 
   constructor(schema: DocumentSchema, compiler: QueryCompiler, liveShare: () => number | undefined) {
     const built = schema.indexes.filter(IndexOrder.isOrdered);
@@ -35,14 +36,22 @@ export class WholeRead {
       return isPlain ? [{ index, known: known as Condition[] }] : [];
     });
     this.#liveShare = liveShare;
+    this.#compiler = compiler;
   }
 
   isTableScan(query: DocumentQuery | undefined): boolean {
     const conjuncts = FilterParts.of(query ?? {});
-    const parts = this.#parts.filter(({ known }) => known.every((part) => FilterParts.isMet(part, conjuncts)));
+    const asked = conjuncts.map((part) => ("path" in part ? this.#asList(part) : part));
+    const parts = this.#parts.filter(({ known }) =>
+      known.every((part) => FilterParts.isMet(this.#asList(part), asked) && !this.#compiler.isUntold(part, conjuncts)),
+    );
     if (!conjuncts.length || parts.some(WholeRead.#seeksRemoval)) return false;
     const isNarrowed = parts.length > 0 ? this.#isNarrowing : this.#isNamed;
     return !conjuncts.some(isNarrowed) && (this.#liveShare() ?? 0) > WholeRead.#scannedShare;
+  }
+
+  #asList(part: Condition): Condition {
+    return this.#compiler.isArrayPath(part.path) ? part : FilterParts.asList(part);
   }
 
   static #seeksRemoval({ index, known }: PartIndex) {

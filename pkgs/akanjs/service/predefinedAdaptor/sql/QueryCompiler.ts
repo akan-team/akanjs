@@ -16,6 +16,7 @@ import { ModelPath, type ModelPathRef } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
+import { type Condition, type Conjunct, FilterParts } from "./FilterParts";
 import type { SortTerms } from "./IndexOrder";
 import { listCondition } from "./listCondition";
 import { ListEquals } from "./ListEquals";
@@ -328,7 +329,7 @@ export class QueryCompiler {
                 if (!spelled.length) return this.#isListOfNone(leaf, at, kind, negated);
                 //? By a list of one value SQLite does not find the index whose condition is that value.
                 const isOne = spelled.length === 1 && !ctx.writtenLists;
-                if (isOne && !this.#named?.leavesOut(path, value, ctx.root))
+                if (isOne && this.#named?.finds(path, value, ctx.root))
                   return negated ? leaf.ne(at, spelled[0], kind) : leaf.eq(at, spelled[0], kind);
                 return this.#inList(leaf, at, spelled, kind, ctx, negated);
               }
@@ -464,8 +465,9 @@ export class QueryCompiler {
     return ModelPath.isList(this.fields, path) ? null : (this.#named?.of(path, node, filter) ?? null);
   }
 
-  isCrowdedList({ path, node }: { path: string; node: DocumentOperatorNode }): boolean {
-    return Array.isArray(node.value) && !!this.#named?.isCrowded(path, node);
+  /** Whether `conjuncts` say what an index's condition says, and SQLite is not told, as too many rows are in it. */
+  isUntold(condition: Condition, conjuncts: Conjunct[]): boolean {
+    return !!this.#named?.isCrowded(condition) && !FilterParts.isWritten(condition, conjuncts);
   }
 
   get #named() {

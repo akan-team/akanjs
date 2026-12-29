@@ -200,6 +200,28 @@ describe("a filter that says what the condition of an index says (sqlite)", () =
     expect(await queryPlanOf(looked.driver, sent[sent.length - 1])).toContain("INDEX lookRow_some");
   });
 
+  test("a list of one value that no index names is sent as a list", async () => {
+    const looked = await storeWith({ phase: q.oneOf(["open", "gone"]) });
+    const { sent } = await looked.watch(() => looked.store.count({ phase: q.oneOf(["it's ?"]) }));
+    expect(sent.map(({ sql }) => sql).join()).toContain("IN (?)");
+  });
+
+  test("a count of all but one value reads the index of a list of it, beside one of the field itself", async () => {
+    const looked = await LookedStore.open(
+      new DocumentSchema()
+        .index({ removedAt: 1, createdAt: -1 })
+        .index({ removedAt: 1, phase: 1 })
+        .index({ score: 1 }, { name: "lookRow_some", where: { phase: q.notOneOf(["done"]) } }),
+      rowsOf(),
+    );
+    stores.push(looked);
+    for (const query of [{ phase: q.ne("done") }, { phase: q.notOneOf(["done"]) }]) {
+      const { sent, answer } = await looked.watch(() => looked.store.count(query));
+      expect(answer).toBe(6);
+      expect(await queryPlanOf(looked.driver, sent[sent.length - 1])).toContain("INDEX lookRow_some");
+    }
+  });
+
   test("an index of texts, which is never built, stops no read by a condition it could not hold", async () => {
     const looked = await storeWith();
     looked.store.schema.index({ phase: "text" }, { where: { nowhere: q.oneOf(["open", "gone"]) } });
