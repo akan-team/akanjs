@@ -16,22 +16,6 @@ interface BlogPost {
 
 const posts: BlogPost[] = [
   {
-    href: "/blog/v4-0-6release",
-    eyebrow: { en: "Release Note", ko: "Release Note" },
-    title: {
-      en: "Akan.js 4.0.6: a form opens on the date its button names",
-      ko: "Akan.js 4.0.6: 버튼이 정한 날짜로 폼이 열립니다",
-    },
-    desc: {
-      en: "A date named by a button or a page now reaches the form, and a value made by a default function, such as an order code, is made anew for each form. On SQLite, a queue that was worked off is counted fast, and an index made for several values is used.",
-      ko: "버튼이나 페이지가 정한 날짜가 이제 폼에 들어갑니다. 주문 번호처럼 default 함수로 만드는 값은 폼마다 새로 만들어집니다. SQLite에서는 비워진 대기열을 빠르게 세고, 여러 값을 조건으로 단 인덱스를 씁니다.",
-    },
-    meta: { en: "Product", ko: "제품" },
-    date: { en: "Not released yet", ko: "아직 배포 전" },
-    image: "/akanjsImage/diagrams/write-once-deploy-everywhere.png",
-    imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
-  },
-  {
     href: "/blog/v4-0-5release",
     eyebrow: { en: "Release Note", ko: "Release Note" },
     title: {

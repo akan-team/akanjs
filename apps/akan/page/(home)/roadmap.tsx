@@ -415,9 +415,6 @@ export default page()
             <Link href="/blog/v4-0-5release" className="font-bold text-primary hover:underline">
               {l.trans({ en: "Read what changed in 4.0.5", ko: "4.0.5에서 바뀐 것 읽기" })}
             </Link>
-            <Link href="/blog/v4-0-6release" className="font-bold text-primary hover:underline">
-              {l.trans({ en: "Read what changed in 4.0.6", ko: "4.0.6에서 바뀐 것 읽기" })}
-            </Link>
           </p>
         </section>
 
