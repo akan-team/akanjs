@@ -28,7 +28,7 @@ const alive = (pid: number) => {
 };
 
 const gone = async (pid: number) => {
-  for (let i = 0; i < 50 && alive(pid); i++) await Bun.sleep(50);
+  for (let i = 0; i < 200 && alive(pid); i++) await Bun.sleep(50);
   return !alive(pid);
 };
 

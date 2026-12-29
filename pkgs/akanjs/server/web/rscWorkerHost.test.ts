@@ -1576,7 +1576,10 @@ process.send?.({ type: "hello" });
 describe("RscWorker late theme", () => {
   test("names a theme the root layout sets mid-stream before the chunk that carries it", async () => {
     const saved = process.env.AKAN_RSC_WORKER_PATH;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "akan-rsc-theme-"));
+    const gate = path.join(dir, "open");
     process.env.AKAN_RSC_WORKER_PATH = path.join(import.meta.dir, "../worker/rscWorker.tsx");
+    process.env.AKAN_TEST_THEME_GATE = gate;
     const segmentOutlet = "pkgs/akanjs/server/browser/rscSegmentOutlet.tsx";
     const rsc = new RscWorker({
       pagesBundlePath: path.join(import.meta.dir, "../worker/rscWorkerTheme.fixture.tsx"),
@@ -1591,6 +1594,7 @@ describe("RscWorker late theme", () => {
       const result = await rsc.renderWithMeta(new Request("http://localhost/en/themed"));
       if (result.type !== "stream") throw new Error(`expected a stream, got ${result.type}`);
       expect(result.theme).toBeUndefined();
+      fs.writeFileSync(gate, "");
       const reader = result.stream.getReader();
       let body = "";
       let themeWithBody: string | undefined;
@@ -1603,6 +1607,8 @@ describe("RscWorker late theme", () => {
       expect(themeWithBody).toBe("light");
     } finally {
       rsc.kill();
+      delete process.env.AKAN_TEST_THEME_GATE;
+      TestFolders.removeNow(dir);
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;
       else process.env.AKAN_RSC_WORKER_PATH = saved;
     }

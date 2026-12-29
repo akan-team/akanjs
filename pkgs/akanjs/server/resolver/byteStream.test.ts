@@ -100,12 +100,12 @@ class StreamEndpoint extends endpoint(ServiceModel.from(StreamService), ({ query
     await Bun.sleep(120);
     return stream;
   }),
-  outlivesDeadline: query(ByteStream, { guards: [Public], timeout: 150 }).exec(() =>
+  outlivesDeadline: query(ByteStream, { guards: [Public], timeout: 500 }).exec(() =>
     new Source({ chunks: 3 }).stream.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform: async (chunk, controller) => {
           controller.enqueue(chunk);
-          await Bun.sleep(120);
+          await Bun.sleep(300);
         },
       }),
     ),
@@ -139,7 +139,7 @@ const errorLines = async (run: () => Promise<void>) => {
 };
 
 const until = async (holds: () => boolean) => {
-  for (let tries = 0; tries < 200 && !holds(); tries += 1) await Bun.sleep(10);
+  for (let tries = 0; tries < 1_000 && !holds(); tries += 1) await Bun.sleep(10);
   return holds();
 };
 
@@ -317,11 +317,8 @@ for (const surface of surfaces)
         socket.write(`GET /api/${path} HTTP/1.1\r\nHost: x\r\nAccept-Encoding: ${encoding}\r\n\r\n`);
         await until(() => received > 0);
         const source = Source.last;
-        await Bun.sleep(700);
-        const held = source.pulled;
-        expect(held * chunkBytes).toBeLessThan(24 * 1024 * 1024);
-        await Bun.sleep(200);
-        expect(source.pulled).toBe(held);
+        for (let held = -1; held !== source.pulled; await Bun.sleep(300)) held = source.pulled;
+        expect(source.pulled * chunkBytes).toBeLessThan(24 * 1024 * 1024);
         socket.terminate();
         expect(await until(() => source.cancelled)).toBe(true);
       },

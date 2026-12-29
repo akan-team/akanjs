@@ -59,6 +59,7 @@ const openPage = (name: string | null) => {
     do: st.do as unknown as Record<string, (...args: unknown[]) => Promise<void>>,
     is: (next: string | null) => fetch.setJwt(next && tokenOf(next)),
     connect: () => fetch.instance.connect(),
+    isLive: () => !fetch.instance.ws.awaitsRooms,
     close: () => fetch.instance.disconnect(),
     shown: () =>
       [...((st.get() as Record<string, unknown>).crossItemListOfCaller as Iterable<{ title: string }>)]
@@ -88,7 +89,7 @@ afterAll(async () => {
   await TestFolders.remove(dir);
 });
 beforeEach(() => {
-  Object.assign(answers, { runs: 0, delayMs: 0, left: 0 });
+  Object.assign(answers, { runs: 0, gate: null, left: 0 });
   Object.assign(answers.argument, { delayMs: 0, most: 0, failures: 0, gate: null });
   answers.teamOf.clear();
 });
@@ -101,7 +102,7 @@ describe("a live list whose rows depend on who asks", () => {
     await page.do.watchLiveCrossItemOfCaller([]);
     page.connect();
     await until(() => answers.runs >= 2);
-    await Bun.sleep(50);
+    await until(page.isLive);
   };
   afterEach(() => page.close());
 
@@ -118,7 +119,8 @@ describe("a live list whose rows depend on who asks", () => {
     await page.do.refreshCrossItemOfCaller({ invalidate: true });
     await write(last, `${last} 4`);
     await write(name, ...[1, 2, 3].map((n) => `${name} ${n}`));
-    await until(() => page.shown().length >= 3, 1_000, 10);
+    //? The read above gives way to a newer one of the page's own, which may still be on its way.
+    await until(() => page.shown().filter((title) => title.startsWith(name)).length >= 3, 10_000, 10);
     expect(page.shown()).toEqual([1, 2, 3].map((n) => `${name} ${n}`));
   });
 
@@ -138,7 +140,7 @@ describe("a live list whose rows depend on who asks", () => {
     answers.argument.failures = 1;
     page.is("kim");
     await until(() => answers.runs >= runs + 2);
-    await Bun.sleep(100);
+    await until(page.isLive);
     const rows = Array.from({ length: 12 }, (_, n) => `after ${n + 10}`);
     await write("kim", ...rows);
     await until(() => page.shown().includes("after 21"));
@@ -205,8 +207,12 @@ describe("what a socket is told when its caller changes", () => {
   });
 
   test("a room subscribed to many times is asked for again by its last few subscribes", async () => {
-    for (let token = 1; token <= 40; token++) subscribe("OfCaller", [], token);
-    expect(await got(40)).toHaveLength(40);
+    //? One after the other: the last few are the last answered, and answers may overtake each other.
+    for (let token = 1; token <= 40; token++) {
+      subscribe("OfCaller", [], token);
+      await until(() => frames.length === token, 5_000, 1);
+    }
+    frames.splice(0);
     signIn("eve");
     expect(await got(9)).toEqual([...[33, 34, 35, 36, 37, 38, 39, 40].map(askedFor), ...kept]);
   });
@@ -247,10 +253,13 @@ describe("what a socket is told when its caller changes", () => {
   });
 
   test("a subscribe still running when the caller changes joins nothing and is asked for again", async () => {
-    answers.delayMs = 300;
+    const running = Promise.withResolvers<void>();
+    answers.gate = running.promise;
     subscribe("OfCaller", [], 4);
     await until(() => answers.runs === 1);
     signIn("eve");
+    await until(() => frames.length === 1);
+    running.resolve();
     expect(await got(2)).toEqual([...kept, askedFor(4)]);
   });
 
@@ -334,13 +343,18 @@ describe("what a socket is told when its caller changes", () => {
     });
 
     test("is seen by a subscribe still running, whatever else is looked at after it", async () => {
-      answers.delayMs = 200;
+      const [running, again] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      answers.gate = running.promise;
       subscribe("OfTeam", [], 9);
       await until(() => answers.runs === 1);
       answers.teamOf.set("dan", "red");
       recheck();
+      answers.gate = again.promise;
+      running.resolve();
       await until(() => answers.runs === 2);
       present(first);
+      await until(() => frames.length === 1);
+      again.resolve();
       expect(await got(2)).toEqual([...kept, askedFor(9)]);
     });
   });

@@ -59,6 +59,11 @@ export class WalkModel {
   /** How long after a press the guard may still think about it: it thinks about the move before that one first. */
   readonly #thinksMs: number;
   #backPressedAt = Number.NEGATIVE_INFINITY;
+  /** A page that goes back by itself has met an act, or has gone back before: it may stay, or have called the act off. */
+  #mayStay = false;
+  /** Behind a guard: such a page was on top since the last rest, and its back may be made after it was left. */
+  #isBackLate = false;
+  #restedOn = "";
 
   constructor({ pages, opensOn, asksMs }: Walk, indexPath: string) {
     this.#isGuarded = asksMs !== undefined;
@@ -115,9 +120,11 @@ export class WalkModel {
     return under ? [...this.#underOf(under), under] : [];
   }
 
-  /** The world with its top page at each step of the way it leads on. */
+  /** The world with its top page at each step of the way it leads on, or where it asked to be left for before. */
   #stagesOf(world: World): World[] {
-    return this.chainOf(topOf(world)).map((address) => withTop(world, address));
+    const top = topOf(world);
+    const steps = [top, ...(this.#owed.get(pathOf(top)) ?? [])].flatMap((address) => this.chainOf(address));
+    return steps.map((address) => withTop(world, address));
   }
 
   /** Sent back to the page it was opened over before it was ever shown, a page leaves the stack as it was. */
@@ -163,6 +170,35 @@ export class WalkModel {
     const inStack = world.entries.slice(0, world.at + 1).map(pathOf);
     const leaving = [...inStack.filter((path) => this.#held.has(path)), ...this.#left];
     return leaving.flatMap((each) => this.#pages.get(each)?.sends?.to ?? []);
+  }
+
+  #isBackPage(world: World): boolean {
+    return this.chainOf(topOf(world)).some((address) => this.#pages.get(pathOf(address))?.goesBackMs !== undefined);
+  }
+
+  /** The other ways it may stand where a page has gone back by itself, before what is on its way or in its place. */
+  #goneBack(world: World, isLate = this.#isBackPage(world)): World[] {
+    //? Asked for as the page is being left already, that back takes the next one off again: the router cannot tell.
+    const backed = [world, ...this.#made(world)]
+      .filter((each) => each.at > 0 && (isLate || this.#isBackPage(each)))
+      .map((each) => ({ ...each, at: each.at - 1 }))
+      .flatMap((each) => [each, { ...each, open: null }, ...this.#goneBack(each)]);
+    return isLate ? [{ ...world, open: null }, ...backed] : backed;
+  }
+
+  /** Where the world comes to rest: a page that goes back by itself does so whenever it is shown over another. */
+  #restsOf(world: World, shown = this.#restedOn): World[] {
+    return this.#endsOf(topOf(world)).flatMap((address) => {
+      const end = withTop(world, address);
+      if (!end.at || !this.#isBackPage(end)) return [end];
+      const path = pathOf(address);
+      const further = this.#restsOf({ ...end, at: end.at - 1 }, path);
+      //? Mounted once for all its entries, a kept page is not shown anew as one of them gives way to another.
+      const isStillShown = !!this.#pages.get(path)?.cache && path === shown;
+      //? Its own back gives up the move it still owed from under a link, as a back does any page on its way.
+      const isGivenUp = this.#owed.has(path);
+      return this.#mayStay || isStillShown || isGivenUp ? [end, ...further] : further;
+    });
   }
 
   /** Whether the page on top may leave by itself in the place of a back. */
@@ -239,9 +275,18 @@ export class WalkModel {
   #meet(): boolean {
     const isAtRest = this.#isAtRest;
     if (!isAtRest) this.#hold();
+    if (!isAtRest) this.#meetBacks();
     this.#mayStack ||= this.#hasSwitched && !isAtRest;
     this.#isAtRest = false;
     return isAtRest;
+  }
+
+  #meetBacks() {
+    this.#mayStay = true;
+    this.#isBackLate ||= this.#isGuarded && this.#worlds.some((world) => this.#isBackPage(world));
+    this.#become(
+      this.#worlds.flatMap((world) => [world, ...this.#goneBack(world, this.#isBackLate || this.#isBackPage(world))]),
+    );
   }
 
   /** What the page at `shown` writes on its address: everything on its way goes on over it. */
@@ -281,7 +326,11 @@ export class WalkModel {
     const address = query ? `${pathOf(shown)}?${query}` : pathOf(shown);
     const isKept = !!world.open && "to" in world.open && !!this.#pages.get(pathOf(world.open.to))?.cache;
     const ways = [world, ...this.#made(world)];
-    const ahead = ways.filter(({ entries, at }) => pathOf(entries[at + 1] ?? "") === pathOf(shown));
+    const ahead = ways.filter(({ entries, at }) =>
+      this.chainOf(entries[at + 1] ?? "")
+        .map(pathOf)
+        .includes(pathOf(shown)),
+    );
     const written = ahead.map((each) => ({ ...each, entries: each.entries.with(each.at + 1, address) }));
     return isKept ? [...written, ...this.#made(world)] : written;
   }
@@ -309,7 +358,8 @@ export class WalkModel {
         const over: World[] = made.map((each) => ({ ...each, open: own }));
         //? A page being left asks for nothing with its own address.
         const isOnIt = "to" in act && pathOf(act.to) === pathOf(shown);
-        const isGone = (each: World) => pathOf(topOf(each)) !== pathOf(shown);
+        const isGone = (each: World) =>
+          pathOf(topOf(each)) !== pathOf(shown) || pathOf(each.entries[each.at + 1] ?? "") === pathOf(shown);
         if (isOnIt) over.push(...[{ ...world, open: null }, ...made].filter(isGone));
         if (!open) return over;
         const under = [world, ...this.#makes({ ...world, open: null }, own).map((each) => ({ ...each, open }))];
@@ -345,9 +395,11 @@ export class WalkModel {
           //? A press on the page a back takes away is the last one, and what it writes goes with that page.
           const isOnTop = pathOf(topOf(world)) === pathOf(shown);
           const gone = this.#writtenGone(world, act.query, shown);
-          const late = [...this.#writtenLate(world, act.query, shown), ...gone];
+          const givenUp = { ...world, open: null };
+          const goneAlone = this.#writtenGone(givenUp, act.query, shown);
+          const late = [...this.#writtenLate(world, act.query, shown), ...gone, ...goneAlone];
           if (world.open?.does === "back" || this.#isTakenAway || !isOnTop)
-            return [world, { ...world, open: null }, ...this.#made(world), ...written, ...late];
+            return [world, givenUp, ...this.#made(world), ...written, ...late];
           return [...(written.length && !this.#hasSwitched && !this.#isGuarded ? [] : [world]), ...written, ...gone];
         }),
       );
@@ -399,8 +451,9 @@ export class WalkModel {
     const mayStay = this.#isGuarded && mayOvertake;
     const stays = [world, ...this.#made(world)].filter((each) => mayStay && this.#endsOf(topOf(each)).length > 1);
     const ways = [...this.#made(world).map(asked), asked(world), ...stays];
-    //? Nor has it anything ahead before a back on its way has landed.
-    return isAtRest || act.does === "browserBack" ? ways : [...ways, world];
+    //? Nor has it anything ahead before a back on its way has landed, or behind while a guard thinks about the first page.
+    const mayBeAtEnd = act.does === "browserForward" || (this.#isGuarded && this.#worlds.some(({ at }) => !at));
+    return !isAtRest && mayBeAtEnd ? [...ways, world] : ways;
   }
 
   #become(worlds: World[]) {
@@ -409,10 +462,14 @@ export class WalkModel {
 
   /** Everything has come to rest on `stack`, bottom first: keeps the ways that lead there, and says when none does. */
   rest(stack: string[]): string | null {
+    if (this.#mayStay) this.#meetBacks();
+    const switched = (world: World) => this.#switchesNext.map((to) => withTop(world, to));
     const ends = this.#worlds
-      .flatMap((world) => this.#made(world))
-      .flatMap((world) => [world, ...this.#switchesNext.map((to) => withTop(world, to))])
-      .flatMap((world) => this.#endsOf(topOf(world)).map((address) => withTop(world, address)));
+      .flatMap((world) => {
+        const made = [world, ...switched(world)].flatMap((each) => this.#made(each));
+        return [...made, ...[...made, { ...world, open: null }].flatMap(switched)];
+      })
+      .flatMap((world) => this.#restsOf(world));
     const fits = ends.filter(
       ({ entries, at }) =>
         at === stack.length - 1 &&
@@ -425,6 +482,9 @@ export class WalkModel {
     this.#isTakenAway = false;
     this.#switchesNext = [];
     this.#left.clear();
+    this.#isBackLate = false;
+    this.#restedOn = pathOf(stack.at(-1) ?? "");
+    this.#mayStay = fits.some((world) => world.at > 0 && this.#isBackPage(world));
     if (fits.length) {
       this.#become(fits.map((world) => ({ ...world, entries: [...stack, ...world.entries.slice(world.at + 1)] })));
       return null;

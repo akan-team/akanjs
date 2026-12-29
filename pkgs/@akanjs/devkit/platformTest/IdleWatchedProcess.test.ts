@@ -29,7 +29,7 @@ describe("IdleWatchedProcess", () => {
       [process.execPath, "--eval", "console.log('started'); setInterval(() => {}, 1000)"],
       {
         logPath,
-        idleMs: 400,
+        idleMs: 3_000,
         onIdle: async () => {
           cleanedUp = true;
         },

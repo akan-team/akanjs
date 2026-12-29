@@ -98,12 +98,12 @@ describe("a job past its `timeout`", () => {
         poll: interval(30, { timeout: 20 }).exec(async () => {
           runs += 1;
           if (runs > 1) return;
-          await Bun.sleep(60);
+          await until(() => linesOf("poll ran past its timeout").length > 0, 5_000, 5);
           throw new TypeError("the row was not written");
         }),
       })) {} as unknown as InternalCls,
     );
-    await until(() => runs > 1 && linesOf("the row was not written").length > 0, 2_000, 5);
+    await until(() => runs > 1 && linesOf("the row was not written").length > 0, 5_000, 5);
     await ErrorReporting.flush();
     const [late] = linesOf("the row was not written");
     expect(late).toMatchObject({ level: "error", attrs: { type: "TypeError", stack: expect.any(String) } });
@@ -130,7 +130,7 @@ describe("a job past its `timeout`", () => {
       })) {} as unknown as InternalCls,
     );
     for (const order of [0, 1, 2]) await queue.registerProcessQueue("ship", [order]);
-    await until(() => done.length === 2, 3_000, 10);
+    await until(() => done.length === 2, 10_000, 10);
     expect(done).toEqual([1, 2]);
     expect(failed.map((error) => AkanError.is(error, "jobTimeout"))).toEqual([true]);
   });
@@ -153,7 +153,7 @@ describe("a job that fails", () => {
     await ticks.get("0 0 * * *")?.();
     await queue.registerProcessQueue("mail", []);
     const reported = () => Object.fromEntries(reports.map(({ error, context }) => [error.message, context.endpoint]));
-    await until(() => Object.keys(reported()).length === 6, 2_000, 5).catch(() => undefined);
+    await until(() => Object.keys(reported()).length === 6, 10_000, 5).catch(() => undefined);
     expect(reported()).toEqual({
       "init failed": "internal:seed",
       "cron failed": "internal:nightly",

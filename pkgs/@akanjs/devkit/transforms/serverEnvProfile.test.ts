@@ -276,7 +276,7 @@ describe("ServerEnvProfile.evaluate", () => {
     );
     const parent = Bun.spawn([process.execPath, asker], { cwd: import.meta.dir, stdout: "ignore", stderr: "ignore" });
     try {
-      for (let tries = 0; tries < 200 && !(await Bun.file(pidFile).exists()); tries++) await Bun.sleep(50);
+      for (let tries = 0; tries < 200 && !Bun.file(pidFile).size; tries++) await Bun.sleep(50);
       const child = Number(await Bun.file(pidFile).text());
       expect(alive(child)).toBe(true);
       parent.kill("SIGKILL");

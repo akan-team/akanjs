@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import path from "node:path";
 import { AgentAssets } from "../guideline/agentAssets";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { ErrorCodeReference } from "./errorCodeReference";
 import { type ErrorCodeRow, ErrorCodeScan } from "./errorCodeScan";
+
+setDefaultTimeout(60_000);
 
 const akanjsDir = path.resolve(import.meta.dir, "../../../akanjs");
 const target = ErrorCodeReference.target();

@@ -23,7 +23,7 @@ const claimsOf = (token: string | null) => {
 };
 
 export const answers = {
-  delayMs: 0,
+  gate: null as Promise<void> | null,
   runs: 0,
   left: 0,
   argument: { delayMs: 0, running: 0, most: 0, failures: 0, gate: null as Promise<void> | null },
@@ -81,7 +81,7 @@ class CallerSlice extends slice(
       .live()
       .exec(async function (_shelf, caller) {
         answers.runs += 1;
-        await Bun.sleep(answers.delayMs);
+        await answers.gate;
         return rowsOf(this, caller?.name ?? "nobody");
       }),
     ofEverybody: init({ guards: [Public] })
@@ -110,7 +110,7 @@ class CallerSlice extends slice(
       .exec(async function (caller) {
         const team = answers.teamOf.get(caller?.name ?? "") ?? "none";
         answers.runs += 1;
-        await Bun.sleep(answers.delayMs);
+        await answers.gate;
         return rowsOf(this, team);
       }),
     ofVisit: init({ guards: [Public] })

@@ -118,7 +118,7 @@ describe.skipIf(!SqliteSteps.isAvailable)("random filters with an empty field (s
       expect(wrong).toEqual([]);
       expect(shorter).toBeGreaterThan(5);
     },
-    30_000,
+    90_000,
   );
 
   test("costs what it did where the index of the field tells most rows apart by their time", async () => {

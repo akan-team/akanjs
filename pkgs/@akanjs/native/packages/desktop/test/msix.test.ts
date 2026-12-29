@@ -46,7 +46,7 @@ process.exit(${`(await Bun.file(${JSON.stringify(marker)}).exists()) ? 3 : 0`});
     );
     const exiting = Bun.spawn([process.execPath, script], { stdout: "inherit", stderr: "inherit" });
     expect(await exiting.exited).toBe(0);
-    for (let waited = 0; !existsSync(marker) && waited < 15_000; waited += 50) await Bun.sleep(50);
+    for (let waited = 0; !Bun.file(marker).size && waited < 15_000; waited += 50) await Bun.sleep(50);
     expect(readFileSync(marker, "utf8")).toBe("gone undefined\n");
   },
   30_000,

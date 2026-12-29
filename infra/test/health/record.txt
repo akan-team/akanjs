@@ -628,7 +628,6 @@ pkgs/akanjs/server/hosted/hostedApps.test.ts
 pkgs/akanjs/server/htmlResponseHeaders.fixture.tsx
   suppressions 2
 pkgs/akanjs/server/htmlResponseHeaders.test.ts
-  waits 1 -- held when the count came in
 pkgs/akanjs/server/jobAtStop.conformance.test.ts
   clocks 2 -- held when the count came in
 pkgs/akanjs/server/jobAtStop.process.test.ts
@@ -646,7 +645,6 @@ pkgs/akanjs/server/liveOrder.test.ts
 pkgs/akanjs/server/mcp/McpExecutionContext.ts
   casts 2
 pkgs/akanjs/server/mcp/McpSearch.test.ts
-  clocks 1 -- held when the count came in
 pkgs/akanjs/server/mcp/mcpAppViewRuntime.ts
 pkgs/akanjs/server/metrics/metricRegistry.ts
 pkgs/akanjs/server/metrics/statementMetrics.ts

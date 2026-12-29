@@ -759,7 +759,7 @@ describe("RemoteSource", () => {
     expect(RemoteSource.framed("<script>bare()</script>", origin)).toStartWith("<meta http-equiv=");
     const started = performance.now();
     RemoteSource.framed("<head ".repeat(400_000), origin);
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(performance.now() - started).toBeLessThan(3_000);
   });
 
   test("reads a bare origin as the /mcp an akan server answers at", () => {

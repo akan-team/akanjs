@@ -133,9 +133,13 @@ describe("RscWorker that answers no ping", () => {
   }, 20_000);
 
   test("is replaced when the caller of the page that loops has left", async () => {
-    const { pid, render, errors } = await start("1.2");
+    const { pid, render, errors, looping } = await start("1.2");
     const stuck = pid();
-    await render("/loop", AbortSignal.timeout(20)).catch(() => undefined);
+    const caller = new AbortController();
+    const left = render("/loop", caller.signal).catch(() => undefined);
+    await looping();
+    caller.abort();
+    await left;
 
     while (pid() === stuck) await Bun.sleep(20);
     expect((await render("/x")).type).toBe("not-found");

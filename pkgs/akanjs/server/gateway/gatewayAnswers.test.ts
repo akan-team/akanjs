@@ -34,7 +34,9 @@ describe("GatewayAnswers", () => {
     const plain = answers.noReplica(asking("*/*"), supervisor);
 
     expect([page.status, page.headers.get("retry-after")]).toEqual([503, "1"]);
-    expect(await page.text()).toContain("The server is busy");
+    const html = await page.text();
+    expect(html).toContain("The server is busy");
+    expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1" />');
     expect([api.status, api.headers.get("retry-after")]).toEqual([429, "1"]);
     expect(await api.json()).toEqual({
       error: "base.error.tooManyRequests",

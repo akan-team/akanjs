@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, mock, test } from "bun:test";
 import { installMockHost } from "@akanjs/native/core/testing";
 import { Int, resetEnvCache, SLICE_META, STATE_DERIVED_META } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
 import type { SerializedSignal } from "akanjs/signal";
+import { pass } from "../test/fakeClock.fixture";
+import { until } from "../test/until";
 import { type DraftRecord, DraftStore } from "./draftStore";
+import { PageLeave } from "./pageLeave";
 import { store } from "./store";
 import { MemoryStorage, setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
@@ -235,21 +238,25 @@ describe("form draft lifecycle", () => {
   test("writes a pending draft when the native shell goes to the background", async () => {
     const host = installMockHost({ platform: "ios", plugins: { "app-state": { events: ["change"] } } });
     try {
+      // The app state is listened to through a dynamic import, which can take longer than a draft is held back.
+      PageLeave.on(() => undefined);
+      await until(() => host.subscriptions("app-state", "change") > 0);
       const instance = makeInstance();
       instance.do.newDraftNote({}, { draftScope: "new:scope-bg" });
       await settle();
+      jest.useFakeTimers();
       instance.do.setTitleOnDraftNote("typed before the app left");
-      // The store subscribes to the app state through a dynamic import, which can land after a couple of ticks.
-      for (let tick = 0; tick < 200 && !host.subscriptions("app-state", "change"); tick += 1) await settle();
+      await pass(0);
       expect(draftCount()).toBe(0);
 
       host.emit("app-state", "change", { state: "inactive" });
-      await settle();
+      await pass(0);
       expect(draftCount()).toBe(0);
       host.emit("app-state", "change", { state: "background" });
-      await settle();
+      await pass(0);
       expect(draftCount()).toBe(1);
     } finally {
+      jest.useRealTimers();
       host.uninstall();
     }
   });

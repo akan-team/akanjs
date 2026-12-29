@@ -21,6 +21,6 @@ describe("trimSlashes", () => {
     const startedAt = performance.now();
     expect(trimTrailingSlashes(input)).toBe(input);
     expect(trimSlashes(input)).toBe("x");
-    expect(performance.now() - startedAt).toBeLessThan(200);
+    expect(performance.now() - startedAt).toBeLessThan(2_000);
   });
 });

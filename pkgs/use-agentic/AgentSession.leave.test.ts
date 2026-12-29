@@ -6,10 +6,7 @@ import type { AgentRunner, ChatMessage, RunnerEvent } from "./types";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const saying = (...words: string[]): AgentRunner => ({
   async *run(): AsyncGenerator<RunnerEvent> {
-    for (const [idx, delta] of words.entries()) {
-      if (idx) await sleep(40);
-      yield { type: "text", delta };
-    }
+    for (const delta of words) yield { type: "text", delta };
     yield { type: "done", stop: "end" };
   },
 });
@@ -50,13 +47,23 @@ describe("AgentSession when the page is left", () => {
 
   test("leaving in the middle of an answer keeps what had arrived", async () => {
     const { history, texts } = memory();
-    const session = sessionOf(saying("one ", "two ", "three ", "four"), history);
+    const hasLeft = Promise.withResolvers<void>();
+    const runner: AgentRunner = {
+      async *run(): AsyncGenerator<RunnerEvent> {
+        for (const delta of ["one ", "two ", "three "]) yield { type: "text", delta };
+        await hasLeft.promise;
+        yield { type: "text", delta: "four" };
+        yield { type: "done", stop: "end" };
+      },
+    };
+    const session = sessionOf(runner, history);
     const turn = session.send("question");
-    await sleep(100);
+    while (session.messages.at(-1)?.text !== "one two three ") await sleep(0);
     expect(texts()).toEqual([]);
     window.dispatchEvent(new Event("pagehide"));
     await Promise.resolve();
     expect(texts()).toEqual(["question", "one two three "]);
+    hasLeft.resolve();
     await turn;
   });
 

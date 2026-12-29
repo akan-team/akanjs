@@ -263,33 +263,37 @@ const describeDriver = (kind: SqlDriverKind) => {
       }
     });
 
-    test.if(kind === "sqlite")("outwaits a process that holds the file for longer than a request waits", async () => {
-      await driver.close();
-      driver = await ConformanceEnv.openSqlDriver(kind, { sqlite: { busyTimeoutMs: 200 } });
-      const first = await start(byHeadline);
-      const long = Array.from({ length: 20_000 }, (_, idx) => `word${idx}`).join(" ");
-      for (let idx = 0; idx < 30; idx += 1) await first.make(`Quarterly ${long}`, "none");
-      const index = driver.database.getSearchIndex();
-      const { constant, database } = byHeadline;
-      await index?.suspend(database);
-      await driver.database.getConnection().execute(`DELETE FROM "search_doc"`);
+    test.if(kind === "sqlite")(
+      "outwaits a process that holds the file for longer than a request waits",
+      async () => {
+        await driver.close();
+        driver = await ConformanceEnv.openSqlDriver(kind, { sqlite: { busyTimeoutMs: 200 } });
+        const first = await start(byHeadline);
+        const long = Array.from({ length: 20_000 }, (_, idx) => `word${idx}`).join(" ");
+        for (let idx = 0; idx < 30; idx += 1) await first.make(`Quarterly ${long}`, "none");
+        const index = driver.database.getSearchIndex();
+        const { constant, database } = byHeadline;
+        await index?.suspend(database);
+        await driver.database.getConnection().execute(`DELETE FROM "search_doc"`);
 
-      const { filePath } = (driver.database as unknown as { config: { filePath: string } }).config;
-      const other = new Database(filePath);
-      try {
-        const written = index?.resume(constant, database);
-        while (!other.query(`SELECT 1 FROM "_akan_meta" WHERE "key" = 'search:lock:releaseConf'`).get())
-          await Bun.sleep(1);
-        other.run("PRAGMA busy_timeout = 1000");
-        other.run("BEGIN IMMEDIATE");
-        await Bun.sleep(1000);
-        expect(await driver.database.getMeta("search:ref:releaseConf")).toBe("");
-        other.run("COMMIT");
-        expect(await written).toBe(true);
-      } finally {
-        other.close();
-      }
-    });
+        const { filePath } = (driver.database as unknown as { config: { filePath: string } }).config;
+        const other = new Database(filePath);
+        try {
+          const written = index?.resume(constant, database);
+          while (!other.query(`SELECT 1 FROM "_akan_meta" WHERE "key" = 'search:lock:releaseConf'`).get())
+            await Bun.sleep(1);
+          other.run("PRAGMA busy_timeout = 1000");
+          other.run("BEGIN IMMEDIATE");
+          await Bun.sleep(1000);
+          expect(await driver.database.getMeta("search:ref:releaseConf")).toBe("");
+          other.run("COMMIT");
+          expect(await written).toBe(true);
+        } finally {
+          other.close();
+        }
+      },
+      60_000,
+    );
 
     test("holds what was written while a release searched no field of the model", async () => {
       const first = await start(byHeadline);

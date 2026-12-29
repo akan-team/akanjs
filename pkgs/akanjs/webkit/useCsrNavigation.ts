@@ -12,7 +12,7 @@ import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
-import { dropWaiting, pressedBefore, queueMove } from "./csrWaiting";
+import { dropWaiting, markWaiting, pressedBefore, queueMove } from "./csrWaiting";
 import { NativeNavigation } from "./nativeNavigation";
 import type { CsrKeyboard } from "./useCsrKeyboard";
 import { prepareForFrameTransition } from "./useFrameRuntime";
@@ -133,7 +133,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
   }, [cancelPendingNavigation]);
   /** Drops what is on its way for a press made after it. */
   const yieldToPress = () => {
-    const isLater = VisitorMove.isLater(VisitorMove.press, PendingNavigation.entry());
+    const isLater = VisitorMove.isLater(VisitorMove.press, PendingNavigation.entry() ?? waitingNavigation.current);
     if (isLater && dropMoves()) NativeNavigation.turnedBack();
     return isLater;
   };
@@ -161,7 +161,11 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       const { press } = VisitorMove;
       const isQueued = slides && navigationLocked.current;
       const pressed = isQueued ? pressedBefore(refs) : null;
-      if (pressed) return CsrMoves.of(pressed);
+      if (pressed) {
+        //? A page shown since has ended the mark of the press. With none, that page would redirect again and again.
+        if (!CsrPendingNavigation.target()) markWaiting(pressed, fromLocation, getLocation(pressed.href));
+        return CsrMoves.of(pressed);
+      }
       if (!isQueued && (press || !waitingNavigation.current?.press)) dropWaiting(refs);
       //? A page the stack holds shows what it last drew. While another page slides in, the move is made at once as
       //? well: that slide's end clears the pending page, so one drawn ahead would be dropped and drawn again.

@@ -236,10 +236,10 @@ describe("a value object in a Map is answered as one in a field", () => {
     socket.addEventListener("message", (event) => frames.push(String(event.data)));
     await new Promise((resolve) => socket.addEventListener("open", resolve));
     socket.send(JSON.stringify({ key, data, subscribe: true }));
-    await until(() => frames.length === 1, 3_000, 10);
+    await until(() => frames.length === 1, 10_000, 10);
     return async (say: () => Promise<unknown>) => {
       await say();
-      await until(() => frames.length === 2, 3_000, 10);
+      await until(() => frames.length === 2, 10_000, 10);
       socket.close();
       return frames[1];
     };

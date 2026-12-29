@@ -43,5 +43,6 @@ describe("OAuthErrors", () => {
     const html = await res.text();
     expect(html).not.toContain("<img");
     expect(html).toContain("&#60;img");
+    expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1" />');
   });
 });

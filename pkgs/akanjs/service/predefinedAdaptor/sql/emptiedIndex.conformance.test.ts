@@ -186,5 +186,6 @@ describe("an index with a condition that emptied since it was counted (sqlite)",
       expect(wrong).toEqual([]);
       expect(shorter).toBeGreaterThan(3);
     },
+    120_000,
   );
 });

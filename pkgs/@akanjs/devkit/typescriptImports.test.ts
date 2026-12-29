@@ -62,14 +62,14 @@ describe("the typescript package", () => {
   test("is imported, as a value or as a type, by one module of each package that needs it", async () => {
     const importers = (await sources()).filter(({ source }) => importsPackage(source)).map(({ file }) => file);
     expect(importers.sort()).toEqual(doors);
-  });
+  }, 60_000);
 
   test("is asked to parse, walk, print or build a program through that module's functions alone", async () => {
     const found = (await sources())
       .filter(({ file, source }) => !doors.includes(file) && importsDoor(source))
       .flatMap(({ file, source }) => operationsIn(source).map((use) => `${file}: ${use}`));
     expect(found).toEqual([]);
-  });
+  }, 60_000);
 
   test("the checks catch every way of importing it, and an operation taken from `ts`", () => {
     expect(importsPackage('import ts from "typescript";')).toBe(true);

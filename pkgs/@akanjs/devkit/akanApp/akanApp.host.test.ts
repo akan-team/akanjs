@@ -293,7 +293,7 @@ describe("the builder's answers and a returning builder", () => {
         kind: "unavailable",
       } as BuilderMessage);
       toHost({ type: "build-graph-res", id: live.id, ok: false, error: "live", kind: "unavailable" } as BuilderMessage);
-      await until(() => Bun.file(repliesPath).exists());
+      await until(() => Bun.file(repliesPath).size > 0);
       expect(await Bun.file(repliesPath).text()).toBe("1:live\n");
     } finally {
       await host.stop();

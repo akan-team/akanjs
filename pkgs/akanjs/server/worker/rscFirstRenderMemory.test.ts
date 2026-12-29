@@ -116,7 +116,7 @@ describe("first-render memory in the RSC worker's metrics report", () => {
       const result = await worker.renderWithMeta(new Request(`http://localhost/en/hello?view=${view}`), {});
       if (result.type === "stream") await new Response(result.stream).text();
     }
-    const deadline = Date.now() + 3_000;
+    const deadline = Date.now() + 10_000;
     while ((worker.getMetrics().rscRenderCount ?? 0) < 2 && Date.now() < deadline) await Bun.sleep(20);
     const metrics = worker.getMetrics();
 

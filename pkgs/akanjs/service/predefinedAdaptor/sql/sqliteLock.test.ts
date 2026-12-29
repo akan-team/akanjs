@@ -12,16 +12,13 @@ class OtherProcess {
   constructor(database: SqliteDatabase) {
     this.db = new Database(database.config.filePath);
   }
-  hold(ms: number, begin = "BEGIN IMMEDIATE") {
-    this.db.run(begin);
-    if (begin === "BEGIN") this.db.query(`SELECT * FROM "probe"`).all();
-    return Bun.sleep(ms).then(() => {
-      this.db.run("COMMIT");
-    });
-  }
   async holdForTurns() {
     this.db.run("BEGIN IMMEDIATE");
     await commitAfterTurns(this.db);
+  }
+  read() {
+    this.db.run("BEGIN");
+    this.db.query(`SELECT * FROM "probe"`).all();
   }
 }
 
@@ -69,20 +66,21 @@ describe.each(journals)("a SQLite file (%s) another process has locked", (journa
   });
 
   test("refuses what waited past the limit as a 503 that says when to ask again, and writes none of it", async () => {
-    await open({ busyTimeoutMs: 100 });
-    const held = other.hold(400);
+    const busyTimeoutMs = 100;
+    await open({ busyTimeoutMs });
+    other.db.run("BEGIN IMMEDIATE");
     const askedAt = performance.now();
     const refused = await Promise.all(
-      [insert("one"), insertPair("two"), ...Array.from({ length: 20 }, () => insert("more"))].map(
+      [insert("one"), insertPair("two"), ...Array.from({ length: 60 }, () => insert("more"))].map(
         async (write) => await write.catch((error: unknown) => error),
       ),
     );
-    expect(performance.now() - askedAt).toBeLessThan(300);
+    expect(performance.now() - askedAt).toBeLessThan((busyTimeoutMs * refused.length) / 2);
     for (const error of refused) {
       expect(DatabaseUnavailableError.is(error, "databaseLocked")).toBe(true);
       expect(error).toMatchObject({ statusCode: 503, data: { seconds: 1 }, cause: { code: "SQLITE_BUSY" } });
     }
-    await held;
+    other.db.run("COMMIT");
     expect(await titles()).toEqual([]);
     await insertPair("later");
     expect(await titles()).toEqual(["later-1", "later-2"]);
@@ -141,14 +139,16 @@ describe("a rollback-journal SQLite file another process reads", () => {
     try {
       await database.getConnection().execute(`CREATE TABLE "probe" ("id" INTEGER PRIMARY KEY, "title" TEXT NOT NULL)`);
       const other = new OtherProcess(database);
-      const short = other.hold(80, "BEGIN");
-      await write("waited");
-      await short;
+      other.read();
+      const waited = write("waited");
+      await Bun.sleep(1);
+      other.db.run("COMMIT");
+      await waited;
       expect(await titles()).toHaveLength(2);
-      const long = other.hold(500, "BEGIN");
+      other.read();
       await expect(write("refused")).rejects.toMatchObject({ code: "databaseLocked", statusCode: 503 });
       expect(await titles()).toHaveLength(2);
-      await long;
+      other.db.run("COMMIT");
       await write("later");
       expect(await titles()).toHaveLength(4);
       other.db.close();

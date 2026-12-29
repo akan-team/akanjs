@@ -215,7 +215,8 @@ const ask = async (pathname: string) => {
   return { status: response.status, id: response.headers.get("x-request-id") ?? "", body: await response.text() };
 };
 
-const until = async <T>(read: () => T | undefined, ms = 3_000): Promise<T | undefined> => {
+//? Under the 5 s that spans wait by default, or an ignored OTEL_BSP_SCHEDULE_DELAY would pass.
+const until = async <T>(read: () => T | undefined, ms = 4_500): Promise<T | undefined> => {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();

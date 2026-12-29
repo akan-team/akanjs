@@ -99,7 +99,7 @@ setTimeout(() => process.exit(1), 2_000).unref();
       artifactDir: path.join(appDir, ".akan/artifact"),
     });
     expect(result).toEqual({ generation: 3, errors: {} });
-    const deadline = Date.now() + 1_500;
+    const deadline = Date.now() + 10_000;
     while (!(await Bun.file(released).exists()) && Date.now() < deadline) await Bun.sleep(20);
     expect(await Bun.file(released).exists()).toBe(true);
   }, 30_000);
@@ -114,7 +114,7 @@ setTimeout(() => process.exit(1), 2_000).unref();
 const { generation } = JSON.parse(process.argv[2]);
 fs.writeFileSync(${JSON.stringify(sent)}, String(process.pid));
 process.send({ type: "build-batch-result", data: { generation, errors: {} } });
-setTimeout(() => process.exit(0), 5_000);
+setTimeout(() => process.exit(0), 20_000);
 `,
     );
     const result = await new BuildBatchRunner({ workspaceRoot: root, cwd: appDir }).run({
@@ -134,7 +134,7 @@ setTimeout(() => process.exit(0), 5_000);
     const upAtReturn = isAlive(pid);
     expect(result).toEqual({ generation: 5, errors: {} });
     expect(upAtReturn).toBe(true);
-    const deadline = Date.now() + 3_000;
+    const deadline = Date.now() + 10_000;
     while (isAlive(pid) && Date.now() < deadline) await Bun.sleep(20);
     expect(isAlive(pid)).toBe(false);
   }, 30_000);

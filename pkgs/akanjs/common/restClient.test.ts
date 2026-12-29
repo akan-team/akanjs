@@ -105,9 +105,9 @@ describe("RestClient", () => {
       },
     });
     try {
-      const nameOf = async (run: (signal: AbortSignal) => Promise<unknown>) => {
+      const nameOf = async (run: (signal: AbortSignal) => Promise<unknown>, abortsInMs = 40) => {
         const caller = new AbortController();
-        setTimeout(() => caller.abort(), 40);
+        setTimeout(() => caller.abort(), abortsInMs).unref();
         const started = performance.now();
         const error = await run(caller.signal).catch((reason: unknown) => reason);
         expect(performance.now() - started).toBeLessThan(1_500);
@@ -119,7 +119,7 @@ describe("RestClient", () => {
       expect(await nameOf((signal) => client.get("/slow", { signal }))).toBe("AbortError");
       expect(await nameOf((signal) => limited.post("/slow", { a: 1 }, { signal }))).toBe("AbortError");
       expect(await nameOf((signal) => limited.get("/slow-body", { signal }))).toBe("AbortError");
-      expect(await nameOf((signal) => hasty.get("/slow", { signal }))).toBe("TimeoutError");
+      expect(await nameOf((signal) => hasty.get("/slow", { signal }), 60_000)).toBe("TimeoutError");
       expect(await limited.get("/quick", { signal: new AbortController().signal })).toEqual({ ok: true });
     } finally {
       await server.stop(true);

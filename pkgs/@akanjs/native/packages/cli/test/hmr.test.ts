@@ -487,7 +487,7 @@ describe("dev gateway with Bun's dev server", () => {
       if (process.platform !== "win32") {
         const script = join(app, ".akan", "native", "dev", "server.ts");
         const left = () => Bun.spawnSync(["pgrep", "-f", script]).stdout.toString().trim();
-        for (let i = 0; i < 100 && left(); i++) await Bun.sleep(20);
+        for (let i = 0; i < 500 && left(); i++) await Bun.sleep(20);
         expect(left()).toBe("");
       }
     } finally {

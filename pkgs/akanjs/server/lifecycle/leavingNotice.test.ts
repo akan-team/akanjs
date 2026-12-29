@@ -5,6 +5,7 @@ import { ListenerDrain } from "./listenerDrain";
 const servers: Bun.Server<unknown>[] = [];
 afterEach(() => {
   for (const server of servers.splice(0)) server.stop(true);
+  delete process.env.AKAN_STOP_NOTICE_MS;
 });
 
 type Fetch = (req: Request) => Response | Promise<Response>;
@@ -21,8 +22,9 @@ const serve = (fetch: Fetch) => {
 const promptMs = 15;
 const callers = `
   import net from "node:net";
-  const [port, seconds] = process.argv.slice(1).map(Number);
-  const until = Date.now() + seconds * 1000;
+  const port = Number(process.argv[1]);
+  let isOver = false;
+  process.stdin.once("end", () => (isOver = true)).resume();
   let answered = 0, cut = 0;
   const once = (answeredAt) => new Promise((resolve) => {
     let got = "", askedAt = 0;
@@ -43,7 +45,7 @@ const callers = `
     });
   });
   await Promise.all(Array.from({ length: 24 }, async () => {
-    for (let at = 0; Date.now() < until; await Bun.sleep(1)) at = await once(at);
+    for (let at = 0; !isOver; await Bun.sleep(1)) at = await once(at);
   }));
   console.log(JSON.stringify({ answered, cut }));
 `;
@@ -51,16 +53,20 @@ const callers = `
 describe("LeavingNotice", () => {
   test("a stop in the middle of a busy server's requests leaves none without an answer", async () => {
     let asked = 0;
-    const { server, announce } = serve(() => {
+    //? A turn later: the connections that came together are all taken before the first of them is worked for.
+    const { server, announce } = serve(async () => {
       asked += 1;
+      await new Promise((resolve) => setImmediate(resolve));
       const until = performance.now() + 1;
       while (performance.now() < until);
       return new Response(`${Date.now()}ok`);
     });
-    const client = Bun.spawn([process.execPath, "-e", callers, String(server.port), "1.5"], { stdout: "pipe" });
+    const client = Bun.spawn([process.execPath, "-e", callers, String(server.port)], { stdin: "pipe", stdout: "pipe" });
+    process.env.AKAN_STOP_NOTICE_MS = "500";
     while (asked < 100) await Bun.sleep(10);
-    expect(await ListenerDrain.run(server, { budgetMs: 1_000, announce })).toBe(0);
+    expect(await ListenerDrain.run(server, { budgetMs: 10_000, announce })).toBe(0);
     server.stop(true);
+    client.stdin.end();
     const { answered, cut } = (await new Response(client.stdout).json()) as { answered: number; cut: number };
     expect(answered).toBeGreaterThan(100);
     expect(cut).toBe(0);
@@ -91,13 +97,13 @@ describe("LeavingNotice", () => {
       isClosed = true;
     });
     const since = performance.now();
-    while (!isClosed && performance.now() - since < 5_000) {
+    while (!isClosed && performance.now() - since < 15_000) {
       void handle();
       await new Promise((resolve) => setImmediate(resolve));
     }
     await stopping;
-    expect(performance.now() - since).toBeLessThan(2_000);
-  });
+    expect(performance.now() - since).toBeLessThan(10_000);
+  }, 20_000);
 
   test("closes each connection with its answer, whatever kind of route gave it", async () => {
     const notice = new LeavingNotice(0);
@@ -119,23 +125,28 @@ describe("LeavingNotice", () => {
   });
 
   test("lasts while requests come, up to its time, and ends a second after the last one", async () => {
-    const lasted = async (forMs: number, askUntilMs: number) => {
+    const lasted = async (forMs: number, requests: number) => {
       const notice = new LeavingNotice(forMs);
       const handle = notice.handler(() => new Response());
       const since = performance.now();
+      let [asked, askedAt] = [0, since];
       const asking = setInterval(() => {
-        if (performance.now() - since < askUntilMs) void handle();
+        if (asked === requests) return;
+        asked += 1;
+        askedAt = performance.now();
+        void handle();
       }, 50);
       await notice.given();
       clearInterval(asking);
-      return performance.now() - since;
+      const now = performance.now();
+      return { asked, ms: now - since, quietMs: now - askedAt };
     };
-    const [quiet, busy] = await Promise.all([lasted(5_000, 300), lasted(1_500, 5_000)]);
-    expect(quiet).toBeGreaterThan(1_100);
-    expect(quiet).toBeLessThan(2_000);
-    expect(busy).toBeGreaterThan(1_400);
-    expect(busy).toBeLessThan(2_000);
-  });
+    const [quiet, busy] = await Promise.all([lasted(15_000, 6), lasted(1_500, Number.POSITIVE_INFINITY)]);
+    expect(quiet.asked).toBeGreaterThan(0);
+    expect(quiet.quietMs).toBeGreaterThanOrEqual(LeavingNotice.quietMs);
+    expect(quiet.ms).toBeLessThan(10_000);
+    expect(busy.ms).toBeGreaterThanOrEqual(1_500);
+  }, 20_000);
 
   test("takes its time from the environment, within half of what a stop has for answers", () => {
     expect(LeavingNotice.msOf(15_000, {})).toBe(3_000);

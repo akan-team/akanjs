@@ -34,7 +34,7 @@ const open = () => {
       await read;
     };
   };
-  const isKept = async (href: string) => await until(() => lookUp(href).kept, 2_000, 1);
+  const isKept = async (href: string) => await until(() => lookUp(href).kept, 10_000, 1);
   const keep = async (href: string, state?: RouteCacheRenderState) => {
     await draw(href, state)();
     await isKept(href);

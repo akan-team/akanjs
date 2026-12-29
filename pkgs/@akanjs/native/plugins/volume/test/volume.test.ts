@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { until } from "../../../../../akanjs/test/until.ts";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { fakeHost } from "../../menu/test/fake-host.ts";
 import manifest from "../native-plugin.json";
@@ -116,11 +117,10 @@ describe("volume plugin", () => {
       },
     );
     const stop = subscribe(() => {});
-    started[0]?.end();
-    await Bun.sleep(10);
-    started[1]?.end();
-    await Bun.sleep(10);
-    expect(started).toHaveLength(3);
+    for (let ended = 0; ended < 2; ended++) {
+      started[ended]?.end();
+      await until(() => started.length === ended + 2);
+    }
     expect(delays).toEqual([1000, 2000]);
     stop();
     expect(started[2]?.stopped).toBe(true);

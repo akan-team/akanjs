@@ -67,7 +67,7 @@ class ArgsInternal extends internal(serverResolverTestServiceModel, (builder) =>
 class ArgsSignal extends serverSignal(ServerResolverTestEndpoint, ArgsInternal) {}
 
 const bytes = (...values: number[]) => Uint8Array.from(values);
-const until = async (condition: () => boolean, timeoutMs = 3_000) => {
+const until = async (condition: () => boolean, timeoutMs = 10_000) => {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs}ms`);

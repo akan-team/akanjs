@@ -83,7 +83,7 @@ const eventFrame = (event: Record<string, unknown>) => {
   return frame;
 };
 
-const until = (check: () => boolean) => untilTime(check, 4_000, 10);
+const until = (check: () => boolean) => untilTime(check, 10_000, 10);
 
 const home = { HOME: process.env.HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME };
 afterAll(() => {

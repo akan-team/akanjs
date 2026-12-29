@@ -4,11 +4,14 @@ import { act, type ReactNode, Suspense, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
+import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import { AkanPressLoading } from "./rscPressLoading";
+
+useFakeClock();
 
 const pattern = "/:lang/chat/:channelId";
 const from = "http://localhost/en/chat/a";
-const tick = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
+const tick = (ms: number) => act(async () => void (await pass(ms)));
 
 const Counter = () => {
   const [count, setCount] = useState(0);

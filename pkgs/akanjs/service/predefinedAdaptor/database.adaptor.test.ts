@@ -147,7 +147,7 @@ describe.each(storages)("SqliteDatabase isolation on %s", (_, options) => {
     });
     expect(read).toEqual([["committed"], ["committed"]]);
     expect(await titles()).toEqual(["committed", "uncommitted"]);
-  }, 2000);
+  });
 
   test("two requests sharing one memoized read both finish when one awaits it inside a transaction", async () => {
     await open();
@@ -165,7 +165,7 @@ describe.each(storages)("SqliteDatabase isolation on %s", (_, options) => {
       return await shared();
     });
     expect(await Promise.all([plain, transacting])).toEqual([["committed"], ["committed"]]);
-  }, 2000);
+  });
 
   test("a transaction whose callback never settles holds up no read from another request", async () => {
     await open();
@@ -176,7 +176,7 @@ describe.each(storages)("SqliteDatabase isolation on %s", (_, options) => {
     expect(await database.getMeta("missing")).toBeUndefined();
     stuck.release();
     await stuck.done;
-  }, 2000);
+  });
 
   test("a write that waited out two transactions joins neither, and a read beside them sees neither", async () => {
     await open();

@@ -91,7 +91,7 @@ describe("SqliteStatistics", () => {
     db.run(`DELETE FROM "sqlite_stat1"`);
     await gather();
     expect(statOf("line_created")).toStartWith("1001 ");
-  });
+  }, 60_000);
 
   test("an index written by hand and a table without a rowid are told of too", async () => {
     fill(30_000);
@@ -228,7 +228,7 @@ describe("SqliteStatistics", () => {
       return look();
     });
     expect(seen).toEqual(["60000 1", "30000 1 counted=60000,1", "30000 1 counted=60000,1", "60000 1"]);
-  });
+  }, 60_000);
 
   test("the rows an earlier release told of are counted again, and those of this one are not", async () => {
     fill(5000);

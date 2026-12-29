@@ -168,7 +168,7 @@ describe("SignalDescriptors", () => {
       );
       const parent = Bun.spawn([process.execPath, build], { cwd: root, stdout: "ignore", stderr: "ignore" });
       try {
-        for (let tries = 0; tries < 200 && !(await Bun.file(pidFile).exists()); tries++) await Bun.sleep(50);
+        for (let tries = 0; tries < 200 && !Bun.file(pidFile).size; tries++) await Bun.sleep(50);
         const reader = Number(await Bun.file(pidFile).text());
         if (ending === "is killed") {
           expect(alive(reader)).toBe(true);

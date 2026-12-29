@@ -33,6 +33,7 @@ export class PushServer {
   readonly confirmed: string[] = [];
   readonly frames: Frame[] = [];
   readonly bearers: string[] = [];
+  readonly askedAt: number[] = [];
   readonly sockets = new Set<Bun.ServerWebSocket<Socket>>();
   /** Takes frames and answers none, like a peer that is gone without a word. */
   isSilent = false;
@@ -48,6 +49,7 @@ export class PushServer {
       fetch: (req, server) => {
         const bearer = req.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
         this.bearers.push(bearer);
+        this.askedAt.push(performance.now());
         return server.upgrade(req, { data: { bearer, isJoined: false } })
           ? undefined
           : new Response(null, { status: 400 });

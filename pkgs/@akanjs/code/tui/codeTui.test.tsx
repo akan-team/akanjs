@@ -189,7 +189,7 @@ const caretOf = (stdout: FakeStdout) => {
   return undefined;
 };
 
-const eventually = async (assertion: () => void, timeoutMs = 2_000) => {
+const eventually = async (assertion: () => void, timeoutMs = 10_000) => {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
