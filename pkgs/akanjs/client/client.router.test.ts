@@ -1979,6 +1979,93 @@ describe("router navigation guards", () => {
         }
       });
 
+      test("is made though the move before it throws, and settles `navigation()` where it throws itself", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        const { router, session } = await decidingRouter();
+        const made: string[] = [];
+        const move = (href: string) => {
+          made.push(href.replace("/en/admin", ""));
+          if (href.includes("nowhere")) throw new Error("no such page");
+        };
+        router.init({
+          type: "ssr",
+          side: "client",
+          lang: "en",
+          prefix: "admin",
+          router: { ...recordingRouter([]), push: move, replace: move },
+        });
+        const thinks = Promise.withResolvers<boolean>();
+        router.addNavigationGuard(({ to }) => (to === "/nowhere" ? thinks.promise : true));
+        const read: Promise<string>[] = [];
+        VisitorMove.make(() => {
+          for (const [kind, href] of [
+            ["push", "/nowhere"],
+            ["replace", "/nowhere?again"],
+            ["replace", "/other"],
+          ] as const) {
+            router[kind](href);
+            const moved = router.navigation();
+            read.push(
+              moved.then(
+                () => "made",
+                (error: Error) => error.message,
+              ),
+            );
+          }
+        });
+        thinks.resolve(true);
+        expect(await Promise.all(read)).toEqual(["no such page", "no such page", "made"]);
+        expect(made).toEqual(["/nowhere", "/nowhere?again", "/other"]);
+        await session.settle();
+      });
+
+      test("gives way to an address the page wrote meanwhile only where one of the two is let through", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        for (const allowed of ["/doc/1", "/other", "/orders"]) {
+          const { router, calls } = await decidingRouter();
+          const stop = router.addNavigationGuard(async ({ to }) => {
+            await settleMicrotasks();
+            return !!to?.startsWith(allowed);
+          });
+          VisitorMove.make(() => {
+            router.push("/orders");
+            router.replace("/other");
+          });
+          router.replace("/doc/1?tab=1", { shallow: true });
+          for (let turn = 0; turn < 10; turn++) await settleMicrotasks();
+          stop();
+          const [kind, href] = { "/orders": ["push", "/orders"], "/other": ["replace", "/other"] }[allowed] ?? [
+            "replace",
+            "/doc/1?tab=1",
+          ];
+          expect(calls.map((call) => (call as unknown[]).slice(0, 2))).toEqual([[kind, `/en/admin${href}`]]);
+        }
+      });
+
+      test("refused after a double press, leaves the first press's push as made", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        const { router, calls } = await decidingRouter();
+        router.addNavigationGuard(async ({ to }) => {
+          await settleMicrotasks();
+          return to !== "/other";
+        });
+        const read: Promise<string>[] = [];
+        for (let time = 0; time < 2; time++)
+          VisitorMove.make(() => {
+            router.push("/orders");
+            const moved = router.navigation();
+            read.push(
+              moved.then(
+                () => "made",
+                (error: Error) => error.name,
+              ),
+            );
+            router.replace("/other");
+          });
+        expect(await Promise.all(read)).toEqual(["made", "made"]);
+        expect(calls).toEqual([["push", "/en/admin/orders", undefined]]);
+      });
+
       test("lets `navigation()` follow a later press that takes its place", async () => {
         const { router, calls, answers } = await pressed();
         const moved = router.navigation().then(() => calls.length);

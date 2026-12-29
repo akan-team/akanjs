@@ -27,7 +27,7 @@ const writes: Record<string, (name: string) => string> = {
   "as it was pushed": (name) => `/${name}`,
 };
 
-for (const name of ["tag", "한글", "a b", "100%"])
+for (const name of ["tag", "한글", "a b", "100%", "50% 할인", "한글/"])
   for (const [spelling, address] of Object.entries(writes))
     test(`a page at /${name} that writes its address ${spelling} while a guard thinks loses no press`, async () => {
       history.open("/en/list");

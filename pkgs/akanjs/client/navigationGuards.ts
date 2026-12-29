@@ -54,12 +54,7 @@ export class NavigationGuards {
     return !!this.#asking && !this.#isNewestWrite;
   }
 
-  /** Whether what was asked about last is an address of the page on screen. */
-  get isNewestWrite() {
-    return this.#isNewestWrite;
-  }
-
-  /** Whether a guard still thinks about such an address. */
+  /** Whether a guard still thinks about an address of the page on screen. */
   get isWriteAsked() {
     return !!this.#asking && this.#isNewestWrite;
   }
@@ -96,14 +91,16 @@ export class NavigationGuards {
 
   /**
    * For an address a page writes by itself while a guard thinks about a move, whose place it does not take: `null` once
-   * that move is let through, and asked about where it is refused.
+   * that move is let through, and asked about where it is refused. `followed` settles once what the press of a refused
+   * move goes on to ask for is asked about.
    */
-  async decideBehind(navigation: NavigationAttempt): Promise<boolean | null> {
+  async decideBehind(navigation: NavigationAttempt, followed: () => Promise<unknown>): Promise<boolean | null> {
     this.#written = navigation;
     let decided: Promise<boolean | null> | null = null;
     while (decided !== this.#deciding) {
       decided = this.#deciding;
       if (await decided) return null;
+      await followed();
     }
     return this.#written === navigation ? this.decide(navigation, true) : null;
   }

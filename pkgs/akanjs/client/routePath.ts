@@ -16,13 +16,15 @@ export const splitHref = (href: string) => {
 export const joinHref = ({ path, search, hash }: { path: string; search: string; hash: string }) =>
   `${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
 
-const decodedPath = (path: string) => {
-  try {
-    return decodeURI(path);
-  } catch {
-    return path;
-  }
-};
+//? Each run of its own: a bare `%`, as in `/50% 할인`, is no escape, and stays as it is in both spellings.
+const decodedPath = (path: string) =>
+  path.replace(/\/+$/, "").replace(/(?:%[\da-f]{2})+/gi, (letters) => {
+    try {
+      return decodeURI(letters);
+    } catch {
+      return letters;
+    }
+  });
 /** Whether two paths are of the same page: the browser writes `/한글` percent-encoded, a push keeps it as it was given. */
 export const isSamePath = (a: string, b: string) => a === b || decodedPath(a) === decodedPath(b);
 

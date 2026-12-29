@@ -31,6 +31,9 @@ export class RouterMoves {
   /** The last move a guard was asked about, but for an address written behind it, and its press. */
   #asked: NavigationAttempt | null = null;
   #pressAsked: object | null = null;
+  #askedMade: Promise<void> = Promise.resolve();
+  /** Settles once that move is decided on and what its press goes on to ask for is asked about. */
+  #followed: Promise<unknown> = Promise.resolve();
   /** Each `replace` that press went on to ask for while a guard thinks about its first move. */
   #next: QueuedMove[] = [];
   //? A page's mount effects run before the root layout's, and the root layout is what initializes the client router.
@@ -115,21 +118,36 @@ export class RouterMoves {
       this.#pressAsked = press;
       for (const { drop } of this.#next.splice(0)) drop();
     }
-    const verdict = isBehind ? this.guards.decideBehind(navigation) : this.guards.decide(navigation, isWrite);
-    if (verdict === true && !undoing) return this.track(move());
-    const moved: Promise<void> = Promise.all([verdict, undoing]).then(([isAllowed]) => {
-      const made = isAllowed ? VisitorMove.as(press, move) : undefined;
+    const { guards } = this;
+    const verdict = isBehind
+      ? guards.decideBehind(navigation, () => this.#followed)
+      : guards.decide(navigation, isWrite);
+    if (verdict === true && !undoing) {
+      this.track(move());
+      if (!isBehind) this.#askedMade = this.#last;
+      return;
+    }
+    const decided = Promise.all([verdict, undoing]).then(([isAllowed]) => {
+      //? One that throws, as to a route no page is at, is over as well, and so gives way to what the press asks for next.
+      const made = isAllowed ? (async () => await VisitorMove.as(press, move))() : undefined;
       const next = this.#asked === navigation ? this.#next.splice(0) : [];
-      //? A back of the browser's takes the place of all of them; an address the page wrote meanwhile takes none.
-      const { guards } = this;
-      const isNext = guards.isNewest(navigation) || (isAllowed === false && guards.isNewestWrite);
+      //? A back of the browser's takes the place of all of them.
+      const isNext = guards.isNewest(navigation);
       if (next.length && isNext) this.track(made);
       for (const { ask, drop } of next) isNext ? ask() : drop();
+      return { isAllowed, made };
+    });
+    const moved: Promise<void> = decided.then(({ isAllowed, made }) => {
       if (isAllowed === false) throw new NavigationRefused(navigation);
       if (isAllowed) return made;
+      if (!isBehind && this.#asked !== navigation) return this.#askedMade;
       //? What took its place is the last move, or a back or forward of the browser's, which `navigation()` never holds.
       if (this.#last !== moved) return this.#last;
     });
+    if (!isBehind) {
+      this.#askedMade = moved;
+      this.#followed = decided;
+    }
     //? Behind a step of the browser's that `navigation()` does not hold, it is the last move.
     if (isBehind && isThinking) void moved.catch(() => undefined);
     else this.track(moved);
@@ -139,7 +157,11 @@ export class RouterMoves {
     const settled: Promise<void> = new Promise((resolve) => {
       const follow = () => resolve(this.#last === settled ? undefined : this.#last);
       const ask = () => {
-        move();
+        try {
+          move();
+        } catch (error) {
+          this.track(Promise.reject(error));
+        }
         follow();
       };
       this.#next.push({ ask, drop: () => queueMicrotask(follow) });

@@ -195,7 +195,9 @@ export class WalkModel {
       const further = this.#restsOf({ ...end, at: end.at - 1 }, path);
       //? Mounted once for all its entries, a kept page is not shown anew as one of them gives way to another.
       const isStillShown = !!this.#pages.get(path)?.cache && path === shown;
-      return this.#mayStay || isStillShown ? [end, ...further] : further;
+      //? Its own back gives up the move it still owed from under a link, as a back does any page on its way.
+      const isGivenUp = this.#owed.has(path);
+      return this.#mayStay || isStillShown || isGivenUp ? [end, ...further] : further;
     });
   }
 
