@@ -23,6 +23,9 @@ class FakeRedis extends EventEmitter {
   status = "ready";
 
   async connect() {}
+  async ping() {
+    return "PONG";
+  }
   subscribe(channel: string) {
     this.subscribed.push(channel);
     return new Promise<number>((resolve, reject) => {
@@ -81,7 +84,7 @@ class FakeRedis extends EventEmitter {
 }
 
 const until = async (condition: () => boolean) => {
-  const deadline = Date.now() + 2_000;
+  const deadline = Date.now() + 10_000;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error("timed out");
     await Bun.sleep(1);

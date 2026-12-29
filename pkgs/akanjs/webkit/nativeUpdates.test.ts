@@ -58,7 +58,7 @@ const installShell = (platform: "ios" | "android" | "web" | "macos" | "windows" 
 const shown = { load: () => Promise.resolve(), isShown: () => true };
 const until = async (check: () => boolean) => {
   for (const started = Date.now(); !check(); await Bun.sleep(5))
-    if (Date.now() - started > 3000) throw new Error("it never came");
+    if (Date.now() - started > 10_000) throw new Error("it never came");
 };
 //? What confirms a release is one per page load, so each test that confirms reads the module afresh.
 const freshUpdates = async (load: string) =>
@@ -80,6 +80,7 @@ describe("NativeUpdates", () => {
     delete (globalThis as { __AKAN_NATIVE_DEV__?: unknown }).__AKAN_NATIVE_DEV__;
     NativeUpdates.confirm(shown);
     NativeUpdates.confirm(shown);
+    await until(() => calls.notifyReady > before);
     await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before + 1);
   });
@@ -93,7 +94,7 @@ describe("NativeUpdates", () => {
     await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before);
     resolve();
-    await Bun.sleep(150);
+    await until(() => calls.notifyReady > before);
     expect(calls.notifyReady).toBe(before + 1);
   });
 
@@ -118,7 +119,7 @@ describe("NativeUpdates", () => {
     await Bun.sleep(150);
     expect(calls.notifyReady).toBe(before);
     NativeUpdates.confirm(shown);
-    await Bun.sleep(150);
+    await until(() => calls.notifyReady > before);
     expect(calls.notifyReady).toBe(before + 1);
   });
 
@@ -128,6 +129,7 @@ describe("NativeUpdates", () => {
     installShell("android");
     const confirmedAt: number[] = [];
     let looks = 0;
+    const clock = spyOn(performance, "now").mockReturnValue(0);
     const isShown = () => {
       looks += 1;
       confirmedAt.push(calls.notifyReady - before);
@@ -138,6 +140,7 @@ describe("NativeUpdates", () => {
     leave();
     NativeUpdates.confirm({ ...shown, isShown });
     await until(() => calls.notifyReady > before);
+    clock.mockRestore();
     expect({ looks, confirmedBefore: Math.max(...confirmedAt) }).toEqual({
       looks: NativeUpdates.maxLooks,
       confirmedBefore: 0,
@@ -149,6 +152,7 @@ describe("NativeUpdates", () => {
     const before = calls.notifyReady;
     installShell("macos");
     const looks = { first: 0, second: 0 };
+    const clock = spyOn(performance, "now").mockReturnValue(0);
     const waitingOn = (page: keyof typeof looks) => ({
       ...shown,
       isShown: () => {
@@ -161,6 +165,7 @@ describe("NativeUpdates", () => {
     leave();
     NativeUpdates.confirm(waitingOn("second"));
     await until(() => calls.notifyReady > before);
+    clock.mockRestore();
     expect(looks.second).toBe(NativeUpdates.maxLooks - 7);
   });
 

@@ -5,6 +5,7 @@ import { getDefaultInjectRegistry, LiveRoomLimitError } from "akanjs/service";
 import { SignalContext } from "akanjs/signal";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { RequestTrace } from "../../signal/requestTrace";
+import { until } from "../../test/until";
 import { AkanResponse, WebProxyRunner } from "../proxy";
 import type { HttpRoutes, WebsocketRoutes } from "../routeTypes";
 import type { ApiRouter as ApiRouterType } from "./apiRouter";
@@ -703,9 +704,10 @@ describe("ApiRouter websocket authentication", () => {
     const expiring = socket();
     const renewed = socket();
     const signedOut = socket();
-    await Promise.all([expiring, renewed, signedOut].map(({ ws }) => auth(ws, jwtExpiringIn(20))));
+    await Promise.all([expiring, renewed, signedOut].map(({ ws }) => auth(ws, jwtExpiringIn(500))));
     await auth(renewed.ws, jwtExpiringIn(60_000));
     await auth(signedOut.ws, null);
+    await until(() => expiring.closes.length > 0);
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(expiring.closes).toEqual([websocketCredentialContract.expiredCode]);

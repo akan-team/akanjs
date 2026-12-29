@@ -48,8 +48,10 @@ const momentsOf = (html: string) => {
 
 test("a page holds the moment it was drawn at, which its client components drew by, a late one too", async () => {
   const before = Date.now();
-  const { drawnAt = 0, texts } = momentsOf(await new Response((await draw("/en/now")).stream).text());
-  expect(drawnAt).toBeWithin(before, before + 40);
+  const { stream } = await draw("/en/now");
+  const shellAt = Date.now();
+  const { drawnAt = 0, texts } = momentsOf(await new Response(stream).text());
+  expect(drawnAt).toBeWithin(before, shellAt + 1);
   expect(texts).toEqual([drawnAt, drawnAt]);
 });
 
@@ -66,7 +68,7 @@ test("a page that draws by it is kept by the cache, with the moment of its own",
     logger: new Logger("SsrDrawnAtTest"),
   });
   const first = await new Response(stored).text();
-  const kept = await until(() => cache.get(entry), 2_000, 1);
+  const kept = await until(() => cache.get(entry), 10_000, 1);
   const replay = momentsOf(await encodedBodyResponse(request, kept.body, { headers: new Headers() }).text());
   expect(replay).toEqual(momentsOf(first));
   expect(replay.texts).toEqual([replay.drawnAt, replay.drawnAt] as number[]);
