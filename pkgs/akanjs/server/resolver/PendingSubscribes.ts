@@ -1,7 +1,10 @@
+import type { RoomLook } from "../../signal/signalContext";
+
 interface SocketSubscribes {
   arrived: number;
   running: number;
   rechecks: number;
+  rebuiltAt: number;
   leftAt: Map<string, number>;
 }
 
@@ -16,6 +19,7 @@ export class PendingSubscribes {
       arrived: 0,
       running: 0,
       rechecks: 0,
+      rebuiltAt: 0,
       leftAt: new Map<string, number>(),
     };
     this.#bySocket.set(ws, pending);
@@ -38,9 +42,15 @@ export class PendingSubscribes {
   }
 
   /** A recheck reads the rooms held; a subscribe still running passed its guards on what the recheck found changed. */
-  recheck(ws: Bun.ServerWebSocket<unknown>) {
+  recheck(ws: Bun.ServerWebSocket<unknown>, { rebuild = false }: RoomLook = {}) {
     const pending = this.#bySocket.get(ws);
-    if (pending) pending.rechecks += 1;
+    if (!pending) return;
+    pending.rechecks += 1;
+    if (rebuild) pending.rebuiltAt = pending.rechecks;
+  }
+
+  isRebuiltAfter(ws: Bun.ServerWebSocket<unknown>, rechecks: number) {
+    return (this.#bySocket.get(ws)?.rebuiltAt ?? 0) > rechecks;
   }
 
   rechecksOf(ws: Bun.ServerWebSocket<unknown>) {

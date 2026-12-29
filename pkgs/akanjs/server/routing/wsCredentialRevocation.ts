@@ -1,12 +1,14 @@
 import { decodeJwtPayload, isRecord, Logger, websocketAuthContract, websocketCredentialContract } from "akanjs/common";
 import type { WebsocketAdaptor, WsCredentialClaims } from "akanjs/service";
+import type { RoomLook } from "../../signal/signalContext";
 import { AppWsData } from "./appWsData";
 
 /** Authorizes the rooms of a socket again and answers the ones it lost. */
-export type WsRoomRecheck = (option?: { failOpen?: boolean }) => Promise<string[]>;
+export type WsRoomRecheck = (option?: RoomLook) => Promise<string[]>;
 
 export class WsCredentialRevocation {
   static readonly #logger = new Logger("WsCredentialRevocation");
+  static readonly #socketsAtOnce = 64;
   static readonly #sockets = new Map<Bun.ServerWebSocket<unknown>, WsRoomRecheck | undefined>();
   static #websocket: WebsocketAdaptor | null = null;
 
@@ -39,9 +41,10 @@ export class WsCredentialRevocation {
   }
 
   /**
-   * Runs the guards of every joined room again, on every server of the app, for each socket whose credential carries
-   * one of the values under one of the claims, and drops the rooms now refused; the sockets stay open. Call it after
-   * the write that takes a right away, such as leaving a team. A dotted claim reads a nested one: `"self.id"`.
+   * Runs the guards of every joined room again, and the query of a live one, on every server of the app, for each
+   * socket whose credential carries one of the values under one of the claims. A room now refused is dropped, and a
+   * live one whose query is another by now is joined anew; the sockets stay open. Call it after the write that takes
+   * a right away, such as leaving a team. A dotted claim reads a nested one: `"self.id"`.
    */
   static recheckRooms(claims: WsCredentialClaims) {
     if (!WsCredentialRevocation.#namesAny(claims)) return;
@@ -49,7 +52,7 @@ export class WsCredentialRevocation {
     WsCredentialRevocation.#websocket?.publishRevocation?.(claims, { recheck: true });
   }
 
-  static async recheckSocket(ws: Bun.ServerWebSocket<unknown>, option?: { failOpen?: boolean }) {
+  static async recheckSocket(ws: Bun.ServerWebSocket<unknown>, option?: RoomLook) {
     try {
       const revokedRooms = (await WsCredentialRevocation.#sockets.get(ws)?.(option)) ?? [];
       if (revokedRooms.length && WsCredentialRevocation.#sockets.has(ws))
@@ -69,7 +72,11 @@ export class WsCredentialRevocation {
   }
 
   static #recheckMatching(claims: WsCredentialClaims) {
-    for (const ws of WsCredentialRevocation.#matching(claims)) void WsCredentialRevocation.recheckSocket(ws);
+    const sockets = WsCredentialRevocation.#matching(claims).values();
+    const lookInTurn = async () => {
+      for (const ws of sockets) await WsCredentialRevocation.recheckSocket(ws, { rebuild: true });
+    };
+    for (let lane = 0; lane < WsCredentialRevocation.#socketsAtOnce; lane++) void lookInTurn();
   }
 
   //? Read unverified: a forged token's claims can only close, or check again, the socket that presents it.

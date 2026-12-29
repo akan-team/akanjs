@@ -502,13 +502,15 @@ export default page()
         en: (
           <span>
             <strong>Guards run on joining and when the login changes.</strong> Each subscribed room is re-checked and
-            dropped if it now fails, so keep guards free of side effects.
+            dropped if it now fails, so keep guards free of side effects. The function of a live slice can run again
+            too: write nothing in it.
           </span>
         ),
         ko: (
           <span>
             <strong>가드는 room에 들어갈 때와 로그인 상태가 바뀔 때 실행됩니다.</strong> 구독 중인 room을 다시 검사해
-            통과하지 못하면 끊으므로, 가드에는 부수 효과를 두지 않습니다.
+            통과하지 못하면 끊으므로, 가드에는 부수 효과를 두지 않습니다. live slice의 함수도 다시 실행될 수 있으니 그
+            안에서는 아무것도 저장하지 마세요.
           </span>
         ),
       }),
@@ -532,12 +534,14 @@ export default page()
       l.trans({
         en: (
           <span>
-            <strong>Live lists are rooms too,</strong> so the same line ends those the guard now refuses.
+            <strong>Live lists are rooms too,</strong> so the same line ends those the guard now refuses. One whose
+            query comes out different is read again.
           </span>
         ),
         ko: (
           <span>
-            <strong>live 목록도 room입니다.</strong> 가드가 이제 거절하는 목록도 같은 한 줄로 끊깁니다.
+            <strong>live 목록도 room입니다.</strong> 가드가 이제 거절하는 목록도 같은 한 줄로 끊깁니다. 쿼리가 전과
+            달라진 목록은 새로 읽습니다.
           </span>
         ),
       }),

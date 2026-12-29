@@ -1628,6 +1628,8 @@ export declare class SignalContext<Ctx extends HttpExecutionContext | WebSocketE
     authorize({ failOpen }?: {
         failOpen?: boolean;
     }): Promise<boolean>;
+    /** @internal */
+    standing({ failOpen, rebuild }?: RoomLook): Promise<"held" | "moved" | "refused">;
     canListForAccount(): Promise<boolean>;
     static setHttpPeerResolver(resolve: HttpPeerResolver | null): void;
     exec(): Promise<unknown>;
@@ -3005,6 +3007,11 @@ type OpenApiPathItem = Record<string, OpenApiOperation>;
 type ResolveCache = Map<ConstantFieldTypeInput, Map<string, Promise<unknown>>>;
 
 type ResolvedBudget = Required<RateLimitBudget>;
+
+interface RoomLook {
+    failOpen?: boolean;
+    rebuild?: boolean;
+}
 
 type RootSliceInfoObj<SrvModule extends ServiceModel, _Input, _Full, _Light, _Insight, _Filter extends FilterInstance, _QueryKey extends string> = {
     "": SliceInfo<SrvRefName<SrvModule>, _Input, _Full, _Light, _Insight, _Filter, SrvMap<SrvModule>, [

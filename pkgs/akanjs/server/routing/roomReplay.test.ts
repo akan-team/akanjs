@@ -53,15 +53,28 @@ describe("RoomReplay", () => {
     expect(replay.since("other", { epoch: late.epoch, seq: 0 })).toBeNull();
   });
 
-  test("forgets a room nobody watched for retainMs, and numbers it afresh under a new epoch", () => {
+  test("forgets a room nobody watched for retainMs, and numbers it on under a new epoch", () => {
     const replay = new RoomReplay({ vouches: true, retainMs: 1_000 });
     replay.watch("room", 0);
     replay.frameOf(pub("room", 1), false, 10);
     const before = replay.cursor("room");
     expect(replay.frameOf(pub("room", 2), false, 2_000)).toBe(JSON.stringify(pub("room", 2)));
     replay.watch("room", 2_001);
-    expect(replay.cursor("room")).toMatchObject({ seq: 0 });
+    expect(replay.cursor("room")).toMatchObject({ seq: 1 });
     expect(replay.cursor("room")?.epoch).not.toBe(before?.epoch);
+  });
+
+  test("begins a numbering after every number it gave, in that room or in another, and keeps nothing to do so", () => {
+    const replay = new RoomReplay({ vouches: true, subscribed: () => true });
+    replay.watch("room");
+    replay.watch("quiet");
+    for (let n = 1; n <= 30; n++) replay.frameOf(pub("room", n), true);
+    replay.watch("next");
+    expect([replay.cursor("next")?.seq, replay.cursor("quiet")?.seq]).toEqual([30, 0]);
+    replay.forget("room");
+    expect([replay.cursor("room"), replay.bytes]).toEqual([null, 0]);
+    replay.watch("room");
+    expect(JSON.parse(replay.frameOf(pub("room", 31), true))).toMatchObject({ seq: 31 });
   });
 
   test("a publish reaches a room somebody is in or left lately, and any room where others may hear of it", () => {

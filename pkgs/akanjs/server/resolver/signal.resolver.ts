@@ -19,7 +19,7 @@ import type { MiddlewareCls } from "../../signal/middleware";
 import { ReturnResolver } from "../../signal/returnResolver";
 import { RoomKey } from "../../signal/roomKey";
 import type { ServerSignal, ServerSignalCls } from "../../signal/serverSignal";
-import { SignalContext } from "../../signal/signalContext";
+import { type RoomLook, SignalContext } from "../../signal/signalContext";
 import type { SliceCls } from "../../signal/slice";
 import type { SliceInfo } from "../../signal/sliceInfo";
 import type { LiveEventPayload, WebsocketMessageData } from "../../signal/types";
@@ -380,7 +380,7 @@ export class SignalResolver {
     ws: Bun.ServerWebSocket<any>,
     registry: InjectRegistry,
     live?: LiveRegistry,
-    option: { failOpen?: boolean } = {},
+    option: RoomLook = {},
   ): Promise<string[]> {
     return LiveRooms.revalidate(ws, registry, live, option);
   }

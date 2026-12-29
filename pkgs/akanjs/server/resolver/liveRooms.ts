@@ -4,7 +4,7 @@ import type { Endpoint } from "../../signal/endpoint";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import { Exception } from "../../signal/exception";
 import type { MiddlewareCls } from "../../signal/middleware";
-import { SignalContext } from "../../signal/signalContext";
+import { type RoomLook, SignalContext } from "../../signal/signalContext";
 import type { WebsocketSubscribeAck } from "../../signal/types";
 import type { WebSocketExecutionContext } from "../../signal/webSocketExecutionContext";
 import { type WsCleanup, type WsCleanupEvent, WsCleanups } from "../../signal/wsCleanups";
@@ -40,10 +40,15 @@ interface RoomCall {
 
 /** Which rooms each socket is in: who joins one, who may stay, and what runs when a socket leaves. */
 export class LiveRooms {
+  static readonly #lookMs = 10_000;
+  static readonly #looksAtOnce = 8;
+  static readonly #tokensKept = 8;
   static #replay: RoomReplay | null = null;
   //? A call still running when its socket closes finishes after `close`, which ran every cleanup it knew of.
   static readonly #closed = new WeakSet<Socket>();
   static readonly #pending = new PendingSubscribes();
+  //? The last subscribes a held room answered, by the number their client gave them; none from a client before 4.0.1.
+  static readonly #tokens = new WeakMap<RoomContext, number[]>();
   static readonly #unacked = new WeakSet<object>();
   static readonly #held = new WeakMap<Socket, Map<string, RoomContext>>();
   //? The handlers alone, as the rest of a message's context would wait for the close with them.
@@ -85,7 +90,7 @@ export class LiveRooms {
 
   static async #subscribe(ws: Socket, call: RoomCall, room: RoomEndpoint): Promise<WebsocketSubscribeAck> {
     const { key, endpointInfo, live } = room;
-    const { request, arrival, rechecks } = call;
+    const { request, arrival } = call;
     const websocket = websocketOf(room.registry);
     const context = await LiveRooms.#contextOf(ws, call, room);
     const liveOption = endpointInfo.signalOption.live;
@@ -94,19 +99,24 @@ export class LiveRooms {
     //? The client's own label, which two argument lists can share; rooms and matches use the escaped id.
     const requestRoomId = context.getRequestRoomId(key);
     const baseRoomId = context.getRoomId(key);
-    await LiveRooms.#assertStillAllowed(ws, context, rechecks);
+    const isMoved = await LiveRooms.#hasMoved(ws, context, call);
     const isClosed = LiveRooms.#closed.has(ws);
     const token = request?.token === undefined ? {} : { token: request.token };
     //? The request id, as no room was joined: a live room's id would drop the alias a resubscribe set.
     const unsubscribed = { type: "sub", roomId: requestRoomId, requestRoomId, subscribe: false, ...token } as const;
     //? The close or the unsubscribe already left what it found, so a room joined now would stay joined.
-    if (isClosed || LiveRooms.#pending.isLeft(ws, baseRoomId, arrival)) {
+    if (isMoved || isClosed || LiveRooms.#pending.isLeft(ws, baseRoomId, arrival)) {
       await LiveRooms.#runCleanups([context], isClosed ? ["unsubscribe", "disconnect"] : ["unsubscribe"]);
       return unsubscribed;
     }
     const roomId = liveOption ? context.getLiveRoomId(key, query) : baseRoomId;
     const held = LiveRooms.#held.get(ws) ?? new Map<string, RoomContext>();
+    const before = held.get(roomId);
     RoomAdmission.admit(ws, held, roomId, context, { live, query, rejoin: !!request?.rejoin });
+    if (request?.token !== undefined) {
+      const answered = [...((before && LiveRooms.#tokens.get(before)) ?? []), request.token];
+      LiveRooms.#tokens.set(context, answered.slice(-LiveRooms.#tokensKept));
+    }
     LiveRooms.#held.set(ws, held);
     LiveRooms.#limitCleanups(ws, context);
     //? A binary frame goes out unnumbered, so a binary room acks no cursor and its resubscribe resyncs.
@@ -127,6 +137,8 @@ export class LiveRooms {
       ...(joined.cursor ? { cursor: joined.cursor } : {}),
       ...(request?.since ? { replayed: !!missed } : {}),
       ...LiveReads.verdict(live, liveOption && { ...liveOption, roomId, query }, request?.reads),
+      //? Asked for again by a client that was in the room, and nobody can tell what went out while it was not.
+      ...(request?.rejoin && !request.since ? { current: false } : {}),
       ...token,
     };
   }
@@ -159,13 +171,18 @@ export class LiveRooms {
   }
 
   //? No await after the last look, so a recheck that comes later finds the room already held.
-  static async #assertStillAllowed(ws: Socket, context: RoomContext, rechecks: number) {
+  static async #hasMoved(ws: Socket, context: RoomContext, { rechecks, request }: RoomCall) {
+    let isMoved = false;
     for (let checked = rechecks; checked !== LiveRooms.#pending.rechecksOf(ws);) {
       checked = LiveRooms.#pending.rechecksOf(ws);
-      if (await context.authorize()) continue;
+      const standing = await context.standing({ rebuild: LiveRooms.#pending.isRebuiltAfter(ws, rechecks) });
+      isMoved = standing === "moved";
+      //? A client before 4.0.1 numbers no subscribe, so it cannot be told to ask again and is refused.
+      if (standing === "held" || (isMoved && request?.token !== undefined)) continue;
       await LiveRooms.#runCleanups([context], ["unsubscribe"]);
       throw new Exception.Forbidden(`Access denied: "${context.key}" was withdrawn while it was subscribed to`);
     }
+    return isMoved;
   }
 
   //? The ack vouches for what other servers publish after it, so the socket subscribes after the join: the client keys
@@ -198,22 +215,46 @@ export class LiveRooms {
     ws: Socket,
     registry: InjectRegistry,
     live?: LiveRegistry,
-    option: { failOpen?: boolean } = {},
+    option: RoomLook = {},
   ): Promise<string[]> {
-    LiveRooms.#pending.recheck(ws);
+    LiveRooms.#pending.recheck(ws, option);
     const held = LiveRooms.#held.get(ws);
     if (!held?.size) return [];
     const websocket = websocketOf(registry);
-    const revokedRooms: string[] = [];
-    for (const [roomId, roomCtx] of [...held]) {
-      if (await roomCtx.authorize(option)) continue;
-      if (!LiveRooms.#leave(ws, roomId, roomCtx, websocket, live)) continue;
-      //? Not acked yet, so the client has no alias for a live room's id and knows the room only by its own label.
-      revokedRooms.push(LiveRooms.#unacked.has(roomCtx) ? roomCtx.getRequestRoomId(roomCtx.key) : roomId);
-      logger.verbose(`WebSocket lost access to room ${roomId}; unsubscribed`);
-      await LiveRooms.#runCleanups([roomCtx], ["unsubscribe"]);
-    }
-    return revokedRooms;
+    const revokedRooms: (string | null)[] = [];
+    const cleaning: Promise<void>[] = [];
+    const rooms = [...held].entries();
+    const lookInTurn = async () => {
+      for (const [idx, [roomId, roomCtx]] of rooms) {
+        const standing = await LiveRooms.#standingInTime(roomCtx, option);
+        if (standing === "held") LiveRooms.#limitCleanups(ws, roomCtx);
+        if (standing === "held" || !LiveRooms.#leave(ws, roomId, roomCtx, websocket, live)) continue;
+        revokedRooms[idx] = LiveRooms.#takeBack(ws, roomId, roomCtx, standing === "moved");
+        cleaning.push(LiveRooms.#runCleanups([roomCtx], ["unsubscribe"]));
+      }
+    };
+    await Promise.all(Array.from({ length: LiveRooms.#looksAtOnce }, lookInTurn));
+    await Promise.all(cleaning);
+    return revokedRooms.filter((roomId) => roomId !== null);
+  }
+
+  //? One that never answers would hold the rooms after it, and the answer to a new token.
+  static async #standingInTime(context: RoomContext, option: RoomLook) {
+    const late = Promise.withResolvers<"held" | "moved">();
+    const timer = setTimeout(() => late.resolve(option.failOpen ? "held" : "moved"), LiveRooms.#lookMs);
+    return await Promise.race([context.standing(option), late.promise]).finally(() => clearTimeout(timer));
+  }
+
+  static #takeBack(ws: Socket, roomId: string, context: RoomContext, isMoved: boolean) {
+    const requestRoomId = context.getRequestRoomId(context.key);
+    logger.verbose(`WebSocket ${isMoved ? "left" : "lost access to"} room ${roomId}; unsubscribed`);
+    const tokens = (isMoved && LiveRooms.#tokens.get(context)) || [];
+    //? A subscribe answered with `subscribe: false` is sent again by its client, now with a query of its own caller.
+    for (const token of tokens)
+      ws.send(JSON.stringify({ type: "sub", roomId: requestRoomId, requestRoomId, subscribe: false, token }));
+    if (tokens.length) return null;
+    //? Not acked yet, so the client has no alias for a live room's id and knows the room only by its own label.
+    return LiveRooms.#unacked.has(context) ? requestRoomId : roomId;
   }
 
   static async close(ws: Socket, registry: InjectRegistry, live?: LiveRegistry) {

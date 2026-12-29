@@ -16,6 +16,22 @@ interface BlogPost {
 
 const posts: BlogPost[] = [
   {
+    href: "/blog/v4-0-5release",
+    eyebrow: { en: "Release Note", ko: "Release Note" },
+    title: {
+      en: "Akan.js 4.0.5: live lists come back by themselves, and pages load less",
+      ko: "Akan.js 4.0.5: 실시간 목록이 알아서 다시 이어지고, 페이지가 가벼워집니다",
+    },
+    desc: {
+      en: "A list that updates live no longer stands still after a renewed token or a server error. On SQLite, lists that ask for an empty field read fewer rows, and every page a server draws loads less JavaScript. Nothing in your code has to change.",
+      ko: "토큰을 갱신하거나 서버에 오류가 난 뒤에 멈췄던 실시간 목록이 저절로 다시 이어집니다. SQLite에서는 빈 필드로 거르는 목록이 행을 덜 읽고, 서버가 그리는 페이지는 JavaScript를 덜 받습니다. 코드는 고칠 것이 없습니다.",
+    },
+    meta: { en: "Product", ko: "제품" },
+    date: { en: "Dec 29, 2026", ko: "2026년 12월 29일" },
+    image: "/akanjsImage/diagrams/write-once-deploy-everywhere.png",
+    imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
+  },
+  {
     href: "/blog/v4-0-4release",
     eyebrow: { en: "Release Note", ko: "Release Note" },
     title: {

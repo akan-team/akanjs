@@ -1,5 +1,13 @@
 # @akanjs/code
 
+## 4.0.5
+
+### Patch Changes
+
+- Updated dependencies [53d80be]
+  - akanjs@4.0.5
+  - @akanjs/devkit@4.0.5
+
 ## 4.0.4
 
 ### Patch Changes
