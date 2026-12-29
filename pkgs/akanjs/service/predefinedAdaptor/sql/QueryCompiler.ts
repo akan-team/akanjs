@@ -308,7 +308,7 @@ export class QueryCompiler {
       this.#assertNoWholeObject(path, value.value, ctx);
       if (value.op === "eq" || value.op === "ne") this.#assertNoList(path, value.value, field);
       if (!ctx.writtenLists) this.listEquals.tell(path, value);
-      const named = ctx.writtenLists ? null : this.#namedList(path, value);
+      const named = ctx.writtenLists ? null : this.#namedList(path, value, ctx.root);
       if (named) return named;
       switch (value.op) {
         case "eq":
@@ -460,13 +460,13 @@ export class QueryCompiler {
 
   //? SQLite reads an index with a condition only for a filter it can tell means the same, and of two lists it can tell
   //? that only where both are written out alike. Postgres sees the values of a parameter as it plans.
-  #namedList(path: string, node: DocumentOperatorNode): SqlFrag | null {
+  #namedList(path: string, node: DocumentOperatorNode, filter: DocumentQuery): SqlFrag | null {
     if (!this.schema || this.dialect.name !== "sqlite" || ModelPath.isList(this.fields, path)) return null;
     this.#namedLists ??= new NamedLists(this.schema, (where) => {
       const { where: sql, params } = this.#compile(where, { writtenLists: true });
       return inlineParams(sql, params);
     });
-    return this.#namedLists.of(path, node);
+    return this.#namedLists.of(path, node, filter);
   }
 
   //? No index holds whether a key is there, but every row without one is among those an index on the field holds as NULL.

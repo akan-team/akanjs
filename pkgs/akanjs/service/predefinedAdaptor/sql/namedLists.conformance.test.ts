@@ -124,6 +124,34 @@ describe("a filter that says what the condition of an index says (sqlite)", () =
       }
     });
 
+  test("an index led by a field that most rows leave empty is not read for the empty ones", async () => {
+    const where = { phase: q.oneOf(["open", "gone"]) };
+    const looked = await LookedStore.start(
+      new DocumentSchema()
+        .index({ removedAt: 1, createdAt: -1 })
+        .index({ parent: 1 }, { name: "lookRow_some", where })
+        .index({ createdAt: -1 }, { name: "lookRow_times", where }),
+    );
+    stores.push(looked);
+    await looked.insert(
+      rowsOf().map((row, idx) => ({
+        ...row,
+        doc: {
+          ...row.doc,
+          phase: ["open", "gone", "done"][idx % 3],
+          ...(idx % 10 === 0 && { parent: `p${idx % 300}` }),
+        },
+      })),
+    );
+    await looked.sqlite.analyze();
+    const planOf = async (parent: string | null) => {
+      const { sent } = await looked.watch(() => looked.store.findIds(q.all(where, { parent }), { limit: 20 }));
+      return await queryPlanOf(looked.driver, sent[sent.length - 1]);
+    };
+    expect(await planOf(null)).toContain("lookRow_removedAt_createdAt");
+    expect(await planOf("p10")).toContain("INDEX lookRow_some");
+  });
+
   test("an index of texts, which is never built, stops no read by a condition it could not hold", async () => {
     const looked = await storeWith();
     looked.store.schema.index({ phase: "text" }, { where: { nowhere: q.oneOf(["open", "gone"]) } });

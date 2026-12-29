@@ -7,10 +7,12 @@ On SQLite, a filter finds an index whose condition says the same with a list of 
 one declared with `{ where: { status: "open" } }` was read for `status: "open"` but not for `q.oneOf(["open"])`. Both
 read the table instead. The same holds for `q.ne()` and `q.notOneOf()`. The order of the values makes no difference.
 
-An index with a condition is also read where its first field is not `removedAt`, as in
-`schema.index({ createdAt: -1 }, { where: { status: "open" } })`. SQLite passed it over, and a list, a count or an
-update of the newest match went through every live row. A filter that asks more than the condition, on a field that has an index of its own, is read by
-that index as before.
+With such an index as `schema.index({ removedAt: 1, createdAt: -1, id: -1 }, { where: … })`, the newest 20 of 200,000
+rows took about 100 ms and take less than 0.5 ms, and a count the same. The indexes themselves stay as they are, and
+Postgres did this already.
 
-The newest 20 of 200,000 rows by such a filter took about 100 ms and take less than 0.5 ms. The indexes themselves stay
-as they are, and Postgres did this already.
+An update of the newest match is made by its id alone on SQLite. Beside an index of another field in its filter, it
+read every row that index led to.
+
+In a field of any kind (`Any`), a filter for an object is no longer answered by an index whose condition names the text
+that spells it.

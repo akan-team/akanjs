@@ -4,7 +4,7 @@ import {
   isDocumentQueryNode,
   operatorShorthandOf,
 } from "akanjs/document";
-import { encodeSqlValue, stableJson } from "./values";
+import { encodeSqlValue, holdsObject, stableJson } from "./values";
 
 export interface Written {
   query: DocumentQuery;
@@ -30,26 +30,34 @@ export class FilterParts {
     });
   }
 
+  static isEmpty({ node: { op, value } }: Condition) {
+    return op === "empty" || (op === "eq" && value === null);
+  }
+
   /** Whether it asks for one of no values, which no row meets. */
   static isEmptyList({ node: { op, value } }: Condition) {
     return op === "oneOf" && Array.isArray(value) && !value.length;
   }
 
-  /** The same for a value and a list of it alone, and for the same values in another order. */
+  /** The same for a list of the same values in another order. */
   static factOf({ path, node: { op, value } }: Pick<Condition, "path" | "node">): string {
-    const listed = { eq: "oneOf", ne: "notOneOf" }[op as string] ?? op;
-    const isListed = (listed === "oneOf" || listed === "notOneOf") && (op === listed) === Array.isArray(value);
-    if (!isListed) return stableJson([path, op, encodeSqlValue(value) ?? null]);
-    const values = (op === listed ? (value as unknown[]) : [value]).map((each) =>
-      stableJson(encodeSqlValue(each) ?? null),
-    );
-    return stableJson([path, listed, [...new Set(values)].sort()]);
+    const values = op === "oneOf" || op === "notOneOf" ? FilterParts.plainOf(value) : null;
+    if (values) return stableJson([path, op, [...values].map(stableJson).sort()]);
+    //? Encoded, an object or a list is the text that spells it, which a field of any kind may hold as well.
+    const isSpelled = Array.isArray(value) || holdsObject(value);
+    return stableJson([path, op, encodeSqlValue(value) ?? null, isSpelled]);
+  }
+
+  /** The values of a list as the database compares them; null where one is empty, a list or an object. */
+  static plainOf(listed: unknown): Set<unknown> | null {
+    if (!Array.isArray(listed) || listed.some((each) => Array.isArray(each) || holdsObject(each))) return null;
+    const values = new Set(listed.map(encodeSqlValue));
+    return [...values].every((each) => ["string", "number", "boolean"].includes(typeof each)) ? values : null;
   }
 
   /** Whether every live row that meets `conjuncts` meets `part`: they name it, or ask a value where it asks for any. */
   static isMet(part: Condition, conjuncts: Conjunct[]): boolean {
-    const isEmpty = part.node.op === "empty" || (part.node.op === "eq" && part.node.value === null);
-    if (part.path === "removedAt" && isEmpty) return true;
+    if (part.path === "removedAt" && FilterParts.isEmpty(part)) return true;
     const isAnyValue = part.node.op === "ne" && part.node.value === null;
     return conjuncts.some((asked) => {
       if (!("path" in asked) || asked.path !== part.path) return false;

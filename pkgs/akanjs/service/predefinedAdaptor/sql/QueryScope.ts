@@ -14,7 +14,6 @@ import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
 import { type IndexRoute, ListRoutes, type Routes } from "./ListRoutes";
 import { ListWays } from "./ListWays";
-import type { LiveUnindexed } from "./LiveUnindexed";
 import type { FoundMatches, FoundRows } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
 import { NewestMatches } from "./NewestMatches";
@@ -23,6 +22,7 @@ import { SearchRace } from "./SearchRace";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import type { LookedRead } from "./ValueLook";
 import { quoteIdent } from "./values";
+import type { WholeRead } from "./WholeRead";
 
 interface PageTime {
   column: string;
@@ -35,14 +35,12 @@ export interface QueryScopeOptions {
   dialect: SqlDialect;
   leadingNulls?: LeadingNulls | null;
   listRoutes?: ListRoutes | null;
-  liveUnindexed?: LiveUnindexed | null;
+  wholeRead?: WholeRead | null;
 }
 
 interface ReadScope extends DocumentScopeOptions {
   /** Whether every match is read, where a page stops once it is full. */
   isWhole?: boolean;
-  /** Whether an index of part of the rows gives a page in its order. */
-  isWalked?: boolean;
   /** Where the side tables of list fields found the matches. */
   found?: FoundMatches | null;
 }
@@ -55,14 +53,14 @@ export class QueryScope {
   //? Measured on Postgres 16: one look along the sort costs half a millisecond, and saves a sort of every match.
   static readonly #ledRows = 128;
   static readonly #passedPerLed = 4;
-  static readonly #unindexed = '+"removedAt" IS NULL';
+  static readonly #liveUnindexed = '+"removedAt" IS NULL';
   static readonly #latest = { createdAt: -1 } as const;
   readonly #table: string;
   readonly #compiler: QueryCompiler;
   readonly #dialect: SqlDialect;
   readonly #leadingNulls: LeadingNulls | null;
   readonly #listRoutes: ListRoutes | null;
-  readonly #liveUnindexed: LiveUnindexed | null;
+  readonly #wholeRead: WholeRead | null;
   readonly #ways = new ListWays();
 
   constructor({
@@ -71,14 +69,14 @@ export class QueryScope {
     dialect,
     leadingNulls = null,
     listRoutes = null,
-    liveUnindexed = null,
+    wholeRead = null,
   }: QueryScopeOptions) {
     this.#table = table;
     this.#compiler = compiler;
     this.#dialect = dialect;
     this.#leadingNulls = leadingNulls;
     this.#listRoutes = listRoutes;
-    this.#liveUnindexed = liveUnindexed;
+    this.#wholeRead = wholeRead;
   }
 
   /** Whether a text search is all the filter asks. */
@@ -88,17 +86,15 @@ export class QueryScope {
   }
 
   static isSteady(raws: string[]) {
-    return raws.every((raw) => raw === QueryScope.#unindexed);
+    return raws.every((raw) => raw === QueryScope.#liveUnindexed);
   }
 
   listQuery(query: DocumentQuery | undefined, options: FindManyOptions, operation = "find") {
-    const isWalked = !options.sample && this.#isWalked(query, options.sort);
-    const scope = { ...options, isWalked };
-    const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, scope);
+    const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, options);
     const limitValue = Number(options.limit ?? 0);
     const skipValue = Number(options.skip ?? 0);
     const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#pageOrder(query, options, joins)}`;
-    const page = this.#page(limitValue, skipValue, isWalked);
+    const page = this.#page(limitValue, skipValue);
     const time = options.sample || joins.length ? null : QueryScope.#timeOf(options.sort);
     const isDeep = limitValue > 0 && Number.isSafeInteger(skipValue) && skipValue >= QueryScope.#deepSkip;
     const each = options.sample || joins.length ? null : this.#eachValuePage(query, options, operation);
@@ -167,16 +163,9 @@ export class QueryScope {
     return { order, looks: QueryScope.#ledRows * QueryScope.#passedPerLed };
   }
 
-  /** The filter of a write to the newest match alone, and what finds that one among the matches. */
-  newestQuery(query: DocumentQuery, operation: string, options: DocumentScopeOptions) {
-    const isWalked = this.#isWalked(query, undefined);
-    const compiled = this.writeQuery(query, operation, { ...options, isWalked });
-    const order = this.#pageOrder(query, { limit: 1, withRemoved: options.withRemoved }, []);
-    return { ...compiled, first: `ORDER BY ${order} LIMIT ${QueryScope.#sizeOf(1, isWalked)}` };
-  }
-
-  #isWalked(query: DocumentQuery | undefined, sort: SortOption) {
-    return !!this.#liveUnindexed?.forPage(query, QueryScope.#keysOf(sort));
+  /** The order that has the newest match first, read from an index of the filter where one has it. */
+  newestOrder(query: DocumentQuery, { withRemoved }: DocumentScopeOptions = {}) {
+    return this.#pageOrder(query, { limit: 1, withRemoved }, []);
   }
 
   page(limit: number, skip: number): SqlFrag {
@@ -193,7 +182,7 @@ export class QueryScope {
       this.#dialect.name === "sqlite"
         ? this.#filterOf(tested, {
             unindexed: MemberRoutes.pathsOf(tested, (path) => this.#compiler.isArrayPath(path)),
-            live: QueryScope.#unindexed,
+            live: QueryScope.#liveUnindexed,
           })
         : this.#filterOf(tested);
     //? One element is in every row and the next in none, so Postgres has to plan for the one asked.
@@ -261,7 +250,7 @@ export class QueryScope {
         const found = ListRoutes.rowsOf(route, table, "rowid");
         const { sql, params } = this.#filterOf(route.rest, {
           unindexed: contested,
-          live: QueryScope.#unindexed,
+          live: QueryScope.#liveUnindexed,
         });
         return readBy({
           sql: `rowid IN (${found.sql}) AND ${sql}`,
@@ -380,19 +369,11 @@ export class QueryScope {
 
   //? The page size stays in the text: SQLite compiles a bound LIMIT into the statement and prepares it again each
   //? time the parameter is bound, so only the offset, which it leaves a parameter, keeps one prepared statement.
-  #page(limit: number, skip: number, isWalked = false): SqlFrag {
+  #page(limit: number, skip: number): SqlFrag {
     if (!limit && !skip) return { sql: "", params: [] };
     //? SQLite reads an OFFSET after a LIMIT alone, and -1 there is no limit.
     const all = this.#dialect.name === "sqlite" ? " LIMIT -1" : "";
-    return {
-      sql: `${limit ? ` LIMIT ${QueryScope.#sizeOf(limit, isWalked)}` : all} OFFSET ?`,
-      params: [this.#offset(skip)],
-    };
-  }
-
-  //? Told of a few rows, SQLite sorts the whole table for them sooner than it walks an index. It does not see a sum.
-  static #sizeOf(limit: number, isWalked: boolean) {
-    return isWalked ? `${limit}+0` : `${limit}`;
+    return { sql: `${limit ? ` LIMIT ${limit}` : all} OFFSET ?`, params: [this.#offset(skip)] };
   }
 
   //? What the offset written into the text read as: none when it is not a number, and on Postgres a fraction rounded
@@ -402,7 +383,11 @@ export class QueryScope {
     return this.#dialect.name === "postgres" ? Math.sign(skip) * Math.round(Math.abs(skip)) : skip;
   }
 
-  safeQuery(query: DocumentQuery | undefined, operation: string, { withRemoved = false, found, ...scope }: ReadScope) {
+  safeQuery(
+    query: DocumentQuery | undefined,
+    operation: string,
+    { withRemoved = false, isWhole = false, found }: ReadScope,
+  ) {
     if (withRemoved) {
       const compiled = this.#compiler.compile(query ?? {});
       // The search mirror drops a row when it is removed, so the join would silently leave every removed row out.
@@ -416,7 +401,7 @@ export class QueryScope {
         "invalidQuery",
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
-    const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, scope), query ?? {}));
+    const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}));
     if (compiled.joins.length)
       return { ...compiled, joins: compiled.joins.map((join) => this.#withinIndexes(query ?? {}, join)) };
     if (!found) return compiled;
@@ -434,12 +419,11 @@ export class QueryScope {
 
   //? SQLite is given no statistics, so it expects 10 rows from `"removedAt" IS NULL` on an index leading with it and
   //? reads every live row sooner than five ids by primary key. The `+` keeps that index out of a read by a list of ids.
-  #live(query: DocumentQuery | undefined, { isWhole, isWalked }: ReadScope) {
-    const isUnindexed =
-      isWalked ||
-      (this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)) ||
-      (isWhole && this.#liveUnindexed?.forWhole(query));
-    return isUnindexed ? documentQueryHelper.raw(QueryScope.#unindexed) : documentQueryHelper.empty("removedAt");
+  #live(query: DocumentQuery | undefined, isWhole: boolean) {
+    return (this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)) ||
+      (isWhole && this.#wholeRead?.isTableScan(query))
+      ? documentQueryHelper.raw(QueryScope.#liveUnindexed)
+      : documentQueryHelper.empty("removedAt");
   }
 
   static #listsIds(query: DocumentQuery | undefined): boolean {

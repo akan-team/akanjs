@@ -105,13 +105,13 @@ export class QueryWriter {
   ) {
     const written = this.#writtenBy(resolveDocumentUpdate(update));
     const { assignments, params } = this.#compiledUpdate(written, options);
-    const { first, raws, matchesNone, ...filter } = this.#scope.newestQuery(query, operation, options);
+    const { raws, matchesNone, ...filter } = this.#scope.writeQuery(query, operation, options);
     const missed = { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
     if (matchesNone && !options.upsert) return missed;
     const race = raws.length ? null : this.#scope.raceOf(query, { ...options, limit: 1 });
     const newest = (await this.#members.list(query, { withRemoved: options.withRemoved, limit: 1 })) ??
       (await race?.settle(this.#referee)) ?? {
-        tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${filter.where} ${first}`,
+        tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${filter.where} ORDER BY ${this.#scope.newestOrder(query, options)} LIMIT 1`,
         args: filter.params,
       };
     const subquery = `SELECT ${quoteIdent("id")} ${newest.tail}`;
