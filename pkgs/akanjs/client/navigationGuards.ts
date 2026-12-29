@@ -91,16 +91,15 @@ export class NavigationGuards {
 
   /**
    * For an address a page writes by itself while a guard thinks about a move, whose place it does not take: `null` once
-   * that move is let through, and asked about where it is refused. `followed` settles once what the press of a refused
-   * move goes on to ask for is asked about.
+   * that move is let through, and asked about where it is refused. `isOvertaken` tells, once what the press of a refused
+   * move goes on to ask for is asked about, whether some move was made meanwhile.
    */
-  async decideBehind(navigation: NavigationAttempt, followed: () => Promise<unknown>): Promise<boolean | null> {
+  async decideBehind(navigation: NavigationAttempt, isOvertaken: () => Promise<boolean>): Promise<boolean | null> {
     this.#written = navigation;
     let decided: Promise<boolean | null> | null = null;
     while (decided !== this.#deciding) {
       decided = this.#deciding;
-      if (await decided) return null;
-      await followed();
+      if ((await decided) || (await isOvertaken())) return null;
     }
     return this.#written === navigation ? this.decide(navigation, true) : null;
   }

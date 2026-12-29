@@ -118,10 +118,12 @@ export class RouterMoves {
       this.#pressAsked = press;
       for (const { drop } of this.#next.splice(0)) drop();
     }
-    const { guards } = this;
-    const verdict = isBehind
-      ? guards.decideBehind(navigation, () => this.#followed)
-      : guards.decide(navigation, isWrite);
+    const { guards, made } = this;
+    const isOvertaken = async () => {
+      await this.#followed;
+      return this.made !== made;
+    };
+    const verdict = isBehind ? guards.decideBehind(navigation, isOvertaken) : guards.decide(navigation, isWrite);
     if (verdict === true && !undoing) {
       this.track(move());
       if (!isBehind) this.#askedMade = this.#last;

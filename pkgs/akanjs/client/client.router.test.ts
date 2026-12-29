@@ -2042,6 +2042,27 @@ describe("router navigation guards", () => {
         }
       });
 
+      test("keeps what it wrote on the page's own address, however soon the guard lets it through", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        for (const isSlow of [false, true]) {
+          const { router, calls } = await decidingRouter();
+          const thinks = Promise.withResolvers<boolean>();
+          const stop = router.addNavigationGuard(({ to }) => {
+            if (to === "/orders") return thinks.promise;
+            return isSlow ? settleMicrotasks().then(() => true) : true;
+          });
+          VisitorMove.make(() => {
+            router.push("/orders");
+            router.replace("/doc/1?saved=1");
+          });
+          router.replace("/doc/1?tab=1", { shallow: true });
+          thinks.resolve(false);
+          for (let turn = 0; turn < 10; turn++) await settleMicrotasks();
+          stop();
+          expect(calls).toEqual([["replace", "/en/admin/doc/1?saved=1", undefined]]);
+        }
+      });
+
       test("refused after a double press, leaves the first press's push as made", async () => {
         const { VisitorMove } = await import("./visitorMove");
         const { router, calls } = await decidingRouter();
