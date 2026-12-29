@@ -43,6 +43,27 @@ describe("a page held to a declared index by its name (sqlite)", () => {
     expect(await queryPlanOf(looked.driver, last)).toContain("INDEX lookRow_removedAt_phase ");
   });
 
+  describe("whose condition alone narrows the filter", () => {
+    const some = () =>
+      new DocumentSchema()
+        .index({ removedAt: 1, createdAt: -1 })
+        .index({ removedAt: 1, score: 1 }, { name: "some", where: waiting });
+
+    test("reads it where it holds few rows", async () => {
+      await open(some());
+      const { answer, last } = await read();
+      expect(answer).toEqual(oldest(rowCount / 100));
+      expect(last.sql).toContain('INDEXED BY "some"');
+    });
+
+    test("asks it once where it holds more, and leaves the choice to SQLite", async () => {
+      await open(some(), { share: 0.2 });
+      const { answer, names } = await read();
+      expect(answer).toEqual(oldest(rowCount / 5));
+      expect(names).toEqual(["some", null]);
+    });
+  });
+
   test("names none in a database of memory alone, and reads the same", async () => {
     await open(byPhase(), { memory: true });
     const { answer, names } = await read();
