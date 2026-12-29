@@ -72,7 +72,7 @@ export class WalkPages {
   }
 
   #bodyOf(page: WalkPage) {
-    const { name, sends, cleansMs } = page;
+    const { name, sends, cleansMs, goesBackMs } = page;
     const { router, useCsr, usePathCtx, usePageActivityState } = this.#client;
     return ({ q }: { q?: string | null }) => {
       const { location } = usePathCtx();
@@ -91,10 +91,11 @@ export class WalkPages {
           void router.replace(`/${name}`, { shallow: true, scrollToTop: false });
       };
       useEffect(() => {
-        const ms = sends?.by === "effect" ? sends.ms : location.search ? cleansMs : undefined;
+        const ms = sends?.by === "effect" ? sends.ms : (goesBackMs ?? (location.search ? cleansMs : undefined));
         if (!isFront || ms === undefined) return;
         const leave = () => {
           this.#note(page.name, true);
+          if (goesBackMs !== undefined) return void router.back();
           return sends ? this.#sendOn(page) : cleans();
         };
         if (!ms) return leave();
