@@ -214,7 +214,7 @@ describe("PreviewView", () => {
       `names the step that could not run on ${engine}, and why`,
       async () => {
         const server = serve(stepPage);
-        const errorOf = async (steps: PreviewStep[], waitFor?: string, timeoutMs = 3_000) =>
+        const errorOf = async (steps: PreviewStep[], waitFor?: string, timeoutMs = 8_000) =>
           (await PreviewView.probe(`http://localhost:${server.port}/`, { engine, steps, waitFor, timeoutMs }))
             .stepError;
         const errorAtOnceOf = (step: PreviewStep) => errorOf([step], undefined, 30_000);
@@ -285,8 +285,9 @@ describe("PreviewView", () => {
       const server = serve("<!doctype html><title>Up</title><body>up</body>");
       try {
         const { code, out, log } = await withSlowChrome(
-          `const probe = await PreviewView.probe("http://localhost:${server.port}/", { engine: "chrome", timeoutMs: 1_500 });
+          `const probe = await PreviewView.probe("http://localhost:${server.port}/", { engine: "chrome", timeoutMs: 5_000 });
 console.log(probe.text);`,
+          7,
         );
         expect(out, log).toBe("up");
         expect(code, log).toBe(0);
@@ -301,16 +302,14 @@ console.log(probe.text);`,
     "gives a later page only its own bound for a browser that missed its start, and recovers once it is up",
     async () => {
       const { code, out, log } = await withSlowChrome(
-        `const open = () =>
-  PreviewView.probe("about:blank", { engine: "chrome", startTimeoutMs: 1_500, timeoutMs: 1_000 }).then(
+        `const open = (startTimeoutMs = 1_500, timeoutMs = 1_000) =>
+  PreviewView.probe("about:blank", { engine: "chrome", startTimeoutMs, timeoutMs }).then(
     () => "opened",
     (error) => error.message,
   );
 console.log(await open());
 console.log(await open());
-let late = await open();
-for (let tries = 0; late.startsWith("Timed out starting") && tries < 100; tries++) late = await open();
-console.log(late);
+console.log(await open(60_000, 60_000));
 Bun.WebView.closeAll();
 await Bun.sleep(500);
 console.log(await open());

@@ -104,7 +104,7 @@ const ask = (text: string, extra: Partial<AgentLoopRequest> = {}): AgentLoopRequ
   }) as AgentLoopRequest;
 
 const never = <T>() => new Promise<T>(() => undefined);
-const within = async <T>(work: Promise<T>, ms = 1_000) =>
+const within = async <T>(work: Promise<T>, ms = 10_000) =>
   await Promise.race([work, Bun.sleep(ms).then(() => "still running" as const)]);
 
 describe("AgentLoop rounds", () => {

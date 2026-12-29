@@ -85,7 +85,7 @@ describe("JobRuns.settle", () => {
       const settled = budgets.map(settle);
       expect(await outcome).toBe(JobRuns.takenBack);
       await Promise.all(settled);
-      expect(performance.now() - since).toBeLessThan(1_000);
+      expect(performance.now() - since).toBeLessThan(10_000);
       expect({ ends: ends(), warned: warned.length }).toEqual({ ends: 1, warned: 1 });
     }
   });

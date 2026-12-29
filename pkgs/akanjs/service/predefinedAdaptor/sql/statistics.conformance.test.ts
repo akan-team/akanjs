@@ -320,11 +320,16 @@ describe("statistics of a table with removed rows (sqlite)", () => {
        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250000)
        SELECT printf('%024x', i), i, i, NULL, json_object('title', 't' || i, 'code', 'c' || i, 'note', 'n', 'owner', 'u' || (i % 5000), 'phase', iif(i % 3, 'open', 'done'), 'score', i * 7919 % 1009, 'tags', json('[]')) FROM n`,
     );
+    //? In time on the processor: a pause of the machine is no stop of this process's own.
+    const worked = () => {
+      const { user, system } = process.cpuUsage();
+      return (user + system) / 1_000;
+    };
     const longestStop = async (run: () => Promise<unknown>) => {
-      let [last, longest, isOver] = [performance.now(), 0, false];
+      let [last, longest, isOver] = [worked(), 0, false];
       const goRound = () => {
-        longest = Math.max(longest, performance.now() - last);
-        last = performance.now();
+        longest = Math.max(longest, worked() - last);
+        last = worked();
         if (!isOver) setImmediate(goRound);
       };
       setImmediate(goRound);
@@ -344,7 +349,7 @@ describe("statistics of a table with removed rows (sqlite)", () => {
       expect((await statisticsOf()).length).toBeGreaterThan(5);
     }
     expect(Math.min(...stops)).toBeLessThan(whole / 2);
-  }, 30_000);
+  }, 120_000);
 
   test("the statistics count live rows alone, and a later boot leaves them", async () => {
     await openStore((idx) => idx % 2 === 1);

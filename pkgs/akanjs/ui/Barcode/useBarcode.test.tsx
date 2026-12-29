@@ -5,6 +5,7 @@ import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import type { PageActivityState } from "akanjs/client";
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { until } from "../../test/until";
 import { OpenSurfaces } from "../../webkit/openSurfaces";
 import { setTestEnv } from "../testHelpers.fixture";
 import type { Barcode } from "./barcodeFormats";
@@ -46,8 +47,10 @@ const openScan = async () => {
   await draw("current");
   const answers: (Barcode | null)[] = [];
   void barcode.scan().then((code) => answers.push(code));
-  await turn();
-  await turn();
+  await until(async () => {
+    await turn();
+    return cameras().length > 0;
+  });
   expect([isOpen(), cameras()]).toEqual([true, ["live"]]);
   return answers;
 };

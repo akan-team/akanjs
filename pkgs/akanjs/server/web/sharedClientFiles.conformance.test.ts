@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
@@ -81,7 +81,15 @@ const serve = (...args: ConstructorParameters<typeof Server>) => {
   return server;
 };
 
+//? A cache that takes 250 ms is left alone for a second, which a pause of the machine would look like.
+const clockOfItsOwn = () => {
+  let now = performance.now();
+  spyOn(performance, "now").mockImplementation(() => (now += 0.001));
+  return { pass: (ms: number) => void (now += ms) };
+};
+
 afterEach(() => {
+  mock.restore();
   setSystemTime();
   for (const { shared } of servers.splice(0)) shared?.stop();
 });
@@ -381,10 +389,12 @@ describe("a cache that is slow or away", () => {
         return await cache.hentries(...args);
       },
     } as never).start();
+    clockOfItsOwn();
+    const answer = spyOn(own.shared as SharedClientFiles, "answer");
     const first = own.get("client/first.js");
     await until(() => reads === 2);
     const second = own.get("client/second.js");
-    await Bun.sleep(1);
+    await until(() => answer.mock.calls.length === 2);
     names.resolve();
     expect([(await first).status, (await second).status, reads]).toEqual([404, 404, 3]);
   });
@@ -393,6 +403,11 @@ describe("a cache that is slow or away", () => {
     const { cache, back, asked } = silent();
     back.resolve();
     const own = await serve(await buildOf(oldFiles), cache).start();
+    clockOfItsOwn();
+    const answer = spyOn(own.shared as SharedClientFiles, "answer");
+    spyOn(Bun, "sleep").mockImplementation(async () => {
+      while (answer.mock.calls.length % 6) await new Promise((resolve) => setImmediate(resolve));
+    });
     asked.length = 0;
     for (let round = 0; round < 3; round += 1) {
       const answers = await Promise.all(Array.from({ length: 6 }, (_, idx) => own.get(`client/gone-${idx}.js`)));
@@ -419,17 +434,18 @@ describe("a cache that is slow or away", () => {
   });
 
   test.each([
-    ["slow", async () => await Bun.sleep(260)],
+    ["slow", async (pass: (ms: number) => void) => await Promise.resolve(pass(260))],
     ["away", async () => await Promise.reject(new Error("the cache is away"))],
   ])("while it is %s, a page's misses wait for one read, not for one each", async (_, answers) => {
     const { cache, back } = silent();
     back.resolve();
+    const { pass } = clockOfItsOwn();
     let reads = 0;
     const own = await serve(await buildOf(oldFiles), {
       ...cache,
       hentries: async (...args: Parameters<typeof cache.hentries>) => {
         reads += 1;
-        if (reads > 1) await answers();
+        if (reads > 1) await answers(pass);
         return await cache.hentries(...args);
       },
     } as never).start();

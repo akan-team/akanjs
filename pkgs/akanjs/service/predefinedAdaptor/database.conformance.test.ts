@@ -247,7 +247,7 @@ const backendPidOf = async (driver: SqlDriver) => {
 };
 
 // The second racer queues on the first one's tuple lock rather than on the holder, so waiters are followed transitively.
-const lockWaitersBehind = async (driver: SqlDriver, pid: number, expected: number, timeoutMs = 3000) => {
+const lockWaitersBehind = async (driver: SqlDriver, pid: number, expected: number, timeoutMs = 10_000) => {
   const statement = driver.database
     .getConnection()
     .prepare(
@@ -1882,7 +1882,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         });
         expect(read).toEqual([["committed"], ["committed"]]);
         expect(await store.count({})).toBe(2);
-      }, 3000);
+      });
 
       test("[SQ-2] two requests sharing one memoized read both finish when one awaits it inside a transaction", async () => {
         await store.create({ title: "committed" });
@@ -1899,7 +1899,7 @@ const describeDriver = (kind: SqlDriverKind) => {
           return await shared();
         });
         expect(await Promise.all([plain, transacting])).toEqual([["committed"], ["committed"]]);
-      }, 3000);
+      });
 
       test("[SQ-2] a transaction whose callback never settles holds up no read from another request", async () => {
         await store.create({ title: "committed" });
@@ -1909,7 +1909,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect(await store.count({})).toBe(1);
         stuck.release();
         await expect(stuck.done).rejects.toThrow("rollback-probe");
-      }, 3000);
+      });
 
       test("[SQ-2] a transaction that rolls back lets the writes behind it through", async () => {
         const failing = holdingTransaction(driver, store, "rolled-back");

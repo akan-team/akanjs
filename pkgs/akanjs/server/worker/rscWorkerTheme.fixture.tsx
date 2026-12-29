@@ -4,7 +4,7 @@ import { setRequestTheme } from "../../fetch";
 import type { PagesContext } from "./routeTreeBuilder";
 
 const ThemedLayout = async ({ children }: { children: ReactNode }) => {
-  await Bun.sleep(20);
+  while (!(await Bun.file(process.env.AKAN_TEST_THEME_GATE ?? "").exists())) await Bun.sleep(5);
   setRequestTheme("light");
   return <main>{children}</main>;
 };

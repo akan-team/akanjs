@@ -19,7 +19,7 @@ const request = (query = "", headers: { [key: string]: string } = {}) =>
 const dataCount = (text: string) => text.split("data:").length - 1;
 
 //? Counted chunk by chunk: a count over the whole text after every chunk outlasts the read on a slow machine.
-const readUntil = async (res: Response, dataFrames: number, timeoutMs = 2_000) => {
+const readUntil = async (res: Response, dataFrames: number, timeoutMs = 10_000) => {
   const reader = res.body?.getReader();
   if (!reader) throw new Error("no body");
   const decoder = new TextDecoder();
@@ -159,7 +159,7 @@ describe("LogStreamRoute stream", () => {
     const count = Math.ceil((LogStreamRoute.maxQueuedBytes * 2) / (pad.length * 3));
     for (let idx = 1; idx <= count; idx += 1) hub.ingest(record(`m${idx} ${pad}`));
     const route = new LogStreamRoute(() => hub, "tok");
-    const text = await readUntil(route.handle(request("", { "last-event-id": "1" })), count - 1, 5_000);
+    const text = await readUntil(route.handle(request("", { "last-event-id": "1" })), count - 1);
     const seen = frames(text);
     expect(seen.some((frame) => (frame.data as { type?: string }).type === "dropped")).toBe(false);
     expect(seen.length).toBe(count - 1);

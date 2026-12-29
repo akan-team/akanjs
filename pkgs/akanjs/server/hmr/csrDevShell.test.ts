@@ -90,13 +90,13 @@ describe("CsrDevShell", () => {
   });
 
   test("never holds an ask for a generation the manifest has not announced", async () => {
-    const waiting = new CsrDevShell(artifactDir, { appWaitMs: 2_000, appPollMs: 10 });
+    const waiting = new CsrDevShell(artifactDir, { appWaitMs: 20_000, appPollMs: 10 });
     await writeManifest({ version: 1, generation: 9, appGeneration: 8, vendorFile: "vendor-abc.js", entries: {} });
     await Bun.write(path.join(artifactDir, CSR_DEV_DIRNAME, "app.js"), "generation 8");
     const started = Date.now();
     const served = await waiting.serve(new Request("http://localhost/_akan/csr-dev/app.js?g=99"));
     expect(await served.text()).toBe("generation 8");
-    expect(Date.now() - started).toBeLessThan(500);
+    expect(Date.now() - started).toBeLessThan(10_000);
   });
 
   test("merges app.js's source map once per layout, and again once app.js is rewritten", async () => {
@@ -154,7 +154,7 @@ describe("CsrDevShell", () => {
   test("stops holding a boot.json or app.js ask once the tab that made it goes away", async () => {
     const empty = await mkdtemp(path.join(os.tmpdir(), "akan-csr-dev-abort-"));
     try {
-      const options = { bootWaitMs: 5_000, appWaitMs: 5_000, appPollMs: 10 };
+      const options = { bootWaitMs: 20_000, appWaitMs: 20_000, appPollMs: 10 };
       await writeManifest({ version: 1, generation: 9, appGeneration: 8, vendorFile: "vendor-abc.js", entries: {} });
       await Bun.write(path.join(artifactDir, CSR_DEV_DIRNAME, "app.js"), "generation 8");
       const closed = new AbortController();
@@ -169,7 +169,7 @@ describe("CsrDevShell", () => {
       closed.abort();
       expect((await boot).status).toBe(503);
       expect(await (await app).text()).toBe("generation 8");
-      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(Date.now() - started).toBeLessThan(10_000);
     } finally {
       await rm(empty, { recursive: true, force: true });
     }

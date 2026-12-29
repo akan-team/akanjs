@@ -24,7 +24,7 @@ const alive = (pid: number) => {
   }
 };
 
-const gone = async (pids: number[], timeoutMs = 3_000) => {
+const gone = async (pids: number[], timeoutMs = 10_000) => {
   const until = Date.now() + timeoutMs;
   while (pids.some(alive)) {
     if (Date.now() >= until) return false;

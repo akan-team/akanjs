@@ -1183,7 +1183,7 @@ describe("SearchIndex reconcile", () => {
       expect(matchIds('"kenny"')).toEqual([]);
 
       const from = performance.now();
-      while (!matchIds('"kenny"').length && performance.now() - from < 4500) await Bun.sleep(20);
+      while (!matchIds('"kenny"').length && performance.now() - from < 9_000) await Bun.sleep(20);
       expect(matchIds('"kenny"')).toEqual(["a1"]);
       expect(owner.getMeta(`search:ref:${TABLE}`)).toBeTruthy();
     });

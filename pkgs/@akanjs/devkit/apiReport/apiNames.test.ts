@@ -137,7 +137,7 @@ test("reads a package's guides, and not the records of how it was made", async (
   const guided = ["createPageVeto", "externalOpenAllowed", "mimeFor"];
   expect(guided.map((name) => use.of(name))).toEqual(guided.map(() => "page"));
   expect(["ScreenReader", "RscRenderer", "packUpdate"].map((name) => use.of(name))).toEqual([null, null, null]);
-}, 30_000);
+}, 90_000);
 
 test("the marks in the committed reports contradict no page, app, library or scaffold", async () => {
   const reports = new Map<string, string>();
@@ -145,4 +145,4 @@ test("the marks in the committed reports contradict no page, app, library or sca
     reports.set(file, await Bun.file(path.join(root, "api-report/akanjs", file)).text());
   const conflicts = new ApiNames(reports).conflicts(await readRepo());
   expect(conflicts.map(({ report, name, why }) => `${name} (${report}): ${why}`)).toEqual([]);
-}, 30_000);
+}, 90_000);

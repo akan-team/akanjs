@@ -73,7 +73,7 @@ describe("ChatCommands", () => {
       },
     });
     const sending = session.send("hold on");
-    await until(() => session.pendingApproval, 1_000, 1);
+    await until(() => session.pendingApproval, 10_000, 1);
     await ChatCommands.run(commandOf("retry"), { session, l });
     expect(noteOf(session)).toBe("base.agentBusy");
     await session.reset();

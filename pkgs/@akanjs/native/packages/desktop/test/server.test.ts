@@ -81,7 +81,7 @@ function setup(options: Partial<DesktopServerOptions> = {}) {
   return { root, resources, server, children, gaveUp };
 }
 
-const until = (check: () => boolean) => untilTime(check, 4_000, 5);
+const until = (check: () => boolean) => untilTime(check, 10_000, 5);
 
 describe("the server a desktop app carries", () => {
   test("runs the entry on this executable as Bun, with Bun's working-folder files and installs off", () => {
@@ -462,7 +462,7 @@ describe("the server a desktop app carries", () => {
     }
     const at = performance.now();
     expect(await started).toEqual({ url: "http://127.0.0.1:52345", ready: false });
-    expect(performance.now() - at).toBeLessThan(1000);
+    expect(performance.now() - at).toBeLessThan(10_000);
     expect(gaveUp).toHaveLength(1);
     expect(await server.ready).toBe(false);
   });

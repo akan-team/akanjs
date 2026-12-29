@@ -134,7 +134,7 @@ const startGateway = async (options: AkanAppOptions & { replica: number | string
   return { app, running, children, runtimeDir };
 };
 
-const settles = async (promise: Promise<unknown>, timeoutMs = 2_000) => {
+const settles = async (promise: Promise<unknown>, timeoutMs = 10_000) => {
   let timer: Timer | undefined;
   const timedOut = new Promise<"running">((resolve) => {
     timer = setTimeout(() => resolve("running"), timeoutMs);

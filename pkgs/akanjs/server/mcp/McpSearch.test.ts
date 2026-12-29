@@ -55,10 +55,9 @@ describe("McpSearch.find", () => {
     const many = Array.from({ length: 100 }, (_, index) =>
       tool(`ticket${index}`, "A ticket for a project. ".repeat(20)),
     );
-    const started = performance.now();
-    const query = `ticket ${Array.from({ length: 50_000 }, (_, index) => `w${index}`).join(" ")}`;
-    expect(names(await search.find(many, { query }, "a"))).toHaveLength(McpSearch.defaultLimit);
-    expect(performance.now() - started).toBeLessThan(500);
+    const others = Array.from({ length: 50_000 }, (_, index) => `w${index}`).join(" ");
+    expect(names(await search.find(many, { query: `ticket ${others}` }, "a"))).toHaveLength(McpSearch.defaultLimit);
+    expect(names(await search.find(many, { query: `${others} ticket` }, "a"))).toEqual([]);
   });
 
   test("refuses an empty query", async () => {

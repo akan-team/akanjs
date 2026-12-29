@@ -211,7 +211,7 @@ const fakeServer = (options?: Parameters<typeof createServerStatus>[0]) => {
   return { status, up, setState };
 };
 
-const until = async (check: () => boolean, ms = 2000) => {
+const until = async (check: () => boolean, ms = 10_000) => {
   for (const started = performance.now(); !check(); await Bun.sleep(10))
     if (performance.now() - started >= ms) throw new Error(`not so within ${ms} ms: ${check}`);
 };
@@ -432,14 +432,14 @@ describe("desktop updates: the trial of a release that carries a server", () => 
       server: server.status,
       readyTimeout: 5000,
       serverBootAllowance: 5000,
-      serverSettle: 100,
+      serverSettle: 600,
       state: onTrial,
     });
     const confirmed = call("notifyReady");
     server.up();
     await Bun.sleep(30);
     server.setState("starting");
-    await Bun.sleep(150);
+    await Bun.sleep(700);
     expect(state().trial).toBeDefined();
     server.setState("up");
     expect(await confirmed).toMatchObject({ ok: true });

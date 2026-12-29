@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { until } from "../../../../test/until";
+import { pass, passUntil, useFakeClock } from "../../../../test/fakeClock.fixture";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { PostgresFailure } from "./postgresFailure";
 import { PostgresGate } from "./postgresGate";
 
 const failing = (code: string) => Object.assign(new Error(`connect ${code} 10.0.0.1:5432`), { code });
+
+useFakeClock();
 
 describe("PostgresGate", () => {
   test("stands open until a connection ends, then lets one statement find out for the others", async () => {
@@ -25,7 +27,7 @@ describe("PostgresGate", () => {
     gate.doubt();
     gate.enter();
     gate.missed(failing("ECONNREFUSED"));
-    await Bun.sleep(260);
+    await pass(260);
     return gate;
   };
   const refusalOf = async (entering: () => Promise<void> | null) => {
@@ -45,7 +47,7 @@ describe("PostgresGate", () => {
     gate.missed(failing("ECONNREFUSED"));
     expect((await waiting).refused).toBe(true);
     expect(() => gate.enter()).toThrow(DatabaseUnavailableError);
-    await Bun.sleep(260);
+    await pass(260);
     expect(gate.enter()).toBeNull();
   });
 
@@ -60,27 +62,23 @@ describe("PostgresGate", () => {
     const away = await awayGate();
     expect(away.enter()).toBeNull();
     const hearing = refusalOf(() => away.enter());
-    await Bun.sleep(20);
+    await pass(20);
     away.missed(failing("ECONNREFUSED"));
     const heard = await hearing;
     expect(heard.refused).toBe(true);
-    expect(heard.ms).toBeLessThan(150);
+    expect(heard.ms).toBe(20);
     expect(() => away.enter()).toThrow(DatabaseUnavailableError);
   });
 
   test("keeps nobody for a try that hangs past its first quarter of a second", async () => {
     const gate = await awayGate();
-    const triedAt = performance.now();
     expect(gate.enter()).toBeNull();
     const first = refusalOf(() => gate.enter());
-    await Bun.sleep(150);
+    await pass(150);
     const second = refusalOf(() => gate.enter());
-    const [early, late] = await Promise.all([first, second]);
-    expect(early).toMatchObject({ refused: true });
-    expect(early.ms).toBeWithin(200, 1000);
-    expect(late.refused).toBe(true);
-    expect(late.ms).toBeLessThan(early.ms - 100);
-    await until(() => performance.now() - triedAt > 260);
+    const [early, late] = await passUntil(Promise.all([first, second]));
+    expect(early).toEqual({ refused: true, ms: 250 });
+    expect(late).toEqual({ refused: true, ms: 100 });
     expect(() => gate.enter()).toThrow(DatabaseUnavailableError);
     gate.reached();
     expect(gate.enter()).toBeNull();
@@ -90,14 +88,14 @@ describe("PostgresGate", () => {
     const gate = await awayGate();
     gate.enter();
     const hearing = [refusalOf(() => gate.enter()), refusalOf(() => gate.enter())];
-    await Bun.sleep(200);
+    await pass(200);
     //? A try thrown away tells nothing, so one of those who wait makes the next.
     gate.release();
     expect((await hearing[0])?.refused).toBe(false);
     const newcomer = refusalOf(() => gate.enter());
-    expect((await hearing[1])?.refused).toBe(true);
+    expect((await passUntil(hearing[1]))?.refused).toBe(true);
     expect(Bun.peek.status(newcomer)).toBe("pending");
-    expect((await newcomer).refused).toBe(true);
+    expect((await passUntil(newcomer)).refused).toBe(true);
   });
 
   test("ends the wait of a caller nobody waits for", async () => {
@@ -105,7 +103,7 @@ describe("PostgresGate", () => {
     gate.enter();
     const left = new AbortController();
     const [leaving, staying] = [refusalOf(() => gate.enter(() => left.signal)), refusalOf(() => gate.enter())];
-    await Bun.sleep(20);
+    await pass(20);
     left.abort();
     expect((await leaving).refused).toBe(true);
     expect(Bun.peek.status(staying)).toBe("pending");

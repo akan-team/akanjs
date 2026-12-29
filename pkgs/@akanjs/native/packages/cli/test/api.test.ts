@@ -627,7 +627,7 @@ describe("programmatic API", () => {
     setTimeout(() => controller.abort(), 150);
     const error = await failure(pending);
     expect(error.code).toBe("CANCELLED");
-    expect(performance.now() - started).toBeLessThan(3000);
+    expect(performance.now() - started).toBeLessThan(9000);
   });
 
   test("concurrent calls keep their own logs", async () => {

@@ -135,7 +135,7 @@ beforeAll(async () => {
   const source = path.join(root, "source.db");
   const db = new Database(source, { create: true });
   db.run("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)");
-  write(db, "new", 200);
+  db.transaction(() => write(db, "new", 200))();
   db.close();
   liveFile = "nowhere";
   ({ manifestPath } = await SqliteSnapshot.capture({ id: "s1", dir: root, sources: { main: source, solid: null } }));

@@ -273,7 +273,7 @@ const describeSqlite = ({ open, bootOn, planOf, opened }: Bench) => {
     await look();
     await look();
     expect(await versionOf()).toEqual(before);
-  });
+  }, 60_000);
 };
 
 const describePostgres = ({

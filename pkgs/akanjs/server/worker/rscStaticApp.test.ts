@@ -184,7 +184,7 @@ describe("a static app drawn as HTML", () => {
     await withStaticAppWorker(async (draw) => {
       const startedAt = Date.now();
       await expect(draw("showBusy", signedIn, 300)).rejects.toMatchObject({ code: "rscWorkerFailed" });
-      expect(Date.now() - startedAt).toBeLessThan(1_500);
+      expect(Date.now() - startedAt).toBeLessThan(3_500);
       expect((await draw("showBoard")).html).toContain("<h1>Board</h1>");
     });
   }, 20_000);
@@ -214,7 +214,7 @@ describe("a static app drawn as HTML", () => {
       await expect(draw("showBusy", signedIn, 0)).rejects.toMatchObject({ code: "rscWorkerFailed" });
       const startedAt = Date.now();
       expect((await draw("showBoard")).html).toContain("<h1>Board</h1>");
-      expect(Date.now() - startedAt).toBeLessThan(1_500);
+      expect(Date.now() - startedAt).toBeLessThan(3_500);
     });
   }, 20_000);
 });

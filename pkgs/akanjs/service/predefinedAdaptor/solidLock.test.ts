@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -31,11 +31,14 @@ describe("a cache and queue file another process has locked", () => {
     other.run("BEGIN IMMEDIATE");
     return other;
   };
+  const free = (other: Database) => {
+    other.run("COMMIT");
+    other.close();
+  };
   const hold = async (ms: number) => {
     const other = lock();
     await Bun.sleep(ms);
-    other.run("COMMIT");
-    other.close();
+    free(other);
   };
   const holdForTurns = () => {
     const other = lock();
@@ -47,10 +50,11 @@ describe("a cache and queue file another process has locked", () => {
     return holding;
   };
   const until = async (done: () => boolean) => {
-    for (const from = Date.now(); !done(); await Bun.sleep(5)) if (Date.now() - from > 3000) throw new Error("late");
+    for (const from = Date.now(); !done(); await Bun.sleep(5)) if (Date.now() - from > 10_000) throw new Error("late");
   };
 
   afterEach(async () => {
+    setSystemTime();
     for (const adaptor of open.splice(0)) await adaptor.onDestroy();
     warnings.length = 0;
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${filePath}${suffix}`, { force: true });
@@ -77,16 +81,18 @@ describe("a cache and queue file another process has locked", () => {
 
   test("refuses a write as a 503 once its own wait is over, and gives a lease its whole time from when it was won", async () => {
     const cache = await start(new SolidCache(), { busyTimeoutMs: 60 });
-    const long = hold(200);
+    const long = lock();
     const refused = await cache.set("topic", "key", "late").catch((error: unknown) => error);
     expect(DatabaseUnavailableError.is(refused, "databaseLocked")).toBe(true);
-    await long;
+    free(long);
     expect(await cache.get("topic", "key")).toBeUndefined();
     const patient = await start(new SolidCache());
-    const held = hold(200);
-    expect(await patient.acquireLease("lease", "one", "me", 150)).toBe(true);
-    await held;
-    expect(await cache.acquireLease("lease", "one", "other", 150)).toBe(false);
+    const held = lock();
+    const won = patient.acquireLease("lease", "one", "me", 60_000);
+    setSystemTime(new Date(Date.now() + 120_000));
+    free(held);
+    expect(await won).toBe(true);
+    expect(await cache.acquireLease("lease", "one", "other", 60_000)).toBe(false);
   });
 
   test("keeps a finished job's outcome until it can be written, so the job does not run again", async () => {
@@ -100,10 +106,9 @@ describe("a cache and queue file another process has locked", () => {
     await queue.registerProcessQueue("mail", ["once"], { attempts: 3 });
     await until(() => runs > 0);
     await held;
-    await Bun.sleep(200);
-    expect(runs).toBe(1);
     const db = new Database(filePath, { readonly: true });
-    expect(db.query(`SELECT "id" FROM "_akan_solid_jobs"`).all()).toEqual([]);
+    await until(() => !db.query(`SELECT "id" FROM "_akan_solid_jobs"`).get());
     db.close();
+    expect(runs).toBe(1);
   });
 });
