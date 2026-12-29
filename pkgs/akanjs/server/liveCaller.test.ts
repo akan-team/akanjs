@@ -59,6 +59,7 @@ const openPage = (name: string | null) => {
     do: st.do as unknown as Record<string, (...args: unknown[]) => Promise<void>>,
     is: (next: string | null) => fetch.setJwt(next && tokenOf(next)),
     connect: () => fetch.instance.connect(),
+    isLive: () => !fetch.instance.ws.awaitsRooms,
     close: () => fetch.instance.disconnect(),
     shown: () =>
       [...((st.get() as Record<string, unknown>).crossItemListOfCaller as Iterable<{ title: string }>)]
@@ -101,7 +102,7 @@ describe("a live list whose rows depend on who asks", () => {
     await page.do.watchLiveCrossItemOfCaller([]);
     page.connect();
     await until(() => answers.runs >= 2);
-    await Bun.sleep(50);
+    await until(page.isLive);
   };
   afterEach(() => page.close());
 
@@ -139,7 +140,7 @@ describe("a live list whose rows depend on who asks", () => {
     answers.argument.failures = 1;
     page.is("kim");
     await until(() => answers.runs >= runs + 2);
-    await Bun.sleep(100);
+    await until(page.isLive);
     const rows = Array.from({ length: 12 }, (_, n) => `after ${n + 10}`);
     await write("kim", ...rows);
     await until(() => page.shown().includes("after 21"));

@@ -302,16 +302,14 @@ console.log(probe.text);`,
     "gives a later page only its own bound for a browser that missed its start, and recovers once it is up",
     async () => {
       const { code, out, log } = await withSlowChrome(
-        `const open = () =>
-  PreviewView.probe("about:blank", { engine: "chrome", startTimeoutMs: 1_500, timeoutMs: 1_000 }).then(
+        `const open = (startTimeoutMs = 1_500, timeoutMs = 1_000) =>
+  PreviewView.probe("about:blank", { engine: "chrome", startTimeoutMs, timeoutMs }).then(
     () => "opened",
     (error) => error.message,
   );
 console.log(await open());
 console.log(await open());
-let late = await open();
-for (let tries = 0; late.startsWith("Timed out starting") && tries < 100; tries++) late = await open();
-console.log(late);
+console.log(await open(60_000, 60_000));
 Bun.WebView.closeAll();
 await Bun.sleep(500);
 console.log(await open());

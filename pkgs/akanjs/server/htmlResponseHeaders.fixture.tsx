@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { existsSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { type ReactNode, Suspense } from "react";
-import { Int } from "../base";
 import { page } from "../client/route/routeBuilders";
 import { router } from "../client/router";
 import { scriptHashes, scriptNonce } from "../client/scriptPolicy";
@@ -16,8 +17,19 @@ export const manyDeclaredHashes = Array.from(
 );
 export const boundaryCount = 34;
 
-const Late = async ({ index, wait }: { index: number; wait: number }) => {
-  await Bun.sleep(wait);
+const shellSent = async (sent?: string) => {
+  while (sent && !existsSync(sent)) await Bun.sleep(5);
+};
+/** Lets the page go on once its shell went out: the page is drawn in another process, so a file tells it. */
+export const afterShell = async (get: (href: string) => Promise<Response>, pathname: string, dir: string) => {
+  const sent = path.join(dir, crypto.randomUUID());
+  const res = await get(`${pathname}?sent=${encodeURIComponent(sent)}`);
+  writeFileSync(sent, "");
+  return res;
+};
+
+const Late = async ({ index, sent }: { index: number; sent?: string }) => {
+  await shellSent(sent);
   return <b>late {index}</b>;
 };
 
@@ -31,8 +43,9 @@ export const pages: PagesContext = {
   "./streamed/_index.tsx": async () => ({
     default: page()
       .loading(() => <i>page loading</i>)
-      .render(async () => {
-        await Bun.sleep(120);
+      .search("sent", String)
+      .render(async ({ sent }) => {
+        await shellSent(sent);
         return <p>loaded content</p>;
       }),
   }),
@@ -66,12 +79,12 @@ export const pages: PagesContext = {
   }),
   "./boundaries/_index.tsx": async () => ({
     default: page()
-      .search("wait", Int)
-      .render(({ wait }) => (
+      .search("sent", String)
+      .render(({ sent }) => (
         <div>
           {Array.from({ length: boundaryCount }, (_, index) => (
             <Suspense key={index} fallback={<i>waiting</i>}>
-              <Late index={index} wait={wait ?? 150} />
+              <Late index={index} sent={sent} />
             </Suspense>
           ))}
         </div>
@@ -80,8 +93,9 @@ export const pages: PagesContext = {
   "./late/_index.tsx": async () => ({
     default: page()
       .loading(() => <i>late loading</i>)
-      .render(async () => {
-        await Bun.sleep(120);
+      .search("sent", String)
+      .render(async ({ sent }) => {
+        await shellSent(sent);
         return router.redirect("/plain");
       }),
   }),

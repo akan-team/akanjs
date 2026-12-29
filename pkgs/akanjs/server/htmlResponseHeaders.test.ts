@@ -22,6 +22,7 @@ import { CSR_DEV_DIRNAME, CSR_DEV_MANIFEST_FILE, SSR_DEV_DIRNAME, SSR_DEV_ROUTE_
 import { CsrDevShell } from "./hmr/csrDevShell";
 import { HmrPageScripts } from "./hmr/hmrPageScripts";
 import {
+  afterShell,
   boundaryCount,
   declaredHash,
   declaredSnippet,
@@ -285,22 +286,23 @@ const responseClasses: Record<string, { env: typeof production; scripts: number;
   "a page that streams a boundary in": {
     env: production,
     scripts: 6,
-    get: () => documentsOf(true).get("/en/streamed"),
+    get: () => afterShell(documentsOf(true).get, "/en/streamed", tmpDir),
   },
   "the same page replayed from the HTML cache": {
     env: production,
     scripts: 6,
     get: async () => {
       const { get, cache } = documentsOf(true);
-      await (await get("/en/streamed")).text();
+      let asked = "";
+      await (await afterShell((href) => get((asked = href)), "/en/streamed", tmpDir)).text();
       await stored(cache, 1);
-      return await get("/en/streamed");
+      return await get(asked);
     },
   },
   "a page that redirects after its first byte": {
     env: production,
     scripts: 5,
-    get: () => documentsOf(true).get("/en/late"),
+    get: () => afterShell(documentsOf(true).get, "/en/late", tmpDir),
   },
   "a page whose head declares a script hash": {
     env: production,
@@ -689,12 +691,13 @@ describe("HTML response classes", () => {
   test("a replayed page names the scripts React wrote under the first render's nonce by hash, with no nonce of its own", async () => {
     await withEnv(production, async () => {
       const { get, cache } = documentsOf(true);
-      const first = await get("/en/streamed");
+      let asked = "";
+      const first = await afterShell((href) => get((asked = href)), "/en/streamed", tmpDir);
       const firstHtml = await first.text();
       const firstPolicy = first.headers.get(SCRIPT_POLICY_HEADER) ?? "";
       const nonce = /'nonce-([^']+)'/.exec(firstPolicy)?.[1] ?? "";
       await stored(cache, 1);
-      const replayed = await get("/en/streamed");
+      const replayed = await get(asked);
       const policy = replayed.headers.get(SCRIPT_POLICY_HEADER) ?? "";
 
       expect(firstHtml).toContain(`<script nonce="${nonce}"`);
@@ -714,31 +717,20 @@ describe("HTML response classes", () => {
       const { get, logger } = documentsOf(true);
       const warn = spyOn(logger, "warn").mockImplementation(() => undefined);
       const before = RouteCacheTally.snapshot().html.bypass["script-hashes"];
-      const written = async (href: string) => {
-        const res = await get(href);
+      let asked = "";
+      //? A boundary has a script of its own only when it ends after the shell went out.
+      const written = async () => {
+        const res = await afterShell((href) => get((asked = href)), "/en/boundaries", tmpDir);
         const nonce = /'nonce-([^']+)'/.exec(res.headers.get(SCRIPT_POLICY_HEADER) ?? "")?.[1] ?? "";
         return { res, scripts: ScriptPolicy.hashesOfNonced(new TextEncoder().encode(await res.text()), nonce).length };
       };
-      //? A boundary has a script of its own only when it ends after the shell went out, which a cold worker and a slow
-      //? machine send late.
-      await (await get("/en/plain")).text();
-      let href = "/en/boundaries?wait=150";
-      let { res: first, scripts } = await written(href);
-      for (const wait of [1000, 4000]) {
-        if (scripts >= boundaryCount) break;
-        href = `/en/boundaries?wait=${wait}`;
-        ({ res: first, scripts } = await written(href));
-      }
-      const second = await get(href);
+      const { res: first, scripts } = await written();
+      const second = await get(asked);
       const secondHtml = await second.text();
-      const third = await get(`${href}&from=another-url`);
-      await third.text();
-      let fourth = third;
-      for (let tries = 0; tries < 40 && !fourth.headers.get("X-Akan-Cache-Reason"); tries++) {
-        await Bun.sleep(50);
-        fourth = await get(`${href}&from=another-url`);
-        await fourth.text();
-      }
+      //? Another address of the page has a verdict of its own, after its own first response.
+      await written();
+      const other = await get(asked);
+      await other.text();
       const warnings = warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes("script-hashes"));
       warn.mockRestore();
 
@@ -749,7 +741,7 @@ describe("HTML response classes", () => {
         "BYPASS",
         "script-hashes",
       ]);
-      expect(fourth.headers.get("X-Akan-Cache-Reason")).toBe("script-hashes");
+      expect(other.headers.get("X-Akan-Cache-Reason")).toBe("script-hashes");
       expect(second.headers.get(SCRIPT_POLICY_HEADER)).toContain("'nonce-");
       expect(scriptsOf(secondHtml, second).uncovered).toEqual([]);
       expect(RouteCacheTally.snapshot().html.bypass["script-hashes"] - before).toBeGreaterThanOrEqual(2);

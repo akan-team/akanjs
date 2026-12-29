@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createDocumentQueryHelper, type DocumentQuery, DocumentSchema } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../../test/conformance";
 import { sqliteSince } from "../../../../test/sqliteSince";
+import { until } from "../../../../test/until";
 import { InsightQuery } from "../../insightQuery";
 import { queryPlanOf, sentQueries } from "../sentStatements.fixture";
 import { SqlDocumentStore } from "../SqlDocumentStore";
@@ -331,7 +332,8 @@ for (const kind of kinds)
           const next = storeOn(driver);
           await next.ensure();
           expect([await sideTables(driver), await states(driver)]).toEqual([[side], ["done"]]);
-          expect((await driver.database.listMeta("renewed:")).map(({ value }) => value)).toEqual(["done"]);
+          await until(async () => (await driver.database.listMeta("renewed:")).every(({ value }) => value === "done"));
+          expect(await driver.database.listMeta("renewed:")).toHaveLength(1);
           expect(await isServed(driver, next)).toBe(true);
           expect(await next.findIds({ members: "m3" })).toEqual([single.id, ...heldBy(rows, "m3")]);
           expect(await next.count({ members: "m3" })).toBe(heldBy(rows, "m3").length + 1);

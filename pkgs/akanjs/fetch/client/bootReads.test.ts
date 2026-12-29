@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { until } from "../../test/until";
 import { type BootReadRecord, BootReads } from "./bootReads";
 import { HttpClient } from "./httpClient";
 
@@ -88,7 +89,7 @@ describe("BootReads, recording a start", () => {
     const busyUntil = Date.now() + 900;
     while (Date.now() < busyUntil);
     setTimeout(() => BootReads.sent(`${origin}/api/orgs`, signed)?.(), 0);
-    await Bun.sleep(900);
+    await until(recordOf);
 
     expect(recordOf()?.reads.map(({ url }) => url)).toEqual([`${origin}/api/self`, `${origin}/api/orgs`]);
   });

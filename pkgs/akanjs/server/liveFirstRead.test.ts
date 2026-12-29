@@ -75,6 +75,7 @@ const openPage = () => {
   return {
     do: st.do as unknown as Do,
     connect: () => fetch.instance.connect(),
+    isLive: () => !fetch.instance.ws.awaitsRooms,
     close: () => fetch.instance.disconnect(),
     shown: () => {
       const state = st.get() as Record<string, unknown>;
@@ -184,7 +185,7 @@ describe("a write between a live list's first read and its subscription", () => 
   test("nothing written, or only what the list does not show, runs no second list query", async () => {
     await service.createCrossItem({ title: "elsewhere", category: "b" });
     page.connect();
-    await Bun.sleep(150);
+    await settled(page.isLive);
     expect(lists).toBe(1);
 
     await service.createCrossItem({ title: "added", category: "a" });
@@ -212,7 +213,7 @@ test("a page of a server that stamps no read asks nothing, and is as current as 
     await page.do.watchLiveCrossItemInCategory(["a"]);
     await service.createCrossItem({ title: "missed", category: "a" });
     page.connect();
-    await Bun.sleep(150);
+    await settled(page.isLive);
     expect(page.shown()).toEqual({ titles: ["kept"], count: 1 });
     await service.createCrossItem({ title: "later", category: "a" });
     await settled(() => page.shown().count === 2);
