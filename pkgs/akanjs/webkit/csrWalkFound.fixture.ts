@@ -1147,4 +1147,17 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     asksMs: 150,
   },
+  "a page an app opens on that redirects, and two moves of its own code before that one has slid in": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "render", how: "redirect", to: "/b", ms: 0 } },
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "none" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: 340, does: "push", to: "/d", by: "timer" },
+      { after: 30, does: "replace", to: "/c", by: "timer" },
+    ],
+  },
 };
