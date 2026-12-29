@@ -133,8 +133,8 @@ export class MemberRoutes {
   }
 
   #isMet(fact: Condition, conjuncts: Conjunct[]) {
-    const isNever = this.#options.isList(fact.path) && FilterParts.isNoList(fact);
-    return !isNever && FilterParts.isMet(fact, conjuncts);
+    const isUnclear = this.#options.isList(fact.path) && FilterParts.isListOrElement(fact);
+    return !isUnclear && FilterParts.isMet(fact, conjuncts);
   }
 
   #through(

@@ -93,6 +93,8 @@ const pairs: [name: string, where: DocumentQuery, asked: DocumentQuery][] = [
   ["a list field with a value, and one that is it", { marks: q.eq("x") }, { marks: q.oneOf(["x"]) }],
   ["a list that is one value, and one that has it", { tags: q.eq("x") }, { tags: "x" }],
   ["a list that is one value, and one that has it by name", { marks: q.eq("x") }, { marks: q.has("x") }],
+  ["a list with nothing in a place, and one that is not there", { marks: null }, { marks: q.eq(null) }],
+  ["a list that is not there, and one with nothing in a place", { marks: q.eq(null) }, { marks: null }],
   ["any list, and one that holds no empty value", { marks: q.ne(null) }, { marks: q.notOneOf([null]) }],
   ["truths in another order", { yes: q.oneOf([true, false]) }, { yes: q.oneOf([false, true]) }],
   ["one truth", { yes: true }, { yes: q.oneOf([true]) }],

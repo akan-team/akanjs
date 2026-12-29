@@ -19,4 +19,4 @@ that few met before, the server counts them again within a minute.
 API-compatible: an adaptor of your own may say which conditions of indexes hold many rows by the new optional
 `crowdedOf`, and the compiler of filters, which an app does not construct, takes them beside the schema.
 
-An index over a list field whose condition was written `{ tags: q.eq("x") }` hid rows. No list is one value, so the index holds none, and it answered a filter for the lists that have the value, `{ tags: "x" }`. Such an index is now left aside.
+An index over a list field whose condition was written `{ tags: q.eq("x") }` hid rows, on Postgres too. No list is one value, so the index holds none, and it answered a filter for the lists that have the value, `{ tags: "x" }`. The same went for `{ tags: null }` and `{ tags: q.eq(null) }`. Such an index is now left aside.

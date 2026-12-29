@@ -73,6 +73,17 @@ const cases: Record<string, Case> = {
     query: { phase: q.notOneOf(["late", "done"]), parent: "p31", createdAt: q.gte(10) },
     index: "lookRow_parent",
   },
+  "an index of the room beside a value that most rows have, and one of the list": {
+    schema: () =>
+      byTime()
+        .index({ room: 1 })
+        .index({ removedAt: 1, gone: 1 })
+        .index({ removedAt: 1, updatedAt: -1 }, { name: "part", where: rare }),
+    doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx), gone: idx % 9 ? "mid" : "late" }),
+    query: { ...rare, room: "r5", gone: "mid" },
+    read: "by score",
+    index: "lookRow_room",
+  },
   "an index of the room, beside one of the list that is led by the time": {
     schema: () => byTime().index({ removedAt: 1, room: 1 }).index({ createdAt: -1 }, { name: "part", where: rare }),
     doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx) }),

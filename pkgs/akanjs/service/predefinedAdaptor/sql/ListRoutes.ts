@@ -219,7 +219,7 @@ export class ListRoutes {
     const asked = conjuncts.map((part): Conjunct => ("path" in part ? this.#asList(part) : part));
     for (const part of FilterParts.of(where)) {
       if (!("path" in part) || !FilterParts.isMet(this.#asList(part), asked)) return null;
-      if (this.#compiler.isArrayPath(part.path) && FilterParts.isNoList(part)) return null;
+      if (this.#compiler.isArrayPath(part.path) && FilterParts.isListOrElement(part)) return null;
       if (this.#compiler.isUntold(part, [ListRoutes.#live, ...conjuncts])) return null;
       if (part.path === "removedAt" || columns.includes(part.path)) continue;
       const [only, ...others] = asked.filter((other) => "path" in other && other.path === part.path);

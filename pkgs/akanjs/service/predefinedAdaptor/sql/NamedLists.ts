@@ -117,9 +117,12 @@ export class NamedLists {
     const reaches = this.#every.map(reachedBy);
     const rivals = reaches.filter((theirs) => theirs.size > own.size && own.isSubsetOf(theirs));
     if (new Set(rivals.map((theirs) => [...theirs].sort().join())).size > (own.size ? 1 : 0)) return true;
-    //? A range may hold most rows, and beside this one SQLite would sooner read them all than go by an index of one value.
-    const isWide = rivals.some((theirs) => ![...theirs.difference(own)].every(isHeld));
-    return isWide && reaches.some((theirs) => !own.isSubsetOf(theirs) && [...theirs].slice(0, 1).some(isHeld));
+    //? Most rows may be in a range or have a value, and beside this small index SQLite would sooner read all of them than
+    //? go by an index of another value.
+    const named = (theirs: Set<string>) => [...theirs].filter((field) => field !== "removedAt");
+    const isWide = rivals.some((theirs) => named(theirs).some((field) => !own.has(field)));
+    const isAnother = ([first]: string[]) => !!first && !own.has(first) && isHeld(first);
+    return isWide && reaches.some((theirs) => !own.isSubsetOf(theirs) && isAnother(named(theirs)));
   }
 
   static #valuesOf({ node: { op, value } }: Asked): Set<unknown> | null {

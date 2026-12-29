@@ -74,9 +74,9 @@ export class FilterParts {
   }
 
   //? Beside a list, `eq` asks for the list itself, and a plain value for an element of it. Taken apart, both are `eq`.
-  /** Whether a condition written with `eq` holds a list to be one value, which none is. */
-  static isNoList({ node: { op, value } }: Condition): boolean {
-    return op === "eq" && !!FilterParts.plainOf([value]);
+  /** Whether a condition on a list may ask for the list or for an element of it, and its parts do not tell which. */
+  static isListOrElement({ node: { op, value } }: Condition): boolean {
+    return op === "eq" && !Array.isArray(value) && !holdsObject(value);
   }
 
   /** Whether every live row that meets `conjuncts` meets `part`: they name it, or ask a value where it asks for any. */
