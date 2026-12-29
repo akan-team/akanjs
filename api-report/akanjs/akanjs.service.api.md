@@ -3429,6 +3429,7 @@ type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
 
 interface SearchEngine {
     schemaDescriptor(): unknown;
+    prepare?(): Promise<void>;
     ensureSchema(current: boolean, hash: string): Promise<{
         gained: string[];
         room?: IndexRoom;

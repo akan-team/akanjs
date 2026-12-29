@@ -166,6 +166,7 @@ export class SearchIndex {
       if (!current && !room) await this.#owner.setMeta(SCHEMA_META_KEY, hash);
       return room;
     };
+    await this.#engine.prepare?.();
     // One locked turn reads and writes the hash (SQLite's write transaction spans processes): only the first rebuilds.
     const room = await this.#locks.schema(ensure);
     if (!room) return;
