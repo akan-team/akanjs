@@ -420,6 +420,25 @@ test("a text another tab kept under the same key outlives this one's save", asyn
   expect([saved.length, form().title]).toEqual([1, "Of another tab"]);
 });
 
+test("the same text another tab kept behind another button outlives this one's save", async () => {
+  tick = 0;
+  await show(<Calendar />);
+  await click("july");
+  await type("Checkup");
+  const [key] = drafts();
+  const kept = localStorage.getItem(key) as string;
+  await run("discardCalVisitFormDraft");
+  await reopen("plain");
+  await pick(other);
+  await type("Checkup");
+  localStorage.setItem(key, kept);
+  const answer = await submitSlowly();
+  await reopen("march");
+  await act(async () => answer.resolve());
+  await settle();
+  expect([saved.length, localStorage.getItem(key)]).toEqual([1, kept]);
+});
+
 test("a form the app opens anew by itself right after a key leaves no draft", async () => {
   await show(<Calendar />);
   await click("plain");
