@@ -81,10 +81,15 @@ describe("a page held to a declared index by its name (sqlite)", () => {
       expect((await read(q.all({ phase: "done" } as DocumentQuery, either))).names).toEqual([null]);
     });
 
-    test("leaves the choice to SQLite while the table has an index the schema does not name", async () => {
+    const byHand = [
+      `CREATE INDEX "by_hand" ON "lookRow" ("removedAt", json_extract("_doc", '$.room'))`,
+      `create index by_hand on lookRow(json_extract(_doc, '$.room'))`,
+      `CREATE INDEX "by_hand" ON "lookRow" ("removedAt", json_extract("_doc", '$.room') DESC, "createdAt")`,
+    ];
+    test.each(byHand)("leaves the choice to SQLite beside one the schema does not name: %s", async (sql) => {
       await open(byPhase());
       const connection = looked.driver.database.getConnection();
-      await connection.execute(`CREATE INDEX "by_hand" ON "lookRow" ("removedAt", json_extract("_doc", '$.room'))`);
+      await connection.execute(sql);
       expect((await read({ phase: "done", room: "none" } as DocumentQuery)).names).toEqual([null]);
       await connection.execute(`DROP INDEX "by_hand"`);
       expect((await read()).names).toContain("lookRow_removedAt_phase");

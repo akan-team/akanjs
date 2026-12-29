@@ -2,7 +2,7 @@ import type { DocumentIndexDescriptor } from "akanjs/document";
 import { IndexOrder } from "./IndexOrder";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import type { ReadPlans } from "./ValueLook";
-import { inlineParams } from "./values";
+import { inlineParams, quoteIdent } from "./values";
 
 interface BuiltIndexesOptions {
   table: string;
@@ -14,6 +14,7 @@ interface BuiltIndexesOptions {
 /** The names SQLite has a table's declared indexes under, for a statement to be held to one of them. */
 export class BuiltIndexes {
   readonly #options: BuiltIndexesOptions;
+  readonly #opening: string;
   readonly #names = new Map<DocumentIndexDescriptor, string | null>();
   readonly #refused = new Set<string>();
   #built = new Map<string, string>();
@@ -22,6 +23,7 @@ export class BuiltIndexes {
 
   constructor(options: BuiltIndexesOptions) {
     this.#options = options;
+    this.#opening = ` ON ${quoteIdent(options.table)} (`;
   }
 
   /** Null for one that is not there as declared, or that SQLite refused. */
@@ -66,12 +68,14 @@ export class BuiltIndexes {
     this.#names.clear();
     this.#refused.clear();
     this.#others = null;
-    const keys = [...plans.indexesOf(this.#options.table)];
-    this.#built = new Map(keys.map(([name, { order, where }]) => [BuiltIndexes.#keyOf(order, where), name]));
+    const definitions = [...plans.definitionsOf(this.#options.table)];
+    //? One that a person wrote in words of their own stays whole, and so is none of those that are declared.
+    this.#built = new Map(definitions.map(([name, sql]) => [sql.slice(Math.max(sql.indexOf(this.#opening), 0)), name]));
     this.#version = version;
     return true;
   }
 
+  /** What follows the name in the statement that makes `index`. */
   #definitionOf(index: DocumentIndexDescriptor) {
     const { compiler } = this.#options;
     const order = Object.keys(index.fields).map((path) => {
@@ -79,10 +83,7 @@ export class BuiltIndexes {
       return `${compiler.fieldExpr(path)}${isDescending ? " DESC" : ""}`;
     });
     const predicate = index.where && compileIndexPredicate(compiler, index.where);
-    return BuiltIndexes.#keyOf(order, predicate ? inlineParams(predicate.where, predicate.params) : null);
-  }
-
-  static #keyOf(order: readonly string[], where: string | null) {
-    return `${order.join(", ")}\0${where ?? ""}`;
+    const where = predicate ? ` WHERE ${inlineParams(predicate.where, predicate.params)}` : "";
+    return `${this.#opening}${order.join(", ")})${where}`;
   }
 }
