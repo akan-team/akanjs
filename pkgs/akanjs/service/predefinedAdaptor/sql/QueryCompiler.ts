@@ -2,6 +2,7 @@ import { FIELD_META, Float, ID, Int, PrimitiveRegistry } from "akanjs/base";
 import type { FieldObject, FieldProps } from "akanjs/constant";
 import {
   baseDocumentColumns,
+  type DocumentOperatorNode,
   type DocumentQuery,
   type DocumentQueryNode,
   type DocumentSchema,
@@ -20,6 +21,7 @@ import type { SortTerms } from "./IndexOrder";
 import { listCondition } from "./listCondition";
 import { ListEquals } from "./ListEquals";
 import { DeclaredMembers } from "./members/DeclaredMembers";
+import { NamedLists } from "./NamedLists";
 import { nestedListOf } from "./nestedList";
 import type {
   AskedList,
@@ -37,6 +39,7 @@ import {
   BASE_COLUMN_LEAF,
   halvedSql,
   holdsObject,
+  inlineParams,
   isJsonRecord,
   isUnstorable,
   joinedSql,
@@ -52,6 +55,7 @@ export class QueryCompiler {
   readonly #lists: BoundList;
   readonly listEquals: ListEquals;
   #indexedLists: ReadonlySet<string> | null = null;
+  #namedLists: NamedLists | null = null;
 
   //? SQLite: a `+` hides a column from its index and takes its affinity as well, so that no "createdAt" equals '5'. A
   //? CAST turns the ISO text of an old row into its year. The subquery changes neither the value nor the affinity.
@@ -304,6 +308,8 @@ export class QueryCompiler {
       this.#assertNoWholeObject(path, value.value, ctx);
       if (value.op === "eq" || value.op === "ne") this.#assertNoList(path, value.value, field);
       if (!ctx.writtenLists) this.listEquals.tell(path, value);
+      const named = ctx.writtenLists ? null : this.#namedList(path, value);
+      if (named) return named;
       switch (value.op) {
         case "eq":
           return this.#equals(leaf, path, value.value, kind);
@@ -445,8 +451,22 @@ export class QueryCompiler {
     ctx: CompileContext,
     negated: boolean,
   ) {
+    //? By a list of one value SQLite does not find the index whose condition is that value.
+    if (values.length === 1 && !ctx.writtenLists)
+      return negated ? leaf.ne(at, values[0], kind) : leaf.eq(at, values[0], kind);
     const bound = ctx.writtenLists ? null : this.#lists.compare(at, values, { kind, negated });
     return bound ?? (negated ? leaf.notInList(at, values, kind) : leaf.inList(at, values, kind));
+  }
+
+  //? SQLite reads an index with a condition only for a filter it can tell means the same, and of two lists it can tell
+  //? that only where both are written out alike. Postgres sees the values of a parameter as it plans.
+  #namedList(path: string, node: DocumentOperatorNode): SqlFrag | null {
+    if (!this.schema || this.dialect.name !== "sqlite" || ModelPath.isList(this.fields, path)) return null;
+    this.#namedLists ??= new NamedLists(this.schema, (where) => {
+      const { where: sql, params } = this.#compile(where, { writtenLists: true });
+      return inlineParams(sql, params);
+    });
+    return this.#namedLists.of(path, node);
   }
 
   //? No index holds whether a key is there, but every row without one is among those an index on the field holds as NULL.
