@@ -32,7 +32,7 @@ const entryOf = (
   //? A push that changes only the query or hash of the page on screen is that page in another state (a filter, a day, an
   //? open record), not a screen to stack: it rewrites the entry as a replace does, so one back leaves it.
   const isElsewhere = CsrServer.isElsewhere(from.entryId);
-  const isSamePage = !isElsewhere && isSamePathname(target.pathname, from.pathname);
+  const isSamePage = !isElsewhere && isSamePath(target, from);
   const kind = requested === "push" && isSamePage ? "replace" : requested;
   //? A replace within one route rewrites the entry it is on, so the page on screen stays mounted; a `cache` page visited
   //? again at the same address is the location it keeps, so nothing it reads changes as it comes back. The same route on

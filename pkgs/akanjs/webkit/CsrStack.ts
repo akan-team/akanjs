@@ -8,6 +8,7 @@ import {
   type Location,
 } from "akanjs/client";
 import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
+import { isSamePath } from "../client/routePath";
 import { sessionAccount } from "../client/sessionIdentity";
 import { pageStorage } from "../common/pageStorage";
 import { BrowserEntry } from "./browserEntry";
@@ -141,8 +142,9 @@ export class CsrStack {
     const stored = CsrStack.#stored();
     const entryId = (csrLocation.state as { akanEntryId?: string } | null)?.akanEntryId;
     const at = stored?.entries[stored.idx];
-    if (!stored || !at || !entryId || at.entryId !== entryId || at.href !== current.href) return null;
+    if (!stored || !at || !entryId || at.entryId !== entryId) return null;
     try {
+      if (!CsrStack.#isSameAddress(at.href, current.href)) return null;
       const locations = stored.entries.map((entry, idx) =>
         idx === stored.idx ? { ...current, entryId } : { ...locate(entry.href), entryId: entry.entryId },
       );
@@ -157,6 +159,12 @@ export class CsrStack {
     } catch {
       return null;
     }
+  }
+
+  //? The entry holds the address as it was pushed, and the browser the one it made of it.
+  static #isSameAddress(...hrefs: [string, string]) {
+    const [kept, shown] = hrefs.map((href) => new URL(href, "http://localhost"));
+    return isSamePath(kept.pathname, shown.pathname) && kept.search === shown.search && kept.hash === shown.hash;
   }
 
   //? An iOS WebView whose content process died reloads on its own entry, but may come back without sessionStorage.
