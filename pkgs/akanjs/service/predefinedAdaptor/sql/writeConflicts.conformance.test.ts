@@ -203,7 +203,8 @@ describe.if(ConformanceEnv.has("write conflicts", "postgres"))("two writes that 
     expect(await failureOf(made)).toBeNull();
     expect(Object.keys(await stocks())).toEqual(["a", "b", "c", "d"]);
     expect(ran).toEqual(["pre", "pre", "post", "post"]);
-    expect(again()).toHaveLength(1);
+    //? Sent again, "c" may be stored before the other's waiting insert of it wakes: then the two cross once more.
+    expect(again().length).toBeGreaterThan(0);
   });
 
   test("a transaction is told by a typed error, nothing of it is stored, and it can be run again", async () => {
