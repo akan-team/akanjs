@@ -13,7 +13,7 @@ import { type PendingLocation, pendingLocationOf } from "./pendingLocation";
 import { redirectMoveOptions } from "./redirectMove";
 import { getRequestScope } from "./requestRoute";
 import { AkanNotFoundError, AkanRedirectError, type RedirectOptions } from "./routeControl";
-import { getPathInfo, joinHref, splitHref } from "./routePath";
+import { getPathInfo, isSamePath, joinHref, splitHref } from "./routePath";
 import { RouterAddress } from "./routerAddress";
 import { RouterHistory } from "./routerHistory";
 import { RouterMoves } from "./routerMoves";
@@ -208,7 +208,7 @@ class Router {
       push: (href: string, routeOptions) => makeAtOnce(() => options.router.push(posted(href), routeOptions)),
       replace: (href: string, routeOptions) => {
         const left = VisitorMove.press && leftIn.get(VisitorMove.press);
-        if (left && routeOptions?.shallow && this.#address.pathInfo(href).pathname === left) return;
+        if (left && routeOptions?.shallow && isSamePath(this.#address.pathInfo(href).pathname, left)) return;
         const to = posted(href);
         const step = serverStepOf(routeOptions);
         if (step) {
@@ -335,7 +335,7 @@ class Router {
   #keepsPage(href: string, routeOptions?: RouteOptions) {
     if (!routeOptions?.shallow || getEnv().side !== "client") return false;
     const shownHref = this.#instance.shownHref?.() ?? this.#history.shownHref;
-    return this.#address.pathInfo(href).pathname === splitHref(shownHref).path;
+    return isSamePath(this.#address.pathInfo(href).pathname, splitHref(shownHref).path);
   }
   /**
    * Asks `guard` before every in-app move — `push`, `replace`, `back`, a `Link`, the browser's back and forward, the

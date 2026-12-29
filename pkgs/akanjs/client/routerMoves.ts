@@ -14,6 +14,12 @@ interface RouterMovesOwner {
   shownHref: () => string;
 }
 
+interface QueuedMove {
+  ask: () => void;
+  /** Another press took the place of this one: `navigation()` read behind the move follows that. */
+  drop: () => void;
+}
+
 /** What stands between a move asked for and the move made: the router's init, the origin and the navigation guards. */
 export class RouterMoves {
   readonly guards = new NavigationGuards();
@@ -22,10 +28,11 @@ export class RouterMoves {
   /** Moves a press asked for so far. */
   pressed = 0;
   #last: Promise<void> = Promise.resolve();
-  /** The press of the last move a guard was asked about. */
+  /** The last move a guard was asked about, but for an address written behind it, and its press. */
+  #asked: NavigationAttempt | null = null;
   #pressAsked: object | null = null;
   /** Each `replace` that press went on to ask for while a guard thinks about its first move. */
-  #next: (() => void)[] = [];
+  #next: QueuedMove[] = [];
   //? A page's mount effects run before the root layout's, and the root layout is what initializes the client router.
   #beforeInit: (() => void)[] = [];
 
@@ -95,30 +102,29 @@ export class RouterMoves {
     const isAsked = this.guards.isAsked(navigation);
     //? It takes the place of what the same press has just opened, as with no guard, not of the page on screen.
     if (kind === "replace" && !isWrite && isThinking && !isAsked && !!asker && asker === this.#pressAsked) {
-      const ask = () => this.guarded(kind, href, move, { isBack });
-      this.#next.push(() => VisitorMove.as(asker, ask));
-      return;
+      return this.#queue(() => VisitorMove.as(asker, () => this.guarded(kind, href, move, { isBack })));
     }
     const press = asker ?? (isAsked ? this.#pressAsked : null);
     const isLater = !!press && press !== this.#pressAsked;
     const undoing = this.owner.undoing();
     //? Like `history.replaceState`, a page that writes its address stops no move that a guard still thinks about, nor
     //? one of the browser's that is made again once it is undone.
-    const isBehind = isWrite && !isLater && (isThinking || !!undoing);
+    const isBehind = isWrite && !isLater && (isThinking || (!!undoing && !this.guards.isWriteAsked));
     if (!isBehind) {
+      this.#asked = navigation;
       this.#pressAsked = press;
-      this.#next = [];
+      for (const { drop } of this.#next.splice(0)) drop();
     }
     const verdict = isBehind ? this.guards.decideBehind(navigation) : this.guards.decide(navigation, isWrite);
     if (verdict === true && !undoing) return this.track(move());
     const moved: Promise<void> = Promise.all([verdict, undoing]).then(([isAllowed]) => {
       const made = isAllowed ? VisitorMove.as(press, move) : undefined;
-      const next = !isBehind && this.guards.isNewest(navigation) ? this.#next.splice(0) : [];
-      if (next.length) {
-        this.track(made);
-        for (const ask of next) ask();
-        return this.#last;
-      }
+      const next = this.#asked === navigation ? this.#next.splice(0) : [];
+      //? A back of the browser's takes the place of all of them; an address the page wrote meanwhile takes none.
+      const { guards } = this;
+      const isNext = guards.isNewest(navigation) || (isAllowed === false && guards.isNewestWrite);
+      if (next.length && isNext) this.track(made);
+      for (const { ask, drop } of next) isNext ? ask() : drop();
       if (isAllowed === false) throw new NavigationRefused(navigation);
       if (isAllowed) return made;
       //? What took its place is the last move, or a back or forward of the browser's, which `navigation()` never holds.
@@ -127,6 +133,13 @@ export class RouterMoves {
     //? Behind a step of the browser's that `navigation()` does not hold, it is the last move.
     if (isBehind && isThinking) void moved.catch(() => undefined);
     else this.track(moved);
+  }
+
+  #queue(move: () => void) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const follow = () => resolve(this.#last === promise ? undefined : this.#last);
+    this.#next.push({ ask: () => (move(), follow()), drop: () => queueMicrotask(follow) });
+    this.track(promise);
   }
 
   //? A dev screen replaying a sibling's move was asked over there, and a move off the origin unloads the document,

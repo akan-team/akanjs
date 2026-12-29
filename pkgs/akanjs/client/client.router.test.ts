@@ -1934,6 +1934,80 @@ describe("router navigation guards", () => {
         await session.settle();
         expect([session.at(), calls]).toEqual(["/en/admin/list", []]);
       });
+
+      test("is asked about where the move is refused, though the page wrote its address meanwhile", async () => {
+        const { router, calls, asked, answers } = await pressed();
+        router.replace("/doc/1?tab=1", { shallow: true });
+        await settleMicrotasks();
+        for (const allowed of [false, true, true]) {
+          answers.shift()?.(allowed);
+          await settleMicrotasks();
+        }
+        expect(asked).toContain("/orders?tab=new");
+        expect(calls.at(-1)).toEqual(["replace", "/en/admin/orders?tab=new", { shallow: true }]);
+      });
+
+      test("leaves `navigation()` that was read before it to the first move, and settles its own", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        const fateOf = async (moved: Promise<void>) =>
+          await moved.then(
+            () => "made",
+            (error: Error) => error.name,
+          );
+        const ends = {
+          "both let through": { allow: [true, true], fates: ["made", "made"] },
+          "the first refused": { allow: [false, true], fates: ["NavigationRefused", "made"] },
+          "the second refused": { allow: [true, false], fates: ["made", "NavigationRefused"] },
+          "both refused": { allow: [false, false], fates: ["NavigationRefused", "NavigationRefused"] },
+        };
+        for (const [name, { allow, fates }] of Object.entries(ends)) {
+          const { router, answers, holdMoves } = await decidingRouter();
+          const stop = holdMoves();
+          const read: Promise<string>[] = [];
+          VisitorMove.make(() => {
+            router.push("/orders");
+            read.push(fateOf(router.navigation()));
+            router.replace("/other");
+            read.push(fateOf(router.navigation()));
+          });
+          for (const allowed of allow) {
+            answers.shift()?.(allowed);
+            await settleMicrotasks();
+          }
+          expect([name, await Promise.all(read)]).toEqual([name, fates]);
+          stop();
+        }
+      });
+
+      test("lets `navigation()` follow a later press that takes its place", async () => {
+        const { router, calls, answers } = await pressed();
+        const moved = router.navigation().then(() => calls.length);
+        router.push("/list");
+        for (let turn = 0; turn < 3; turn++) {
+          answers.shift()?.(true);
+          await settleMicrotasks();
+        }
+        expect([await moved, calls]).toEqual([1, [["push", "/en/admin/list"]]]);
+      });
+    });
+
+    test("of two addresses one press writes while the browser undoes a back, the last one stays", async () => {
+      const { router, session, calls, answers, holdMoves } = await decidingRouter("/en/admin/list");
+      const { VisitorMove } = await import("./visitorMove");
+      router.push("/doc/1");
+      await session.settle();
+      holdMoves();
+      session.browserBack();
+      answers.shift()?.(false);
+      VisitorMove.make(() => {
+        for (const query of ["a=1", "a=1&b=2"]) router.replace(`/doc/1?${query}`, { shallow: true });
+      });
+      for (let turn = 0; turn < 4; turn++) {
+        for (const answer of answers.splice(0)) answer(true);
+        await settleMicrotasks();
+        await session.settle();
+      }
+      expect(calls.at(-1)).toEqual(["replace", "/en/admin/doc/1?a=1&b=2", { shallow: true }]);
     });
 
     test("the browser's back asked for meanwhile is made in its place", async () => {

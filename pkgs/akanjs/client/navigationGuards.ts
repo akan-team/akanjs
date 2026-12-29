@@ -54,6 +54,16 @@ export class NavigationGuards {
     return !!this.#asking && !this.#isNewestWrite;
   }
 
+  /** Whether what was asked about last is an address of the page on screen. */
+  get isNewestWrite() {
+    return this.#isNewestWrite;
+  }
+
+  /** Whether a guard still thinks about such an address. */
+  get isWriteAsked() {
+    return !!this.#asking && this.#isNewestWrite;
+  }
+
   /** Whether a guard still thinks about this very move, which is then made once for both. */
   isAsked(navigation: NavigationAttempt) {
     return !!this.#asking && !!this.#newest && isSameMove(this.#newest, navigation);

@@ -16,6 +16,16 @@ export const splitHref = (href: string) => {
 export const joinHref = ({ path, search, hash }: { path: string; search: string; hash: string }) =>
   `${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
 
+const decodedPath = (path: string) => {
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
+};
+/** Whether two paths are of the same page: the browser writes `/한글` percent-encoded, a push keeps it as it was given. */
+export const isSamePath = (a: string, b: string) => a === b || decodedPath(a) === decodedPath(b);
+
 export const normalizeRouteManifestPath = (href: string, prefix = "") => {
   const { path } = splitHref(href);
   const segments = path.split("/").filter(Boolean);
