@@ -52,6 +52,8 @@ export class SqliteStatistics {
   //? Measured: a page through an index with a condition is quicker with 30 % of the rows in it, and with half of them
   //? as often slower, when they are all sorted where a walk along the sort's own index would soon have met enough.
   static readonly #crowdedShare = 0.4;
+  //? A glance errs by a tenth, and one that takes 40 % for more has the whole table counted for nothing.
+  static readonly #crowdedAtAGlance = 0.6;
   //? What was counted, beside what is told until the index fills again. SQLite skips it like the mark.
   static readonly #emptied = /^[\d ]+ counted=([\d,]+)/;
   static readonly #sign = quoteIdent("_akan_counted");
@@ -68,6 +70,29 @@ export class SqliteStatistics {
   /** The conditions of `table`'s indexes that more than two fifths of its rows met when they were counted. */
   crowdedOf(table: string): ReadonlySet<string> | undefined {
     return this.#crowded.get(table);
+  }
+
+  /** The conditions of a large table's indexes that no more than two fifths of its rows met when they were counted. */
+  scarceOf(db: Database): Map<string, string[]> {
+    const told = SqliteStatistics.#read(db).filter(({ stat }) => SqliteStatistics.#isCounted(stat));
+    const tables = SqliteStatistics.#rowsOf(told);
+    const scarce = new Map<string, string[]>();
+    for (const { table, stat, definition } of told) {
+      const rows = tables.get(table) ?? 0;
+      const where = SqliteIndexKey.of(table, definition ?? "")?.where;
+      if (!where || rows < SqliteStatistics.#filledRows * SqliteStatistics.#grownTimes) continue;
+      if (Number.parseInt(stat, 10) > SqliteStatistics.#crowdedShare * rows) continue;
+      scarce.set(table, [...(scarce.get(table) ?? []), where]);
+    }
+    return scarce;
+  }
+
+  static isCrowdedAtAGlance(share: number) {
+    return share > SqliteStatistics.#crowdedAtAGlance;
+  }
+
+  static #isCounted(stat: string) {
+    return !SqliteStatistics.#emptied.test(stat) && !SqliteStatistics.#assumed.test(stat);
   }
 
   /**
@@ -145,8 +170,7 @@ export class SqliteStatistics {
       if (share !== undefined) this.#liveShares.set(table, Number(share) / 100);
       const least = SqliteStatistics.#crowdedShare * (tables.get(table) ?? 0);
       const where = SqliteIndexKey.of(table, definition ?? "")?.where;
-      const isCounted = !SqliteStatistics.#emptied.test(stat) && !SqliteStatistics.#assumed.test(stat);
-      if (!where || !isCounted || Number.parseInt(stat, 10) <= least) continue;
+      if (!where || !SqliteStatistics.#isCounted(stat) || Number.parseInt(stat, 10) <= least) continue;
       this.#crowded.set(table, (this.#crowded.get(table) ?? new Set()).add(where));
     }
   }

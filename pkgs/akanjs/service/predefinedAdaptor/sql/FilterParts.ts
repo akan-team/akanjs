@@ -44,12 +44,18 @@ export class FilterParts {
   }
 
   /** The same for a list of the same values in another order. */
-  static factOf({ path, node: { op, value } }: Pick<Condition, "path" | "node">): string {
-    const values = op === "oneOf" || op === "notOneOf" ? FilterParts.plainOf(value) : null;
+  static factOf({ path, node }: Pick<Condition, "path" | "node">): string {
+    const { op } = node;
+    const values = op === "oneOf" || op === "notOneOf" ? FilterParts.plainOf(node.value) : null;
     if (values) return stableJson([path, op, [...values].map(stableJson).sort()]);
+    const value = Array.isArray(node.value) ? node.value.map(FilterParts.#jsonOf) : FilterParts.#jsonOf(node.value);
     //? Encoded, an object or a list is the text that spells it, which a field of any kind may hold as well.
     const isSpelled = Array.isArray(value) || holdsObject(value);
     return stableJson([path, op, encodeSqlValue(value) ?? null, isSpelled]);
+  }
+
+  static #jsonOf(value: unknown): unknown {
+    return typeof value === "bigint" ? { bigint: String(value) } : value;
   }
 
   /** One value to be equal to, or to differ from, as a list of it alone. On a list field the two are not the same. */

@@ -53,6 +53,7 @@ export class ListRoutes {
   static readonly #stretches = new Set(["gt", "gte", "lt", "lte", "between"]);
   //? Any other key ties many rows, one most of them leave empty above all, and an index without the id sorts them all.
   static readonly #untied = new Set(["createdAt", "updatedAt", "id"]);
+  static readonly #live: Written = { query: documentQueryHelper.empty("removedAt") };
   readonly #indexes: DocumentIndexDescriptor[];
   readonly #compiler: QueryCompiler;
 
@@ -215,15 +216,20 @@ export class ListRoutes {
   /** What an index of the rows that meet `where` narrows by beside its columns; null unless every match meets it. */
   #leftBy(where: DocumentQuery, columns: string[], conjuncts: Conjunct[]): string[] | null {
     const left: string[] = [];
+    const asked = conjuncts.map((part): Conjunct => ("path" in part ? this.#asList(part) : part));
     for (const part of FilterParts.of(where)) {
-      if (!("path" in part) || !FilterParts.isMet(part, conjuncts)) return null;
-      if (this.#compiler.isUntold(part, conjuncts)) return null;
+      if (!("path" in part) || !FilterParts.isMet(this.#asList(part), asked)) return null;
+      if (this.#compiler.isUntold(part, [ListRoutes.#live, ...conjuncts])) return null;
       if (part.path === "removedAt" || columns.includes(part.path)) continue;
-      const [asked, ...others] = conjuncts.filter((other) => "path" in other && other.path === part.path);
-      const fact = FilterParts.factOf(part);
-      left.push(!others.length && "path" in asked && FilterParts.factOf(asked) === fact ? part.path : fact);
+      const [only, ...others] = asked.filter((other) => "path" in other && other.path === part.path);
+      const fact = FilterParts.factOf(this.#asList(part));
+      left.push(!others.length && "path" in only && FilterParts.factOf(only) === fact ? part.path : fact);
     }
     return left;
+  }
+
+  #asList(part: Condition): Condition {
+    return this.#compiler.takesOneForValue(part.path) ? FilterParts.asList(part) : part;
   }
 
   #isSingle(held: Map<string, Held>): boolean {

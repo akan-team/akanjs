@@ -11,7 +11,9 @@ With such an index as `schema.index({ removedAt: 1, createdAt: -1, id: -1 }, { w
 rows took about 100 ms and take less than 0.5 ms, and a count the same. The indexes themselves stay as they are, and
 Postgres did this already.
 
-An index that holds more than two fifths of the rows gains nothing by this, and is read as before.
+Two kinds of index gain nothing by this, and are read as before: one that holds more than two fifths of the rows, and
+one that begins with a field the filter does not name, other than `removedAt`. When most rows of a table of 10,000 or
+more come to meet a condition that few met before, the server counts them again within a minute.
 
 An update of the newest match is made by its id alone on SQLite. Beside an index of another field in its filter, it
 read every row that index led to.

@@ -2,7 +2,7 @@ import { type Database, SQLiteError } from "bun:sqlite";
 import type { Logger } from "akanjs/common";
 import { BulkWrites } from "./BulkWrites";
 import type { SqliteWait } from "./driver/sqliteWriteLine";
-import type { ReadInTurn, SqliteIndex } from "./SqliteSampler";
+import { type ReadInTurn, type SqliteIndex, SqliteSampler } from "./SqliteSampler";
 import { type FullIndex, SqliteStatistics } from "./SqliteStatistics";
 import type { DocumentDatabaseOwner } from "./types";
 
@@ -72,8 +72,8 @@ export class SqliteCounting {
   }
 
   /**
-   * Takes what another process counted, counts the tables that are of another size by now, and tells of the indexes with
-   * a condition that were emptied or filled again since.
+   * Takes what another process counted, counts the tables that are of another size by now or of other rows, and tells of
+   * the indexes with a condition that were emptied or filled again since.
    */
   async keepUp() {
     const { read, reload } = this.#options;
@@ -82,6 +82,7 @@ export class SqliteCounting {
       await reload();
     }
     const grown = await read((db) => [...this.#statistics.filledOf(db), ...this.#statistics.grownOf(db)]);
+    await this.#warning(async () => void grown.push(...(await this.#crowdedSince(new Set(grown)))));
     if (grown.length) await this.rowsWritten(new Map(grown.map((table) => [table, Number.POSITIVE_INFINITY])));
     await this.#warning(async () => {
       const turned: FullIndex[] = [];
@@ -89,6 +90,19 @@ export class SqliteCounting {
         if (await this.#hasTurned(index)) turned.push(index);
       if (turned.length) await this.#tell((db) => this.#statistics.retell(db, turned));
     });
+  }
+
+  /** The tables most of whose rows meet the condition of an index by now that few met when they were counted. */
+  async #crowdedSince(known: ReadonlySet<string>) {
+    const { read } = this.#options;
+    const sampler = new SqliteSampler(read);
+    const crowded: string[] = [];
+    for (const [table, wheres] of await read((db) => this.#statistics.scarceOf(db))) {
+      if (known.has(table)) continue;
+      const shares = await sampler.sharesOf(table, wheres);
+      if (shares.some(SqliteStatistics.isCrowdedAtAGlance)) crowded.push(table);
+    }
+    return crowded;
   }
 
   async #hasTurned(index: FullIndex) {

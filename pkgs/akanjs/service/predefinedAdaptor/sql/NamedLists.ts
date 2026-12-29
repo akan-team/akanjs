@@ -1,5 +1,5 @@
 import type { DocumentOperatorNode, DocumentQuery, DocumentSchema } from "akanjs/document";
-import { type Condition, FilterParts } from "./FilterParts";
+import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
 import { IndexOrder } from "./IndexOrder";
 import type { SqlFrag } from "./types";
 import { joinedSql } from "./values";
@@ -12,15 +12,22 @@ export interface DeclaredConditions {
   crowded: () => ReadonlySet<string> | undefined;
 }
 
+/** An index with a condition: its first field, the first beside `removedAt`, and the condition whole. */
+interface PartIndex {
+  first: string;
+  lead: string;
+  where: string;
+}
+
 interface Spelled {
   sql: string;
-  /** The whole condition of each index with this one in it, and the first field after `removedAt` of each. */
-  wheres: Set<string>;
-  leads: Set<string>;
+  indexes: PartIndex[];
 }
 
 /** The values that the conditions of a model's indexes name, each spelled as its index spells it. */
 export class NamedLists {
+  //? What SQLite looks a value up by in an index that begins with the field.
+  static readonly #sought = new Set(["eq", "oneOf", "gt", "gte", "lt", "lte", "between"]);
   readonly #spelled = new Map<string, Map<string, Spelled>>();
   readonly #longest = new Map<string, number>();
   readonly #crowded: DeclaredConditions["crowded"];
@@ -29,16 +36,15 @@ export class NamedLists {
     this.#crowded = crowded;
     for (const { fields, where } of schema.indexes.filter(IndexOrder.isOrdered)) {
       if (!where) continue;
-      const [lead = ""] = Object.keys(fields).filter((path) => path !== "removedAt");
+      const [first = "", second = ""] = Object.keys(fields);
+      const index = { first, lead: first === "removedAt" ? second : first, where: spell(where) };
       for (const part of FilterParts.of(where)) {
-        const values = "path" in part ? NamedLists.#valuesOf(part) : null;
-        if (!values || !("path" in part)) continue;
+        if (!("path" in part) || !NamedLists.#valuesOf(part)) continue;
         if (Array.isArray(part.node.value) && NamedLists.#isSpelled(part))
           this.#longest.set(part.path, Math.max(this.#longest.get(part.path) ?? 0, part.node.value.length));
         const [fact, sql] = [FilterParts.factOf(FilterParts.asList(part)), spell(part.query)];
         const alike = this.#spelled.get(fact) ?? new Map<string, Spelled>();
-        const { wheres, leads } = alike.get(sql) ?? { wheres: new Set(), leads: new Set() };
-        alike.set(sql, { sql, wheres: wheres.add(spell(where)), leads: leads.add(lead) });
+        alike.set(sql, { sql, indexes: [...(alike.get(sql)?.indexes ?? []), index] });
         this.#spelled.set(fact, alike);
       }
     }
@@ -46,44 +52,50 @@ export class NamedLists {
 
   /**
    * The condition in the words of each index that names these values, in whatever order or by whichever operator; null
-   * where none does. `filter` is all that is asked.
+   * where none does, or where SQLite is not told of one. `filter` is all that is asked.
    */
   of(path: string, node: DocumentOperatorNode, filter: DocumentQuery): SqlFrag | null {
     const longest = this.#longest.get(path);
     if (!longest || (Array.isArray(node.value) && new Set(node.value).size > longest)) return null;
-    if (!NamedLists.#isSpelled({ path, node })) return null;
-    const spelled = this.#alikeOf({ path, node }).filter((each) => !this.#isLeftOut(each, filter));
-    const [first = null, ...others] = spelled.map(({ sql }) => ({ sql, params: [] }));
+    if (!NamedLists.#isSpelled({ path, node }) || !this.finds(path, node, filter)) return null;
+    const [first = null, ...others] = this.#alikeOf({ path, node }).map(({ sql }) => ({ sql, params: [] }));
     return first && others.length ? joinedSql([first, ...others], "AND") : first;
   }
 
-  /** Whether the values of `node` name an index, and none that `of` leaves out for this filter. */
+  /** Whether the values of `node` name an index, and none that is no use to this filter. */
   finds(path: string, node: DocumentOperatorNode, filter: DocumentQuery): boolean {
     const alike = this.#alikeOf({ path, node });
-    return alike.length > 0 && !alike.some((each) => this.#isLeftOut(each, filter));
+    return alike.length > 0 && !this.#isNoUse(alike, FilterParts.of(filter));
   }
 
-  isCrowded(asked: Asked): boolean {
-    return !!this.#crowded()?.size && this.#alikeOf(asked).some((each) => this.#isCrowded(each));
+  /** The other way about: whether they name an index, and one that is no use to a filter for `conjuncts`. */
+  leavesOut(asked: Asked, conjuncts: Written[]): boolean {
+    return this.#isNoUse(
+      this.#alikeOf(asked),
+      conjuncts.flatMap(({ query }) => FilterParts.of(query)),
+    );
   }
 
   #alikeOf(asked: Asked): Spelled[] {
+    if (!NamedLists.#valuesOf(asked)) return [];
     return [...(this.#spelled.get(FilterParts.factOf(FilterParts.asList(asked)))?.values() ?? [])];
   }
 
-  #isLeftOut(spelled: Spelled, filter: DocumentQuery) {
-    return this.#isCrowded(spelled) || NamedLists.#isLedByNone(spelled, filter);
-  }
-
-  //? SQLite takes an empty field for as rare as any value of it, and would sort all the rows of an index led by one.
-  static #isLedByNone({ leads }: Spelled, filter: DocumentQuery) {
-    return FilterParts.of(filter).some((part) => "path" in part && FilterParts.isEmpty(part) && leads.has(part.path));
-  }
-
-  //? SQLite would sort all of them for a page, where a walk along the sort's own index soon meets enough.
-  #isCrowded({ wheres }: Spelled) {
+  //? One is enough: told of it, SQLite passes better indexes over.
+  #isNoUse(alike: Spelled[], conjuncts: Conjunct[]) {
     const crowded = this.#crowded();
-    return !!crowded && [...wheres].some((where) => crowded.has(where));
+    return alike.some(({ indexes }) =>
+      indexes.some((index) => crowded?.has(index.where) || NamedLists.#isBesideThePoint(index, conjuncts)),
+    );
+  }
+
+  static #isBesideThePoint({ first, lead }: PartIndex, conjuncts: Conjunct[]) {
+    const askedOf = (field: string) => conjuncts.filter((part) => "path" in part && part.path === field) as Condition[];
+    //? SQLite takes an empty field for as rare as any value of it, and most rows may leave it empty.
+    if (askedOf(lead).some(FilterParts.isEmpty)) return true;
+    //? An index it would read from end to end has it take a search through all live rows for no dearer than that.
+    const isSought = first === "removedAt" || askedOf(first).some(({ node }) => NamedLists.#sought.has(node.op));
+    return !isSought && askedOf("removedAt").some(FilterParts.isEmpty);
   }
 
   static #valuesOf({ node: { op, value } }: Asked): Set<unknown> | null {

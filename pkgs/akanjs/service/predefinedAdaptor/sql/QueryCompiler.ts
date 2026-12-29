@@ -465,10 +465,15 @@ export class QueryCompiler {
     return ModelPath.isList(this.fields, path) ? null : (this.#named?.of(path, node, filter) ?? null);
   }
 
-  /** Whether `conjuncts` say what an index's condition says, and SQLite is not told, as too many rows are in it. */
+  /** Whether `conjuncts` say what an index's condition says, and SQLite is not told, as it is no use to them. */
   isUntold(condition: Written, conjuncts: Written[]): boolean {
     const [part] = FilterParts.of(condition.query);
-    return "path" in part && !!this.#named?.isCrowded(part) && !FilterParts.isWritten(part, conjuncts);
+    return "path" in part && !!this.#named?.leavesOut(part, conjuncts) && !FilterParts.isWritten(part, conjuncts);
+  }
+
+  /** Whether a list of one value on `path` is the same to the database as the value alone. */
+  takesOneForValue(path: string): boolean {
+    return !!this.#named && !this.isArrayPath(path);
   }
 
   get #named() {

@@ -3361,6 +3361,7 @@ declare class QueryCompiler {
     listsValues(path: string): boolean;
     projectExpr(path: string): string;
     isUntold(condition: Written, conjuncts: Written[]): boolean;
+    takesOneForValue(path: string): boolean;
     placeOf(path: string): ModelPathRef;
 }
 

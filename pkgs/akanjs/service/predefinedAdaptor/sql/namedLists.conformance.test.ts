@@ -127,10 +127,7 @@ describe("a filter that says what the condition of an index says (sqlite)", () =
   test("an index led by a field that most rows leave empty is not read for the empty ones", async () => {
     const where = { phase: q.oneOf(["open", "gone"]) };
     const looked = await LookedStore.start(
-      new DocumentSchema()
-        .index({ removedAt: 1, createdAt: -1 })
-        .index({ parent: 1 }, { name: "lookRow_some", where })
-        .index({ createdAt: -1 }, { name: "lookRow_times", where }),
+      new DocumentSchema().index({ removedAt: 1, createdAt: -1 }).index({ parent: 1 }, { name: "lookRow_some", where }),
     );
     stores.push(looked);
     await looked.insert(
@@ -226,5 +223,11 @@ describe("a filter that says what the condition of an index says (sqlite)", () =
     const looked = await storeWith();
     looked.store.schema.index({ phase: "text" }, { where: { nowhere: q.oneOf(["open", "gone"]) } });
     expect(await looked.store.count({ phase: q.oneOf(["open", "gone"]) })).toBe(4);
+  });
+
+  test("a bigint is no value that an index names, and stops no read", async () => {
+    const looked = await storeWith({ score: q.oneOf([1, 2]) });
+    const read = async (score: unknown) => await looked.store.count({ score } as DocumentQuery);
+    expect(await Promise.all([read(q.oneOf([2n])), read(q.oneOf([1n, 2n])), read(2n)])).toEqual([2, 4, 2]);
   });
 });

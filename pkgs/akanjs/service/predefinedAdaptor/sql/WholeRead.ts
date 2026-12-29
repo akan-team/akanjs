@@ -51,7 +51,7 @@ export class WholeRead {
   }
 
   #asList(part: Condition): Condition {
-    return this.#compiler.isArrayPath(part.path) ? part : FilterParts.asList(part);
+    return this.#compiler.takesOneForValue(part.path) ? FilterParts.asList(part) : part;
   }
 
   static #seeksRemoval({ index, known }: PartIndex) {
