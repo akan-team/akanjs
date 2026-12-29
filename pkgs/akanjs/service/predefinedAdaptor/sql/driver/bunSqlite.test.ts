@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, spyOn, test } from "bun:test";
 import { BunSqliteClient } from "./bunSqlite";
+import { SchemaStatements } from "./schemaStatements";
 import { SqliteWriteLine } from "./sqliteWriteLine";
 
 class HeldLine {
@@ -72,20 +73,22 @@ describe("BunSqliteClient beside a process that changes the schema", () => {
     db.run(`CREATE TABLE "person" ("id" INTEGER PRIMARY KEY, "name" TEXT NOT NULL)`);
     return { db, client: new BunSqliteClient(db) };
   };
+  const sentOf = (db: Database, sql: string) =>
+    (sql.includes("?") && SchemaStatements.on(db)?.of(sql)) || db.query(sql);
   const insert = `INSERT INTO "person" ("name") VALUES (?)`;
   const list = `SELECT "name" FROM "person"`;
 
   test("sends a write and a read once more when SQLite refused it for that", async () => {
     const { db, client } = open();
-    spyOn(db.query(insert), "run").mockImplementationOnce(refused);
+    spyOn(sentOf(db, insert), "run").mockImplementationOnce(refused);
     await client.prepare(insert).run("Kenny");
-    spyOn(db.query(list), "all").mockImplementationOnce(refused);
+    spyOn(sentOf(db, list), "all").mockImplementationOnce(refused);
     expect(await client.prepare(list).all()).toEqual([{ name: "Kenny" }]);
   });
 
   test("tells a refusal that lasts, and repeats no other", async () => {
     const { db, client } = open();
-    const run = spyOn(db.query(insert), "run").mockImplementation(refused);
+    const run = spyOn(sentOf(db, insert), "run").mockImplementation(refused);
     await expect(client.prepare(insert).run("Kenny")).rejects.toThrow("vtable constructor failed");
     expect(run).toHaveBeenCalledTimes(2);
     run.mockClear();

@@ -3,6 +3,7 @@ import { LoopTurn } from "../../../loopTurn";
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
 import type { AkanSqlClient, AkanSqlStatement, PrepareOptions, TransactionContext } from "../types";
+import { SchemaStatements } from "./schemaStatements";
 import { SqliteFailure } from "./sqliteFailure";
 import { SqliteWriteLine } from "./sqliteWriteLine";
 
@@ -34,6 +35,7 @@ const sentAgain = <T>(send: () => T): T => {
 
 class BunSqliteStatement implements AkanSqlStatement, SentStatement {
   readonly #reads: boolean;
+  readonly #takesValues: boolean;
   readonly shape: StatementShape;
   heldMs = 0;
   #onReader: { reader: Database; statement: Statement } | null = null;
@@ -50,6 +52,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
   ) {
     // SQLite reports `BEGIN`, `COMMIT` and `ATTACH` read-only too, so a read must also return rows to skip its turn.
     this.#reads = statement.readonly && statement.reader;
+    this.#takesValues = statement.paramsCount > 0;
     this.shape = StatementFingerprint.of(sql);
   }
   async run(...params: unknown[]) {
@@ -85,7 +88,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     const attempt = () => {
       startedAt = performance.now();
       try {
-        const result = sentAgain(() => (this.#reads ? this.#read(use) : use(this.statement)));
+        const result = sentAgain(() => (this.#reads ? this.#read(use) : use(this.#heldTo(this.db) ?? this.statement)));
         rows = rowsOf(result);
         if (!this.#reads) this.line.wrote();
         return result;
@@ -116,10 +119,16 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     return failure;
   }
 
+  #heldTo(db: Database): Statement | null {
+    return this.#takesValues ? (SchemaStatements.on(db)?.of(this.sql) ?? null) : null;
+  }
+
   #read<T>(use: (statement: Statement) => T) {
     const reader = this.readerOf();
-    if (!reader) return use(this.statement);
+    if (!reader) return use(this.#heldTo(this.db) ?? this.statement);
     if (this.readerLasts) {
+      const held = this.#heldTo(reader);
+      if (held) return use(held);
       if (this.#onReader?.reader !== reader) this.#onReader = { reader, statement: reader.query(this.sql) };
       return use(this.#onReader.statement);
     }
