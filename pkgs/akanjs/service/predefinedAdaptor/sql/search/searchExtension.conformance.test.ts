@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { ConformanceEnv, type SqlDriver } from "../../../../test/conformance";
+import type { PostgresDatabase } from "../../database.adaptor";
+import { DEFAULT_TOKENIZER, PostgresSearchEngine } from "../../searchIndex";
 
 describe.if(ConformanceEnv.has("the extension of text search", "postgres"))("the extension of text search", () => {
   const databases: string[] = [];
@@ -56,4 +58,23 @@ describe.if(ConformanceEnv.has("the extension of text search", "postgres"))("the
           expect(opened.flatMap((result) => (result.status === "rejected" ? [String(result.reason)] : []))).toEqual([]);
           expect(folded).toEqual(tokenizer ? [] : schemas.map(() => ({ word: "'cafe':1" })));
         }, 30_000);
+
+  test("a server that finds it dropped on its way does not build an index without it", async () => {
+    const app = await direct.through((await newDatabase("read committed"))({}));
+    const connection = app.database.getConnection();
+    await connection.execute(`DROP EXTENSION unaccent CASCADE`);
+    const engine = new PostgresSearchEngine(app.database as PostgresDatabase, {
+      tokenizer: DEFAULT_TOKENIZER,
+      schema: "public",
+    });
+    const refused = await engine.ensureSchema(false).then(
+      () => null,
+      (error: unknown) => String(error),
+    );
+    await engine.prepare();
+    const { gained } = await engine.ensureSchema(false);
+    await app.close();
+    expect(refused).toContain("was dropped while this server started");
+    expect(gained).toEqual([]);
+  }, 30_000);
 });

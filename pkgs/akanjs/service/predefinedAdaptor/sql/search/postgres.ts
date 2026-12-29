@@ -184,6 +184,12 @@ export class PostgresSearchEngine implements SearchEngine {
     const mode = this.#mode;
     const conn = this.#owner.getConnection();
     const extension = this.#extensionName && (await this.#schemaOf(this.#extensionName));
+    //? An index built without it would be taken for the right one at every later start.
+    if (this.#extensionName && !extension)
+      throw new DocumentStoreError(
+        "searchMisconfigured",
+        `The Postgres extension ${this.#extensionName}, which text search needs, was dropped while this server started. Start it again.`,
+      );
     await this.#warnOnAsciiOnlyCase();
     await conn.execute(
       `CREATE TABLE IF NOT EXISTS ${this.#doc} ("ref" TEXT NOT NULL, "refId" TEXT NOT NULL, ${textFieldRoles
