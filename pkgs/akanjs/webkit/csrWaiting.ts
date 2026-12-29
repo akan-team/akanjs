@@ -1,6 +1,8 @@
-import { debugFrame } from "akanjs/client";
+import { debugFrame, type Location } from "akanjs/client";
 import { VisitorMove } from "../client/visitorMove";
 import { CsrMoves } from "./CsrMoves";
+import { CsrPageReadiness } from "./csrPageReadiness";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { type CsrRefs, currentRouter, type WaitingNavigation } from "./useCsrRefs";
 
 /** Keeps a move until the page sliding in has settled, or the one being left is gone. */
@@ -13,6 +15,10 @@ export const queueMove = ({ waitingNavigation }: CsrRefs, move: WaitingNavigatio
   CsrMoves.follow(waiting, made);
   return made;
 };
+
+/** Tells of the move that waits as of the one on its way, asked for by the press that made it. */
+export const markWaiting = ({ href, press }: WaitingNavigation, from: Location, to: Location) =>
+  VisitorMove.as(press, () => CsrPendingNavigation.begin(href, from, to, CsrPageReadiness.drawsLater(to)));
 
 //? A page that leaves by itself as it slides in is no newer wish than the press made over it: in front again, it may
 //? leave then.

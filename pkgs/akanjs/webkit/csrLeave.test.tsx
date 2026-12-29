@@ -1,9 +1,10 @@
 import "../test/registerDom";
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Logger } from "akanjs/common";
 import { act } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf } from "./csrFrame.fixture";
+import { WalkHistory } from "./walkHistory.fixture";
 
 let { client, drawnWithin, elapse, mountFrame } = {} as CsrFrame;
 beforeAll(
@@ -103,6 +104,23 @@ describe.each(cases)("$back over a slide $slide", ({ leave, play }) => {
     await drawnWithin(1500);
     expect(where()).toEqual(at("list", "item", "desk"));
     error.mockRestore();
+  });
+});
+
+describe("a back pressed after the page is gone and before the browser has made that back", () => {
+  let history: WalkHistory;
+  beforeAll(() => void (history = new WalkHistory()));
+  afterAll(() => history.restore());
+
+  test("is made as well", async () => {
+    history.open("/en/list");
+    const { where } = await opened();
+    await press(appBack);
+    while (where().stack.length === 3) await elapse(1);
+    expect(where().address).toBe("/en/photo");
+    await press(appBack);
+    await drawnWithin(1500);
+    expect(where()).toEqual(at("list"));
   });
 });
 

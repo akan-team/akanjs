@@ -92,7 +92,8 @@ const useStackSlide = (
     //? spring only a stack page reads, so a page that does not slide in (a tab switched with `none`) must not start one.
     const isStack = CsrSlide.motionOf(location) === "stack";
     if (history.current.type !== "forward" || CsrSlide.isCalm || !isStack || CsrSlide.isStill(location.entryId)) {
-      void transUnit.start(transUnitRange[1], { immediate: true });
+      //? Not an immediate `start`, which lands a frame later: a back in that frame would slide from the last one's end.
+      transUnit.set(transUnitRange[1]);
       return;
     }
     const slide = CsrSlide.play(frameRef.current, {

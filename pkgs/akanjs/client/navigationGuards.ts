@@ -54,6 +54,11 @@ export class NavigationGuards {
     return !!this.#asking && !this.#isNewestWrite;
   }
 
+  /** Whether a guard still thinks about an address of the page on screen. */
+  get isWriteAsked() {
+    return !!this.#asking && this.#isNewestWrite;
+  }
+
   /** Whether a guard still thinks about this very move, which is then made once for both. */
   isAsked(navigation: NavigationAttempt) {
     return !!this.#asking && !!this.#newest && isSameMove(this.#newest, navigation);
@@ -75,6 +80,8 @@ export class NavigationGuards {
   decide(navigation: NavigationAttempt, isWrite = false): boolean | Promise<boolean | null> {
     this.#newest = navigation;
     this.#isNewestWrite = isWrite;
+    //? Before the guards are asked: one that moves elsewhere as it refuses has that move decided on next.
+    this.#deciding = null;
     const verdict = this.#asking ? this.#decideAfter(this.#asking, navigation) : this.#decide(navigation);
     if (typeof verdict === "boolean") return verdict;
     const deciding = verdict.then((isAllowed) => (isAllowed && this.#newest !== navigation ? null : isAllowed));
@@ -84,14 +91,15 @@ export class NavigationGuards {
 
   /**
    * For an address a page writes by itself while a guard thinks about a move, whose place it does not take: `null` once
-   * that move is let through, and asked about where it is refused.
+   * that move is let through, and asked about where it is refused. `isOvertaken` tells, once what the press of a refused
+   * move goes on to ask for is asked about, whether some move was made meanwhile.
    */
-  async decideBehind(navigation: NavigationAttempt): Promise<boolean | null> {
+  async decideBehind(navigation: NavigationAttempt, isOvertaken: () => Promise<boolean>): Promise<boolean | null> {
     this.#written = navigation;
     let decided: Promise<boolean | null> | null = null;
     while (decided !== this.#deciding) {
       decided = this.#deciding;
-      if (await decided) return null;
+      if ((await decided) || (await isOvertaken())) return null;
     }
     return this.#written === navigation ? this.decide(navigation, true) : null;
   }

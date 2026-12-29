@@ -15,6 +15,8 @@ import { traversalMs, WalkHistory } from "./walkHistory.fixture";
 const awayOrigin = "https://away.example";
 /** Longer than any page of a walk waits, so nothing is still to come once so much time has changed nothing. */
 const pagesRestMs = 500;
+/** Longer than a slide, which a page that goes back by itself still plays after the time it waits. */
+const slideRestMs = 400;
 const restLimitMs = 10_000;
 /** A page drawn out of sight takes the place of the one on screen well before the end of the wait for it. */
 const lateMs = 1500;
@@ -152,7 +154,8 @@ export class CsrWalker {
   async #walkThrough(walk: Walk, mounted: Mounted): Promise<string | null> {
     const model = new WalkModel(walk, indexPath);
     //? A move that takes the place of another is asked about once that one is.
-    const restMs = pagesRestMs + 2 * (walk.asksMs ?? 0);
+    const backMs = walk.pages.flatMap(({ goesBackMs }) => goesBackMs ?? []).map((ms) => ms + slideRestMs);
+    const restMs = Math.max(pagesRestMs, ...backMs) + 2 * (walk.asksMs ?? 0);
     const rests = async (when: string) => {
       const fault = (await this.#comesToRest(mounted, restMs)) ?? this.#faultAtRest(mounted, walk);
       const wrong = fault ?? model.rest(stateOf(mounted).stack);
