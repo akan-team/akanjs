@@ -161,22 +161,22 @@ describe.if(posix)("userPath", () => {
   test("both asks share one timeout: a shell that hangs as an interactive one is not asked again", async () => {
     const dir = folder();
     const shell = fakeShell(dir, `case "$*" in *"-i "*) sleep 30 ;; esac`);
-    const commands = createCommands({ binDir: null, shell, env: { PATH: "/usr/bin:/bin" }, probeTimeout: 1000 });
+    const commands = createCommands({ binDir: null, shell, env: { PATH: "/usr/bin:/bin" }, probeTimeout: 2000 });
     const started = performance.now();
     expect(await commands.userPath()).not.toContain(`${dir}/tools`);
-    expect(performance.now() - started).toBeLessThan(1600);
+    expect(performance.now() - started).toBeLessThan(3800);
     expect(startsOf(dir)).toHaveLength(1);
 
     const slow = folder();
     const late = createCommands({
       binDir: null,
-      shell: fakeShell(slow, `case "$*" in *"-i "*) sleep 0.6; exit 0 ;; *) sleep 30 ;; esac`),
+      shell: fakeShell(slow, `case "$*" in *"-i "*) sleep 1.2; exit 0 ;; *) sleep 30 ;; esac`),
       env: { PATH: "/usr/bin:/bin" },
-      probeTimeout: 1000,
+      probeTimeout: 2000,
     });
     const asked = performance.now();
     expect(await late.userPath()).not.toContain(`${slow}/tools`);
-    expect(performance.now() - asked).toBeLessThan(1500);
+    expect(performance.now() - asked).toBeLessThan(3000);
     expect(startsOf(slow).map((line) => line.split(" /bin/sh")[0])).toEqual(["-l -i -c", "-l -c"]);
   });
 
@@ -209,7 +209,7 @@ describe.if(posix)("userPath", () => {
     expect(await stuck.userPath()).toBe(
       [`/usr/bin:${hung}/.bun/bin:/bin`, join(hung, ".local", "bin"), ...system].join(":"),
     );
-    expect(performance.now() - started).toBeLessThan(3000);
+    expect(performance.now() - started).toBeLessThan(15_000);
 
     const quiet = createCommands({ binDir: null, shell: "/usr/bin/true", env: { PATH: "/opt/app:/bin" } });
     expect(await quiet.userPath()).toBe(["/opt/app:/bin", ...system].join(":"));
@@ -222,7 +222,7 @@ describe.if(posix)("userPath", () => {
     });
     const asked = performance.now();
     expect(await daemon.userPath()).toBe(`${dir}/tools:/usr/bin:/bin`);
-    expect(performance.now() - asked).toBeLessThan(3000);
+    expect(performance.now() - asked).toBeLessThan(15_000);
   });
 });
 

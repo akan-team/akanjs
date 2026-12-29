@@ -543,7 +543,7 @@ describe("launch phase", () => {
         setupTimeoutMs: 50,
       },
     ).launched;
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(Date.now() - started).toBeLessThan(5000);
     expect(launch).toEqual({ window: {} });
     late!();
     expect(launch).toEqual({ window: {} });

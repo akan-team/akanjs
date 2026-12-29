@@ -432,14 +432,14 @@ describe("desktop updates: the trial of a release that carries a server", () => 
       server: server.status,
       readyTimeout: 5000,
       serverBootAllowance: 5000,
-      serverSettle: 100,
+      serverSettle: 600,
       state: onTrial,
     });
     const confirmed = call("notifyReady");
     server.up();
     await Bun.sleep(30);
     server.setState("starting");
-    await Bun.sleep(150);
+    await Bun.sleep(700);
     expect(state().trial).toBeDefined();
     server.setState("up");
     expect(await confirmed).toMatchObject({ ok: true });

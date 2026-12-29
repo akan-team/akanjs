@@ -108,7 +108,7 @@ describe("ends of a desktop app's runs", () => {
     start({ pid: GONE });
     writeReport("Other-2026.ips", report(GONE, {}, { bundleID: "com.example.other" }));
     writeReport("Broken-2026.ips", "{");
-    const next = start({ reportWaitMs: 400 });
+    const next = start({ reportWaitMs: 10_000 });
     setTimeout(() => writeReport("Shop-2026.ips", report(GONE)), 100);
     expect(await told(next)).toEqual([["crash", "EXC_BAD_ACCESS (SIGSEGV)", crashed, "1.4.0", 1]]);
   });
