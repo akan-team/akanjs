@@ -1850,6 +1850,20 @@ describe("router navigation guards", () => {
       expect(calls.map((call) => (call as unknown[])[1])).toEqual(["/en/admin/doc/1?q=1", "/en/admin/doc/1?q=2"]);
     });
 
+    test("an address that waits is written though a back is asked for with no page to go to", async () => {
+      const { VisitorMove } = await import("./visitorMove");
+      const { router, calls } = await decidingRouter();
+      const thinks = Promise.withResolvers<boolean>();
+      const stop = router.addNavigationGuard(({ to }) => (to === "/orders" ? thinks.promise : true));
+      VisitorMove.make(() => router.push("/orders"));
+      router.replace("/doc/1?tab=2", { shallow: true });
+      stop();
+      VisitorMove.make(() => router.back());
+      thinks.resolve(false);
+      for (let turn = 0; turn < 10; turn++) await settleMicrotasks();
+      expect(calls).toContainEqual(["replace", "/en/admin/doc/1?tab=2", { shallow: true }]);
+    });
+
     test("navigation() follows an address written while the browser undoes a back that was refused", async () => {
       const { router, session, calls } = await decidingRouter("/en/admin/list");
       router.push("/doc/1");

@@ -96,7 +96,8 @@ export class RouterMoves {
     const { press: asker, isPressed } = VisitorMove;
     if (isPressed) this.pressed += 1;
     if (!this.asks(href)) {
-      if (this.guards.size === 0) this.#passed += 1;
+      //? A back with no page to go to moves nothing.
+      if (this.guards.size === 0 && kind !== "back") this.#passed += 1;
       return this.track(move());
     }
     const { address } = this.owner;
