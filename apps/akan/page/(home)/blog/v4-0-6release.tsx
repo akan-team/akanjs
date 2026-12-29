@@ -122,8 +122,8 @@ const changes: Change[] = [
     nav: { en: "SQLite indexes", ko: "SQLite 인덱스" },
     title: { en: "An index made for several values is used", ko: "여러 값을 조건으로 단 인덱스가 쓰입니다" },
     lead: {
-      en: "The newest 20 of 200,000 rows: from about 170 ms to 0.1 ms.",
-      ko: "20만 행에서 최신 20행을 읽는 시간이 170ms쯤에서 0.1ms로 줄었습니다.",
+      en: "The newest 20 of 200,000 rows: from about 135 ms to 0.2 ms.",
+      ko: "20만 행에서 최신 20행을 읽는 시간이 135ms쯤에서 0.2ms로 줄었습니다.",
     },
     body: [
       {
@@ -131,14 +131,17 @@ const changes: Change[] = [
         ko: "진행 중이거나 벨이 울리는 통화처럼, 몇 가지 값의 행만 담는 인덱스를 만들 수 있습니다. 그런데 SQLite는 똑같은 두 값으로 찾을 때도 이 인덱스를 쓰지 않고 표를 훑었습니다. 이제 값을 적은 순서와 상관없이 인덱스를 씁니다.",
       },
       {
-        en: "An index with a condition is also used where its first field is not removedAt. The filter has to name all the values of the index: one that asks for the open calls alone is still read without it. Postgres did all of this already.",
-        ko: "조건을 단 인덱스의 첫 필드가 removedAt이 아니어도 씁니다. 다만 인덱스에 적은 값을 필터에도 모두 적어야 합니다. 진행 중인 통화만 찾으면 여전히 이 인덱스를 쓰지 않습니다. Postgres에서는 원래 모두 되던 일입니다.",
+        en: "Begin such an index with removedAt, as below, or SQLite may prefer an index of all rows for a page. The filter has to name all the values of the index: one that asks for the open calls alone is still read without it. Postgres did all of this already.",
+        ko: "아래처럼 removedAt으로 시작하는 인덱스를 만드세요. 그러지 않으면 목록을 읽을 때 SQLite가 전체 행의 인덱스를 고를 수 있습니다. 인덱스에 적은 값은 필터에도 모두 적어야 합니다. 진행 중인 통화만 찾으면 여전히 이 인덱스를 쓰지 않습니다. Postgres에서는 원래 모두 되던 일입니다.",
       },
     ],
     snippet: {
       title: "call.document.ts",
       language: "typescript",
-      code: `schema.index({ createdAt: -1 }, { where: { status: q.oneOf(["open", "ringing"]) } });`,
+      code: `schema.index(
+  { removedAt: 1, createdAt: -1, id: -1 },
+  { where: { status: q.oneOf(["open", "ringing"]) } },
+);`,
     },
     links: [{ href: "/conventions/module/document#schema-hooks", label: { en: "Indexes", ko: "인덱스" } }],
   },
@@ -157,6 +160,13 @@ const fixes: Point[] = [
     desc: {
       en: "In an app, a link pressed in the very moment a redirect changed the page could bring the old page back, if its handler also wrote the address of the page. The pressed page now opens.",
       ko: "앱에서 리다이렉트로 화면이 바뀌는 바로 그 순간에 링크를 누르면, 누를 때 주소도 함께 바꾸는 코드가 있는 경우 떠난 페이지가 다시 나타나기도 했습니다. 이제 누른 페이지가 열립니다.",
+    },
+  },
+  {
+    title: { en: "Going back and on in the same moment.", ko: "뒤로 가면서 바로 다른 곳을 누를 때." },
+    desc: {
+      en: "In an app, a press, a redirect or a second back that came while a page was sliding away could lead to the wrong page, or leave a blank screen. These moments now end on the page you asked for last.",
+      ko: "앱에서 화면이 뒤로 넘어가는 사이에 다른 곳을 누르거나, 리다이렉트되거나, 뒤로 가기를 한 번 더 하면 엉뚱한 페이지가 열리거나 빈 화면이 남기도 했습니다. 이제 마지막에 원한 페이지가 열립니다.",
     },
   },
   {
