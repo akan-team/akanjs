@@ -17,6 +17,7 @@ import {
 } from "akanjs/document";
 import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
+import { BuiltIndexes } from "./BuiltIndexes";
 import { DeclaredIndexes } from "./DeclaredIndexes";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
@@ -103,7 +104,12 @@ export class SqlDocumentStore {
       compiler: this.compiler,
       logger,
     });
-    const listRoutes = new ListRoutes(schema, this.compiler);
+    const built = new BuiltIndexes({
+      table: this.table,
+      compiler: this.compiler,
+      plans: () => this.owner.readPlans?.(),
+    });
+    const listRoutes = new ListRoutes(schema, this.compiler, built);
     const dates = new WrittenDates(this.table, fields);
     this.#codec = new DocumentRowCodec({ database, table: this.table, dialect, compiler: this.compiler, dates });
     const leadingNulls = dialect.name === "postgres" ? new LeadingNulls(schema, this.compiler) : null;

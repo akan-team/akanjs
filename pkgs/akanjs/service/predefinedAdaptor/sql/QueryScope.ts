@@ -203,6 +203,7 @@ export class QueryScope {
     const terms = QueryCompiler.termsOf(keys);
     const order = this.#compiler.termsBy(terms);
     const table = quoteIdent(this.#table);
+    const refuse = (refused: Routes) => this.#listRoutes?.refuse(refused);
     const readBy = ({ sql, params }: SqlFrag, by = order, from: SqlFrag = { sql: table, params: [] }) => ({
       tail: `FROM ${from.sql} WHERE ${sql} ORDER BY ${by}${page.sql}`,
       args: [...from.params, ...params, ...page.params],
@@ -212,11 +213,13 @@ export class QueryScope {
       routes,
       rows: limit && limit + skip,
       ways: this.#ways,
+      refuse,
       filter: this.#filterOf(query),
       order: this.#compiler.termsBy(sorted),
-      within: ({ held, rest }: IndexRoute, reach: number) => {
-        const { walked, by } = this.#firstOf(held, sorted, reach);
-        return { ...readBy(this.#filterOf(rest), by, { sql: walked, params: held.params }), rows: limit };
+      within: (route: IndexRoute, reach: number) => {
+        const { walked, by } = this.#firstOf(route, sorted, reach);
+        const from = { sql: walked, params: route.held.params };
+        return { ...readBy(this.#filterOf(route.rest), by, from), rows: limit };
       },
     });
     if (this.#dialect.name === "postgres") {
@@ -242,9 +245,11 @@ export class QueryScope {
     const contested = QueryScope.#pathsOf(routes);
     return new ListRace({
       ...race(terms),
-      walk: ({ paths, known }) => {
-        const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(paths) });
-        return readBy({ sql: known ? `${known} AND ${sql}` : sql, params });
+      walk: (route) => {
+        const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(route.paths) });
+        //? Read whole, a list may have a shorter way than the race knows of, as by an index for each part of an OR.
+        const from = { sql: limit ? ListRoutes.sourceOf(route, table) : table, params: [] };
+        return readBy({ sql: route.known ? `${route.known} AND ${sql}` : sql, params }, order, from);
       },
       through: (route) => {
         const found = ListRoutes.rowsOf(route, table, "rowid");
@@ -261,12 +266,12 @@ export class QueryScope {
   }
 
   /** The first `reach` rows of an index in the order of its sort, and that order for a read of them. */
-  #firstOf({ sql }: SqlFrag, terms: SortTerms, reach: number) {
+  #firstOf(route: IndexRoute, terms: SortTerms, reach: number) {
     //? Neither database sees that a path into the document of such a row is what the rows are in the order of.
     const keys = terms.map(([path], idx) => (baseDocumentColumns.has(path) ? null : quoteIdent(`_key${idx}`)));
     const named = keys.flatMap((key, idx) => (key ? [`, ${this.#compiler.fieldExpr(terms[idx][0])} AS ${key}`] : []));
     return {
-      walked: `(SELECT *${named.join("")} FROM ${quoteIdent(this.#table)} WHERE ${sql} ORDER BY ${this.#compiler.termsBy(terms)} LIMIT ${reach}) AS "walk"`,
+      walked: `(SELECT *${named.join("")} FROM ${ListRoutes.sourceOf(route, quoteIdent(this.#table))} WHERE ${route.held.sql} ORDER BY ${this.#compiler.termsBy(terms)} LIMIT ${reach}) AS "walk"`,
       by: terms.map(([path, way], idx) => this.#dialect.orderTerm(keys[idx] ?? quoteIdent(path), way)).join(", "),
     };
   }
