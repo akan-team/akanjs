@@ -138,7 +138,7 @@ describe("a filter that says what the condition of an index says (sqlite)", () =
         ...row,
         doc: {
           ...row.doc,
-          phase: ["open", "gone", "done"][idx % 3],
+          phase: ["open", "gone", "done", "done", "done", "done"][idx % 6],
           ...(idx % 10 === 0 && { parent: `p${idx % 300}` }),
         },
       })),
@@ -151,6 +151,29 @@ describe("a filter that says what the condition of an index says (sqlite)", () =
     expect(await planOf(null)).toContain("lookRow_removedAt_createdAt");
     expect(await planOf("p10")).toContain("INDEX lookRow_some");
   });
+
+  for (const [name, [where, query, other]] of Object.entries({
+    "two values": [{ phase: q.oneOf(["done", "gone"]) }, { phase: q.oneOf(["gone", "done"]) }, "left"],
+    "a list of one value": [{ phase: "done" }, { phase: q.oneOf(["done"]) }, "left"],
+    "a list of all but one": [{ phase: q.ne("gone") }, { phase: q.notOneOf(["gone"]) }, "gone"],
+  } satisfies Record<string, [DocumentQuery, DocumentQuery, string]>))
+    test(`an index with most rows in it is not sorted for a page of ${name}, and one with few is read`, async () => {
+      const planOfPage = async (rows: ReturnType<typeof rowsOf>) => {
+        const looked = await LookedStore.open(
+          new DocumentSchema()
+            .index({ createdAt: -1 })
+            .index({ removedAt: 1, room: 1, createdAt: -1 }, { name: "lookRow_some", where }),
+          rows,
+        );
+        stores.push(looked);
+        const { sent } = await looked.watch(() => looked.store.findIds(query, { limit: 20, sort: { createdAt: -1 } }));
+        return await queryPlanOf(looked.driver, sent[sent.length - 1]);
+      };
+      const rows = rowsOf();
+      expect(await planOfPage(rows)).toContain("INDEX lookRow_createdAt");
+      const mostlyGone = rows.map((row, idx) => (idx % 10 ? { ...row, doc: { ...row.doc, phase: other } } : row));
+      expect(await planOfPage(mostlyGone)).toContain("INDEX lookRow_some");
+    });
 
   test("an index of texts, which is never built, stops no read by a condition it could not hold", async () => {
     const looked = await storeWith();

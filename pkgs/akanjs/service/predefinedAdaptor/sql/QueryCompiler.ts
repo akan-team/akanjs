@@ -5,7 +5,6 @@ import {
   type DocumentOperatorNode,
   type DocumentQuery,
   type DocumentQueryNode,
-  type DocumentSchema,
   fieldValueProblem,
   isDocumentQueryNode,
   isNoValue,
@@ -21,7 +20,7 @@ import type { SortTerms } from "./IndexOrder";
 import { listCondition } from "./listCondition";
 import { ListEquals } from "./ListEquals";
 import { DeclaredMembers } from "./members/DeclaredMembers";
-import { NamedLists } from "./NamedLists";
+import { type DeclaredConditions, NamedLists } from "./NamedLists";
 import { nestedListOf } from "./nestedList";
 import type {
   AskedList,
@@ -72,7 +71,7 @@ export class QueryCompiler {
     private readonly dialect: SqlDialect,
     private readonly ref: string,
     private readonly searchIndex: () => SearchIndex | null,
-    private readonly schema?: DocumentSchema,
+    private readonly declared?: DeclaredConditions,
   ) {
     this.#lists = new BoundList(dialect);
     this.listEquals = new ListEquals(ref, fields);
@@ -327,6 +326,9 @@ export class QueryCompiler {
               if (!isList) {
                 const spelled = values.flatMap((each) => this.#spelledOf(path, each));
                 if (!spelled.length) return this.#isListOfNone(leaf, at, kind, negated);
+                //? By a list of one value SQLite does not find the index whose condition is that value.
+                const isOne = spelled.length === 1 && !ctx.writtenLists && !this.#named?.isCrowded(path, value);
+                if (isOne) return negated ? leaf.ne(at, spelled[0], kind) : leaf.eq(at, spelled[0], kind);
                 return this.#inList(leaf, at, spelled, kind, ctx, negated);
               }
               const { sql, params } = this.#arrayHasAny(leaf, path, values, ctx);
@@ -451,9 +453,6 @@ export class QueryCompiler {
     ctx: CompileContext,
     negated: boolean,
   ) {
-    //? By a list of one value SQLite does not find the index whose condition is that value.
-    if (values.length === 1 && !ctx.writtenLists)
-      return negated ? leaf.ne(at, values[0], kind) : leaf.eq(at, values[0], kind);
     const bound = ctx.writtenLists ? null : this.#lists.compare(at, values, { kind, negated });
     return bound ?? (negated ? leaf.notInList(at, values, kind) : leaf.inList(at, values, kind));
   }
@@ -461,12 +460,16 @@ export class QueryCompiler {
   //? SQLite reads an index with a condition only for a filter it can tell means the same, and of two lists it can tell
   //? that only where both are written out alike. Postgres sees the values of a parameter as it plans.
   #namedList(path: string, node: DocumentOperatorNode, filter: DocumentQuery): SqlFrag | null {
-    if (!this.schema || this.dialect.name !== "sqlite" || ModelPath.isList(this.fields, path)) return null;
-    this.#namedLists ??= new NamedLists(this.schema, (where) => {
+    return ModelPath.isList(this.fields, path) ? null : (this.#named?.of(path, node, filter) ?? null);
+  }
+
+  get #named() {
+    if (!this.declared || this.dialect.name !== "sqlite") return null;
+    this.#namedLists ??= new NamedLists(this.declared, (where) => {
       const { where: sql, params } = this.#compile(where, { writtenLists: true });
       return inlineParams(sql, params);
     });
-    return this.#namedLists.of(path, node, filter);
+    return this.#namedLists;
   }
 
   //? No index holds whether a key is there, but every row without one is among those an index on the field holds as NULL.
@@ -507,9 +510,9 @@ export class QueryCompiler {
 
   #askedList(path: string): AskedList {
     const isList = ModelPath.isList(this.fields, path);
-    if (!isList || !this.schema) return { isList };
+    if (!isList || !this.declared) return { isList };
     this.#indexedLists ??= DeclaredMembers[this.dialect.name === "sqlite" ? "heldWhole" : "heldAlone"](
-      this.schema,
+      this.declared.schema,
       this,
     );
     return { isList, isIndexed: this.#indexedLists.has(path) };

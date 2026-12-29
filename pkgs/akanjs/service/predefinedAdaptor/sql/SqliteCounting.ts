@@ -30,6 +30,10 @@ export class SqliteCounting {
     return this.#statistics.liveShareOf(table);
   }
 
+  crowdedOf(table: string) {
+    return this.#statistics.crowdedOf(table);
+  }
+
   async analyze() {
     const { read } = this.#options;
     await this.#gather(await read((db) => this.#statistics.dueOf(db)));

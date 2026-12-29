@@ -206,6 +206,10 @@ export class SqliteDatabase
     return this.#counting.liveShareOf(table);
   }
 
+  crowdedOf(table: string) {
+    return this.#counting.crowdedOf(table);
+  }
+
   //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.
   async #reloadStatistics() {
     if (this.#inMemory) return;

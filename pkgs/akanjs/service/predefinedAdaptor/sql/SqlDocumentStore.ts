@@ -86,7 +86,10 @@ export class SqlDocumentStore {
     this.table = database.refName;
     const fields = database.doc[FIELD_META];
     // Resolved per compile: the store exists before the adaptor's `onInit` builds the search index.
-    this.compiler = new QueryCompiler(fields, dialect, this.table, () => this.owner.getSearchIndex(), schema);
+    this.compiler = new QueryCompiler(fields, dialect, this.table, () => this.owner.getSearchIndex(), {
+      schema,
+      crowded: () => this.owner.crowdedOf?.(this.table),
+    });
     this.updateCompiler = new UpdateCompiler(fields, dialect);
     const statements = new PreparedStatements(owner);
     this.#writes = new WriteListeners({ owner, table: this.table, logger });

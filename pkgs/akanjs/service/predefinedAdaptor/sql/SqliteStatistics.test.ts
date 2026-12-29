@@ -186,6 +186,7 @@ describe("SqliteStatistics", () => {
     );
     const [counted, plans] = [told(), others.map(explain)];
     expect(explain(count)).toBe("SCAN line");
+    expect(statistics.crowdedOf("line")).toEqual(new Set([waiting]));
     expect(look()).toEqual([]);
 
     const send = (left: number) =>
@@ -198,6 +199,7 @@ describe("SqliteStatistics", () => {
     expect(statOf("line_queue")).toMatch(/^10000 (\d+) 1 counted=20000,\1,1 share=80$/);
     expect(explain(count)).toMatch(/^SCAN line USING (COVERING )?INDEX line_(queue|waiting)$/);
     expect(others.map(explain)).toEqual(plans);
+    expect(statistics.crowdedOf("line")).toBeUndefined();
     expect(look()).toEqual([]);
 
     const receive = (rows: number) =>
@@ -207,6 +209,7 @@ describe("SqliteStatistics", () => {
     receive(4000);
     expect(look()).toEqual(["line_queue", "line_waiting"]);
     expect(told()).toEqual(counted);
+    expect(statistics.crowdedOf("line")).toEqual(new Set([waiting]));
   });
 
   test("the index of a larger table has emptied at a fortieth of it, and is full again at a tenth", async () => {
