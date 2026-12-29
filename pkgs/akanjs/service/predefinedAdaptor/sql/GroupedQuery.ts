@@ -283,6 +283,9 @@ export class GroupedQuery {
     if (isText && !values.every((value) => typeof value === "string")) return null;
     if (this.#dialect.name === "sqlite") return { sql: `SELECT "value" FROM json_each(?)`, params: [jsonStr(values)] };
     const each = isText ? "jsonb_array_elements_text" : "jsonb_array_elements";
-    return { sql: `SELECT "value" FROM ${each}(?::text::jsonb) AS "listed"("value")`, params: [jsonStr(values)] };
+    return {
+      sql: `SELECT DISTINCT "value" FROM ${each}(?::text::jsonb) AS "listed"("value")`,
+      params: [jsonStr(values)],
+    };
   }
 }
