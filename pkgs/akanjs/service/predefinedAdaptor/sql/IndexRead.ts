@@ -7,6 +7,9 @@ export class IndexRead {
   static readonly #search = /^SEARCH .+ USING (?:COVERING )?INDEX (\S+) \((.+)\)$/;
   static readonly #byId = / USING (?:COVERING )?INDEX sqlite_autoindex_\S+ \(id=\?\)$/;
   static readonly #terms = /^[^\s()]+=\?(?: AND [^\s()]+=\?)*(?: AND [^\s()]+[<>]\?)*$/;
+  //? Told before a row is read or written: another process dropped the index, or its condition always or never holds.
+  //? SQLite 3.51 leaves such a one out of the statement, and then finds nothing in it that allows the index.
+  static readonly #refused = /no such index|no query solution/;
   readonly name: string;
   /** The first columns, each held to a value or to several, `removedAt` among them. */
   readonly columns: readonly string[];
@@ -20,6 +23,11 @@ export class IndexRead {
     this.columns = columns;
     this.next = next;
     this.isSorted = isSorted;
+  }
+
+  /** Whether SQLite would not read by the index a statement named. */
+  static isRefused(error: unknown) {
+    return IndexRead.#refused.test(String(error));
   }
 
   /** Null where the plan reads the table otherwise: whole, by several indexes, or by one of some rows alone. */

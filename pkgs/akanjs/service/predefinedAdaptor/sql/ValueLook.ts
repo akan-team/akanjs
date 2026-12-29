@@ -63,7 +63,6 @@ export class ValueLook {
   static readonly #plainMs = 10_000;
   static readonly #ranges = new Set(["gt", "gte", "lt", "lte", "between"]);
   static readonly #timed = new Set(["createdAt", "updatedAt"]);
-  static readonly #gone = /no such index|no query solution/;
   readonly #owner: DocumentDatabaseOwner;
   readonly #table: string;
   readonly #compiler: QueryCompiler;
@@ -111,8 +110,7 @@ export class ValueLook {
         const result = await send(taken);
         if (!taken.isPart || isFull(result)) return result;
       } catch (error) {
-        //? Another process dropped the index, which SQLite tells before it reads or writes a row.
-        if (!ValueLook.#gone.test(String(error))) throw error;
+        if (!IndexRead.isRefused(error)) throw error;
       }
     }
     ValueLook.#keep(this.#plain, ValueLook.#plainAtMost, key, performance.now() + ValueLook.#plainMs);

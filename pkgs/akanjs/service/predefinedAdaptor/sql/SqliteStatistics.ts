@@ -87,10 +87,12 @@ export class SqliteStatistics {
   write(db: Database, { tables, counted }: GatheredStatistics) {
     db.transaction(() => {
       if (!SqliteStatistics.#exists(db)) db.run("ANALYZE sqlite_schema");
-      for (const figures of tables) SqliteStatistics.#tell(db, figures);
+      const names = SqliteStatistics.#all<{ name: string }>(db, `SELECT "name" FROM "sqlite_master"`);
+      const kept = new Set(names.map(({ name }) => name));
+      for (const figures of tables) SqliteStatistics.#tell(db, figures, kept);
       //? With this limit it reads the pages of one narrow index and a few of its entries.
       db.run(`PRAGMA analysis_limit = ${SqliteStatistics.#countedEntries}`);
-      for (const name of counted) db.run(`ANALYZE ${quoteIdent(name)}`);
+      for (const name of counted) if (kept.has(name)) db.run(`ANALYZE ${quoteIdent(name)}`);
       db.run("ANALYZE sqlite_schema");
       //? Every other connection goes on with what it read at its start until the schema changes.
       db.run(`CREATE TABLE ${SqliteStatistics.#sign} ("x")`);
@@ -114,7 +116,8 @@ export class SqliteStatistics {
     }
   }
 
-  static #tell(db: Database, { table, rows, live, indexes, unread }: TableFigures) {
+  //? Another process may drop an index while its table is counted. SQLite would take what is told of it for the table.
+  static #tell(db: Database, { table, rows, live, indexes, unread }: TableFigures, kept: ReadonlySet<string>) {
     db.run(`DELETE FROM "sqlite_stat1" WHERE "tbl" = ?`, [table]);
     if (!rows) return;
     const page = SqliteStatistics.#pageCost(live ?? rows);
@@ -124,6 +127,7 @@ export class SqliteStatistics {
     );
     for (const index of [...indexes, ...removals]) {
       const { name, entries, matches } = index;
+      if (!kept.has(name)) continue;
       const stat = SqliteStatistics.#leadsWithRemoval(index)
         ? `${entries} ${[page, ...matches.map((shared) => Math.min(page, shared))].join(" ")} share=${Math.round((100 * (live ?? 0)) / rows)}`
         : `${entries} ${matches.join(" ")}`;
