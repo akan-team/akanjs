@@ -440,6 +440,10 @@ $akan$`;
       )?.schema ?? null;
     const found = await schemaOf();
     if (found) return found;
+    //? An extension belongs to the whole database, and `lockSchema` holds back only the servers of one schema.
+    await conn.execute(`SELECT pg_advisory_xact_lock(hashtext('akan:extension:${name}'))`);
+    const madeMeanwhile = await schemaOf();
+    if (madeMeanwhile) return madeMeanwhile;
     try {
       await conn.execute(`CREATE EXTENSION IF NOT EXISTS ${name}`);
     } catch (error) {
