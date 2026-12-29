@@ -85,15 +85,22 @@ describe("a page held to a declared index by its name (sqlite)", () => {
 
   test("goes on without a name that SQLite refuses, and does not ask for it again", async () => {
     //? SQLite leaves out a condition that every row meets, and then finds none in the statement that allows the index.
+    //? That of macOS 15 does not, and takes the name.
     const every = { createdAt: q.ne(null) } as DocumentQuery;
     await open(byPhase().index({ score: 1 }, { name: "every", where: every }));
     const query = q.all(every, { score: 5 } as DocumentQuery);
+    const named = `SELECT 1 FROM "lookRow" INDEXED BY "every" WHERE "createdAt" IS NOT NULL LIMIT 1`;
+    const connection = looked.driver.database.getConnection();
+    const isTaken = await (async () => await connection.prepare(named).get())().then(
+      () => true,
+      () => false,
+    );
     const refused = spyOn(BuiltIndexes.prototype, "refuse");
     const answers = [(await read(query)).answer, (await read(query)).answer];
     const names = refused.mock.calls.map(([given]) => given);
     refused.mockRestore();
     expect(answers[0]).toHaveLength(5);
     expect(answers[1]).toEqual(answers[0]);
-    expect(names).toEqual([["every"]]);
+    expect(names).toEqual(isTaken ? [] : [["every"]]);
   });
 });
