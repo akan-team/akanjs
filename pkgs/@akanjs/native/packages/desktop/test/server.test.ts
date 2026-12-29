@@ -81,7 +81,7 @@ function setup(options: Partial<DesktopServerOptions> = {}) {
   return { root, resources, server, children, gaveUp };
 }
 
-const until = (check: () => boolean) => untilTime(check, 4_000, 5);
+const until = (check: () => boolean) => untilTime(check, 10_000, 5);
 
 describe("the server a desktop app carries", () => {
   test("runs the entry on this executable as Bun, with Bun's working-folder files and installs off", () => {

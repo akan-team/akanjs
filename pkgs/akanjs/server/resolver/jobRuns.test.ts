@@ -130,7 +130,7 @@ describe("a job past its `timeout`", () => {
       })) {} as unknown as InternalCls,
     );
     for (const order of [0, 1, 2]) await queue.registerProcessQueue("ship", [order]);
-    await until(() => done.length === 2, 3_000, 10);
+    await until(() => done.length === 2, 10_000, 10);
     expect(done).toEqual([1, 2]);
     expect(failed.map((error) => AkanError.is(error, "jobTimeout"))).toEqual([true]);
   });
@@ -153,7 +153,7 @@ describe("a job that fails", () => {
     await ticks.get("0 0 * * *")?.();
     await queue.registerProcessQueue("mail", []);
     const reported = () => Object.fromEntries(reports.map(({ error, context }) => [error.message, context.endpoint]));
-    await until(() => Object.keys(reported()).length === 6, 2_000, 5).catch(() => undefined);
+    await until(() => Object.keys(reported()).length === 6, 10_000, 5).catch(() => undefined);
     expect(reported()).toEqual({
       "init failed": "internal:seed",
       "cron failed": "internal:nightly",

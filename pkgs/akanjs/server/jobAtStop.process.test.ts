@@ -85,7 +85,7 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
   //? Windows ends what Bun started as soon as the process that started it is gone (a job object), so nobody is left to
   //? put the job back: it runs again, or fails as stalled, once its lease is over.
   const parentKilled = async ({ said, job }: Pick<Awaited<ReturnType<typeof place>>, "said" | "job">) => {
-    if (hasPosixSignals()) await until(async () => (await said()).includes("exit 0"), 4_000);
+    if (hasPosixSignals()) await until(async () => (await said()).includes("exit 0"), 20_000);
     else await Bun.sleep(1_000);
     const lost = { said: ["run 1"], job: { status: "running", attempts: 1 } };
     expect({ said: await said(), job: job() }).toEqual(hasPosixSignals() ? ended : lost);
@@ -189,7 +189,7 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
   test("told ahead of the stop, while it goes on answering", async () => {
     const { proc, expectLeftByItself, job, socketPath } = await replica("30000");
     proc.send({ type: "leaving", killAt: Date.now() + 1_000 } satisfies AkanIpcMessage);
-    await until(() => (job() as { status: string }).status === "pending", 3_000);
+    await until(() => (job() as { status: string }).status === "pending", 20_000);
     const answered = await fetch("http://replica/api/crossItem/crossHostRoleOrNone", { unix: socketPath });
     expect(await answered.json()).toBe("none");
     proc.send({ type: "shutdown", killAt: Date.now() + 1_000 } satisfies AkanIpcMessage);

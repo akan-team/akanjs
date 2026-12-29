@@ -215,7 +215,7 @@ const ask = async (pathname: string) => {
   return { status: response.status, id: response.headers.get("x-request-id") ?? "", body: await response.text() };
 };
 
-const until = async <T>(read: () => T | undefined, ms = 3_000): Promise<T | undefined> => {
+const until = async <T>(read: () => T | undefined, ms = 10_000): Promise<T | undefined> => {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();

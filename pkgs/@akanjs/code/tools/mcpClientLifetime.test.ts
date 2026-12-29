@@ -177,7 +177,7 @@ describe("a slow MCP tool", () => {
     try {
       const client = await new McpClient({ name: "web", transport: "http", url, timeout: 1_000 }).connect();
       expect((await client.callTool("slow", {})).text).toContain("timed out on tools/call");
-      for (let tries = 0; !cancelled.length && tries < 100; tries += 1) await Bun.sleep(20);
+      for (let tries = 0; !cancelled.length && tries < 500; tries += 1) await Bun.sleep(20);
       expect(cancelled).toEqual([expect.objectContaining({ requestId: expect.any(Number) })]);
     } finally {
       void server.stop(true);

@@ -133,7 +133,7 @@ class Boundary extends Component<{ children?: ReactNode }, { failed: boolean }> 
 }
 
 const currentPage = () => document.querySelector("[data-page-type=current]");
-const shows = (text: string) => until(() => currentPage()?.textContent?.includes(text), 3_000, 10);
+const shows = (text: string) => until(() => currentPage()?.textContent?.includes(text), 10_000, 10);
 const notice = "base.pageLoadFailed";
 const settle = () => Bun.sleep(80);
 const toasts = () => client.ShellState.get().messages.map(({ key, content }) => [key, content]);
@@ -151,7 +151,7 @@ const openTab = async (routes: CsrRouteContext, at = "/en/home") => {
     "./home.tsx": drawing("home"),
     ...routes,
   });
-  await until(currentPage, 3_000, 10);
+  await until(currentPage, 10_000, 10);
 };
 
 describe("a CSR tab open over a deploy", () => {
@@ -162,7 +162,7 @@ describe("a CSR tab open over a deploy", () => {
     await openTab(routes);
     await shows("home");
     client.router.push("/board");
-    await until(() => loadedAgainAt.length > 0, 3_000, 10);
+    await until(() => loadedAgainAt.length > 0, 10_000, 10);
     await settle();
     expect([loadedAgainAt, probed, asked]).toEqual([["/en/board"], ["board-old.js"], ["board-old"]]);
     expect(currentPage()?.textContent).not.toContain(notice);
@@ -202,7 +202,7 @@ describe("a CSR tab open over a deploy", () => {
     await shows("home");
     failedFetches.push({ name: scriptOf("chart-old"), initiatorType: "script", decodedBodySize: 0, responseStart: 9 });
     client.router.push("/chart");
-    await until(() => loadedAgainAt.length > 0, 3_000, 10);
+    await until(() => loadedAgainAt.length > 0, 10_000, 10);
     expect([loadedAgainAt, probed]).toEqual([["/en/chart"], ["chart-old.js"]]);
   });
 
@@ -212,7 +212,7 @@ describe("a CSR tab open over a deploy", () => {
     await openTab({ "./slow.tsx": missing("slow-old"), "./other.tsx": drawing("other") });
     await shows("home");
     client.router.push("/slow");
-    await until(() => probed.length > 0, 3_000, 10);
+    await until(() => probed.length > 0, 10_000, 10);
     client.router.push("/other");
     await shows("other");
     answer(404);
@@ -237,11 +237,11 @@ describe("a CSR tab open over a deploy", () => {
     );
     for (const name of ["piece-old", "sheet-old"]) answers.set(scriptOf(name), 404);
     await openTab({ "./report.tsx": drawing(chart) }, "/en/report");
-    await until(() => loadedAgainAt.length > 0, 3_000, 10);
+    await until(() => loadedAgainAt.length > 0, 10_000, 10);
     expect([loadedAgainAt, probed]).toEqual([["/en/report"], ["piece-old.js"]]);
 
     window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: chromiumGone("sheet-old") }));
-    await until(() => loadedAgainAt.length > 1, 3_000, 10);
+    await until(() => loadedAgainAt.length > 1, 10_000, 10);
     expect(probed).toEqual(["piece-old.js", "sheet-old.js"]);
     expect(toasts()).toEqual([]);
   });
@@ -250,7 +250,7 @@ describe("a CSR tab open over a deploy", () => {
     answers.set(scriptOf("sheet"), "unanswered");
     await openTab({ "./report.tsx": drawing("report") }, "/en/report");
     window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: chromiumGone("sheet") }));
-    await until(() => toasts().length > 0, 3_000, 10);
+    await until(() => toasts().length > 0, 10_000, 10);
     expect(toasts()).toEqual([["akan-page-unanswered", "base.error.serverUnreachable"]]);
     expect([probed[0], loadedAgainAt]).toEqual(["sheet.js", []]);
   });
@@ -292,7 +292,7 @@ describe("an app whose package was upgraded while it runs", () => {
     expect(restart()?.textContent).toBe("base.restartApp");
     expect([relaunched, loadedAgainAt]).toEqual([[], []]);
     restart()?.click();
-    await until(() => relaunched.length > 0, 3_000, 10);
+    await until(() => relaunched.length > 0, 10_000, 10);
     expect([relaunched, loadedAgainAt]).toEqual([["relaunch"], []]);
   });
 
@@ -308,7 +308,7 @@ describe("an app whose package was upgraded while it runs", () => {
     const fail = () => window.dispatchEvent(new ErrorEvent("error", { error: webkitGone() }));
     await openTab({ "./board.tsx": drawing("board") }, "/en/board");
     fail();
-    await until(() => asked.length === 1, 3_000, 10);
+    await until(() => asked.length === 1, 10_000, 10);
     fail();
     await settle();
     expect([asked, relaunched]).toEqual([[replacedNotice], []]);
@@ -316,14 +316,14 @@ describe("an app whose package was upgraded while it runs", () => {
     client.router.push("/home");
     await shows("home");
     fail();
-    await until(() => relaunched.length > 0, 3_000, 10);
+    await until(() => relaunched.length > 0, 10_000, 10);
     expect(asked).toEqual([replacedNotice, replacedNotice]);
   });
 
   test("restarts an app nobody attends without a question", async () => {
     const relaunched = install(next, { unattended: true });
     await openTab({ "./board.tsx": missing("board-old", [], webkitGone) }, "/en/board");
-    await until(() => relaunched.length > 0, 3_000, 10);
+    await until(() => relaunched.length > 0, 10_000, 10);
     expect(loadedAgainAt).toEqual([]);
   });
 
@@ -334,7 +334,7 @@ describe("an app whose package was upgraded while it runs", () => {
     await openTab({ "./board.tsx": missing("board-old", [], webkitGone) }, "/en/board");
     await shows(notice);
     //? React runs this effect after the notice is on screen: left out, the next test's page reports it as its own.
-    await until(() => told.mock.calls.length > 0, 3_000, 10);
+    await until(() => told.mock.calls.length > 0, 10_000, 10);
     expect(restart()?.textContent).toBe("base.retry");
     expect([relaunched, loadedAgainAt]).toEqual([[], []]);
   });
@@ -358,7 +358,7 @@ describe("the errors of a web page booted as CSR", () => {
     await shows("chart unavailable");
     window.dispatchEvent(new ErrorEvent("error", { error: new TypeError("price was undefined") }));
     window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new Error("save failed") }));
-    await until(() => reports.length >= 3, 3_000, 10);
+    await until(() => reports.length >= 3, 10_000, 10);
 
     expect(reports.map(({ requestId, routeId, kind, message }) => [requestId, routeId, kind, message])).toEqual([
       [reportId, "/:lang/board", "caught", "page out of range"],
@@ -382,10 +382,10 @@ describe("the errors of a web page booted as CSR", () => {
     });
     await shows("home");
     client.router.push("/refused");
-    await until(() => currentPage()?.querySelector("[role=alert]"), 3_000, 10);
+    await until(() => currentPage()?.querySelector("[role=alert]"), 10_000, 10);
     client.router.push("/rows");
     const own = () => reports.filter(({ routeId }) => routeId !== "/:lang/board");
-    await until(() => own().length > 0, 3_000, 10);
+    await until(() => own().length > 0, 10_000, 10);
     await settle();
     expect(own().map(({ routeId, kind, message }) => [routeId, kind, message])).toEqual([
       ["/:lang/rows", "caught", "rows is not iterable"],

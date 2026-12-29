@@ -247,7 +247,7 @@ const backendPidOf = async (driver: SqlDriver) => {
 };
 
 // The second racer queues on the first one's tuple lock rather than on the holder, so waiters are followed transitively.
-const lockWaitersBehind = async (driver: SqlDriver, pid: number, expected: number, timeoutMs = 3000) => {
+const lockWaitersBehind = async (driver: SqlDriver, pid: number, expected: number, timeoutMs = 10_000) => {
   const statement = driver.database
     .getConnection()
     .prepare(

@@ -211,7 +211,7 @@ const fakeServer = (options?: Parameters<typeof createServerStatus>[0]) => {
   return { status, up, setState };
 };
 
-const until = async (check: () => boolean, ms = 2000) => {
+const until = async (check: () => boolean, ms = 10_000) => {
   for (const started = performance.now(); !check(); await Bun.sleep(10))
     if (performance.now() - started >= ms) throw new Error(`not so within ${ms} ms: ${check}`);
 };

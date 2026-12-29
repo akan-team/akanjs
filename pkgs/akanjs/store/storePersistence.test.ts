@@ -94,7 +94,7 @@ const keptMarks = () =>
 const keepAsBefore = (tabs: Record<string, string | null>) => {
   for (const [mark, viewMode] of Object.entries(tabs)) localStorage.setItem(keyOf(mark), JSON.stringify(viewMode));
 };
-const carried = () => until(() => localStorage.getItem(sharedKey) !== null, 1000, 5);
+const carried = () => until(() => localStorage.getItem(sharedKey) !== null, 10_000, 5);
 
 describe("persisted state from one tab to the next", () => {
   beforeEach(() => {

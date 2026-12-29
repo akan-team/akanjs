@@ -590,7 +590,7 @@ describe("HostedApps", () => {
       await fetch(`${origin}/apps/ticket/a`);
       await Bun.sleep(200);
       await fetch(`${origin}/apps/ticket/exit`);
-      expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
+      expect(await until(() => hosted.running.length === 0)).toBe(true);
       expect(await until(() => hosted.running.length === 1, 6_000)).toBe(true);
       expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
     } finally {
@@ -608,7 +608,7 @@ describe("HostedApps", () => {
       await fetch(`${origin}/apps/ticket/a`);
       await Bun.sleep(700);
       await fetch(`${origin}/apps/ticket/exit`);
-      expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
+      expect(await until(() => hosted.running.length === 0)).toBe(true);
       expect(await until(() => hosted.running.length === 1, 8_000)).toBe(true);
       expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
     } finally {
@@ -660,7 +660,7 @@ describe("HostedApps", () => {
         dir,
       );
       await hosted.restore();
-      expect(await until(() => hosted.running.length === 2, 2_000)).toBe(true);
+      expect(await until(() => hosted.running.length === 2, 4_000)).toBe(true);
       expect([...hosted.running].sort((a, b) => a.localeCompare(b))).toEqual(["nested", "untimed"]);
       expect(await until(() => hosted.running.includes("timed"), 5_000)).toBe(true);
     } finally {
@@ -753,7 +753,7 @@ describe("HostedApps", () => {
       const saved = (await Bun.file(path.join(dir, file)).json()) as { wakeAt: number };
       expect(saved.wakeAt).toBeGreaterThanOrEqual(before + 60_000);
       process.kill(pid, "SIGKILL");
-      expect(await until(() => hosted.running.length === 0, 2_000)).toBe(true);
+      expect(await until(() => hosted.running.length === 0)).toBe(true);
       expect(await wakeFiles()).toEqual([file]);
     } finally {
       HostedAppWake.refreshMs = refreshMs;

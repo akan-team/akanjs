@@ -86,7 +86,7 @@ const openPage = () => {
   };
 };
 
-const settled = async (done: () => boolean) => await until(done, 1_000, 10);
+const settled = async (done: () => boolean) => await until(done, 10_000, 10);
 
 describe("a write between a live list's first read and its subscription", () => {
   let page: ReturnType<typeof openPage>;

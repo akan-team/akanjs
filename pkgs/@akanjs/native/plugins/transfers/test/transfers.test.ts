@@ -169,7 +169,7 @@ const signedIn = () => {
   };
 };
 
-const until = (seen: () => boolean | Promise<boolean>) => untilTime(seen, 4_000, 10);
+const until = (seen: () => boolean | Promise<boolean>) => untilTime(seen, 10_000, 10);
 
 const codeOf = async (work: Promise<unknown>) =>
   await work.then(

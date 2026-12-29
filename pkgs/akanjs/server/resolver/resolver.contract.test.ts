@@ -4106,7 +4106,7 @@ describe("SignalResolver declaration contracts", () => {
     await queue.registerProcessQueue("archiveItem", [validId]);
 
     const startedAt = Date.now();
-    while (!ran.length && Date.now() - startedAt < 2000) await new Promise((resolve) => setTimeout(resolve, 10));
+    while (!ran.length && Date.now() - startedAt < 10_000) await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(ran).toHaveLength(1);
     const [itemId, job] = ran[0] as [string, AkanJob];

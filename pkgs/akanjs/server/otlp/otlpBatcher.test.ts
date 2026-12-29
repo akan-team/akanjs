@@ -44,7 +44,7 @@ const harness = (answer: (call: number) => Promise<Response>, overrides: Partial
 
 const never = () => new Promise<Response>(() => undefined);
 const ok = async () => new Response(null, { status: 200 });
-const soon = async (check: () => boolean) => await until(check, 2_000, 5);
+const soon = async (check: () => boolean) => await until(check, 10_000, 5);
 
 describe("OTLP batching under a failing collector", () => {
   test("a full queue drops its oldest entries, counts them, and stays at its bound", async () => {

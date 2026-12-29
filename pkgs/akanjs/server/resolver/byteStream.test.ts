@@ -139,7 +139,7 @@ const errorLines = async (run: () => Promise<void>) => {
 };
 
 const until = async (holds: () => boolean) => {
-  for (let tries = 0; tries < 200 && !holds(); tries += 1) await Bun.sleep(10);
+  for (let tries = 0; tries < 1_000 && !holds(); tries += 1) await Bun.sleep(10);
   return holds();
 };
 

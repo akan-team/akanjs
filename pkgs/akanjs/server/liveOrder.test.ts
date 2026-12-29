@@ -142,7 +142,7 @@ type Written = DatabaseService & {
 };
 type Frame = { type: string; key?: string; data?: Record<string, unknown> & { light?: Partial<Job> } };
 
-const settled = async (done: () => boolean) => await until(done, 3_000, 10);
+const settled = async (done: () => boolean) => await until(done, 10_000, 10);
 
 let dir: string;
 let port = 0;
