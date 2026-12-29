@@ -1147,4 +1147,29 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     asksMs: 150,
   },
+  "a page an app opens on that redirects, and two moves of its own code before that one has slid in": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "render", how: "redirect", to: "/b", ms: 0 } },
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "none" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: 340, does: "push", to: "/d", by: "timer" },
+      { after: 30, does: "replace", to: "/c", by: "timer" },
+    ],
+  },
+  "a change of server given up for an address on the page, which that page writes anew as it is asked again": {
+    opensOn: "/d",
+    pages: [
+      { name: "c", transition: "none", guardMs: 90 },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "switch", to: "/c" },
+      { after: 30, does: "shallow", query: "q=1", by: "button" },
+      { after: 30, does: "shallow", query: "" },
+    ],
+  },
 };

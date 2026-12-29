@@ -241,7 +241,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         if (!pending && !waitingNavigation.current) CsrPendingNavigation.end();
         return CsrMoves.of(pending);
       }
-      const waiting = isPressed ? waitingNavigation.current : null;
+      const waiting = isPressed || !waitingNavigation.current?.press ? waitingNavigation.current : null;
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
       const laysUnder = kind === "replace" && !!LaidUnder.of(options).length;
