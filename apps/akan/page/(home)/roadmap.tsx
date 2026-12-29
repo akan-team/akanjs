@@ -400,21 +400,6 @@ export default page()
             <Link href="/blog/v4-0release" className="font-bold text-primary hover:underline">
               {l.trans({ en: "Read what changed in 4.0", ko: "4.0에서 바뀐 것 읽기" })}
             </Link>
-            <Link href="/blog/v4-0-1release" className="font-bold text-primary hover:underline">
-              {l.trans({ en: "Read what changed in 4.0.1", ko: "4.0.1에서 바뀐 것 읽기" })}
-            </Link>
-            <Link href="/blog/v4-0-2release" className="font-bold text-primary hover:underline">
-              {l.trans({ en: "Read what changed in 4.0.2", ko: "4.0.2에서 바뀐 것 읽기" })}
-            </Link>
-            <Link href="/blog/v4-0-3release" className="font-bold text-primary hover:underline">
-              {l.trans({ en: "Read what changed in 4.0.3", ko: "4.0.3에서 바뀐 것 읽기" })}
-            </Link>
-            <Link href="/blog/v4-0-4release" className="font-bold text-primary hover:underline">
-              {l.trans({ en: "Read what changed in 4.0.4", ko: "4.0.4에서 바뀐 것 읽기" })}
-            </Link>
-            <Link href="/blog/v4-0-5release" className="font-bold text-primary hover:underline">
-              {l.trans({ en: "Read what changed in 4.0.5", ko: "4.0.5에서 바뀐 것 읽기" })}
-            </Link>
           </p>
         </section>
 
