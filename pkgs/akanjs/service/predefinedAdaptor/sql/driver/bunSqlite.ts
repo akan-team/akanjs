@@ -3,6 +3,7 @@ import { LoopTurn } from "../../../loopTurn";
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
 import type { AkanSqlClient, AkanSqlStatement, PrepareOptions, TransactionContext } from "../types";
+import { SchemaStatements } from "./schemaStatements";
 import { SqliteFailure } from "./sqliteFailure";
 import { SqliteWriteLine } from "./sqliteWriteLine";
 
@@ -85,7 +86,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     const attempt = () => {
       startedAt = performance.now();
       try {
-        const result = sentAgain(() => (this.#reads ? this.#read(use) : use(this.statement)));
+        const result = sentAgain(() => (this.#reads ? this.#read(use) : use(this.#own())));
         rows = rowsOf(result);
         if (!this.#reads) this.line.wrote();
         return result;
@@ -116,10 +117,16 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     return failure;
   }
 
+  #own(): Statement {
+    return SchemaStatements.on(this.db)?.of(this.sql) ?? this.statement;
+  }
+
   #read<T>(use: (statement: Statement) => T) {
     const reader = this.readerOf();
-    if (!reader) return use(this.statement);
+    if (!reader) return use(this.#own());
     if (this.readerLasts) {
+      const statements = SchemaStatements.on(reader);
+      if (statements) return use(statements.of(this.sql));
       if (this.#onReader?.reader !== reader) this.#onReader = { reader, statement: reader.query(this.sql) };
       return use(this.#onReader.statement);
     }
