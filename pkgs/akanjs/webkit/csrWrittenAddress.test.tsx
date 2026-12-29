@@ -45,3 +45,29 @@ for (const name of ["tag", "한글", "a b", "100%", "50% 할인", "한글/"])
       stop();
       expect([frame.text(), window.location.pathname]).toEqual(["other", "/en/other"]);
     });
+
+test("an address written while a guard thinks stays though a page left before asks to redirect", async () => {
+  history.open("/en/list");
+  const isKnown = Promise.withResolvers<void>();
+  const guard = async () => {
+    await isKnown.promise;
+    client.router.redirect("/login");
+  };
+  const screens = [{ segment: "list" }, { segment: "orders" }, { segment: "login" }, { segment: "mine", guard }];
+  const frame = mountFrame("/en/list", screens);
+  await pass(100);
+  await press(() => client.router.push("/mine"));
+  await pass(50);
+  await press(() => client.router.back());
+  await pass(100);
+  const thinks = Promise.withResolvers<boolean>();
+  const stop = client.router.addNavigationGuard(({ to }) => (to === "/orders" ? thinks.promise : true));
+  await press(() => client.router.push("/orders"));
+  await go(() => client.router.replace("/list?tab=2", { shallow: true }));
+  await go(() => isKnown.resolve());
+  await pass(100);
+  await go(() => thinks.resolve(false));
+  await pass(1000);
+  stop();
+  expect([frame.text(), window.location.pathname + window.location.search]).toEqual(["list", "/en/list?tab=2"]);
+});

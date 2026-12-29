@@ -34,6 +34,8 @@ export class RouterMoves {
   #askedMade: Promise<void> = Promise.resolve();
   /** Settles once that move is decided on and what its press goes on to ask for is asked about. */
   #followed: Promise<unknown> = Promise.resolve();
+  /** Moves let through as they were asked for. */
+  #passed = 0;
   /** Each `replace` that press went on to ask for while a guard thinks about its first move. */
   #next: QueuedMove[] = [];
   //? A page's mount effects run before the root layout's, and the root layout is what initializes the client router.
@@ -93,7 +95,10 @@ export class RouterMoves {
   ) {
     const { press: asker, isPressed } = VisitorMove;
     if (isPressed) this.pressed += 1;
-    if (!this.asks(href)) return this.track(move());
+    if (!this.asks(href)) {
+      if (this.guards.size === 0) this.#passed += 1;
+      return this.track(move());
+    }
     const { address } = this.owner;
     const navigation: NavigationAttempt = {
       kind,
@@ -118,12 +123,14 @@ export class RouterMoves {
       this.#pressAsked = press;
       for (const { drop } of this.#next.splice(0)) drop();
     }
-    const { guards, made } = this;
+    const { guards } = this;
+    const passed = this.#passed;
     const isOvertaken = async () => {
       await this.#followed;
-      return this.made !== made;
+      return this.#passed !== passed;
     };
     const verdict = isBehind ? guards.decideBehind(navigation, isOvertaken) : guards.decide(navigation, isWrite);
+    if (verdict === true) this.#passed += 1;
     if (verdict === true && !undoing) {
       this.track(move());
       if (!isBehind) this.#askedMade = this.#last;

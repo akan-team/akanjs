@@ -1831,6 +1831,25 @@ describe("router navigation guards", () => {
       expect(calls).toEqual([["replace", "/en/admin/doc/1?tab=1", { shallow: true }]]);
     });
 
+    test("the newer of two addresses is written though the older one is only made while a guard thinks", async () => {
+      const { VisitorMove } = await import("./visitorMove");
+      const { router, session, calls } = await decidingRouter("/en/admin/list");
+      router.push("/doc/1");
+      await session.settle();
+      calls.length = 0;
+      const thinks = Promise.withResolvers<boolean>();
+      const stop = router.addNavigationGuard(({ to }) => (to === "/orders" ? thinks.promise : to !== "/list"));
+      session.browserBack();
+      router.replace("/doc/1?q=1", { shallow: true });
+      VisitorMove.make(() => router.push("/orders"));
+      router.replace("/doc/1?q=2", { shallow: true });
+      await session.settle();
+      thinks.resolve(false);
+      for (let turn = 0; turn < 10; turn++) await settleMicrotasks();
+      stop();
+      expect(calls.map((call) => (call as unknown[])[1])).toEqual(["/en/admin/doc/1?q=1", "/en/admin/doc/1?q=2"]);
+    });
+
     test("navigation() follows an address written while the browser undoes a back that was refused", async () => {
       const { router, session, calls } = await decidingRouter("/en/admin/list");
       router.push("/doc/1");
