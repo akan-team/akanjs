@@ -187,20 +187,22 @@ class Router {
         if (begin === last) return;
       }
     };
-    /** The page each press has left at once, by its path: what the press goes on to write on its address is dropped. */
+    /** The page each press has left at once, by its own move or by one asked for before it, which is begun first: what
+     * the press goes on to write on its address is dropped. */
     const leftIn = new WeakMap<object, string>();
+    const makeAtOnce = <Made>(move: () => Made): Made => {
+      const { press } = VisitorMove;
+      const { pathname } = csrLocation;
+      beginAsked();
+      const made = move();
+      if (press && csrLocation.pathname !== pathname) leftIn.set(press, pathname);
+      return made;
+    };
     this.#instance = {
       noteMove,
       makeRedirect,
       laysUnder,
-      push: (href: string, routeOptions) => {
-        beginAsked();
-        const { press } = VisitorMove;
-        const { pathname } = csrLocation;
-        const made = options.router.push(posted(href), routeOptions);
-        if (press && csrLocation.pathname !== pathname) leftIn.set(press, pathname);
-        return made;
-      },
+      push: (href: string, routeOptions) => makeAtOnce(() => options.router.push(posted(href), routeOptions)),
       replace: (href: string, routeOptions) => {
         const left = VisitorMove.press && leftIn.get(VisitorMove.press);
         if (left && routeOptions?.shallow && this.#address.pathInfo(href).pathname === left) return;
@@ -230,11 +232,11 @@ class Router {
         });
       },
       prefetch: (href, priority) => options.router.prefetch?.(this.#address.pathInfo(href).href, priority),
-      back: (routeOptions) => {
-        beginAsked();
-        this.#postPathAfterBack();
-        return options.router.back(routeOptions);
-      },
+      back: (routeOptions) =>
+        makeAtOnce(() => {
+          this.#postPathAfterBack();
+          return options.router.back(routeOptions);
+        }),
       refresh: (refreshOptions) => {
         const { path, pathname, hash } = this.#address.pathInfo(csrLocation.pathname);
         this.postPathChange({ path, pathname, hash });

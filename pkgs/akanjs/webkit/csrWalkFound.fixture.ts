@@ -728,4 +728,51 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 0, does: "link", to: "/c" },
     ],
   },
+  "an address written in a press on a page that a redirect takes off the screen in that moment": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "none" },
+      { name: "c", transition: "none", sends: { by: "layoutGuard", how: "redirect", to: "/e", ms: 0 } },
+      { name: "d", transition: "none", sends: { by: "render", how: "redirect", to: "/e", ms: 0 } },
+      { name: "e", transition: "none", cache: true },
+    ],
+    moves: [
+      { after: "rest", does: "switch", to: "/b" },
+      { after: "rest", does: "replace", to: "/d" },
+      { after: 1, does: "push", to: "/a", and: { does: "shallow", query: "q=2", by: "handler" } },
+    ],
+  },
+  "an address written in the press of a back from a page that a redirect takes off the screen in that moment": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "none" },
+      { name: "c", transition: "none" },
+      { name: "d", transition: "none", sends: { by: "render", how: "redirect", to: "/e", ms: 0 } },
+      { name: "e", transition: "none", cache: true },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/e" },
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "replace", to: "/d" },
+      { after: 1, does: "back", and: { does: "shallow", query: "q=2", by: "handler" } },
+    ],
+  },
+  "a back pressed twice over a page on its way, which a navigation guard is asked about once": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/c" },
+      { after: "rest", does: "replace", to: "/d" },
+      { after: 30, does: "back" },
+      { after: 0, does: "back" },
+    ],
+    asksMs: 0,
+  },
 };
