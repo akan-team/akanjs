@@ -57,6 +57,13 @@ const cases: Record<string, Case> = {
     read: "by score with removed",
     index: "lookRow_room",
   },
+  "the time behind `removedAt` for the newest few with removed rows, beside one of the list": {
+    schema: () => byTime().index({ removedAt: 1, note: 1 }, { name: "part", where: rare }),
+    doc: (idx) => ({ phase: idx % 10 < 2 ? "open" : "done" }),
+    query: { ...rare, createdAt: q.gte(rowCount - 200) },
+    read: "by score with removed",
+    index: "lookRow_removedAt_createdAt",
+  },
   "an index of the room, beside one of the list that is led by the time": {
     schema: () => byTime().index({ removedAt: 1, room: 1 }).index({ createdAt: -1 }, { name: "part", where: rare }),
     doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx) }),
@@ -104,6 +111,7 @@ describe("a filter that says what an index of no use to it says (sqlite)", () =>
       Array.from({ length: rowCount }, (_, idx) => ({
         id: idx.toString(16).padStart(24, "0"),
         createdAt: idx,
+        removedAt: idx % 40 === 9 ? idx : null,
         doc: { room: "r", score: idx % 997, tags: [], ...doc(idx) },
       })),
     );

@@ -99,6 +99,8 @@ export class NamedLists {
       const reached = new Set<string>();
       for (const column of columns) {
         const asked = askedOf(column);
+        //? With few values in the first column SQLite looks behind each of them.
+        if (column === "removedAt" && !asked.length) continue;
         const isOne = asked.some((part) => FilterParts.isEmpty(part) || ["eq", "oneOf"].includes(part.node.op));
         if (!isOne && !asked.some(({ node }) => NamedLists.#sought.has(node.op))) break;
         reached.add(column);
