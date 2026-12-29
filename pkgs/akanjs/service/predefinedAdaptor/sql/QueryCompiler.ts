@@ -16,7 +16,7 @@ import { ModelPath, type ModelPathRef } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
-import { type Condition, type Conjunct, FilterParts } from "./FilterParts";
+import { FilterParts, type Written } from "./FilterParts";
 import type { SortTerms } from "./IndexOrder";
 import { listCondition } from "./listCondition";
 import { ListEquals } from "./ListEquals";
@@ -466,8 +466,9 @@ export class QueryCompiler {
   }
 
   /** Whether `conjuncts` say what an index's condition says, and SQLite is not told, as too many rows are in it. */
-  isUntold(condition: Condition, conjuncts: Conjunct[]): boolean {
-    return !!this.#named?.isCrowded(condition) && !FilterParts.isWritten(condition, conjuncts);
+  isUntold(condition: Written, conjuncts: Written[]): boolean {
+    const [part] = FilterParts.of(condition.query);
+    return "path" in part && !!this.#named?.isCrowded(part) && !FilterParts.isWritten(part, conjuncts);
   }
 
   get #named() {

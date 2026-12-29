@@ -2934,13 +2934,6 @@ interface ConcurrentIndexBuild {
     };
 }
 
-interface Condition extends Written {
-    path: string;
-    node: DocumentOperatorNode;
-}
-
-type Conjunct = Condition | Written;
-
 declare const ConsoleLogger_base: import("..").AdaptorCls<{}, {}>;
 
 interface CreateIndexProps {
@@ -3367,7 +3360,7 @@ declare class QueryCompiler {
     isArrayPath(path: string): boolean;
     listsValues(path: string): boolean;
     projectExpr(path: string): string;
-    isUntold(condition: Condition, conjuncts: Conjunct[]): boolean;
+    isUntold(condition: Written, conjuncts: Written[]): boolean;
     placeOf(path: string): ModelPathRef;
 }
 
