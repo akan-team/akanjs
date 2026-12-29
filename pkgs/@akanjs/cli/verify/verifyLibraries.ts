@@ -32,7 +32,7 @@ export class VerifyLibraries {
   //* A file with no lines here is one git does not track yet, so no release brought it.
   static #isOwn(own: AddedLines, { file, line }: VerifyDiagnostic) {
     const lines = own.get(file ?? "");
-    return !lines || (line !== null && lines.has(line));
+    return !lines || lines.has(line);
   }
 
   //* An older release calls what the installed akanjs may have dropped, which reads as a fault in code nobody here wrote.

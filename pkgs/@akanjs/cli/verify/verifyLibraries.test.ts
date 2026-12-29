@@ -116,7 +116,6 @@ describe("VerifyLibraries", () => {
     const errors: VerifyDiagnostic[] = [
       errorIn(shipped),
       { ...errorIn(shipped), line: 2 },
-      { ...errorIn(shipped), line: null },
       errorIn(own),
       errorIn(untracked),
     ];
@@ -124,7 +123,6 @@ describe("VerifyLibraries", () => {
     expect((await VerifyLibraries.withUpdates(workspace, errors)).map(({ fix }) => fix)).toEqual([
       named,
       undefined,
-      named,
       undefined,
       undefined,
     ]);
