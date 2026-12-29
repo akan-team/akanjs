@@ -92,7 +92,7 @@ export class QueryScope {
   }
 
   listQuery(query: DocumentQuery | undefined, options: FindManyOptions, operation = "find") {
-    const isWalked = !options.sample && !!this.#liveUnindexed?.forPage(query, QueryScope.#keysOf(options.sort));
+    const isWalked = !options.sample && this.#isWalked(query, options.sort);
     const scope = { ...options, isWalked };
     const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, scope);
     const limitValue = Number(options.limit ?? 0);
@@ -167,9 +167,16 @@ export class QueryScope {
     return { order, looks: QueryScope.#ledRows * QueryScope.#passedPerLed };
   }
 
-  /** The order that has the newest match first, read from an index of the filter where one has it. */
-  newestOrder(query: DocumentQuery, { withRemoved }: DocumentScopeOptions = {}) {
-    return this.#pageOrder(query, { limit: 1, withRemoved }, []);
+  /** The filter of a write to the newest match alone, and what finds that one among the matches. */
+  newestQuery(query: DocumentQuery, operation: string, options: DocumentScopeOptions) {
+    const isWalked = this.#isWalked(query, undefined);
+    const compiled = this.writeQuery(query, operation, { ...options, isWalked });
+    const order = this.#pageOrder(query, { limit: 1, withRemoved: options.withRemoved }, []);
+    return { ...compiled, first: `ORDER BY ${order} LIMIT ${QueryScope.#sizeOf(1, isWalked)}` };
+  }
+
+  #isWalked(query: DocumentQuery | undefined, sort: SortOption) {
+    return !!this.#liveUnindexed?.forPage(query, QueryScope.#keysOf(sort));
   }
 
   page(limit: number, skip: number): SqlFrag {
@@ -377,9 +384,15 @@ export class QueryScope {
     if (!limit && !skip) return { sql: "", params: [] };
     //? SQLite reads an OFFSET after a LIMIT alone, and -1 there is no limit.
     const all = this.#dialect.name === "sqlite" ? " LIMIT -1" : "";
-    //? Told of a few rows, SQLite sorts the whole table for them sooner than it walks an index. It does not see a sum.
-    const size = isWalked ? `${limit}+0` : limit;
-    return { sql: `${limit ? ` LIMIT ${size}` : all} OFFSET ?`, params: [this.#offset(skip)] };
+    return {
+      sql: `${limit ? ` LIMIT ${QueryScope.#sizeOf(limit, isWalked)}` : all} OFFSET ?`,
+      params: [this.#offset(skip)],
+    };
+  }
+
+  //? Told of a few rows, SQLite sorts the whole table for them sooner than it walks an index. It does not see a sum.
+  static #sizeOf(limit: number, isWalked: boolean) {
+    return isWalked ? `${limit}+0` : `${limit}`;
   }
 
   //? What the offset written into the text read as: none when it is not a number, and on Postgres a fraction rounded

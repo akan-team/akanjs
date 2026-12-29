@@ -68,6 +68,33 @@ describe("a filter that says the condition of an index which `removedAt` does no
         expect(answer).toEqual(await plain.store.findIds(live, { limit: 9, sort, withRemoved: true }));
       });
 
+  for (const share of [0.01, 0.5, 1])
+    test(`an update of the newest match finds it along the time where it holds ${share * 100} % of the rows`, async () => {
+      const plain = await storeWith(new DocumentSchema(), { share });
+      const looked = await storeWith(schemaOf(byTime), { share });
+      for (let run = 0; run < 3; run++) {
+        const close = (one: LookedStore) => one.store.updateOneByQuery(live, { phase: "done" });
+        const { answer, plan } = await readOf(looked, () => close(looked));
+        expect(plan).toMatch(/^SEARCH lookRow USING INDEX sqlite_autoindex_lookRow_1 \(id=\?\)[^]*INDEX some/);
+        expect(answer).toEqual(await close(plain));
+      }
+      const left = await looked.store.findIds(live, { limit: null });
+      expect(left).toEqual(await plain.store.findIds(live, { limit: null }));
+      expect(left.length).toBeGreaterThan(0);
+    });
+
+  test("an update of the newest match is made by its id, whatever index the filter leads to beside it", async () => {
+    const looked = await storeWith(
+      schemaOf((schema) => byTime(schema.index({ removedAt: 1, score: 1 }))),
+      { share: 0.01 },
+    );
+    const asked = q.all(live, { score: q.gte(0) });
+    const [newest] = await looked.store.findIds(asked, { limit: 1 });
+    const { plan } = await readOf(looked, () => looked.store.updateOneByQuery(asked, { phase: "done" }));
+    expect(plan).toStartWith("SEARCH lookRow USING INDEX sqlite_autoindex_lookRow_1 (id=?)");
+    expect(await looked.store.findIds(asked, { limit: null })).not.toContain(newest);
+  });
+
   test("another condition that an index narrows by still leads to that index", async () => {
     const looked = await storeWith(
       schemaOf((schema) => byTime(schema).index({ removedAt: 1, room: 1 })),

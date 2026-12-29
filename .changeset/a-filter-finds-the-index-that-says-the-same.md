@@ -8,8 +8,8 @@ one declared with `{ where: { status: "open" } }` was read for `status: "open"` 
 read the table instead. The same holds for `q.ne()` and `q.notOneOf()`. The order of the values makes no difference.
 
 An index with a condition is also read where its first field is not `removedAt`, as in
-`schema.index({ createdAt: -1 }, { where: { status: "open" } })`. SQLite passed it over, and a list or a count went
-through every live row. A filter that asks more than the condition, on a field that has an index of its own, is read by
+`schema.index({ createdAt: -1 }, { where: { status: "open" } })`. SQLite passed it over, and a list, a count or an
+update of the newest match went through every live row. A filter that asks more than the condition, on a field that has an index of its own, is read by
 that index as before.
 
 The newest 20 of 200,000 rows by such a filter took about 100 ms and take less than 0.5 ms. The indexes themselves stay

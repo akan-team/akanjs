@@ -105,22 +105,23 @@ export class QueryWriter {
   ) {
     const written = this.#writtenBy(resolveDocumentUpdate(update));
     const { assignments, params } = this.#compiledUpdate(written, options);
-    const { where, params: whereParams, raws, matchesNone } = this.#scope.writeQuery(query, operation, options);
+    const { first, raws, matchesNone, ...filter } = this.#scope.newestQuery(query, operation, options);
     const missed = { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
     if (matchesNone && !options.upsert) return missed;
     const race = raws.length ? null : this.#scope.raceOf(query, { ...options, limit: 1 });
     const newest = (await this.#members.list(query, { withRemoved: options.withRemoved, limit: 1 })) ??
       (await race?.settle(this.#referee)) ?? {
-        tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${where} ORDER BY ${this.#scope.newestOrder(query, options)} LIMIT 1`,
-        args: whereParams,
+        tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${filter.where} ${first}`,
+        args: filter.params,
       };
     const subquery = `SELECT ${quoteIdent("id")} ${newest.tail}`;
     //? Postgres re-checks a row another write changed meanwhile against the outer WHERE only, never the subquery's,
     //? so the condition is repeated there or two racing writes both apply it (READ COMMITTED's EvalPlanQual).
-    const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND (${where})`;
+    const tested = this.#testedAgain(filter);
+    const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND ${tested.sql}`;
     const isUpdated = async () => {
       const statement = this.#owner.getConnection().prepare(sql);
-      const result = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...whereParams));
+      const result = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...tested.params));
       return this.#dialect.affectedRows(result) > 0;
     };
     const updated = { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
@@ -256,7 +257,7 @@ export class QueryWriter {
 
   /** The condition of a look, for the write of what it found: another write may have changed a row meanwhile. */
   #testedAgain({ where, params }: { where: string; params: unknown[] }): SqlFrag {
-    //? Hidden from SQLite's planner, which would rather read every match again through an index than a thousand ids.
+    //? Hidden from SQLite's planner, which would rather read every match again through an index than the ids it is given.
     return { sql: this.#dialect.name === "sqlite" ? `+(${where})` : `(${where})`, params };
   }
 
