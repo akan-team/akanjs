@@ -12,9 +12,9 @@ rows took about 100 ms and take less than 0.5 ms, and a count the same. The inde
 Postgres did this already.
 
 Three kinds of index gain nothing by this, and are read as before: one that holds more than two fifths of the rows, one
-that begins with a field the filter asks to be empty, and one beside other indexes that narrow the same filter by more
-fields. When most rows of a table of 10,000 or more come to meet a condition that few met before, the server counts them
-again within a minute.
+that begins with a field the filter does not name or asks to be empty, other than `removedAt`, and one beside other
+indexes that narrow the same filter by more fields. When most rows of a table of 10,000 or more come to meet a condition
+that few met before, the server counts them again within a minute.
 
 API-compatible: an adaptor of your own may say which conditions of indexes hold many rows by the new optional
 `crowdedOf`, and the compiler of filters, which an app does not construct, takes them beside the schema.
