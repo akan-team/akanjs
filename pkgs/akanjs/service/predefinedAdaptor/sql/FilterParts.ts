@@ -4,7 +4,7 @@ import {
   isDocumentQueryNode,
   operatorShorthandOf,
 } from "akanjs/document";
-import { encodeSqlValue, stableJson } from "./values";
+import { encodeSqlValue, holdsObject, stableJson } from "./values";
 
 export interface Written {
   query: DocumentQuery;
@@ -36,7 +36,9 @@ export class FilterParts {
   }
 
   static factOf({ path, node }: Condition): string {
-    return stableJson([path, node.op, encodeSqlValue(node.value) ?? null]);
+    //? Encoded, an object or a list is the text that spells it, which a field of any kind may hold as well.
+    const isSpelled = Array.isArray(node.value) || holdsObject(node.value);
+    return stableJson([path, node.op, encodeSqlValue(node.value) ?? null, isSpelled]);
   }
 
   /** Whether every live row that meets `conjuncts` meets `part`: they name it, or ask a value where it asks for any. */
