@@ -183,6 +183,16 @@ describe("a page's calls to a server of another origin", () => {
     ]);
   });
 
+  test("ask by itself for such an answer from a later start's first read on", async () => {
+    server.enclosed = (path) => Response.json(path, { headers: naming(path === "/picture" ? apart : taken) });
+    const http = await clientThatKnows();
+    for (const path of ["/picture", "/picture"]) await http.get(path, { headers });
+    page.start();
+    page.take();
+    await new HttpClient(base).get("/picture", { headers });
+    expect(page.take()).not.toContain("enclosed GET /api/picture");
+  });
+
   test("follow a redirect only by themselves", async () => {
     const http = await clientThatKnows();
     server.enclosed = () => new Response(null, { status: 302, headers: { ...naming(taken), location: "/file" } });
