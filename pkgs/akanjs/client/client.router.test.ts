@@ -1806,6 +1806,35 @@ describe("router navigation guards", () => {
         expect(session.at()).toBe("/en/admin/other");
       });
 
+      test("holds up no move on the page the visitor went on to, though it never answers", async () => {
+        const { router, session, calls, holdMoves } = await decidingRouter("/en/admin/list");
+        router.push("/doc/1");
+        const stop = holdMoves();
+        router.push("/orders");
+        stop();
+        router.push("/other");
+        await session.settle();
+        calls.length = 0;
+        router.addNavigationGuard(() => true);
+        router.replace("/other?tab=1", { shallow: true });
+        router.push("/second");
+        await session.settle();
+        expect(calls.map((call) => (call as unknown[])[1])).toEqual(["/en/admin/other?tab=1", "/en/admin/second"]);
+      });
+
+      test("is still waited for on a page the app moved on to where it is not taken away", async () => {
+        const { router, session, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
+        holdMoves();
+        router.push("/orders");
+        window.history.pushState(null, "", "/en/admin/doc/1");
+        router.push("/other");
+        await session.settle();
+        expect(asked).toEqual(["/orders"]);
+        answers[0]?.(true);
+        await session.settle();
+        expect(asked).toEqual(["/orders", "/other"]);
+      });
+
       test("leads there though the page moved by itself since, or a back had no page to go to", async () => {
         const { VisitorMove } = await import("./visitorMove");
         const { router, session, calls, answers, holdMoves } = await decidingRouter();

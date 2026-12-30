@@ -111,6 +111,7 @@ export class RouterMoves {
       from: address.routeShown(this.owner.shownHref()),
       to: href === null ? null : joinHref(address.pathInfo(href)),
     };
+    this.guards.leaveOld(navigation);
     const { isThinking } = this.guards;
     const isAsked = this.guards.isAsked(navigation);
     //? It takes the place of what the same press has just opened, as with no guard, not of the page on screen.

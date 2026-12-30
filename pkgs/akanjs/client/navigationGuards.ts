@@ -33,12 +33,16 @@ export class NavigationRefused extends AkanError<"navigationRefused"> {
   }
 }
 
+const pageOf = ({ from }: NavigationAttempt) => from.split(/[?#]/)[0];
+
 const isSameMove = (a: NavigationAttempt, b: NavigationAttempt) =>
   a.kind === b.kind && a.isBack === b.isBack && a.from === b.from && a.to === b.to;
 
 export class NavigationGuards {
   #guards = new Set<NavigationGuard>();
   #asking: { navigation: NavigationAttempt; verdict: Promise<boolean> } | null = null;
+  /** The guard asked last. */
+  #asked: NavigationGuard | null = null;
   #newest: NavigationAttempt | null = null;
   #isNewestWrite = false;
   #deciding: Promise<boolean | null> | null = null;
@@ -69,6 +73,12 @@ export class NavigationGuards {
     return this.#newest === navigation;
   }
 
+  /** Gone with the page it was asked about, a guard may never answer, and holds up no move of the next one. */
+  leaveOld(navigation: NavigationAttempt) {
+    if (!this.#asking || !this.#asked || this.#guards.has(this.#asked)) return;
+    if (pageOf(this.#asking.navigation) !== pageOf(navigation)) this.#asking = null;
+  }
+
   add(guard: NavigationGuard) {
     this.#guards.add(guard);
     return () => {
@@ -83,6 +93,7 @@ export class NavigationGuards {
 
   /** `null` for a move let through once a newer one has been asked for: the newer is made in its place. */
   decide(navigation: NavigationAttempt, isWrite = false): boolean | Promise<boolean | null> {
+    this.leaveOld(navigation);
     this.#newest = navigation;
     this.#isNewestWrite = isWrite;
     //? Before the guards are asked: one that moves elsewhere as it refuses has that move decided on next.
@@ -113,13 +124,14 @@ export class NavigationGuards {
   #decide(navigation: NavigationAttempt): boolean | Promise<boolean> {
     const guards = [...this.#guards];
     for (const [idx, guard] of guards.entries()) {
-      const answer = NavigationGuards.#ask(guard, navigation);
+      const answer = this.#ask(guard, navigation);
       if (answer === false) return false;
       if (answer === true) continue;
-      const verdict = NavigationGuards.#decideRest(answer, guards.slice(idx + 1), navigation).finally(() => {
-        this.#asking = null;
+      const verdict = this.#decideRest(answer, guards.slice(idx + 1), navigation).finally(() => {
+        if (this.#asking === asking) this.#asking = null;
       });
-      this.#asking = { navigation, verdict };
+      const asking = { navigation, verdict };
+      this.#asking = asking;
       return verdict;
     }
     return true;
@@ -134,13 +146,14 @@ export class NavigationGuards {
     return isSameMove(navigation, newer) ? isAllowed : this.#decide(newer);
   }
 
-  static async #decideRest(first: Promise<boolean>, rest: NavigationGuard[], navigation: NavigationAttempt) {
+  async #decideRest(first: Promise<boolean>, rest: NavigationGuard[], navigation: NavigationAttempt) {
     if (!(await first)) return false;
-    for (const guard of rest) if (!(await NavigationGuards.#ask(guard, navigation))) return false;
+    for (const guard of rest) if (!(await this.#ask(guard, navigation))) return false;
     return true;
   }
 
-  static #ask(guard: NavigationGuard, navigation: NavigationAttempt): boolean | Promise<boolean> {
+  #ask(guard: NavigationGuard, navigation: NavigationAttempt): boolean | Promise<boolean> {
+    this.#asked = guard;
     const refuse = (error: unknown) => {
       Logger.error(`A navigation guard failed, so ${navigation.from} was kept: ${String(error)}`);
       return false;
