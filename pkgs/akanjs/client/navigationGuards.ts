@@ -33,7 +33,7 @@ export class NavigationRefused extends AkanError<"navigationRefused"> {
   }
 }
 
-const pageOf = ({ from }: NavigationAttempt) => from.split(/[?#]/)[0];
+const pageOf = (route: string) => route.split(/[?#]/)[0];
 
 const isSameMove = (a: NavigationAttempt, b: NavigationAttempt) =>
   a.kind === b.kind && a.isBack === b.isBack && a.from === b.from && a.to === b.to;
@@ -76,7 +76,7 @@ export class NavigationGuards {
   /** Gone with the page it was asked about, a guard may never answer, and holds up no move of the next one. */
   leaveOld(navigation: NavigationAttempt) {
     if (!this.#asking || !this.#asked || this.#guards.has(this.#asked)) return;
-    if (pageOf(this.#asking.navigation) !== pageOf(navigation)) this.#asking = null;
+    if (pageOf(this.#asking.navigation.from) !== pageOf(navigation.from)) this.#asking = null;
   }
 
   add(guard: NavigationGuard) {
@@ -86,9 +86,12 @@ export class NavigationGuards {
     };
   }
 
-  /** The visitor has moved on with no guard left to ask, which takes the place of the move still thought about. */
-  overtake() {
+  /** The visitor goes on with no guard left to ask, which takes the place of the move still thought about. */
+  overtake(from: string, to: string | undefined) {
+    //? The button that answers a guard may close its editor or dialog as well, and take that off the address.
+    if (to !== undefined && pageOf(to) === pageOf(from)) return;
     this.#newest = null;
+    this.#asking = null;
   }
 
   /** `null` for a move let through once a newer one has been asked for: the newer is made in its place. */

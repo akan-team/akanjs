@@ -80,9 +80,12 @@ export class RouterHistory {
     const landed = CsrLocation.idxOf(event.state);
     const expected = this.#expectedPops.shift();
     if (expected && expected.idx === landed) {
-      expected.onLand?.();
-      if (expected.isAllowed) this.#landOn(landed);
-      else {
+      if (expected.isAllowed) {
+        this.#landOn(landed);
+        //? A browser runs microtasks between two listeners of a pop, and the one that draws its page comes after this.
+        if (expected.onLand) setTimeout(expected.onLand, 0);
+      } else {
+        expected.onLand?.();
         event.stopImmediatePropagation();
         csrLocation.observe();
       }
@@ -103,17 +106,17 @@ export class RouterHistory {
       drop();
       return;
     }
-    if (!this.owner.asks()) {
-      this.owner.guards.overtake();
-      this.#landOn(landed);
-      return;
-    }
     const navigation: NavigationAttempt = {
       kind: "pop",
       isBack: landed < leftIdx,
       from: this.owner.routeShown(left.href),
       to: this.owner.routeShown(csrLocation.href),
     };
+    if (!this.owner.asks()) {
+      this.owner.guards.overtake(navigation.from, navigation.to ?? undefined);
+      this.#landOn(landed);
+      return;
+    }
     const verdict = this.owner.guards.decide(navigation);
     if (verdict === true) {
       this.#landOn(landed);

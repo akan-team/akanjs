@@ -1822,16 +1822,43 @@ describe("router navigation guards", () => {
         expect(calls.map((call) => (call as unknown[])[1])).toEqual(["/en/admin/other?tab=1", "/en/admin/second"]);
       });
 
-      test("leads there though the button that answers it takes the editor off the page's address as well", async () => {
+      const closings = {
+        "takes the editor off the page's address": (router: AppRouter) => router.replace("/doc/1", { shallow: true }),
+        "opens the page anew without its editor": (router: AppRouter) => router.replace("/doc/1"),
+      };
+      for (const [name, close] of Object.entries(closings))
+        test(`leads there though the button that answers it ${name} as well`, async () => {
+          const { VisitorMove } = await import("./visitorMove");
+          const { router, session, answers, holdMoves } = await decidingRouter("/en/admin/doc/1");
+          router.push("/doc/1?edit=1");
+          const stop = holdMoves();
+          VisitorMove.make(() => router.push("/orders"));
+          VisitorMove.make(() => {
+            stop();
+            close(router);
+            answers[0]?.(true);
+          });
+          await session.settle();
+          expect(session.at()).toBe("/en/admin/orders");
+        });
+
+      test.each([
+        [
+          "the browser's back",
+          (_: AppRouter, session: ReturnType<typeof installSessionHistory>) => session.browserBack(),
+        ],
+        ["a back of the app's", (router: AppRouter) => router.back()],
+      ] as const)("leads there though %s has closed a dialog with an entry of its own", async (_, close) => {
         const { VisitorMove } = await import("./visitorMove");
-        const { router, session, answers, holdMoves } = await decidingRouter("/en/admin/doc/1?edit=1");
+        const { router, session, answers, holdMoves } = await decidingRouter("/en/admin/doc/1");
+        router.push("/doc/1?dialog=1");
         const stop = holdMoves();
         VisitorMove.make(() => router.push("/orders"));
-        VisitorMove.make(() => {
-          stop();
-          router.replace("/doc/1", { shallow: true });
-          answers[0]?.(true);
-        });
+        stop();
+        VisitorMove.make(() => close(router, session));
+        await session.settle();
+        expect(session.at()).toBe("/en/admin/doc/1");
+        answers[0]?.(true);
         await session.settle();
         expect(session.at()).toBe("/en/admin/orders");
       });

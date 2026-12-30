@@ -1,6 +1,7 @@
 import { getEnv } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ClientRuntimeError } from "./clientRuntimeError";
+import { csrLocation } from "./csrLocation";
 import { type NavigationAttempt, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { joinHref } from "./routePath";
 import type { RouterAddress } from "./routerAddress";
@@ -96,15 +97,19 @@ export class RouterMoves {
   ) {
     const { press: asker, isPressed } = VisitorMove;
     if (isPressed) this.pressed += 1;
+    const { address } = this.owner;
     if (!this.asks(href)) {
       //? A back with no page to go to moves nothing.
       if (this.guards.size === 0 && (kind !== "back" || this.owner.canGoBack())) {
         this.#passed += 1;
-        if (asker && asker !== this.#pressAsked) this.guards.overtake();
+        if (asker && asker !== this.#pressAsked) {
+          const under = csrLocation.entry().from;
+          const target = href === null ? under && address.routeShown(under) : joinHref(address.pathInfo(href));
+          this.guards.overtake(address.routeShown(this.owner.shownHref()), target);
+        }
       }
       return this.track(move());
     }
-    const { address } = this.owner;
     const navigation: NavigationAttempt = {
       kind,
       isBack,
