@@ -44,13 +44,19 @@ const olderServer: Served = {
 let server: Served;
 let page: OtherOriginPage;
 let ran: string[];
+let sentElsewhere: string[];
 
 beforeEach(() => {
   ran = [];
+  sentElsewhere = [];
   server = serverSaying(taken);
   const send = (async (url: string, init: RequestInit) => {
     init.signal?.throwIfAborted();
     if (init.method === "OPTIONS") return preflight();
+    if (!url.startsWith("https://api.test/")) {
+      sentElsewhere.push(String(init.body));
+      return Response.json(null, { headers: readable });
+    }
     const path = url.slice(base.length);
     const isEnclosed = enclosedCallContract.isType(new Headers(init.headers).get("content-type"));
     const method = isEnclosed ? enclosedCallContract.open(String(init.body))?.method : init.method;
@@ -263,6 +269,16 @@ describe("what stands before a server and turns an enclosed call away", () => {
     server.enclosed = () => Response.json({ error: "busy" }, { status: 503, headers: readable });
     await expect(http.get("/room/2", { headers, retry: false })).rejects.toMatchObject({ statusCode: 503 });
     expect(page.take()).toEqual(["enclosed GET /api/room/2"]);
+  });
+});
+
+describe("what stands before a server and sends a write on to another host", () => {
+  test("hands that host no token", async () => {
+    const http = await clientThatKnows();
+    const headersTo = { ...readable, location: "https://elsewhere.test/api/say" };
+    server.enclosed = () => new Response(null, { status: 308, headers: headersTo });
+    await http.post("/say", { text: "hi" }, { headers }).catch(() => undefined);
+    expect(sentElsewhere.filter((text) => text.includes(jwt))).toEqual([]);
   });
 });
 
