@@ -239,6 +239,29 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
     expect((await noted()).filter((line) => line === "said smuggled")).toEqual([]);
   });
 
+  test("takes no address from a mutation whose path a query's path fits too", async () => {
+    const post = { method: "POST", body: "{}" };
+    const answers = {
+      read: await plain({ path: "/rooms/7" }),
+      readEnclosed: await enclosed({ path: "/rooms/7" }),
+      write: await plain({ path: "/rooms/7", ...post }),
+      writeEnclosed: await enclosed({ path: "/rooms/7", ...post }),
+      hook: await plain({ path: "/hooks/github", ...post }),
+      hookEnclosed: await enclosed({ path: "/hooks/github", ...post }),
+      ownPage: await fetch(`${origin}/api/hooks/github`, { ...post, headers: { ...json, origin } }),
+    };
+    const told = Object.entries(answers).map(async ([name, answer]) => [name, answer.status, await answer.text()]);
+    expect(await Promise.all(told)).toEqual([
+      ["read", 200, '"read 7"'],
+      ["readEnclosed", 200, '"read 7"'],
+      ["write", 200, '"joined 7"'],
+      ["writeEnclosed", 200, '"joined 7"'],
+      ["hook", 200, '"took github"'],
+      ["hookEnclosed", 200, '"took github"'],
+      ["ownPage", 200, '"took github"'],
+    ]);
+  });
+
   test("is refused where the text holds none, or is longer than one may be", async () => {
     const unsendable = enclosedCallContract.seal({ method: "POST", headers: { accept: "a\nb" }, body: "{}" });
     for (const text of ["", "hello", "{}\n", "null\n", unsendable])
