@@ -222,9 +222,9 @@ export class WalkModel {
     return this.#endsOf(topOf(world)).flatMap((address) => {
       const end = withTop(world, address);
       const path = pathOf(address);
-      //? Behind a guard a page may be stayed on that would send on to one that goes back, which is the next of the ends.
-      const isStayedOn = this.#isGuarded && this.#pages.get(path)?.goesBackMs === undefined;
-      if (!end.at || isStayedOn || !this.#isBackPage(end)) return [end];
+      if (!end.at || !this.#isBackPage(end)) return [end];
+      //? A page that only sends on to one that goes back is no end, as that one is: but a guard may leave it in front.
+      if (this.#pages.get(path)?.goesBackMs === undefined) return this.#isGuarded || this.#mayStay ? [end] : [];
       const further = this.#restsOf({ ...end, at: end.at - 1 }, path);
       //? Mounted once for all its entries, a kept page is not shown anew as one of them gives way to another.
       const isStillShown = !!this.#pages.get(path)?.cache && path === shown;
