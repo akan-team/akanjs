@@ -36,7 +36,8 @@ export const enclosedCallContract = {
   isType: (contentType: string | null): boolean => contentType === type,
   methods,
   /** Tells a page of another origin how to send the calls after this one. */
-  header: "x-akan-enclosed",
+  //? Not `x-akan-enclosed`: a page of 4.0.8-rc.0 that hears it posts its calls to the endpoint's own address.
+  header: "x-akan-enclosed-calls",
   words: {
     taken: "taken",
     /** Taken here, while a replica that does not take them may still run beside this one: a page begins later. */
