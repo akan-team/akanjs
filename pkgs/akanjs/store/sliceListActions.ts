@@ -35,6 +35,28 @@ interface WindowRead {
 const isSameWindow = (a: SliceWindow, b: SliceWindow) => isQueryEqual({ ...a, insight: b.insight }, b);
 const servedOf = (limit: number) => resolvePageLimit(limit, MAX_PAGE_SIZE);
 
+/** Reads which rows are on screen, and of which arguments. */
+const shownListOf = ({ state: names }: SliceEntry["keys"], roomArgsOf: (queryArgs: unknown[]) => unknown[]) => {
+  const queryArgsIn = (self: SetGet) => (self.get() as { [key: string]: any })[names.queryArgsOfModel] as object[];
+  let signed: { queryArgs: object[]; signature: string } | null = null;
+  /** The live room the rows on screen are of; written once for each arguments, as every event asks. */
+  const signatureIn = (self: SetGet) => {
+    const queryArgs = queryArgsIn(self);
+    if (signed?.queryArgs !== queryArgs) signed = { queryArgs, signature: JSON.stringify(roomArgsOf(queryArgs)) };
+    return signed.signature;
+  };
+  const shownIn = (self: SetGet): ShownRows => {
+    const state = self.get() as { [key: string]: any };
+    const { modelInitList, queryArgsOfModel, pageOfModel, limitOfModel, sortOfModel } = names;
+    return {
+      window: [modelInitList, queryArgsOfModel, pageOfModel, limitOfModel, sortOfModel].map((name) => state[name]),
+      rows: (state[names.modelList] as DataList<Light>).values,
+      count: (state[names.modelInsight] as Insight).count,
+    };
+  };
+  return { queryArgsIn, signatureIn, shownIn };
+};
+
 export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: SliceEntry) => {
   const { fetch } = ctx;
   // One ticket per slice: every action below writes the same list.
@@ -63,24 +85,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const insightOf = (modelObjInsight: (Insight & BaseInsight) | null, modelDataList: Light[]) =>
     modelObjInsight ??
     (new ctx.cnst.insight().set({ count: modelDataList.length }) as unknown as Insight & BaseInsight);
-  const queryArgsIn = (self: SetGet) =>
-    (self.get() as { [key: string]: any })[namesOfSlice.queryArgsOfModel] as object[];
-  let signed: { queryArgs: object[]; signature: string } | null = null;
-  /** The live room the rows on screen are of; written once for each arguments, as every event asks. */
-  const signatureIn = (self: SetGet) => {
-    const queryArgs = queryArgsIn(self);
-    if (signed?.queryArgs !== queryArgs) signed = { queryArgs, signature: JSON.stringify(roomArgsOf(queryArgs)) };
-    return signed.signature;
-  };
-  const shownIn = (self: SetGet): ShownRows => {
-    const state = self.get() as { [key: string]: any };
-    const { modelInitList, queryArgsOfModel, pageOfModel, limitOfModel, sortOfModel } = namesOfSlice;
-    return {
-      window: [modelInitList, queryArgsOfModel, pageOfModel, limitOfModel, sortOfModel].map((name) => state[name]),
-      rows: (state[namesOfSlice.modelList] as DataList<Light>).values,
-      count: (state[namesOfSlice.modelInsight] as Insight).count,
-    };
-  };
+  const { queryArgsIn, signatureIn, shownIn } = shownListOf(keys, roomArgsOf);
   // What the store shows, and what was last asked for: an action moves on from the second, as if it had landed.
   const windowsOf = (self: SetGet) => {
     const state = self.get() as { [key: string]: any };
