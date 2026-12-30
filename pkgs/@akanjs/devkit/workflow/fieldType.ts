@@ -46,12 +46,18 @@ const valueNamesOf = (content: string) => {
   return names;
 };
 
+const modelNamed = (models: string[], typeName: string) =>
+  models.find((name) => moduleComponentName(name) === typeName) ??
+  models.find((name) => `Light${moduleComponentName(name)}` === typeName);
+
 const libraryHolding = async (sys: Sys, typeName: string) => {
   const libs = (await sys.workspace.getLibs()).filter((lib) => sys.type !== "lib" || lib !== sys.name);
   const modules = await Promise.all(libs.map((lib) => ModuleLayout.modulesOf(sys.workspace.getPath(`libs/${lib}`))));
-  return libs.find((_, idx) =>
-    modules[idx].some(({ kind, name }) => kind !== "service" && moduleComponentName(name) === typeName),
-  );
+  return libs.find((_, idx) => {
+    const holding = modules[idx].filter(({ kind }) => kind !== "service");
+    const models = holding.filter(({ kind }) => kind === "database").map(({ name }) => name);
+    return holding.some(({ name }) => moduleComponentName(name) === typeName) || !!modelNamed(models, typeName);
+  });
 };
 
 const constantReaches = async (sys: Sys, from: string, to: string, seen = new Set<string>()): Promise<boolean> => {
@@ -80,7 +86,7 @@ export const fieldTypeSource = async (
   module: string,
   typeName: string,
   constantContent: string,
-): Promise<{ import?: { name: string; from: string }; diagnostic?: WorkflowDiagnostic }> => {
+): Promise<{ import?: { name: string; from: string }; model?: string; diagnostic?: WorkflowDiagnostic }> => {
   const reference = fieldTypeReference.exec(typeName);
   if (!reference)
     return {
@@ -109,7 +115,7 @@ export const fieldTypeSource = async (
   const [scalars, models] = await Promise.all([sys.getScalarModules(), sys.getDatabaseModules()]);
   const scalar = member ? undefined : scalars.find((scalarName) => moduleComponentName(scalarName) === name);
   if (scalar) return { import: { name, from: `../__scalar/${scalar}/${scalar}.constant` } };
-  const model = member ? undefined : models.find((modelName) => moduleComponentName(modelName) === name);
+  const model = member ? undefined : modelNamed(models, name);
   const root = getSysRoot(sys);
   const constantPath = `${root}/${moduleSourcePaths(module).constant}`;
   if (model) {
@@ -120,7 +126,7 @@ export const fieldTypeSource = async (
         model,
         `is made of ${own}, so ${constantPath} and ${root}/${target} would import each other`,
       );
-    return { import: { name, from: `../${model}/${model}.constant` } };
+    return { import: { name, from: `../${model}/${model}.constant` }, model };
   }
   const typeInLib = member ? member.slice(1) : name;
   const lib = await libraryHolding(sys, typeInLib);
@@ -153,12 +159,20 @@ export const fieldTypeSource = async (
 export const withFieldTypeImport = async (
   sys: Sys,
   module: string,
-  typeName: string,
+  { type: typeName, optional }: { type: string; optional: boolean },
   content: string,
   diagnostics: WorkflowDiagnostic[],
 ) => {
   const withBaseImport = ensureBaseTypeImport(content, typeName);
   const source = await fieldTypeSource(sys, module, typeName, withBaseImport);
   if (source.diagnostic) diagnostics.push(source.diagnostic);
+  if (source.model && !optional && !typeName.startsWith("["))
+    diagnostics.push({
+      severity: "warning",
+      code: "primitive-relation-required",
+      failureScope: "source-change",
+      input: "optional",
+      message: `Once the ${moduleComponentName(source.model)} it points at is removed, a required "${typeName}" answers every list that holds it with a 404. Make the field optional, or give it a cascade that removes the two together.`,
+    });
   return source.import ? ensureNamedImport(withBaseImport, source.import.from, source.import.name) : withBaseImport;
 };

@@ -168,6 +168,34 @@ export const dictionary = modelDictionary(["en"]).model<Post>((t) => ({ name: t(
     expect(await module.readFile("post.dictionary.ts")).toContain(`["It's Shut", "It's Shut"]`);
   });
 
+  test("takes a model by its light name, and says what a required relation costs once its target is gone", async () => {
+    const { workspace, app, module } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    await app.writeFile("lib/owner/owner.constant.ts", "export class LightOwner {}\nexport class Owner {}\n");
+    await app.writeFile("lib/lightHouse/lightHouse.constant.ts", "export class LightHouse {}\n");
+    await workspace.writeFile("libs/shared/akan.config.ts", "export default {};\n");
+    await workspace.writeFile("libs/shared/lib/file/file.constant.ts", "export class LightFile {}\n");
+    const script = CommandContainer.get(PrimitiveScript);
+    const addField = async (field: string, type: string, optional = false) =>
+      await script.addField(workspace, { app: "demo", module: "post", field, type, optional });
+
+    const required = await addField("owner", "LightOwner");
+    expect(required).toMatchObject({ status: "passed" });
+    expect(required.diagnostics).toEqual([
+      expect.objectContaining({ severity: "warning", code: "primitive-relation-required" }),
+    ]);
+    expect((await addField("reviewer", "LightOwner", true)).diagnostics).toEqual([]);
+    expect((await addField("readers", "[LightOwner]")).diagnostics).toEqual([]);
+    expect((await addField("house", "LightHouse", true)).status).toBe("passed");
+    expect((await addField("photo", "LightFile")).diagnostics).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining("with the type shared.LightFile.") }),
+    );
+    const written = await module.readFile("post.constant.ts");
+    expect(written).toContain('import { LightOwner } from "../owner/owner.constant";');
+    expect(written).toContain('import { LightHouse } from "../lightHouse/lightHouse.constant";');
+    expect(written).toContain("reviewer: field(LightOwner).optional(),");
+  });
+
   test("refuses a type that would point back at its own model, and says how to hold the id", async () => {
     const { workspace, module } = track(await createTempModule("post"));
     await new ModuleRunner().createModuleTemplate(module);
