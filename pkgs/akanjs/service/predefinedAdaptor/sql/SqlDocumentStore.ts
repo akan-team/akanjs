@@ -132,6 +132,10 @@ export class SqlDocumentStore {
     });
     this.#rows = new StoredRows(owner, this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
+    for (const field of this.#hydrator.shadowedFields)
+      logger.warn(
+        `Field "${field}" of ${this.table} has the name of a method every document has. Reads and saves of a ${this.table} can fail until the field is renamed.`,
+      );
     const unique = new UniqueKeys({
       table: this.table,
       schema,

@@ -147,7 +147,7 @@ export const akanRuleScopes: AkanRuleScope[] = [
       "**/*.View.tsx",
       "**/*.Zone.tsx",
     ],
-    excludeFiles: testFiles,
+    excludeFiles: [...testFiles, "{apps,libs}/*/lib/**/*.{dictionary,document,service,signal}.ts"],
     rules: ["no-bang-comment-in-client"],
   },
   {

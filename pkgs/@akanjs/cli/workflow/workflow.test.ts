@@ -1048,6 +1048,22 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     expect(await module.readFile("task.dictionary.ts")).not.toContain("due:");
   });
 
+  test("a field no stored model can have is refused at plan time", async () => {
+    const { workspace, module } = track(await createTempModule("task"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const inputs = { app: "demo", module: "task", field: "save", type: "Int" };
+    const plan = JSON.parse(
+      await new WorkflowRunner().plan("add-field", inputs, { format: "json", workspace }),
+    ) as WorkflowPlan;
+    expect(plan.diagnostics).toEqual([
+      expect.objectContaining({
+        code: "workflow-input-invalid",
+        input: "field",
+        message: expect.stringContaining('takes another name: "save" is a method every document has'),
+      }),
+    ]);
+  });
+
   test("a new module's or scalar's name that could not be synced is refused at plan time and by an apply", async () => {
     const { root, workspace, module } = track(await createTempModule("task"));
     await new ModuleRunner().createModuleTemplate(module);

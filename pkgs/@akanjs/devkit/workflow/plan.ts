@@ -8,7 +8,7 @@ import { KeyRename } from "./keyRename";
 import { getSysRoot, moduleSourcePaths } from "./modulePaths";
 import { MutationScaffold } from "./mutationScaffold";
 import { NewName } from "./newName";
-import { identifierPattern, keyNameProblem, sysNamePattern } from "./plainName";
+import { fieldNameProblem, identifierPattern, keyNameProblem, sysNamePattern } from "./plainName";
 import { ScaffoldTarget } from "./scaffoldTarget";
 import { resolveWorkflowSys } from "./stepRun";
 import type {
@@ -395,7 +395,8 @@ export const createWorkflowPlan = (spec: WorkflowSpec, rawInputs: Record<string,
       });
       continue;
     }
-    const keyProblem = keyNameInputs.has(name) && typeof value === "string" ? keyNameProblem(value) : null;
+    const problemOf = name === "field" ? fieldNameProblem : keyNameProblem;
+    const keyProblem = keyNameInputs.has(name) && typeof value === "string" ? problemOf(value) : null;
     if (keyProblem) {
       diagnostics.push({
         severity: "error",

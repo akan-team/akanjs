@@ -140,6 +140,28 @@ export const dictionary = modelDictionary(["en"]).model<Post>((t) => ({ name: t(
     ]);
   });
 
+  test("refuses a field no stored model can have", async () => {
+    const { workspace, module } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const before = await module.readFile("post.constant.ts");
+    const script = CommandContainer.get(PrimitiveScript);
+    for (const [field, reason] of [
+      ["set", 'takes another name: "set" is a method every document has'],
+      ["prototype", 'takes another name: a document that holds a "prototype" cannot be saved'],
+      ["createdAt", 'takes another name: every stored model already has "createdAt"'],
+    ]) {
+      const message = expect.stringContaining(reason ?? "");
+      const target = { app: "demo", module: "post", field };
+      const reports = [
+        await script.addField(workspace, { ...target, type: "String" }),
+        await script.addEnumField(workspace, { ...target, values: "draft,done" }),
+      ];
+      for (const { diagnostics } of reports)
+        expect(diagnostics).toEqual([expect.objectContaining({ code: "primitive-input-invalid", message })]);
+    }
+    expect(await module.readFile("post.constant.ts")).toBe(before);
+  });
+
   test("names the builder of a model that extends a lib's model, and refuses one with no builder", async () => {
     const { workspace, module } = track(await createTempModule("post"));
     await new ModuleRunner().createModuleTemplate(module);

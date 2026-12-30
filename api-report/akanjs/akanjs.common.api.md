@@ -1073,6 +1073,9 @@ export declare const barrelFacetDirs: readonly [
     "plugin"
 ];
 
+/** @internal */
+export declare const baseFieldNames: readonly string[];
+
 export declare const bearerTokenOf: (authorization: null | string | undefined) => null | string;
 
 export declare const capitalize: (str: string) => string;
@@ -1118,6 +1121,9 @@ export declare const databaseStateNames: (refName: string) => {
 export declare const decodeJwtPayload: <T = unknown>(jwt: string) => T;
 
 export declare const deepObjectify: <T = unknown>(obj: T | null | undefined, option?: DeepObjectifyOption) => T;
+
+/** @internal */
+export declare const documentMethodNames: readonly string[];
 
 /** @internal */
 export declare const encodeRoutePath: (path: string) => string;
