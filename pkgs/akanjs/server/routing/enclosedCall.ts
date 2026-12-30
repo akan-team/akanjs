@@ -1,4 +1,4 @@
-import { AkanError } from "akanjs/base";
+import { AkanError, getApiPrefix } from "akanjs/base";
 import { type EnclosedCallAddress, enclosedCallContract } from "../../common/enclosedCall";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import { SignalFailure } from "../../signal/SignalFailure";
@@ -32,13 +32,20 @@ export class EnclosedCall {
     return { ...Object.fromEntries(routes), [enclosedCallContract.addressOf(base, "*", base)]: { POST: nothing } };
   }
 
-  static isOne(req: Request): boolean {
-    return (
-      CrossSiteGuard.takesEnclosedCalls() &&
-      req.method === "POST" &&
-      enclosedCallContract.isType(req.headers.get("content-type")) &&
-      enclosedCallContract.calledAt(new URL(req.url).pathname) !== null
-    );
+  //? Security: the address follows from the call alone, so a rule in front of this server can name it.
+  static hostedCallOf(req: Request, path: string): EnclosedCallAddress | null {
+    if (!CrossSiteGuard.takesEnclosedCalls() || req.method !== "POST") return null;
+    const { pathname } = new URL(req.url);
+    const called = enclosedCallContract.calledAt(pathname);
+    const base = called && EnclosedCall.#hostedApiOf(called.pathname, path);
+    return base && enclosedCallContract.addressOf(base, called.method, called.pathname) === pathname ? called : null;
+  }
+
+  //? Behind the app's name, or behind the one segment after it that the host's `admit` may take for itself.
+  static #hostedApiOf(pathname: string, path: string): string | undefined {
+    const [name = "", segment = ""] = pathname.slice(path.length + 1).split("/", 2);
+    const mounts = [`${path}/${name}`, `${path}/${name}/${segment}`];
+    return mounts.map((mount) => `${mount}${getApiPrefix()}`).find((api) => pathname.startsWith(`${api}/`));
   }
 
   /** Answers a request by what `handle` answers to the call in it. */

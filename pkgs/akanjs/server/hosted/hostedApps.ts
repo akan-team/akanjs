@@ -105,7 +105,8 @@ export class HostedApps {
         //? Before `admit`, which reads the caller's own token and may set another in its place.
         return [
           `${group.path}/*`,
-          (req: Request) => (EnclosedCall.isOne(req) ? EnclosedCall.answer(req, handle) : handle(req)),
+          (req: Request) =>
+            EnclosedCall.hostedCallOf(req, group.path) ? EnclosedCall.answer(req, handle) : handle(req),
         ];
       }),
     );
