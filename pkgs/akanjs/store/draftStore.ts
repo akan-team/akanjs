@@ -163,16 +163,17 @@ export class DraftStore {
     }
   }
 
-  /** Removes the record this page wrote or read into the form; one that another tab wrote under the key since stays. */
-  static async removeOwn({
-    key,
-    appliedAt,
-    pending,
-  }: Pick<DraftState, "key" | "appliedAt" | "pending">): Promise<void> {
+  /** When the record under the key was saved, where this page wrote it or read it into the form. */
+  static ownSavedAt({ key, appliedAt, pending }: Pick<DraftState, "key" | "appliedAt" | "pending">): number | null {
     const storage = pageStorage("localStorage");
     const savedAt = storage && DraftStore.#savedAtOf(storage, key);
     const own = [DraftStore.#written.get(key), appliedAt?.getTime(), pending?.savedAt.getTime()];
-    if (savedAt === null || own.includes(savedAt)) await DraftStore.remove(key);
+    return savedAt !== null && own.includes(savedAt) ? savedAt : null;
+  }
+
+  /** One that another tab wrote under the key since stays. */
+  static async removeOwn(draft: Pick<DraftState, "key" | "appliedAt" | "pending">): Promise<void> {
+    if (DraftStore.ownSavedAt(draft) !== null) await DraftStore.remove(draft.key);
   }
 
   /** Every draft held for one identity. Called on sign-out, so a shared device leaves nothing for the next user. */

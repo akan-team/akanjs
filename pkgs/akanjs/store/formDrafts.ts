@@ -60,10 +60,9 @@ const offerOf = (
 const besideOffered = (
   refName: string,
   { form, changed: typed = [], ...record }: DraftRecord,
-  { form: offered, changed, savedAt, baseUpdatedAt = null }: NonNullable<DraftState["pending"]>,
+  { form: offered, changed, baseUpdatedAt = null }: NonNullable<DraftState["pending"]>,
 ): DraftRecord => ({
   ...record,
-  savedAt: savedAt.toISOString(),
   baseUpdatedAt,
   form: {
     ...form,
@@ -220,12 +219,14 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     const thisSave: DraftSave = { restore: true };
     keySaves.add(thisSave);
     const opened = openedForm(ctx);
+    // Beside a draft on offer the record holds more than the form does, so only its time tells that it is the same.
+    const keptAt = draft.pending ? DraftStore.ownSavedAt(draft) : draft.appliedAt?.getTime();
     try {
       const answer = await save();
       // A form opened under the key during the save may have written its own record since.
       const record = await DraftStore.read(draft.key);
-      const isRestored = !!record && new Date(record.savedAt).getTime() === draft.appliedAt?.getTime();
-      if (record && (isRestored || holdsForm(refName, record, form))) await DraftStore.remove(draft.key);
+      const isKept = !!record && new Date(record.savedAt).getTime() === keptAt;
+      if (record && (isKept || holdsForm(refName, record, form))) await DraftStore.remove(draft.key);
       return answer;
     } catch (error) {
       if (thisSave.restore)
