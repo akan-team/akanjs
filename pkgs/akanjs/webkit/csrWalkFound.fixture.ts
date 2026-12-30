@@ -1267,4 +1267,17 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 0, does: "shallow", query: "q=1" },
     ],
   },
+  "a back in the moment a page just left for another sends on by itself": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "none", sends: { by: "effect", how: "replace", to: "/c", ms: 7 } },
+      { name: "c", transition: "stack" },
+      { name: "e", transition: "none", cache: true },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/a" },
+      { after: 16, does: "replace", to: "/e" },
+      { after: 16, does: "back" },
+    ],
+  },
 };

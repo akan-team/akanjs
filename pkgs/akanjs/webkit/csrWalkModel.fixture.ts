@@ -227,9 +227,9 @@ export class WalkModel {
     });
   }
 
-  /** Whether the page on top may leave by itself in the place of a back. */
+  /** Whether the page on top, or one just left, may leave by itself in the place of a back. */
   #mayLeave(world: World): boolean {
-    return this.#endsOf(topOf(world)).length > 1 || (this.#isGuarded && this.#leavesInstead(world).length > 0);
+    return this.#endsOf(topOf(world)).length > 1 || this.#leavesInstead(world).length > 0;
   }
 
   /** The pages `act` lays under the one it opens, bottom first. */
