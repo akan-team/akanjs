@@ -451,7 +451,9 @@ describe("SolidQueue leases", () => {
       await until(() => claimRowOf(filePath, held.id)?.status === "running");
       work(other, async () => undefined);
       await until(() => seen.length > 1);
-      expect(seen).toEqual(["living runs held", attempts === 1 ? "other fails lost" : "other runs lost"]);
+      expect(seen[0]).toBe("living runs held");
+      //? A server with no free lane looks for the jobs of dead ones too, so either of the two may tell of it.
+      expect(seen[1]).toMatch(attempts === 1 ? /^(living|other) fails lost$/ : /^other runs lost$/);
       await until(() => jumps > 200);
       mayEnd.resolve();
       await worker.close();
