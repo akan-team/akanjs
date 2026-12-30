@@ -10,7 +10,7 @@ export interface CrossSiteOption {
   allowedOrigins?: string[];
   /** `false` turns the gate off, for an API reached only by non-browser callers. */
   enabled?: boolean;
-  /** Off by default, for security: a rule of a proxy in front by an endpoint's path does not see a call that comes this way. */
+  /** Off by default, for security: a proxy in front sees neither the endpoint's path of such a call nor its token. */
   enclosedCalls?: boolean;
 }
 
