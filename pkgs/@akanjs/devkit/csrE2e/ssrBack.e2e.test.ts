@@ -16,7 +16,7 @@ interface GuardedPage {
     isInitialized: boolean;
     back: () => void;
     push: (href: string, options?: { shallow?: boolean }) => void;
-    addNavigationGuard: (guard: () => boolean | Promise<boolean>) => () => void;
+    addNavigationGuard: (guard: (navigation: { kind: string }) => boolean | Promise<boolean>) => () => void;
   };
 }
 
@@ -105,6 +105,32 @@ describe.skipIf(!CsrE2eHarness.enabled)("the browser's Back on a server-rendered
     await ssr.evaluate(() => (globalThis as unknown as GuardedPage).__e2eRelease?.());
     await pressBack(800);
     await expectOn("tab-a");
+    expect(await ssr.reloaded()).toBe(false);
+  }, 60_000);
+
+  //? A browser runs microtasks between two listeners of one pop, which the history of the unit tests does not.
+  test("a page pressed as an allowed one is made again opens over the page gone back to", async () => {
+    await openOnSecondPage();
+    await ssr.evaluate(() => {
+      const { __AKAN_ROUTER__: router } = globalThis as unknown as GuardedPage;
+      router.addNavigationGuard(({ kind }) => {
+        if (kind !== "pop") return true;
+        return new Promise((resolve) => setTimeout(resolve, 100, true));
+      });
+      const go = window.history.go.bind(window.history);
+      window.history.go = (steps?: number) => {
+        go(steps);
+        if (steps !== -1) return;
+        queueMicrotask(() => {
+          router.push("/e2e/stack/item/1");
+        });
+      };
+      window.history.back();
+    });
+    await ssr.waitForText(idOf("item"), ["1"], { timeout: 10_000 });
+    expect(await ssr.currentPath()).toStartWith("/en/e2e/stack/item/1");
+    await Bun.sleep(500);
+    expect(await ssr.text(idOf("item"))).toEqual(["1"]);
     expect(await ssr.reloaded()).toBe(false);
   }, 60_000);
 

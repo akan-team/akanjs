@@ -286,10 +286,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         if (!targetLocation) return;
         const location = getCurrentLocation();
         const leaving = refs.leave.current;
-        //? A second back asked for while this page leaves would take the one under it off the stack too. A browser that
-        //? has gone forward again meanwhile brings it back, and only then is it left.
-        if (leaving?.isOf(history.current) && (!leaving.isAhead || !BrowserEntry.isOnTop(history.current)))
-          return leaving.landed;
+        if (leaving?.takes(history.current, nav.location)) return leaving.landed;
         //? The browser makes one at a time, and the page under is on screen a moment before it has made this one.
         if (leaving?.isSplit) {
           const { press } = VisitorMove;
