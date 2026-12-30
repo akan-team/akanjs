@@ -47,6 +47,9 @@ export const draftRecordOf = (refName: string, draft: DraftState, form: object, 
 const holdsForm = (refName: string, record: DraftRecord, form: object) =>
   DraftStore.contentHash(record.form) === DraftStore.contentHash(DraftStore.encodeForm(refName, form));
 
+const contentOf = (modelRef: unknown, encoded: Record<string, unknown>) =>
+  DraftStore.contentHash(emptiedAsNone(modelRef, encoded) as Record<string, unknown>);
+
 const offerOf = (
   { savedAt, baseUpdatedAt, changed }: DraftRecord,
   form: object,
@@ -108,8 +111,6 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
   // Deliberately not store state: a secret field in the opened form must not reach a subscribed component.
   const openedFormsOf = (ctx: SetGet) => (ctx as SetGet & Partial<OpenedFormsHolder>)[openedFormsKey];
   const openedForm = (ctx: SetGet) => openedFormsOf(ctx)?.get(names.modelForm);
-  const contentOf = (encoded: Record<string, unknown>) =>
-    DraftStore.contentHash(emptiedAsNone(modelRef, encoded) as Record<string, unknown>);
   /** Called as a form opens, before the `set` that shows it. */
   function armDraft(
     this: SetGet,
@@ -144,7 +145,7 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     // Same content is not offered back: an autosaving form moves `updatedAt`, so its draft always reads as stale.
     const shownForm = (this.get() as { [key: string]: any })[names.modelForm] as object;
     const shown = DraftStore.encodeForm(refName, shownForm);
-    if (contentOf({ ...shown, ...draftedOf(record.form, record) }) === contentOf(shown)) {
+    if (contentOf(modelRef, { ...shown, ...draftedOf(record.form, record) }) === contentOf(modelRef, shown)) {
       await DraftStore.remove(draft.key);
       return;
     }
