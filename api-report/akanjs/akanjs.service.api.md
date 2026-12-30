@@ -2236,6 +2236,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     indexesBuilt(table: string): Promise<void>;
     rowsWritten(written: ReadonlyMap<string, number>): Promise<void>;
     liveShareOf(table: string): number | undefined;
+    crowdedOf(table: string): ReadonlySet<string> | undefined;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
     searchLayout(ref: string): string;
@@ -2946,6 +2947,11 @@ interface CreateIndexProps {
 
 type DatabaseQueryMethods<Query, Sort, Obj, Doc, Insight, FindQueryOption, ListQueryOption, DocQuery> = QueryMethodPart<Query, Sort, Obj, Doc, Insight, FindQueryOption, ListQueryOption, DocQuery>;
 
+interface DeclaredConditions {
+    schema: DocumentSchema;
+    crowded: () => ReadonlySet<string> | undefined;
+}
+
 interface DocumentChange {
     op: DocumentUpdateOperator;
     at: ModelPathRef;
@@ -2973,6 +2979,7 @@ interface DocumentDatabaseOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     indexesBuilt?(table: string): Promise<void>;
     liveShareOf?(table: string): number | undefined;
+    crowdedOf?(table: string): ReadonlySet<string> | undefined;
     preparing?<T>(run: () => Promise<T>): Promise<T>;
     hasTable?(table: string): Promise<boolean>;
     schemaName?(): string;
@@ -3339,7 +3346,7 @@ declare const ProtobufCompressor_base: import("..").AdaptorCls<{}, {}>;
 
 declare class QueryCompiler {
     readonly listEquals: ListEquals;
-    constructor(fields: FieldObject, dialect: SqlDialect, ref: string, searchIndex: () => SearchIndex | null, schema?: DocumentSchema | undefined);
+    constructor(fields: FieldObject, dialect: SqlDialect, ref: string, searchIndex: () => SearchIndex | null, declared?: DeclaredConditions | undefined);
     compile(query?: DocumentQuery, { unindexed }?: {
         unindexed?: ReadonlySet<string>;
     }): CompiledQuery;
@@ -3353,6 +3360,8 @@ declare class QueryCompiler {
     isArrayPath(path: string): boolean;
     listsValues(path: string): boolean;
     projectExpr(path: string): string;
+    isUntold(condition: Written, conjuncts: Written[]): boolean;
+    takesOneForValue(path: string): boolean;
     placeOf(path: string): ModelPathRef;
 }
 
@@ -3711,6 +3720,10 @@ type WriteHookOptions = DocumentTouchOptions & {
     crudType?: "remove" | "update";
     expected?: ReadValues;
 };
+
+interface Written {
+    query: DocumentQuery;
+}
 
 type WsRedisEventHandler = (roomId: string, data: unknown) => void;
 ```

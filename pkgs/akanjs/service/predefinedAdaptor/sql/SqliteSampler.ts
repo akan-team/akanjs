@@ -54,6 +54,9 @@ export class SqliteSampler {
   static readonly #probesAtLeast = 512;
   static readonly #probesAtMost = 4096;
   static readonly #hitsEnough = 256;
+  static readonly #thorough = { least: SqliteSampler.#probesAtLeast, most: SqliteSampler.#probesAtMost };
+  //? Two reads of a table, as it is done every minute.
+  static readonly #glance = { least: 64, most: 128 };
   //? Each may be a page of its own to fetch from the disk.
   static readonly #probesAtOnce = 32;
   static readonly #pieceRows = 5000;
@@ -83,16 +86,24 @@ export class SqliteSampler {
     return { table, rows: count.rows, live: count.live, indexes, unread };
   }
 
+  /** The part of a large table's rows that meets each of `wheres`, by a glance at a few of them. */
+  async sharesOf(table: string, wheres: string[]): Promise<number[]> {
+    const name = quoteIdent(table);
+    const { first, last } = await this.#read((db) => SqliteSampler.#endsOf(db, name));
+    const { passed, places } = await this.#probe(name, wheres, first, last - first + 1, SqliteSampler.#glance);
+    const isTold = places.length * 2 >= SqliteSampler.#glance.least;
+    return passed.map((hits) => (isTold ? hits / places.length : 0));
+  }
+
   async #countOf(table: string, isSoft: boolean, wheres: string[]): Promise<TableCount> {
     const name = quoteIdent(table);
     const tests = [...(isSoft ? [`"removedAt" IS NULL`] : []), ...wheres];
     const { isLarge, first, last } = await this.#read((db) => ({
       isLarge: !!SqliteSampler.#values(db, `SELECT 1 FROM ${name} LIMIT 1 OFFSET ${SqliteSampler.#countedRows}`).length,
-      first: Number(SqliteSampler.#values(db, `SELECT min(rowid) FROM ${name}`)[0]?.[0]),
-      last: Number(SqliteSampler.#values(db, `SELECT max(rowid) FROM ${name}`)[0]?.[0]),
+      ...SqliteSampler.#endsOf(db, name),
     }));
     const { rows, passed, places } = isLarge
-      ? await this.#probe(name, tests, first, last - first + 1)
+      ? await this.#sample(name, tests, first, last - first + 1)
       : { ...(await this.#countWhole(name, tests)), places: [] };
     const live = isSoft ? (passed[0] ?? 0) : null;
     const held = passed.slice(isSoft ? 1 : 0);
@@ -111,17 +122,34 @@ export class SqliteSampler {
     return { rows, passed };
   }
 
+  async #sample(name: string, tests: string[], first: number, span: number) {
+    const { passed, places, probes } = await this.#probe(name, tests, first, span, SqliteSampler.#thorough);
+    const rows = Math.max(SqliteSampler.#countedRows, Math.round((places.length / probes) * span));
+    const share = rows / Math.max(1, places.length);
+    return { rows, passed: passed.map((hits) => Math.round(hits * share)), places };
+  }
+
+  static #endsOf(db: Database, name: string) {
+    const [first, last] = ["min", "max"].map((end) =>
+      Number(SqliteSampler.#values(db, `SELECT ${end}(rowid) FROM ${name}`)[0]?.[0]),
+    );
+    return { first, last };
+  }
+
   //? By rowid, which SQLite gives out in a row, a probe is one lookup. The golden ratio spreads them evenly and in step
   //? with no pattern the rows were written in. Rows deleted since leave gaps, which take more probes to find enough rows.
-  async #probe(name: string, tests: string[], first: number, span: number) {
+  async #probe(
+    name: string,
+    tests: string[],
+    first: number,
+    span: number,
+    { least, most }: { least: number; most: number },
+  ) {
     const sql = `SELECT rowid${tests.map((test) => `, (${test}) IS TRUE`).join("")} FROM ${name} WHERE rowid IN (SELECT "value" FROM json_each(?))`;
     const passed = tests.map(() => 0);
     const places: number[] = [];
     let probes = 0;
-    while (
-      probes < SqliteSampler.#probesAtLeast ||
-      (places.length < SqliteSampler.#hitsEnough && probes < SqliteSampler.#probesAtMost)
-    ) {
+    while (probes < least || (places.length < Math.min(least, SqliteSampler.#hitsEnough) && probes < most)) {
       const asked = Array.from(
         { length: SqliteSampler.#probesAtOnce },
         (_, idx) => first + Math.floor((((probes + idx) * 0.618_033_988_75) % 1) * span),
@@ -133,9 +161,7 @@ export class SqliteSampler {
       }
       probes += asked.length;
     }
-    const rows = Math.max(SqliteSampler.#countedRows, Math.round((places.length / probes) * span));
-    const share = rows / Math.max(1, places.length);
-    return { rows, passed: passed.map((hits) => Math.round(hits * share)), places };
+    return { passed, places, probes };
   }
 
   async #figuresOfIndex(index: SqliteIndex, key: SqliteIndexKey, count: TableCount): Promise<IndexFigures> {

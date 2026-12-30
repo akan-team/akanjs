@@ -6,6 +6,7 @@ import { DocumentStoreError } from "../../documentStoreError";
 import { type DeclaredIndex, DeclaredIndexes } from "./DeclaredIndexes";
 import { PostgresFailure } from "./driver/postgresFailure";
 import { IndexedTexts } from "./IndexedTexts";
+import { IndexOrder } from "./IndexOrder";
 import { DeclaredMembers } from "./members/DeclaredMembers";
 import { MemberTables } from "./members/MemberTables";
 import { PostgresMembers } from "./members/postgresMembers";
@@ -85,7 +86,7 @@ export class SqlTableSchema {
   async #ensure() {
     const declared = await this.#declared.read();
     await this.members.tables.read();
-    for (const index of this.#schema.indexes) if (!DeclaredIndexes.builds(index)) this.#warnUnbuilt(index);
+    for (const index of this.#schema.indexes) if (!IndexOrder.isOrdered(index)) this.#warnUnbuilt(index);
     const isPostgres = this.#dialect.name === "postgres";
     const longTexts = isPostgres ? IndexedTexts.warningOf(this.#table, this.#schema.indexes, this.#compiler) : null;
     if (longTexts) this.#logger.warn(longTexts);
@@ -218,7 +219,7 @@ export class SqlTableSchema {
 
   #searchScope() {
     const fields = this.#database.doc[FIELD_META] as unknown as FieldObject;
-    return SearchScope.pathsOf(fields, this.#schema.indexes.filter(DeclaredIndexes.builds));
+    return SearchScope.pathsOf(fields, this.#schema.indexes.filter(IndexOrder.isOrdered));
   }
 
   // Only an index whose meta key says an earlier boot built it is adopted or pruned; one made by hand has none.

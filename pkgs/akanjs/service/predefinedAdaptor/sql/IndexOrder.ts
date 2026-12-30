@@ -5,6 +5,11 @@ type OrderedIndex = Pick<DocumentIndexDescriptor, "fields" | "directed">;
 
 /** The order a declared index holds its rows in, which it gives read forward and, turned, read backward. */
 export class IndexOrder {
+  /** Whether the index is one the database keeps in an order, as a text index is not. */
+  static isOrdered({ fields }: OrderedIndex) {
+    return Object.values(fields).every((order) => order === 1 || order === -1);
+  }
+
   static directionOf({ fields, directed }: OrderedIndex, path: string): 1 | -1 {
     return directed && fields[path] === -1 ? -1 : 1;
   }

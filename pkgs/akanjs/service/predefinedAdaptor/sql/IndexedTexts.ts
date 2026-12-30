@@ -1,5 +1,5 @@
 import type { DocumentIndexDescriptor } from "akanjs/document";
-import { DeclaredIndexes } from "./DeclaredIndexes";
+import { IndexOrder } from "./IndexOrder";
 import type { QueryCompiler } from "./QueryCompiler";
 
 export interface LongText {
@@ -33,7 +33,7 @@ export class IndexedTexts {
   }
 
   static pathsOf(indexes: DocumentIndexDescriptor[]) {
-    return indexes.filter(DeclaredIndexes.builds).map(({ fields }) => Object.keys(fields));
+    return indexes.filter(IndexOrder.isOrdered).map(({ fields }) => Object.keys(fields));
   }
 
   static longIn(paths: string[], compiler: QueryCompiler): LongText[] {
