@@ -1,0 +1,299 @@
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { enclosedCallContract } from "../../common/enclosedCall";
+import { sessionTokenContract } from "../../common/sessionTokenContract";
+import { BootReads } from "./bootReads";
+import { HttpClient } from "./httpClient";
+import { OtherOriginPage } from "./otherOriginPage.fixture";
+
+const base = "https://api.test/api";
+const jwt = "h.eyJpZCI6InUxIn0.s";
+const headers = { Authorization: `Bearer ${jwt}`, [sessionTokenContract.header]: sessionTokenContract.body };
+const readable = { "access-control-allow-origin": "app://localhost" };
+const preflight = () =>
+  new Response(null, {
+    status: 204,
+    headers: {
+      ...readable,
+      "access-control-allow-headers": "authorization, content-type, x-akan-session-tokens, x-tag",
+    },
+  });
+const naming = (word: string) => ({
+  ...readable,
+  [enclosedCallContract.header]: word,
+  "access-control-expose-headers": enclosedCallContract.header,
+});
+const { taken, soon, apart } = enclosedCallContract.words;
+
+interface Served {
+  enclosed: (path: string, method: string) => Response;
+  plain: (path: string) => Response;
+}
+const serverSaying = (word: string): Served => ({
+  enclosed: (path) => Response.json(path, { headers: naming(word) }),
+  plain: (path) => Response.json(path, { headers: naming(word) }),
+});
+//? A GET's address has no POST there, and a mutation takes JSON alone.
+const olderServer: Served = {
+  enclosed: (_, method) =>
+    method === "GET"
+      ? new Response("Not Found", { status: 404 })
+      : Response.json({ error: "Content-Type must be application/json." }, { status: 415, headers: readable }),
+  plain: (path) => Response.json(path, { headers: readable }),
+};
+
+let server: Served;
+let page: OtherOriginPage;
+let ran: string[];
+
+beforeEach(() => {
+  ran = [];
+  server = serverSaying(taken);
+  const send = (async (url: string, init: RequestInit) => {
+    init.signal?.throwIfAborted();
+    if (init.method === "OPTIONS") return preflight();
+    const path = url.slice(base.length);
+    const isEnclosed = enclosedCallContract.isType(new Headers(init.headers).get("content-type"));
+    const method = isEnclosed ? enclosedCallContract.open(String(init.body))?.method : init.method;
+    const answer = isEnclosed ? server.enclosed(path, String(method)) : server.plain(path);
+    if (answer.ok) ran.push(`${method} ${path}`);
+    return answer;
+  }) as unknown as typeof fetch;
+  page = new OtherOriginPage("app://localhost", { send });
+});
+afterEach(() => {
+  setSystemTime();
+  page[Symbol.dispose]();
+});
+
+const clientThatKnows = async () => {
+  const http = new HttpClient(base);
+  await http.get("/first", { headers });
+  await http.get("/second", { headers });
+  page.take();
+  ran = [];
+  return http;
+};
+
+describe("a page's calls to a server of another origin", () => {
+  test("go by themselves until the server says it takes enclosed ones, and need no preflight from then on", async () => {
+    const http = new HttpClient(base);
+    expect(await http.get<string>("/room/1", { headers })).toBe("/room/1");
+    expect(page.take()).toEqual(["OPTIONS /api/room/1", "GET /api/room/1"]);
+    expect(await http.get<string>("/room/2?page=3", { headers })).toBe("/room/2?page=3");
+    expect(await http.post<string>("/say", { text: "hi" }, { headers })).toBe("/say");
+    expect(await http.get<string>("/room/3")).toBe("/room/3");
+    expect(page.take()).toEqual([
+      "enclosed GET /api/room/2?page=3",
+      "enclosed POST /api/say",
+      "enclosed GET /api/room/3",
+    ]);
+  });
+
+  test("are enclosed from a later start's first read on, and its writes once one of them was answered", async () => {
+    await clientThatKnows();
+    page.start();
+    const http = new HttpClient(base);
+    await http.post("/say", { text: "hi" }, { headers });
+    expect(page.take()).toEqual(["OPTIONS /api/say", "POST /api/say"]);
+    await Promise.all(["1", "2", "3"].map((id) => http.get(`/room/${id}`, { headers })));
+    await http.post("/say/2", { text: "hi" }, { headers });
+    expect(page.take()).toEqual([
+      "enclosed GET /api/room/1",
+      "enclosed GET /api/room/2",
+      "enclosed GET /api/room/3",
+      "enclosed POST /api/say/2",
+    ]);
+  });
+
+  test("replays the reads of the last start enclosed too", async () => {
+    await clientThatKnows();
+    page.start();
+    const reads = [{ url: `${base}/self`, headers: { Accept: "application/json" }, isSigned: true }];
+    const record = { v: 1 as const, account: BootReads.accountOf(jwt), reads };
+    BootReads.replay(record, { jwt, origins: [new URL(base).origin] });
+    expect(page.take()).toEqual(["enclosed GET /api/self"]);
+    BootReads.forget(BootReads.storageKeyOf("enclosed"));
+  });
+
+  test("begin no earlier than the server says, and go on while a restarted one says to wait", async () => {
+    server = serverSaying(soon);
+    const early = new HttpClient(base);
+    await early.get("/room/1", { headers });
+    await early.get("/room/2", { headers });
+    expect(page.take().some((line) => line.startsWith("enclosed"))).toBe(false);
+    server = serverSaying(taken);
+    const http = await clientThatKnows();
+    server = serverSaying(soon);
+    await http.get("/tagged", { headers: { ...headers, "x-tag": "1" } });
+    page.take();
+    await http.get("/room/3", { headers });
+    await http.post("/say", { text: "hi" }, { headers });
+    expect(page.take()).toEqual(["enclosed GET /api/room/3", "enclosed POST /api/say"]);
+  });
+
+  test("leave a write by itself after a silence in which the connection may have been closed", async () => {
+    const http = await clientThatKnows();
+    setSystemTime(new Date(Date.now() + 46_000));
+    await http.post("/say", { text: "hi" }, { headers });
+    await http.get("/room/3", { headers });
+    await http.post("/say/3", { text: "hi" }, { headers });
+    expect(page.take()).toEqual([
+      "OPTIONS /api/say",
+      "POST /api/say",
+      "enclosed GET /api/room/3",
+      "enclosed POST /api/say/3",
+    ]);
+  });
+
+  test("go by themselves where they carry what no text encloses", async () => {
+    const http = await clientThatKnows();
+    const form = new FormData();
+    form.append("file", new Blob(["text"]), "a.txt");
+    await http.post("/upload", form, { headers });
+    await http.get("/tagged", { headers: { ...headers, "x-tag": "1" } });
+    await http.post("/long", { text: "가".repeat(22_000) }, { headers });
+    await http.post("/leaving", { text: "bye" }, { headers, keepalive: true });
+    await http.delete("/room/2", { headers });
+    await http.get("/other", { headers, baseUrl: "https://api.test/v2" });
+    expect(page.take().filter((line) => !line.startsWith("OPTIONS"))).toEqual([
+      "POST /api/upload",
+      "GET /api/tagged",
+      "POST /api/long",
+      "POST /api/leaving",
+      "DELETE /api/room/2",
+      "GET /v2/other",
+    ]);
+  });
+
+  test("ask by itself for an answer that is cached under its own address", async () => {
+    server.enclosed = (path) => Response.json(path, { headers: naming(path === "/picture" ? apart : taken) });
+    const http = await clientThatKnows();
+    for (const path of ["/picture", "/picture", "/room/2"]) await http.get(path, { headers });
+    expect(page.take()).toEqual([
+      "enclosed GET /api/picture",
+      "OPTIONS /api/picture",
+      "GET /api/picture",
+      "enclosed GET /api/room/2",
+    ]);
+  });
+
+  test("follow a redirect only by themselves", async () => {
+    const http = await clientThatKnows();
+    server.enclosed = () => new Response(null, { status: 302, headers: { ...naming(taken), location: "/file" } });
+    expect(await http.get<string>("/download", { headers })).toBe("/download");
+    expect(await http.get<string>("/download", { headers })).toBe("/download");
+    expect(page.take()).toEqual([
+      "enclosed GET /api/download",
+      "OPTIONS /api/download",
+      "GET /api/download",
+      "GET /api/download",
+    ]);
+  });
+});
+
+describe("a server that takes no enclosed call", () => {
+  test("is never sent one", async () => {
+    server = olderServer;
+    const http = new HttpClient(base);
+    await http.get("/room/1", { headers });
+    await http.get("/room/2", { headers });
+    await http.post("/say", { text: "hi" }, { headers });
+    expect(page.take().some((line) => line.startsWith("enclosed"))).toBe(false);
+    expect(page.stored).toEqual({});
+  });
+
+  test("answers all the same after it took the place of one that did, and is remembered as such", async () => {
+    await clientThatKnows();
+    page.start();
+    server = olderServer;
+    const http = new HttpClient(base);
+    expect(await http.get<string>("/room/2", { headers })).toBe("/room/2");
+    expect(page.take()).toEqual(["enclosed GET /api/room/2", "OPTIONS /api/room/2", "GET /api/room/2"]);
+    await http.get("/room/3", { headers });
+    page.start();
+    await http.get("/room/4", { headers });
+    expect(page.take().some((line) => line.startsWith("enclosed"))).toBe(false);
+  });
+
+  test("runs a write once, sent again by itself where the refusal says that nothing ran", async () => {
+    const http = await clientThatKnows();
+    server = olderServer;
+    expect(await http.post<string>("/say", { text: "hi" }, { headers })).toBe("/say");
+    expect(page.take()).toEqual(["enclosed POST /api/say", "OPTIONS /api/say", "POST /api/say"]);
+    expect(ran).toEqual(["POST /say"]);
+  });
+});
+
+describe("a write whose answer is lost", () => {
+  test("is not sent again, and the next goes by itself", async () => {
+    const http = await clientThatKnows();
+    server.enclosed = () => {
+      throw new TypeError("Load failed");
+    };
+    await expect(http.post("/say", { text: "hi" }, { headers })).rejects.toMatchObject({
+      error: "base.error.serverUnreachable",
+    });
+    expect(page.take()).toEqual(["enclosed POST /api/say"]);
+    await http.post("/say", { text: "hi" }, { headers });
+    expect(page.take()).toEqual(["OPTIONS /api/say", "POST /api/say"]);
+  });
+});
+
+describe("what stands before a server and turns an enclosed call away", () => {
+  test("costs a start two reads a second try, and no more", async () => {
+    server.enclosed = () => new Response("Blocked", { status: 403 });
+    const http = new HttpClient(base);
+    for (const id of ["1", "2", "3", "4", "5"])
+      expect(await http.get<string>(`/room/${id}`, { headers })).toBe(`/room/${id}`);
+    expect(page.take().filter((line) => line.startsWith("enclosed"))).toEqual([
+      "enclosed GET /api/room/2",
+      "enclosed GET /api/room/3",
+    ]);
+  });
+
+  test("ends them where it begins to only later, too", async () => {
+    const http = await clientThatKnows();
+    server.enclosed = () => new Response("Too many", { status: 403 });
+    for (let id = 0; id < 14; id += 1) await http.get(`/room/${id}`, { headers });
+    expect(page.take().filter((line) => line.startsWith("enclosed"))).toHaveLength(10);
+  });
+
+  test("is told from a server that is busy, whose answer is the call's", async () => {
+    const http = await clientThatKnows();
+    server.enclosed = () => Response.json({ error: "busy" }, { status: 503, headers: readable });
+    await expect(http.get("/room/2", { headers, retry: false })).rejects.toMatchObject({ statusCode: 503 });
+    expect(page.take()).toEqual(["enclosed GET /api/room/2"]);
+  });
+});
+
+describe("a call its page gives up", () => {
+  test("is not sent again by itself, and changes nothing for the next", async () => {
+    const http = await clientThatKnows();
+    const leaving = new AbortController();
+    server.enclosed = () => {
+      leaving.abort();
+      throw leaving.signal.reason;
+    };
+    await expect(http.get("/room/2", { headers, signal: leaving.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(page.take()).toEqual(["enclosed GET /api/room/2"]);
+    server = serverSaying(taken);
+    await http.post("/say", { text: "hi" }, { headers });
+    expect(page.take()).toEqual(["enclosed POST /api/say"]);
+  });
+});
+
+describe("a page of the server's own origin", () => {
+  test("sends every call as before, and keeps nothing", async () => {
+    page[Symbol.dispose]();
+    const send = (async (url: string) => Response.json(url, { headers: naming(taken) })) as unknown as typeof fetch;
+    page = new OtherOriginPage("https://api.test", { send });
+    const http = new HttpClient(base);
+    await http.get("/room/1", { headers });
+    await http.get("/room/2", { headers });
+    await http.post("/say", { text: "hi" }, { headers });
+    expect(page.take()).toEqual(["GET /api/room/1", "GET /api/room/2", "POST /api/say"]);
+    expect(page.stored).toEqual({});
+  });
+});

@@ -3,6 +3,7 @@ import { CookieJar, type RetryPolicy, trimTrailingSlashes } from "akanjs/common"
 import { HomeRedirects } from "../../common/homeRedirects";
 import { TraceContext } from "../../common/TraceContext";
 import { SessionCookie } from "../sessionCookie";
+import { EnclosedCalls } from "./enclosedCalls";
 import { LiveReads } from "./liveReads";
 
 // A solo process has no gateway to answer a dead upstream with a 504, and a severed connection answers nothing at all.
@@ -95,8 +96,8 @@ const sendFromServer = (url: string, init: RequestInit): Promise<Response> => {
   return HomeRedirects.fetch(url, init, { home: url, outside, returning: visitorHeaders });
 };
 //? Bun writes `true` for `process.browser` in a browser's bundle, which so leaves out what only a server runs.
-export const sendCall = (url: string, init: RequestInit): Promise<Response> =>
-  typeof window === "undefined" && !process.browser ? sendFromServer(url, init) : fetch(url, init);
+export const sendCall = (url: string, init: RequestInit, base: string): Promise<Response> =>
+  typeof window === "undefined" && !process.browser ? sendFromServer(url, init) : EnclosedCalls.send(url, init, base);
 
 // Security: a call made while rendering arrives over loopback, a trusted hop, so all it sends is believed. The page's
 // forwarded host and scheme may pass because the router drops them unless a trusted hop sent them; `host` is the person's.

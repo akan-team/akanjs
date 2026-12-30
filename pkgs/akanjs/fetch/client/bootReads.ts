@@ -1,6 +1,7 @@
 import { appBuildContract } from "../../common/appBuild";
 import { decodeJwtPayload } from "../../common/jwtDecode";
 import { EarlyReadsSlot } from "./earlyReads";
+import { EnclosedCalls } from "./enclosedCalls";
 import { shellAppBuild } from "./shellAppBuild";
 
 export interface BootRead {
@@ -115,7 +116,7 @@ export class BootReads {
         : headers;
       const sent = isSigned ? { ...own, Authorization: `Bearer ${jwt}` } : own;
       const controller = new AbortController();
-      const response = fetch(url, { headers: sent, signal: controller.signal });
+      const response = EnclosedCalls.send(url, { headers: sent, signal: controller.signal });
       //? Unhandled when no request takes it: the taker reads the failure off the same promise.
       response.catch(() => undefined);
       state.early.set(BootReads.#keyOf(url, sent), { response, controller });
