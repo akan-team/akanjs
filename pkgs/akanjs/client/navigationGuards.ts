@@ -1,5 +1,6 @@
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { isSamePath } from "./routePath";
 
 export type NavigationKind = "push" | "replace" | "back" | "pop";
 
@@ -76,7 +77,7 @@ export class NavigationGuards {
   /** Gone with the page it was asked about, a guard may never answer, and holds up no move of the next one. */
   leaveOld(navigation: NavigationAttempt) {
     if (!this.#asking || !this.#asked || this.#guards.has(this.#asked)) return;
-    if (pageOf(this.#asking.navigation.from) !== pageOf(navigation.from)) this.#asking = null;
+    if (!isSamePath(pageOf(this.#asking.navigation.from), pageOf(navigation.from))) this.#asking = null;
   }
 
   add(guard: NavigationGuard) {
@@ -89,7 +90,7 @@ export class NavigationGuards {
   /** The visitor goes on with no guard left to ask, which takes the place of the move still thought about. */
   overtake(from: string, to: string | undefined) {
     //? The button that answers a guard may close its editor or dialog as well, and take that off the address.
-    if (to !== undefined && pageOf(to) === pageOf(from)) return;
+    if (to !== undefined && isSamePath(pageOf(to), pageOf(from))) return;
     this.#newest = null;
     this.#asking = null;
   }
