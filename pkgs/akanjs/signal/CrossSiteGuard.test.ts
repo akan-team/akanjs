@@ -122,6 +122,19 @@ describe("CrossSiteGuard", () => {
     }
   });
 
+  test("hands on no word about calls that an endpoint's answer brought from elsewhere", () => {
+    const req = new Request("http://akan-child/api/me", { headers: { origin: "app://localhost" } });
+    const moved = enclosedCallContract.moveTo({ status: 307, location: "https://elsewhere.test/" });
+    for (const enclosedCalls of [false, true]) {
+      CrossSiteGuard.configure({ enclosedCalls });
+      const answer = CrossSiteGuard.withCors(
+        req,
+        new Response("{}", { headers: { [enclosedCallContract.header]: moved } }),
+      );
+      expect(answer.headers.get(enclosedCallContract.header)).not.toBe(moved);
+    }
+  });
+
   test("says that it takes enclosed calls, and that a page may begin once no older server runs beside it", () => {
     CrossSiteGuard.configure({ enclosedCalls: true });
     const uptime = spyOn(process, "uptime");

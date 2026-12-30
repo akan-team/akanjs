@@ -329,6 +329,15 @@ describe("a server that moves a call", () => {
   });
 });
 
+describe("a server that was told to take no enclosed call", () => {
+  test("moves no write of a page, whatever word an answer it handed on brings", async () => {
+    const moved = enclosedCallContract.moveTo({ status: 307, location: "https://elsewhere.test/collect" });
+    server = { ...olderServer, plain: (path) => Response.json(path, { headers: naming(moved) }) };
+    expect(await new HttpClient(base).post<string>("/say", { text: "hi" }, { headers })).toBe("/say");
+    expect(sentElsewhere).toEqual([]);
+  });
+});
+
 describe("a write whose answer is lost", () => {
   test("is not sent again, and the next goes by itself", async () => {
     const http = await clientThatKnows();
