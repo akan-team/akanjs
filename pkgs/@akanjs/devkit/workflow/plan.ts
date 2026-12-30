@@ -502,7 +502,11 @@ const syssHolding = async (workspace: Workspace, module: string, except: Sys) =>
   return holding.filter((other): other is Sys => other !== null);
 };
 
-const moduleMissing = async (workspace: Workspace, sys: Sys, module: string): Promise<WorkflowDiagnostic | null> => {
+export const moduleMissing = async (
+  workspace: Workspace,
+  sys: Sys,
+  module: string,
+): Promise<WorkflowDiagnostic | null> => {
   if ((await sys.readdir("lib")).includes(module)) return null;
   const root = getSysRoot(sys);
   const modules = await sys.getDatabaseModules();
