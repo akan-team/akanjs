@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger, type LogRecord, TrustedProxy } from "akanjs/common";
+import { enclosedCallContract } from "../../common/enclosedCall";
 import { RestartSchedule } from "../../common/restartSchedule";
 import { TestFolders } from "../../test/testFolders";
 import { AKAN_CHILD_HOST } from "../akanAppHeaders";
@@ -152,14 +153,14 @@ describe("GatewayHttpProxy", () => {
           },
         });
     //? Through a server: only a request Bun received keeps its body when the connection to a replica fails.
-    const ask = async (proxy: GatewayHttpProxy, init?: RequestInit) => {
+    const ask = async (proxy: GatewayHttpProxy, init?: RequestInit, address = "/api/orders") => {
       const gateway = Bun.serve<GatewayWsData>({
         port: 0,
         fetch: async (req, server) => await proxy.proxyHttp(req, server),
         websocket: { message: () => undefined },
       });
       upstreams.push(gateway);
-      return await fetch(new URL("/api/orders", gateway.url), init);
+      return await fetch(new URL(address, gateway.url), init);
     };
 
     test("sends a request whose replica is gone to the other one, a write with its body too", async () => {
@@ -182,6 +183,24 @@ describe("GatewayHttpProxy", () => {
       expect((await ask(read.proxy)).status).toBe(200);
       expect((await ask(write.proxy, { method: "POST", body: "one order" })).status).toBe(502);
       expect(seen).toEqual(["GET"]);
+    });
+
+    test("asks it again, text and all, for a read enclosed in a POST, and not for a write in one", async () => {
+      const enclosed = async (method: string) => {
+        const { proxy } = await proxyToReplicas([hangsUp([]), answers()]);
+        const headers = { "content-type": enclosedCallContract.type };
+        const answer = await ask(proxy, { method: "POST", headers, body: "a call" }, callAt(method));
+        return [answer.status, await answer.text()];
+      };
+      const callAt = (method: string) => enclosedCallContract.addressOf("/api", method, "/api/orders");
+      expect(await enclosed("GET")).toEqual([200, "POST a call"]);
+      expect((await enclosed("POST"))[0]).toBe(502);
+    });
+
+    test("asks no write again whose own path holds an enclosed read's address", async () => {
+      const { proxy } = await proxyToReplicas([hangsUp([]), answers()]);
+      const init = { method: "POST", headers: { "content-type": "application/json" }, body: "{}" };
+      expect((await ask(proxy, init, "/api/files/_akan/call/GET/notes.txt")).status).toBe(502);
     });
 
     test("gives up on a read that a second replica hangs up on, leaving the third alone", async () => {
@@ -207,7 +226,7 @@ describe("GatewayHttpProxy", () => {
         fetch: (req) => {
           const { pathname } = new URL(req.url);
           if (pathname === "/stream") return parts("application/octet-stream", 20);
-          if (pathname === "/file") return new Response(new Uint8Array(2_000_000));
+          if (pathname.endsWith("/file")) return new Response(new Uint8Array(2_000_000));
           return pathname === "/events" ? parts("text/event-stream", 5) : parts("text/plain", 0);
         },
       } as Bun.Serve.Options<undefined>);
@@ -230,7 +249,7 @@ describe("GatewayHttpProxy", () => {
       const next = await reader("/stream");
       const nextRest = rest(next);
       while (!sending.waiting) await Bun.sleep(5);
-      return { ask, reader, rest, warnings, open, sending, first, begun, next, nextRest };
+      return { proxy, ask, reader, rest, warnings, open, sending, first, begun, next, nextRest };
     };
 
     test("has the next one wait until the first is over, while short ones, events and writes go on", async () => {
@@ -245,6 +264,25 @@ describe("GatewayHttpProxy", () => {
       expect(begun + (await rest(first))).toBe(2_000_000);
       expect(await nextRest).toBe(2_000_000);
       expect([open.count, sending.count, sending.waiting]).toEqual([0, 0, 0]);
+    });
+
+    const enclosed = enclosedCallContract.seal({ headers: {}, body: "" });
+    test.each<[string, string, RequestInit]>([
+      ["by itself", "/file", {}],
+      [
+        "enclosed in a POST",
+        enclosedCallContract.addressOf("", "GET", "/file"),
+        {
+          method: "POST",
+          headers: { origin: "app://localhost", "content-type": enclosedCallContract.type },
+          body: enclosed,
+        },
+      ],
+    ])("has a long read wait that comes %s", async (_, address, init) => {
+      const { proxy, sending, first, next } = await start();
+      const answer = await proxy.proxyHttp(new Request(`http://localhost${address}`, init), server);
+      expect([sending.count, sending.waiting]).toEqual([1, 2]);
+      await Promise.all([first.cancel(), next.cancel(), answer.body?.cancel()]);
     });
 
     test("says busy to one that declares its length, and cuts one that proves long, while all are taken", async () => {

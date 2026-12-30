@@ -9,6 +9,7 @@ import {
 } from "akanjs/common";
 import type { InjectRegistry, LiveRegistry } from "akanjs/service";
 import { CrossSiteGuard, isExceptionLike, SignalContext, SignalFailure, type WebsocketReqData } from "akanjs/signal";
+import { enclosedCallContract } from "../../common/enclosedCall";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { HttpPeer } from "../../signal/httpPeer";
 import { RequestTrace } from "../../signal/requestTrace";
@@ -109,10 +110,10 @@ export class ApiRouter {
     DevSurfacePolicy.checkReserved("A framework route", Object.entries(builtinRoutes ?? {}));
     DevSurfacePolicy.checkReserved("A web route", Object.entries(renderEnvRoutes ?? {}));
     DevSurfacePolicy.checkReserved("A hosted app path", Object.entries(hostedRoutes ?? {}));
-    const endpointEntries = endpoints.map(([path, handler]) => {
-      const route = ApiRouter.#corsRoute(ApiRouter.#compressRoute(handler));
-      return [path, ApiRouter.#isApiRoute(path, prefix) ? ApiRouter.#enclosedRoute(route) : route] as const;
-    });
+    const endpointEntries = endpoints.map(
+      ([path, handler]) => [path, ApiRouter.#corsRoute(ApiRouter.#compressRoute(handler))] as const,
+    );
+    const enclosedEntries = EnclosedCall.routesOf(prefix, endpointEntries);
     const builtinEntries = Object.entries(builtinRoutes ?? {}).map(
       ([path, handler]) => [path, ApiRouter.#compressRoute(handler)] as const,
     );
@@ -138,6 +139,7 @@ export class ApiRouter {
         if (!WsUpgrade.isRequested(req)) return WsUpgrade.required();
         return new Response("Failed to upgrade to WebSocket", { status: 500 });
       },
+      ...enclosedEntries,
       ...Object.fromEntries(endpointEntries),
       ...Object.fromEntries(builtinEntries),
       ...hostedRoutes,
@@ -154,22 +156,25 @@ export class ApiRouter {
     const limited = bodyLimits ? ApiRouter.#limitBodies(swept, bodyLimits, countChunkedBodies) : swept;
     const routed = ApiRouter.#identifyRequests(
       ApiRouter.#dropForgedForwarding(hostAllowlist ? ApiRouter.#guardHosts(limited, hostAllowlist) : limited),
+      new Set(Object.keys(hostedRoutes ?? {})),
     );
     return idleTimeout ? ApiRouter.#holdOpen(routed, idleTimeout) : routed;
   }
 
   //? Outermost, so a wrapper's own refusal names the request too.
-  static #identifyRequests(routes: NonNullHttpRoutes): NonNullHttpRoutes {
+  static #identifyRequests(routes: NonNullHttpRoutes, hostedPaths: ReadonlySet<string>): NonNullHttpRoutes {
     return Object.fromEntries(
-      Object.entries(routes).map(([path, route]) => [
-        path,
-        route instanceof Response
-          ? route
-          : ApiRouter.#mapRoute(route, (handler) => (req) => {
-              const trace = RequestTrace.accept(req.headers, HttpPeer.of(req));
-              return RequestTrace.serve(trace, req, path, () => handler(req));
-            }),
-      ]),
+      Object.entries(routes).map(([path, route]) => {
+        if (route instanceof Response) return [path, route];
+        const enclosed = enclosedCallContract.calledAt(path);
+        const hostedAt = hostedPaths.has(path) ? path.slice(0, path.lastIndexOf("/")) : null;
+        const traced = ApiRouter.#mapRoute(route, (handler) => (req) => {
+          const trace = RequestTrace.accept(req.headers, HttpPeer.of(req));
+          const { method } = (hostedAt ? EnclosedCall.hostedCallOf(req, hostedAt) : enclosed) ?? req;
+          return RequestTrace.serve(trace, { method, url: req.url }, enclosed?.pathname ?? path, () => handler(req));
+        });
+        return [path, traced];
+      }),
     );
   }
 
@@ -551,12 +556,6 @@ export class ApiRouter {
       return response ? CrossSiteGuard.withCors(req, response) : response;
     });
     return { ...answered, OPTIONS: (req: Request) => CrossSiteGuard.preflight(req, methods) };
-  }
-
-  static #enclosedRoute(route: RouteValue): RouteValue {
-    if (!route || typeof route !== "object" || route instanceof Response || !("GET" in route || "POST" in route))
-      return route;
-    return EnclosedCall.takenBy(route as Record<string, unknown>) as RouteValue;
   }
 
   //? A static Response is cloned per request once wrapped: a handler hands the same body out only once.

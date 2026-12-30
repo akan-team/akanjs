@@ -116,6 +116,20 @@ class EnclosedEndpoint extends endpoint(enclosedService, ({ query, mutation }) =
   movedWrite: mutation(Any, { guards: [Public] }).exec(
     () => new Response(null, { status: 307, headers: { location: "https://elsewhere.example/" } }),
   ),
+  sayThenShow: mutation(Any, { guards: [SignedIn], middlewares }).exec(() => Response.redirect("/api/mine", 303)),
+  sayMoved: mutation(Any, { guards: [SignedIn], middlewares })
+    .body("text", String)
+    .exec(() => new Response(null, { status: 307, headers: { location: "/api/say/7" } })),
+  room: query(String, { guards: [Public], path: "rooms/:roomId", mcp: false })
+    .param("roomId", String)
+    .exec((roomId) => `read ${roomId}`),
+  joinRoom: mutation(String, { guards: [Public], path: "rooms/:id" })
+    .param("id", String)
+    .exec((id) => `joined ${id}`),
+  hook: mutation(String, { guards: [Public], path: "hooks/:name" })
+    .param("name", String)
+    .exec((name) => `took ${name}`),
+  hookState: query(String, { guards: [Public], path: "hooks/github", mcp: false }).exec(() => "up"),
   picture: query(Any, { guards: [Public] }).exec(
     () => new Response("picture", { headers: { etag: '"1"', "cache-control": "private, max-age=60" } }),
   ),
@@ -124,7 +138,7 @@ class EnclosedInternal extends internal(enclosedService, () => ({})) {}
 class EnclosedSignal extends serverSignal(EnclosedEndpoint, EnclosedInternal) {}
 
 const option = new AkanOption();
-option.setCrossSite({ allowedOrigins: ["https://admin.example.com"] });
+option.setCrossSite({ allowedOrigins: ["https://admin.example.com"], enclosedCalls: true });
 export const server = new AkanServer(
   "enclosedCallTest",
   makeSqliteEnv(path.join(dir, String(process.env.AKAN_REPLICA_IDX ?? 0))),

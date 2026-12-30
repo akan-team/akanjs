@@ -27,9 +27,16 @@ export class EarlyReadsSlot {
 
   //? A page whose build replays nothing may still hold the record another build of the app wrote.
   static forget(appName: string) {
+    const readsApart = "akan:reads-apart";
+    Reflect.deleteProperty(globalThis, readsApart);
+    EarlyReadsSlot.#remove(readsApart);
     const storageKey = EarlyReadsSlot.storageKeyOf(appName);
     const reads = EarlyReadsSlot.get();
     if (reads) return reads.forget(storageKey);
+    EarlyReadsSlot.#remove(storageKey);
+  }
+
+  static #remove(storageKey: string) {
     try {
       globalThis.localStorage.removeItem(storageKey);
     } catch {

@@ -45,7 +45,7 @@ export class OtherOriginPage implements Disposable {
 
   /** As the app closed and opened again: what is stored stays, and nothing else. */
   start() {
-    Reflect.deleteProperty(globalThis, "__AKAN_ENCLOSED_CALLS__");
+    for (const kept of ["akan:enclosed-calls", "akan:reads-apart"]) Reflect.deleteProperty(globalThis, kept);
   }
 
   /** What went out since this was last asked. */
@@ -65,9 +65,8 @@ export class OtherOriginPage implements Disposable {
     const { origin, pathname, search } = new URL(input);
     const { method = "GET", redirect, ...rest } = init;
     const headers = new Headers(init.headers);
-    const isEnclosed = enclosedCallContract.isType(headers.get("content-type"));
-    const call = isEnclosed ? enclosedCallContract.open(String(init.body)) : null;
-    this.sent.push(`${call ? `enclosed ${call.method}` : method} ${pathname}${search}`);
+    const called = enclosedCallContract.calledAt(pathname);
+    this.sent.push(`${called ? `enclosed ${called.method} ${called.pathname}` : `${method} ${pathname}`}${search}`);
     if (origin === this.#origin) return await this.#send(input, init);
     const asked = [...headers].filter((header) => !OtherOriginPage.#isSimple(header)).map(([name]) => name);
     if (asked.length || !["GET", "HEAD", "POST"].includes(method)) await this.#preflight(input, method, asked);
@@ -75,6 +74,8 @@ export class OtherOriginPage implements Disposable {
     const answer = await this.#send(input, { ...rest, method, headers, redirect: "manual" });
     if (answer.status >= 300 && answer.status < 400 && redirect === "manual")
       return Object.defineProperty(Response.error(), "type", { value: "opaqueredirect" });
+    const next = OtherOriginPage.#nextOf(input, init, answer);
+    if (next) return await this.#fetch(...next);
     if (answer.headers.get("access-control-allow-origin") !== this.#origin) throw new TypeError("Failed to fetch");
     const exposed = (answer.headers.get("access-control-expose-headers") ?? "").toLowerCase().split(/,\s*/);
     for (const name of [...answer.headers.keys()])
@@ -102,6 +103,17 @@ export class OtherOriginPage implements Disposable {
       headers.every((name) => granted.includes(name));
     if (!isAllowed) throw new TypeError("Failed to fetch");
     this.#allowed.add(key);
+  }
+
+  /** Where an answer moves the page and what it sends there: a browser turns a `POST` into a `GET` but for 307 and 308. */
+  static #nextOf(from: string, init: RequestInit, { status, headers }: Response): [string, RequestInit] | null {
+    const location = headers.get("location");
+    if (!location || status < 300 || status >= 400) return null;
+    const to = new URL(location, from).href;
+    if (status === 307 || status === 308 || !init.body) return [to, init];
+    const kept = new Headers(init.headers);
+    kept.delete("content-type");
+    return [to, { ...init, method: "GET", body: undefined, headers: Object.fromEntries(kept) }];
   }
 
   static #isSimple([name, value]: [string, string]): boolean {
