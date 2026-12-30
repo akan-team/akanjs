@@ -44,6 +44,7 @@ const fetchKeepingHeaders = async (endpoint: URL, init: RequestInit, signal: Abo
   signal?.throwIfAborted();
   const controller = new AbortController();
   const response = await fetch(endpoint, { ...init, signal: controller.signal });
+  globalThis.__AKAN_PAGE_ANSWERED__?.();
   const cut = () => controller.abort(signal?.reason);
   if (signal?.aborted) {
     cut();
