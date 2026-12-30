@@ -26,7 +26,6 @@ export class EnclosedCalls {
   }
 
   static #serverOf(url: string, named?: string): EnclosedCallServer | null {
-    if (typeof window === "undefined" || typeof location === "undefined") return null;
     const base = named?.replace(/\/$/, "") ?? EnclosedCalls.#storedBaseOf(url);
     if (!base || !url.startsWith(`${base}/`)) return null;
     const servers = EnclosedCalls.#servers();

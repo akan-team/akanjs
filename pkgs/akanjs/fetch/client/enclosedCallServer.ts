@@ -46,8 +46,7 @@ export class EnclosedCallServer {
 
   #mayEnclose(url: string, init: RequestInit): boolean {
     const missLimit = this.#answeredAt === null ? 2 : 10;
-    //? A browser carries 64 KB of `keepalive` bodies at most, which `keepBody` counts by the body alone.
-    if (!this.#isTaking || this.#misses >= missLimit || init.keepalive) return false;
+    if (!this.#isTaking || this.#misses >= missLimit) return false;
     if (isRead(init)) return !ReadsApart.current().has(url);
     return this.#answeredAt !== null && Date.now() - this.#answeredAt < EnclosedCallServer.#quietMs;
   }

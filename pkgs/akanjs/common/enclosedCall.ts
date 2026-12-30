@@ -1,6 +1,3 @@
-import { isRecord } from "./isRecord";
-import { sessionTokenContract } from "./sessionTokenContract";
-
 export interface EnclosedCallData {
   headers: Record<string, string>;
   body: string;
@@ -18,13 +15,15 @@ const type = "text/plain;akan=call";
 const root = "/_akan/call";
 const methods = ["GET", "POST"] as const;
 const moved = "moved ";
+//? Not `sessionTokenContract`'s: a module that this late-loaded file shares with a page's own files splits those.
+const sessionTokenHeader = "x-akan-session-tokens";
 //? Security: a proxy overwrites a forged `x-real-ip` or `x-forwarded-for`, and never sees one that is enclosed.
 const headerNames: ReadonlySet<string> = new Set([
   "accept",
   "authorization",
   "content-type",
   "idempotency-key",
-  sessionTokenContract.header,
+  sessionTokenHeader,
 ]);
 
 //* A call whose headers and body are the plain text of a POST: with a token in it, the one kind a browser sends across
@@ -72,7 +71,8 @@ export const enclosedCallContract = {
     const end = text.indexOf("\n");
     try {
       const headers: unknown = JSON.parse(text.slice(0, Math.max(0, end)));
-      if (!isRecord(headers) || Object.values(headers).some((value) => typeof value !== "string")) return null;
+      if (!headers || typeof headers !== "object" || Array.isArray(headers)) return null;
+      if (Object.values(headers).some((value) => typeof value !== "string")) return null;
       if (Object.keys(headers).some((name) => !headerNames.has(name.toLowerCase()))) return null;
       return { headers: headers as Record<string, string>, body: text.slice(end + 1) };
     } catch {
