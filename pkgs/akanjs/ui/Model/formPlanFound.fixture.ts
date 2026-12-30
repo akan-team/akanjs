@@ -49,6 +49,15 @@ export const foundPlans: { [person: string]: FormPlan } = {
       { after: 30, does: "visit", page: "b" },
     ],
   },
+  "clears an optional text, and reloads before the save of it is answered": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "memo", to: "empty" },
+      { after: 900, does: "save", ms: 7 },
+      { after: 0, does: "reload" },
+    ],
+  },
   "types a secret again beside a draft on offer, and restores the draft": {
     opensOn: "b",
     signedIn: false,
@@ -113,6 +122,32 @@ export const foundPlans: { [person: string]: FormPlan } = {
       { after: 900, does: "type", field: "count", to: 1 },
       { after: 900, does: "otherTab", to: 2 },
       { after: 900, does: "save", ms: 60 },
+    ],
+  },
+};
+
+/** The smallest plan of each way in which a page opens the editor of another, where the judge gives no verdict. */
+export const unjudgedPlans: { [person: string]: FormPlan } = {
+  "comes back to a new form in a stack, where the page beneath fills its own form": {
+    opensOn: "new",
+    signedIn: false,
+    keepsPages: "live",
+    moves: [
+      { after: 900, does: "visit", page: "dayNew" },
+      { after: 900, does: "visit", page: "a" },
+      { after: 900, does: "save" },
+      { after: 900, does: "back" },
+    ],
+  },
+  "saves a new form in a stack and refreshes, where the page beneath fills its own form": {
+    opensOn: "new",
+    signedIn: false,
+    keepsPages: "live",
+    moves: [
+      { after: 900, does: "visit", page: "dayNew" },
+      { after: 900, does: "type", field: "title", to: 6 },
+      { after: 900, does: "save" },
+      { after: 900, does: "refresh" },
     ],
   },
 };

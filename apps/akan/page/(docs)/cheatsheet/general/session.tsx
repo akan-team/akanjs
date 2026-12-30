@@ -244,6 +244,16 @@ export default page()
         }),
       },
       {
+        lead: l.trans({
+          en: "It begins ten minutes after a server starts.",
+          ko: "서버가 켜지고 10분 뒤부터 동작합니다.",
+        }),
+        body: l.trans({
+          en: "Until then the server tells pages to call the usual way, so that every server of a rollout knows the new address first. A server started for a short test never shows it.",
+          ko: "그 전까지 서버는 페이지에 평소대로 호출하라고 답합니다. 배포 중인 모든 서버가 새 주소를 먼저 알게 하기 위해서입니다. 잠깐 띄우는 테스트 서버에서는 볼 수 없습니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "Check the edge's path rules first.", ko: "먼저 edge의 경로 규칙을 확인합니다." }),
         body: l.trans({
           en: "It is off by default. A proxy's rule for an endpoint's path, such as `location /api/admin`, does not see a call sent to `/api/_akan/call/…`, or to `/apps/<name>/api/_akan/call/<method>/…` for a hosted app. Turn it on only where nothing in front goes by such a path, or where the rule names the new address too.",

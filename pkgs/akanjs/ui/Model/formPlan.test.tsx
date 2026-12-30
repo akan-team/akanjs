@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type FormPlan, formPlanOf, shrunkPlan } from "./formPlan.fixture";
 import { FormApp } from "./formPlanApp.fixture";
-import { foundPlans } from "./formPlanFound.fixture";
+import { foundPlans, unjudgedPlans } from "./formPlanFound.fixture";
 
 let app: FormApp;
 beforeAll(async () => {
@@ -12,6 +12,14 @@ afterAll(() => app.close());
 describe("the forms of a model in a plan that once went wrong", () => {
   test.each(Object.entries(foundPlans))("%s", async (_, plan) => {
     expect(await app.faultOf(plan)).toBeNull();
+  });
+});
+
+describe("the forms of a model in a plan whose editors are not judged yet", () => {
+  test.each(Object.entries(unjudgedPlans))("%s", async (_, plan) => {
+    const before = app.unjudged;
+    expect(await app.faultOf(plan)).toBeNull();
+    expect(app.unjudged - before).toBe(1);
   });
 });
 

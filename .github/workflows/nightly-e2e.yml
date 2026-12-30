@@ -192,6 +192,14 @@ jobs:
           bun test --isolate ./service/predefinedAdaptor/solidJobPlans.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 5
+      - if: ${{ !cancelled() }}
+        run: |
+          export FORM_PLAN_RUNS=5000
+          export FORM_PLAN_SEED=$(($(date -u +%s) / 86400 * FORM_PLAN_RUNS))
+          echo "FORM_PLAN_SEED=$FORM_PLAN_SEED FORM_PLAN_RUNS=$FORM_PLAN_RUNS"
+          bun test --isolate ./ui/Model/formPlan.test.tsx
+        working-directory: pkgs/akanjs
+        timeout-minutes: 5
 
   desktop-e2e:
     name: Desktop apps and their updates

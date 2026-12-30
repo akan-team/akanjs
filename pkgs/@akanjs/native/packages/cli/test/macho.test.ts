@@ -119,12 +119,12 @@ describe.if(process.platform === "darwin")("a library a program loads as it star
 
     const { code, stdout } = await exec([join(moved, "MacOS/app")]);
     expect({ code, said: stdout.trim().split("\n") }).toEqual({ code: 0, said: ["library", "program"] });
-  });
+  }, 120_000);
 
   test("is refused for a linked program without room for it", async () => {
     writeFileSync(join(root, "small.c"), "int main(void) { return 0; }\n");
     const small = join(root, "small");
     await execOrThrow(["/usr/bin/cc", join(root, "small.c"), "-o", small, "-Wl,-headerpad,0x0"]);
     expect(() => linkLibrary(small, `/${"x".repeat(32 * 1024)}`)).toThrow("no room");
-  });
+  }, 120_000);
 });

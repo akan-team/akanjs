@@ -49,7 +49,9 @@ export const seeds: Record<PlanButton | "new" | "dayNew", Partial<Fields>> = {
   new: { memo: "From the page" },
   dayNew: { day: "2026-08-01" },
 };
-const formPages: PlanPage[] = ["new", "dayNew", "a", "b"];
+const newPages = ["new", "dayNew"] as const;
+export const isNewPage = (page: string): page is (typeof newPages)[number] =>
+  (newPages as readonly string[]).includes(page);
 const datesOf = ({ day, leftOn }: Partial<Fields>) => ({ ...(day ? { day } : {}), ...(leftOn ? { leftOn } : {}) });
 
 /** What a draft holds: the form a new one was, but for the days its button named and nobody moved, or what was changed. */
@@ -165,6 +167,11 @@ export class FormJudge {
     if (!this.isShown || !opening || (this.loading && this.loading.row !== opening.row)) return false;
     if (isRow(page.page) && !page.payload) return false;
     return page.page === "book" || (isRow(page.page) ? opening.row === page.page : opening.row === null);
+  }
+
+  /** Whether the form that is open now is the one that a page fills by itself. */
+  isFormOf(page: PlanPage) {
+    return !!this.opening?.key?.endsWith(isRow(page) ? `|id:${page}` : `|new:${page}`);
   }
 
   get isSubmittable() {
@@ -356,7 +363,7 @@ export class FormJudge {
       left.opening === this.opening &&
       left.opens === this.opens &&
       (!left.opening.person || left.opening.person === this.person);
-    const isFilledHere = formPages.includes(page.page);
+    const isFilledHere = isRow(page.page) || isNewPage(page.page);
     if (isSameForm && (this.plan.keepsPages || !isFilledHere)) this.isShown = true;
     else page.filled = null;
     page.left = null;
