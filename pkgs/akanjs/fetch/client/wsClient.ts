@@ -118,6 +118,14 @@ interface SubscribeRefusal {
 
 type WsRequestPayload = unknown | unknown[];
 
+//? On a dead peer the `close` event waits for a Close frame that never comes, 30 s in Bun and a minute in Chrome.
+const abandon = (ws: WebSocket) => {
+  if ("terminate" in ws) (ws as unknown as Bun.WebSocket).terminate();
+  else ws.close();
+  ws.onclose?.(new CloseEvent("close", { code: 1006 }));
+  ws.onmessage = null;
+};
+
 export class WsClient {
   /** What a room is called to a person or a hook. Two rooms can share it, so nothing is looked up by it. */
   static makeRoomId(key: string, args: unknown[]) {
@@ -783,14 +791,6 @@ const refuseForLimit = (
   }
   rooms.delete(room);
   for (const handler of room.refused) handler(error);
-};
-
-//? On a dead peer the `close` event waits for a Close frame that never comes, 30 s in Bun and a minute in Chrome.
-const abandon = (ws: WebSocket) => {
-  if ("terminate" in ws) (ws as unknown as Bun.WebSocket).terminate();
-  else ws.close();
-  ws.onclose?.(new CloseEvent("close", { code: 1006 }));
-  ws.onmessage = null;
 };
 
 const outboxLimitOf = (outboxLimit: number | undefined) => {
