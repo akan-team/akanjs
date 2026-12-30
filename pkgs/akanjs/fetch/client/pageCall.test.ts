@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import { enclosedCallContract } from "../../common/enclosedCall";
+import { HttpClient } from "./httpClient";
 import { OtherOriginPage } from "./otherOriginPage.fixture";
 import { PageCall } from "./pageCall";
 
@@ -42,5 +43,14 @@ describe("what a page carries to call its server", () => {
     });
     expect(await (await PageCall.send(`${base}/self`, {}, base)).json()).toBe("ok");
     expect([isAsked, page.sent]).toEqual([true, ["GET /api/self"]]);
+  });
+
+  test("holds back no call while that file is on its way", async () => {
+    using page = new OtherOriginPage("app://localhost", { send });
+    mock.module("./enclosedCalls", () => new Promise(() => undefined));
+    const http = new HttpClient(base);
+    const answer = http.get("/self", { timeout: 200 }).catch((error: { error?: string }) => error.error);
+    expect(await Promise.race([answer, Bun.sleep(1_000).then(() => "neither an answer nor a timeout")])).toBe("ok");
+    expect(page.sent).toEqual(["GET /api/self"]);
   });
 });
