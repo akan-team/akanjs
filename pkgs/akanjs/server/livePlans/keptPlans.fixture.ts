@@ -40,6 +40,11 @@ export const keptPlans: Record<string, LivePlan> = {
     isSettled: true,
     steps: [by(0, { do: "create", row: "r4", data: row(0), slice: "inSpace" })],
   }),
+  "a row falls past the last one shown": plan({
+    pages: [tab(list({ sort: "byScore" })), other],
+    isSettled: true,
+    steps: [by(1, { do: "update", row: "r0", data: row(0) })],
+  }),
   "a row falls past the last one shown and rises again": plan({
     pages: [tab(list({ sort: "byScore" })), other],
     isSettled: true,
@@ -74,10 +79,9 @@ export const keptPlans: Record<string, LivePlan> = {
       by(1, { do: "update", row: "r0", data: row(1, "todo", "milk tea") }),
     ],
   }),
-  "more rows are asked for as one leaves": plan({
-    rows: stored(6, 5, 4, 3, 2, 1),
-    pages: [tab(list(), { lag: 60 }), other],
-    steps: [by(1, { do: "remove", row: "r5" }), by(0, { do: "more", slice: "inSpace" })],
+  "a row leaves as it is loaded with more": plan({
+    pages: [tab(list({ sort: "byScore" }), { tardy: 60 }), other],
+    steps: [asked(0, { do: "more", slice: "inSpace" }, 25), by(1, { do: "remove", row: "r2" })],
   }),
   "a row comes to the list left for another filter": plan({
     pages: [tab(list({ slice: "onShelf", arg: "todo" }), { commit: 60 }), other],
