@@ -28,7 +28,9 @@ export class OpenPage {
     await this.untilShown("window.sides");
   }
 
+  /** A list may come after the page it is on. */
   async press(selector: string) {
+    await this.untilShown(`document.querySelector(${JSON.stringify(selector)})`);
     await this.#view.evaluate(`void document.querySelector(${JSON.stringify(selector)}).click()`);
   }
 
