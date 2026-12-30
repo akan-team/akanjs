@@ -7,7 +7,6 @@ import {
   Docs,
   DocsToc,
   type IntroItem,
-  type MatrixGroup,
   panelRecipe,
 } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
@@ -176,8 +175,8 @@ export default page()
       {
         name: "add-slice",
         desc: `${l.trans({
-          en: "A service query and an `init` slice guarded by `None`; it only recommends the page load and Zone.",
-          ko: "service 쿼리와 `None` 가드를 단 `init` 슬라이스를 더하고, 페이지 로드와 Zone은 권장만 합니다.",
+          en: "A slice guarded by `None` and its texts, over the Filter query of that name or a new service query.",
+          ko: "`None` 가드를 단 슬라이스와 그 이름표입니다. 같은 이름의 Filter 쿼리를 쓰고, 없으면 service 쿼리를 만듭니다.",
         })}\n${needsLabel} \`--app\` \`--module\` \`--slice\``,
       },
       {
@@ -269,31 +268,6 @@ export default page()
           </>
         ),
       }),
-    ];
-
-    const validationGroups: MatrixGroup[] = [
-      {
-        label: l.trans({ en: "Create", ko: "새로 만들기" }),
-        rows: [
-          { name: "create-module", marks: { sync: true, lint: true, typecheck: false, build: false } },
-          { name: "create-scalar", marks: { sync: true, lint: true, typecheck: false, build: false } },
-          { name: "create-ui", marks: { sync: true, lint: true, typecheck: false, build: false } },
-          { name: "create-interaction", marks: { sync: true, lint: true, typecheck: false, build: false } },
-        ],
-      },
-      {
-        label: l.trans({ en: "Add to a module", ko: "모듈에 더하기" }),
-        rows: [
-          { name: "add-field", marks: { sync: true, lint: true, typecheck: true, build: false } },
-          { name: "add-enum-field", marks: { sync: true, lint: true, typecheck: true, build: false } },
-          { name: "add-mutation", marks: { sync: true, lint: true, typecheck: true, build: false } },
-          { name: "add-slice", marks: { sync: true, lint: true, typecheck: false, build: true } },
-        ],
-      },
-      {
-        label: l.trans({ en: "Rename", ko: "이름 바꾸기" }),
-        rows: [{ name: "rename-key", marks: { sync: true, lint: true, typecheck: true, build: true } }],
-      },
     ];
 
     const commands: CommandReferenceItem[] = [
@@ -974,28 +948,18 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
             {l.trans({
               en: (
                 <span>
-                  Each workflow fixes the commands <code>validate</code> runs against its <code>--app</code>.
+                  <code>validate</code> runs <code>akan verify</code> on the plan's app or library.{" "}
+                  <code>create-interaction</code> adds <code>akan test</code> for the class it writes.
                 </span>
               ),
               ko: (
                 <span>
-                  워크플로마다 <code>validate</code>가 <code>--app</code> 대상으로 실행할 명령이 정해져 있습니다.
+                  <code>validate</code>는 플랜의 앱이나 라이브러리에 <code>akan verify</code>를 실행합니다.{" "}
+                  <code>create-interaction</code>은 새로 만든 클래스의 <code>akan test</code>도 함께 실행합니다.
                 </span>
               ),
             })}
           </div>
-          <Docs.Matrix
-            type={l.trans({ en: "Workflow", ko: "워크플로" })}
-            columns={[
-              { key: "sync", label: "sync", code: true },
-              { key: "lint", label: "lint", code: true },
-              { key: "typecheck", label: "typecheck", code: true },
-              { key: "build", label: "build", code: true },
-            ]}
-            groups={validationGroups}
-            markLabel={l.trans({ en: "Run by validate", ko: "validate가 실행" })}
-            emptyLabel={l.trans({ en: "Not run", ko: "실행 안 함" })}
-          />
 
           <Docs.SubSubTitle>{l.trans({ en: "Related Pages", ko: "관련 페이지" })}</Docs.SubSubTitle>
           <Docs.LinkGrid

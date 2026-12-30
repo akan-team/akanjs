@@ -140,6 +140,112 @@ export const dictionary = modelDictionary(["en"]).model<Post>((t) => ({ name: t(
     ]);
   });
 
+  test("refuses a type no model stores, a number too large and a repeated enum value", async () => {
+    const { workspace, module } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const script = CommandContainer.get(PrimitiveScript);
+    const target = { app: "demo", module: "post" };
+    for (const [type, reason] of [
+      ["Binary", "no model stores"],
+      ["[ImageResult]", "no model stores"],
+      ["Map", "needs the type of its values"],
+    ] as const) {
+      const { diagnostics } = await script.addField(workspace, { ...target, field: "held", type });
+      expect(diagnostics).toContainEqual(
+        expect.objectContaining({ code: "primitive-field-type-unsupported", message: expect.stringContaining(reason) }),
+      );
+    }
+    const tooLarge = { ...target, field: "size", type: "Int", defaultValue: "99999999999999999999" };
+    expect((await script.addField(workspace, tooLarge)).diagnostics).toEqual([
+      expect.objectContaining({ message: expect.stringContaining("a whole number up to 9007199254740991") }),
+    ]);
+
+    await script.addField(workspace, { ...tooLarge, defaultValue: "007" });
+    await script.addEnumField(workspace, { ...target, field: "stage", values: "open,open,it's shut" });
+    const constant = await module.readFile("post.constant.ts");
+    expect(constant).toContain("size: field(Int, { default: 7 })");
+    expect(constant.match(/"open"/g)).toHaveLength(1);
+    expect(await module.readFile("post.dictionary.ts")).toContain(`["It's Shut", "It's Shut"]`);
+  });
+
+  test("refuses a type that would point back at its own model, and says how to hold the id", async () => {
+    const { workspace, module } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    await module.sys.writeFile(
+      "lib/reply/reply.constant.ts",
+      (await module.readFile("post.constant.ts"))
+        .replaceAll("Post", "Reply")
+        .replace('from "akanjs/constant";', 'from "akanjs/constant";\n\nimport { Post } from "../post/post.constant";'),
+    );
+    const script = CommandContainer.get(PrimitiveScript);
+    const target = { app: "demo", module: "post", field: "parent" };
+    const before = await module.readFile("post.constant.ts");
+    for (const [type, message] of [
+      [
+        "Post",
+        'is Post itself, which its own Input class cannot hold. Hold the id instead: write `field(ID, { ref: "post"',
+      ],
+      ["[LightPost]", "is Post itself"],
+      [
+        "Reply",
+        "is made of Post, so apps/demo/lib/post/post.constant.ts and apps/demo/lib/reply/reply.constant.ts would",
+      ],
+    ] as const)
+      expect((await script.addField(workspace, { ...target, type })).diagnostics).toEqual([
+        expect.objectContaining({
+          code: "primitive-field-type-circular",
+          message: expect.stringContaining(message),
+        }),
+      ]);
+    expect(await module.readFile("post.constant.ts")).toBe(before);
+  });
+
+  test("a slice reads the filter query of its name, with that query's arguments", async () => {
+    const { workspace, module } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const document = await module.readFile("post.document.ts");
+    await module.writeFile(
+      "post.document.ts",
+      document.replace("import { by,", 'import { ID } from "akanjs/base";\nimport { by,').replace(
+        "query: {}",
+        `query: {
+    byName: filter()
+      .arg("name", String)
+      .opt("stage", cnst.PostStage)
+      .query((name, stage) => ({ name })),
+    inIds: filter()
+      .arg("ids", [ID])
+      .query((ids, q) => ({ id: q.oneOf(ids) })),
+  }`,
+      ),
+    );
+    const service = await module.readFile("post.service.ts");
+    const script = CommandContainer.get(PrimitiveScript);
+    for (const slice of ["byName", "inIds", "any"])
+      expect((await script.addSlice(workspace, { app: "demo", module: "post", slice })).diagnostics).toEqual([]);
+
+    expect(await module.readFile("post.service.ts")).toBe(service);
+    const signal = await module.readFile("post.signal.ts");
+    for (const text of [
+      'import { ID } from "akanjs/base";',
+      'import * as cnst from "../cnst";',
+      '.param("name", String)',
+      '.search("stage", cnst.PostStage)',
+      "return this.postService.queryByName(name, stage);",
+      '.search("ids", [ID])',
+      "return this.postService.queryInIds(ids ?? []);",
+      "return this.postService.queryAny();",
+    ])
+      expect(signal).toContain(text);
+    const dictionary = await module.readFile("post.dictionary.ts");
+    expect(dictionary).toContain('byName: fn(["Post By Name", "Post By Name"])');
+    expect(dictionary).toContain('name: t(["Name", "이름"])');
+
+    await script.addSlice(workspace, { app: "demo", module: "post", slice: "mine" });
+    expect(await module.readFile("post.service.ts")).toContain("queryMine() {");
+    expect(await module.readFile("post.dictionary.ts")).toContain('mine: fn(["Post Mine", "Post Mine"])');
+  });
+
   test("refuses a field no stored model can have", async () => {
     const { workspace, module } = track(await createTempModule("post"));
     await new ModuleRunner().createModuleTemplate(module);

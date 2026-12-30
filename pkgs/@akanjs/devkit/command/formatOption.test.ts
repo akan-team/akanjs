@@ -23,7 +23,12 @@ describe("formatOption", () => {
     });
     printReport(report, "json");
     printReport(report, "markdown");
+    const passed = process.exitCode;
+    printReport({ ...report, status: "failed" }, "json");
+    const failed = process.exitCode;
+    process.exitCode = 0;
     rawLog.mockRestore();
+    expect([passed ?? 0, failed]).toEqual([0, 1]);
     expect(JSON.parse(printed[0] ?? "")).toEqual(report);
     expect(printed[1]).toContain("create-view");
   });
