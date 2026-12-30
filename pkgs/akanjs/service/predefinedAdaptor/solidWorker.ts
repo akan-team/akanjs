@@ -8,6 +8,7 @@ export class SolidWorker implements AkanWorker {
   readonly #lanes = new Set<Promise<void>>();
   readonly #maxLanes: number;
   #laneNum = 0;
+  #isRefused = false;
   #closed = false;
 
   constructor(
@@ -31,7 +32,11 @@ export class SolidWorker implements AkanWorker {
   }
 
   async #openLane(before?: () => Promise<void>) {
-    if (this.#closed || this.#laneNum >= this.#maxLanes) return;
+    if (this.#closed) return;
+    if (this.#laneNum >= this.#maxLanes) {
+      this.#isRefused = true;
+      return;
+    }
     this.#laneNum += 1;
     const lane = this.#run(before);
     this.#lanes.add(lane);
@@ -43,7 +48,10 @@ export class SolidWorker implements AkanWorker {
     try {
       await before?.();
       while (!this.#closed) {
+        this.#isRefused = false;
         const job = await this.queue.claimJob(this.name);
+        //? A job queued after this claim looked and before it answered found the lane still taken.
+        if (!job && this.#isRefused) continue;
         if (!job) return;
         void this.#openLane();
         await this.queue.runJob(job, this.handler, this.options);

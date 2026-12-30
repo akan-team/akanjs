@@ -115,6 +115,38 @@ describe("SolidQueue backlog", () => {
   });
 });
 
+describe("SolidQueue lanes", () => {
+  test("start a job that comes in the very step another lane found none left", async () => {
+    const queue = await openQueue(newFilePath());
+    const ran: string[] = [];
+    let isFirstOver = Promise.withResolvers<void>();
+    let steps = 0;
+    queue.registerProcessWorker(
+      "mail",
+      async ({ data }) => {
+        const [name] = data as [string];
+        ran.push(name);
+        if (name !== "first") return;
+        for (let step = 0; step < steps; step++) await null;
+        await queue.registerProcessQueue("mail", ["second"]);
+        await isFirstOver.promise;
+      },
+      { concurrency: 2 },
+    );
+    const late: number[] = [];
+    for (; steps < 20; steps++) {
+      isFirstOver = Promise.withResolvers<void>();
+      await queue.registerProcessQueue("mail", ["first"]);
+      await until(() => ran.includes("second"), 500).catch(() => late.push(steps));
+      isFirstOver.resolve();
+      await until(() => ran.includes("second"));
+      await Bun.sleep(5);
+      ran.length = 0;
+    }
+    expect(late).toEqual([]);
+  });
+});
+
 describe("SolidQueue job retention", () => {
   test("drops a completed job by default", async () => {
     const filePath = newFilePath();
