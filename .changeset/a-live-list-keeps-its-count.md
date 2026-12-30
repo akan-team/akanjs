@@ -18,3 +18,5 @@ again:
   part of it, and a row that belongs there could be missed.
 - Loading more rows while a row above them left skipped one row, and brought a row back that was changed or removed
   at that moment. Such a press reads the list a second time.
+
+API-compatible: what a live room keeps of its reads has one more method, and it is optional.
