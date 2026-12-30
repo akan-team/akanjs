@@ -240,6 +240,16 @@ describe("a server that takes no enclosed call", () => {
   });
 });
 
+describe("an older server that runs a write without looking at its text", () => {
+  test("is sent the next one by itself, with its caller's token", async () => {
+    const http = await clientThatKnows();
+    server.enclosed = (path) => Response.json(path, { headers: readable });
+    await http.post("/leave/1", {}, { headers });
+    await http.post("/leave/2", {}, { headers });
+    expect(page.take()).toEqual(["enclosed POST /api/leave/1", "OPTIONS /api/leave/2", "POST /api/leave/2"]);
+  });
+});
+
 describe("a write whose answer is lost", () => {
   test("is not sent again, and the next goes by itself", async () => {
     const http = await clientThatKnows();
