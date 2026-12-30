@@ -3,6 +3,7 @@ import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import {
   isLiveOrderKnown,
+  isLivePlaceSure,
   liveLiftIndex,
   liveMoveOf,
   livePlacementIndex,
@@ -26,31 +27,45 @@ export interface LiveRereadSlot {
   counters: LiveReread | null;
 }
 
-const liveWindowsOf =
-  (state: { [key: string]: any }, { namesOfSlice, slice, fetch, refName }: SliceListContext) =>
-  (row: Light): LivePlacementProps => ({
-    list: (state[namesOfSlice.modelList] as DataList<Light>).values as unknown as LiveSortableRow[],
-    row: row as unknown as LiveSortableRow,
-    page: state[namesOfSlice.pageOfModel] as number,
-    limit: state[namesOfSlice.limitOfModel] as number,
-    count: (state[namesOfSlice.modelInsight] as Insight).count,
-    cumulative: state[namesOfSlice.isCumulativeOfModel] as boolean,
-    hasMore: state[namesOfSlice.hasMoreOfModel] as boolean,
-    sortKey: String(state[namesOfSlice.sortOfModel]),
-    allowedSorts: slice.live?.sort ?? [],
-    sorts: fetch.sortValueMap?.get(refName),
-  });
+//? A list loaded without its insight has the rows in hand for a count, whatever else the query matches.
+const countOf = (state: { [key: string]: any }, names: SliceListContext["namesOfSlice"]) =>
+  !state[names.hasInsightOfModel] && state[names.hasMoreOfModel]
+    ? Number.POSITIVE_INFINITY
+    : (state[names.modelInsight] as Insight).count;
+
+const windowIn = (
+  state: { [key: string]: any },
+  { namesOfSlice, slice, fetch, refName }: SliceListContext,
+): Omit<LivePlacementProps, "row"> => ({
+  list: (state[namesOfSlice.modelList] as DataList<Light>).values as unknown as LiveSortableRow[],
+  page: state[namesOfSlice.pageOfModel] as number,
+  limit: state[namesOfSlice.limitOfModel] as number,
+  count: countOf(state, namesOfSlice),
+  cumulative: state[namesOfSlice.isCumulativeOfModel] as boolean,
+  hasMore: state[namesOfSlice.hasMoreOfModel] as boolean,
+  sortKey: String(state[namesOfSlice.sortOfModel]),
+  allowedSorts: slice.live?.sort ?? [],
+  sorts: fetch.sortValueMap?.get(refName),
+});
+
+const isWholeList = ({ list, page, limit, cumulative, hasMore }: Omit<LivePlacementProps, "row">) =>
+  page === 1 && !hasMore && (!limit || cumulative || list.length < limit);
 
 export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot) => {
-  const { cnst, namesOfSlice, lastPageFrom } = list;
+  const { cnst, requests, told, namesOfSlice, lastPageFrom } = list;
   return {
     // Membership was decided server-side; a row is placed only where its position is knowable, else the list is read again.
-    [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload, { isOwn = false } = {}) {
+    [namesOfSlice.applyLiveModel]: function (
+      this: SetGet,
+      event: LiveEventPayload,
+      { isOwn = false, isNews = true } = {},
+    ) {
       const currentState = this.get() as { [key: string]: any };
       const modelList = currentState[namesOfSlice.modelList] as DataList<Light>;
       const staleAt = { [namesOfSlice.modelStaleAt]: new Date() };
       const readAgain = () => {
         this.set(staleAt);
+        if (event.op !== "update" && !reread.counters) requests.oweCount();
         reread.open?.ask({ viewers: event.viewers, isOwn });
       };
       // The refetch in flight may have read before this event, so it cannot be patched in, only remembered.
@@ -66,10 +81,12 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
         ...lastPageFrom(count, limit),
       });
       if (event.op === "leave") {
-        if (!modelList.has(event.id)) return;
+        const isHeld = modelList.has(event.id);
+        if (!isHeld && !isNews) return;
+        const left = isHeld ? new DataList(modelList).delete(event.id).save() : modelList;
         this.set({
-          [namesOfSlice.modelList]: new DataList(modelList).delete(event.id).save(),
-          ...countedTo(Math.max(modelInsight.count - 1, 0)),
+          [namesOfSlice.modelList]: left,
+          ...countedTo(Math.max(modelInsight.count - 1, left.length)),
           ...staleAt,
         });
         return;
@@ -82,7 +99,15 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
         const kept = isCumulative || !limit ? inserted : inserted.slice(0, limit);
         return { [namesOfSlice.modelList]: new DataList(kept as Light[]), ...moreIf(kept.length < inserted.length) };
       };
-      const windowFor = liveWindowsOf(currentState, list);
+      const windowFor = (row: Light): LivePlacementProps => ({
+        ...windowIn(currentState, list),
+        row: row as unknown as LiveSortableRow,
+      });
+      // What the app set ahead of the server is on screen in the old place, so a place is found among the rows as placed.
+      const placed = modelList.values.map((row) => told.placed(row.id) ?? row) as unknown[] as LiveSortableRow[];
+      const placesFor = (row: Light) => ({ ...windowFor(row), list: placed });
+      const sure = told.sureOf(modelList.values).length;
+      const cameTo = (index: number) => told.stands(event.id, index < sure || sure === modelList.length);
       if (event.op === "update") {
         const held = modelList.get(event.id);
         if (!light) {
@@ -90,16 +115,19 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
           return;
         }
         if (!held) {
-          const lifted = liveLiftIndex(windowFor(light));
+          const lifted = liveLiftIndex(placesFor(light));
           // Not in this window: another page reads the new value when it is fetched.
           if (lifted === null) {
             if (mayLiveRowMove(windowFor(light))) readAgain();
             return;
           }
           this.set({ ...listWith(light, lifted), ...staleAt });
+          cameTo(lifted);
           return;
         }
-        const move = liveMoveOf(windowFor(light), held as unknown as LiveSortableRow);
+        const [places, at] = [placesFor(light), modelList.indexOf(event.id)];
+        const move = liveMoveOf(places, placed[at]);
+        told.stands(event.id, isLivePlaceSure(places, placed[at], move?.index ?? at, sure));
         if (!move) {
           this.set({ [namesOfSlice.modelList]: new DataList(modelList).set(light).save() });
           if (mayLiveRowMove(windowFor(light), held as unknown as LiveSortableRow)) readAgain();
@@ -117,7 +145,14 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
         readAgain();
         return;
       }
-      const placement = light && isNew ? livePlacementIndex(windowFor(light)) : null;
+      if (isNew && !isNews) return;
+      // A write between the read of the rows and that of the count is in one of them alone, so a whole list counts itself.
+      const isWhole = isWholeList(windowIn(currentState, list));
+      if (!isNew && isNews && (isWhole ? modelInsight.count !== modelList.length : requests.isCountBehind)) {
+        this.set({ ...countedTo(isWhole ? modelList.length : modelInsight.count + 1), ...staleAt });
+        return;
+      }
+      const placement = light && isNew ? livePlacementIndex(placesFor(light)) : null;
       if (!light || placement === null) {
         this.set({
           ...(isNew ? countedTo(modelInsight.count + 1) : {}),
@@ -126,7 +161,9 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
         });
         return;
       }
-      this.set({ ...listWith(light, placement), ...countedTo(modelInsight.count + 1), ...staleAt });
+      const count = (isWhole ? modelList.length : modelInsight.count) + 1;
+      this.set({ ...listWith(light, placement), ...countedTo(count), ...staleAt });
+      cameTo(placement);
     },
   };
 };

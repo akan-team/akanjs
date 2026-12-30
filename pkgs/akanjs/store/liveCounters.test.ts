@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
-import { type DataList, Int, SLICE_META } from "akanjs/base";
+import { DataList, Int, SLICE_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
@@ -38,6 +38,7 @@ interface Row {
   name: string;
   done: boolean;
   createdAt: Date;
+  updatedAt?: Date;
 }
 let made = 0;
 const rowOf = (name: string, done = false): Row => {
@@ -113,8 +114,13 @@ const open = async (
       return new constant.full(row as never);
     },
     [`update${Model}`]: async (id: string, data: Row) => {
-      const row = Object.assign(server.rows.find((held) => held.id === id) as Row, data, { id });
+      const row = Object.assign(server.rows.find((held) => held.id === id) as Row, data, { id, updatedAt: new Date() });
       return new constant.full(row as never);
+    },
+    [`remove${Model}`]: async (id: string) => {
+      const row = server.rows.find((held) => held.id === id) as Row;
+      server.rows = server.rows.filter((held) => held !== row);
+      return new constant.full({ ...row, removedAt: new Date() } as never);
     },
     [`subscribe${Model}LiveInGroup`]: (...args: unknown[]) => {
       tell = args.at(-2) as typeof tell;
@@ -174,7 +180,7 @@ const open = async (
       [`${refName}InsightInGroup`]: new constant.insight(insight as never),
     } as never);
   const told = (event: LiveEventPayload) => tell(event);
-  return { act, add, check, counted, draw, drop, insightOf, listOf, names, server, state, tell: told };
+  return { act, add, check, counted, draw, drop, insightOf, instance, listOf, names, server, state, tell: told };
 };
 
 const held = (server: { hold: Promise<unknown> | null }) => {
@@ -185,6 +191,113 @@ const held = (server: { hold: Promise<unknown> | null }) => {
     resolve();
   };
 };
+
+describe("the count of a live list", () => {
+  test("follows a row of another page that leaves, without a read", async () => {
+    const { counted, drop, insightOf, names, state } = await open(shopping(), { refName: "parcel", limit: 3 });
+    expect(state().lastPageOfParcelInGroup).toBe(2);
+    drop("Bread");
+    expect(names()).toEqual(["Tea", "Milk", "Eggs"]);
+    expect(counted()[1]).toBe(3);
+    expect(state().lastPageOfParcelInGroup).toBe(1);
+    await pass(5_000);
+    expect(insightOf).not.toHaveBeenCalled();
+  });
+
+  test("falls once for one's own removal, whether its answer or its event comes first", async () => {
+    const { act, counted, server, state, tell } = await open(shopping(), { refName: "parcel", limit: 3 });
+    const [, , milk, tea] = server.rows;
+    await act.removeParcel(tea.id);
+    expect(counted()[1]).toBe(3);
+    expect(state().lastPageOfParcelInGroup).toBe(1);
+    tell({ op: "leave", id: tea.id });
+    expect(counted()[1]).toBe(3);
+    tell({ op: "leave", id: milk.id });
+    await act.removeParcel(milk.id);
+    expect(counted()[1]).toBe(2);
+  });
+
+  test("rises once for one's own new row on another page, whether its answer or its event comes first", async () => {
+    const { act, counted, names, server, tell } = await open(shopping(), { refName: "parcel", limit: 3 });
+    await act.setPageOfParcelInGroup(2);
+    await act.createParcel({ name: "Dates", done: false }, { sliceName: "parcelInGroup" });
+    expect(counted()[1]).toBe(5);
+    const dates = server.rows.at(-1) as Row;
+    tell({ op: "enter", id: dates.id, light: { ...dates } });
+    expect(counted()[1]).toBe(5);
+
+    const creating = act.createParcel({ name: "Figs", done: false }, { sliceName: "parcelInGroup" });
+    const figs = server.rows.at(-1) as Row;
+    tell({ op: "enter", id: figs.id, light: { ...figs } });
+    await creating;
+    expect(counted()[1]).toBe(6);
+    expect(names()).toEqual(["Bread"]);
+  });
+
+  test("agrees with the rows where a new row came between the read of the rows and that of the count", async () => {
+    const { counted, draw, names, server, tell } = await open(shopping(), { refName: "parcel" });
+    const enter = (row: Row) => tell({ op: "enter", id: row.id, light: { ...row } });
+    draw({ count: 5, doneCount: 0 });
+    enter(rowOf("Dates"));
+    expect(names()).toHaveLength(5);
+    expect(counted()[1]).toBe(5);
+    draw({ count: 4, doneCount: 0 });
+    enter(server.rows[3]);
+    expect(counted()[1]).toBe(5);
+  });
+
+  test("holds the name somebody gave a row after one's own change, though the answer comes last", async () => {
+    const { act, names, server, tell } = await open(shopping().slice(0, 1), { refName: "parcel" });
+    const [bread] = server.rows;
+    const naming = act.updateParcel(bread.id, { name: "Rye", done: false });
+    tell({ op: "update", id: bread.id, light: { ...bread, name: "Oats", updatedAt: new Date(Date.now() + 1) } });
+    await naming;
+    expect(names()).toEqual(["Oats"]);
+    await pass(2);
+    await act.updateParcel(bread.id, { name: "Barley", done: false });
+    expect(names()).toEqual(["Barley"]);
+  });
+});
+
+describe("the count of a live list after a read the events overlap", () => {
+  test("takes a row back that a write without hooks took out and a save brings in again", async () => {
+    const { act, add, counted, names, server } = await open(shopping(), { refName: "parcel" });
+    const dates = rowOf("Dates");
+    add(dates);
+    expect(names()[0]).toBe("Dates");
+    server.rows = server.rows.filter((row) => row !== dates);
+    await act.refreshParcelInGroup({ invalidate: true });
+    expect(counted()[1]).toBe(4);
+    add(dates);
+    expect(names()[0]).toBe("Dates");
+    expect(counted()[1]).toBe(5);
+  });
+
+  test("falls once where the app took the row out and counted it itself", async () => {
+    const { counted, instance, server, state, tell } = await open(shopping(), { refName: "parcel", limit: 3 });
+    const tea = server.rows[3];
+    server.rows = server.rows.filter((row) => row !== tea);
+    const { parcelListInGroup, parcelInsightInGroup } = state() as {
+      parcelListInGroup: DataList<Row>;
+      parcelInsightInGroup: { count: number };
+    };
+    instance.set({
+      parcelListInGroup: new DataList(parcelListInGroup).delete(tea.id).save(),
+      parcelInsightInGroup: { ...parcelInsightInGroup, count: parcelInsightInGroup.count - 1 },
+    } as never);
+    tell({ op: "leave", id: tea.id });
+    expect(counted()[1]).toBe(3);
+  });
+
+  test("shows the row as it was once a change made ahead of the server is taken back", async () => {
+    const { act, names, server } = await open(shopping().slice(0, 1), { refName: "parcel" });
+    const bread = { ...server.rows[0], updatedAt: new Date(Date.now() - 60_000) };
+    act.setParcel({ ...bread, name: "Rye", updatedAt: new Date() });
+    expect(names()).toEqual(["Rye"]);
+    act.setParcel(bread);
+    expect(names()).toEqual(["Bread"]);
+  });
+});
 
 describe("the counters of a live list", () => {
   test("lose no event that comes while their code loads, which the first read brings", async () => {

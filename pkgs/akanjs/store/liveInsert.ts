@@ -47,11 +47,12 @@ export const livePlacementIndex = ({
   });
   if (!orderable) return null;
   if (index !== -1) return index;
-  // Past the rows in hand: a full paged window is followed by the next page, a cumulative list by `hasMore` rows, a
-  // `limit: 0` list by the rows past the server's cap.
+  // Past the rows in hand: a full paged window is followed by the next page, one that rows left by those to refill it,
+  // a cumulative list by `hasMore` rows, a `limit: 0` list by the rows past the server's cap.
   if (cumulative) return hasMore ? null : list.length;
-  if (!limit) return list.length < count ? null : list.length;
-  return list.length < limit ? list.length : null;
+  const isShort = list.length < count;
+  if (!limit) return isShort ? null : list.length;
+  return list.length < limit && !(isShort && hasMore) ? list.length : null;
 };
 
 /** Whether the client knows the order the list is in: a sort `.live()` names, over fields the row carries. */
@@ -96,6 +97,16 @@ export const liveMoveOf = (props: LivePlacementProps, held: LiveSortableRow): Li
   const rest = list.filter((item) => item !== held);
   const index = livePlacementIndex({ ...props, list: rest, count: count - 1 }) ?? rest.length;
   return { index, isPastTail: index === rest.length && count > list.length };
+};
+
+/** Whether a listed row stands at `index` as a read would bring it; past the `sure` ones the server may hold others. */
+export const isLivePlaceSure = (props: LivePlacementProps, held: LiveSortableRow, index: number, sure: number) => {
+  const { list, row, count, page, sortKey, allowedSorts, sorts } = props;
+  if (page !== 1 || !allowedSorts.includes(sortKey)) return true;
+  const wasSure = list.indexOf(held) < sure;
+  const others = wasSure ? sure - 1 : sure;
+  if (index < others || (others === list.length - 1 && count <= list.length)) return true;
+  return wasSure && (compareRows(row, held, Object.entries(sorts?.[sortKey] ?? {})) ?? 1) <= 0;
 };
 
 /** Where a row of a later page lands once a change lifted it into the window; null for one that stays outside. */

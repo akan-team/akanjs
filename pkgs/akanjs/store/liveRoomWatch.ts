@@ -10,6 +10,17 @@ interface LiveRoom {
   vouched: boolean;
   /** The cursors of its last subscribe frame, joined; `null` until one is sent. */
   sent: string | null;
+  /** Rows of its very arguments were on screen. Dates made at each call never write the same arguments twice. */
+  hasMatched: boolean;
+}
+
+interface LoadedRows {
+  covering: object | null;
+  signature: string;
+  seed: object;
+  /** Whether the load brought the count too, or has none to bring. */
+  isCounted: boolean;
+  begunAt: number;
 }
 
 /**
@@ -19,7 +30,13 @@ interface LiveRoom {
 export class LiveRoomWatch {
   #room: LiveRoom | null = null;
   #cursors: string[] | undefined;
+  /** Those the count was read with, which rows read later without it do not bring up to date. */
+  #counted: string[] | undefined;
+  /** The query of the rows a load brought, which is on screen before the room moves to it. */
+  #loadedFor: string | null = null;
   #seed: unknown;
+  /** When the last read that was taken for covered began. */
+  #coveredAt = Number.NEGATIVE_INFINITY;
 
   get signature(): string | null {
     return this.#room?.signature ?? null;
@@ -30,7 +47,14 @@ export class LiveRoomWatch {
     return this.#room?.live ? this.#room : null;
   }
 
-  open(signature: string, subscribe: LiveRoom["subscribe"]) {
+  /** Whether rows of these arguments are what the room tells of. */
+  isOf(signature: string) {
+    if (!this.#room) return false;
+    this.#room.hasMatched ||= signature === this.#room.signature;
+    return !this.#room.hasMatched || signature === this.#room.signature;
+  }
+
+  open(signature: string, subscribe: LiveRoom["subscribe"], shown = signature) {
     const room: LiveRoom = {
       signature,
       subscribe,
@@ -38,6 +62,7 @@ export class LiveRoomWatch {
       live: false,
       vouched: false,
       sent: null,
+      hasMatched: shown === signature,
     };
     this.#room = room;
     room.dispose = subscribe({
@@ -47,6 +72,7 @@ export class LiveRoomWatch {
         return this.#cursors;
       },
       subscribed: (current) => this.#subscribed(room, current),
+      hasReadSince: (at) => this.#room === room && this.#coveredAt > at,
     });
   }
 
@@ -64,16 +90,24 @@ export class LiveRoomWatch {
   seeded(list: object) {
     if (list === this.#seed) return;
     this.#seed = list;
-    this.#cursors = LiveReads.of(list);
+    this.#counted = LiveReads.of(list);
+    this.#cursors = this.#counted;
+    this.#loadedFor = null;
   }
 
-  /** Rows a load put on screen, `covering` being what it was as the load began. */
-  loaded(rows: unknown[], { covering, signature, seed }: { covering: object | null; signature: string; seed: object }) {
+  /** What a load put on screen, `covering` being what it was as the load began; whether the room tells what follows it. */
+  loaded(answers: unknown[], { covering, signature, seed, isCounted, begunAt }: LoadedRows) {
     this.#seed = seed;
+    this.#loadedFor = signature;
+    this.isOf(signature);
     const room = this.#room?.signature === signature ? this.#room : null;
     const covered = !!room && (room === covering || room.vouched);
-    this.#cursors = covered ? undefined : LiveReads.of(...rows);
+    if (covered) this.#coveredAt = begunAt;
+    const read = covered ? undefined : LiveReads.of(...answers);
+    if (isCounted) this.#counted = read;
+    this.#cursors = !covered && !isCounted && this.#counted ? [...this.#counted, ...(read ?? [])] : read;
     if (room?.live) this.verify();
+    return covered;
   }
 
   verify() {
@@ -87,17 +121,19 @@ export class LiveRoomWatch {
     if (this.#room !== room) return;
     room.live = true;
     room.vouched = current === true;
+    if (this.#loadedFor !== null && !this.isOf(this.#loadedFor)) return;
     if (current === undefined && this.#cursors && room.sent !== LiveRoomWatch.#joined(this.#cursors)) {
       this.#reopen(room);
       return;
     }
     this.#cursors = undefined;
+    this.#counted = undefined;
   }
 
   //? A second subscribe over the first would leave a room behind on the server when the query is built from the clock.
-  #reopen({ signature, subscribe, dispose }: LiveRoom) {
+  #reopen({ signature, subscribe, dispose, hasMatched }: LiveRoom) {
     dispose();
-    this.open(signature, subscribe);
+    this.open(signature, subscribe, hasMatched ? signature : "");
   }
 
   static #joined(cursors: string[] | undefined) {

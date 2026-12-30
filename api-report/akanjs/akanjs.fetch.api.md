@@ -437,6 +437,7 @@ export declare class WsClient {
     connected: boolean;
     constructor(url: string, ErrorCls?: ErrorConstructor | undefined);
     configure(options: WsClientOptions): this;
+    askSince(at: number): void;
     get state(): WsClientState;
     setJwt(jwt: null | string): void;
     /** @internal */
@@ -1203,6 +1204,7 @@ type LastProxyFetchValue<Signals extends readonly FetchSignalInput[], Key extend
 interface LiveRoomReads {
     cursors(): string[] | undefined;
     subscribed(current?: boolean): void;
+    hasReadSince?(at: number): boolean;
 }
 
 type MergeDirectFetchTypes<Signals extends readonly FetchSignalInput[], Acc = Record<never, never>> = Signals extends readonly [

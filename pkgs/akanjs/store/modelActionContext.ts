@@ -1,4 +1,4 @@
-import { capitalize, type FetchPolicy, modelNames, sliceNames } from "akanjs/common";
+import { capitalize, type FetchPolicy, modelNames } from "akanjs/common";
 import { type BaseObject, ConstantRegistry } from "akanjs/constant";
 import { type FetchProxy, restoreRemoteError } from "akanjs/fetch";
 import type { SerializedSlice } from "akanjs/signal";
@@ -25,8 +25,7 @@ export const modelActionContextOf = (
     const keys = sliceKeysOf(refName, suffix);
     return { sliceName: keys.slice, keys, slice: serializedSlice };
   });
-  const { modelInsight, modelList, modelListLoading } = sliceNames(refName).state;
-  const names = { ...modelNames(refName), Model: className, modelInsight, modelList, modelListLoading };
+  const names = { ...modelNames(refName), Model: className };
   // A save while a file is still uploading would store the form without it.
   const isUploadingIn = (state: { [key: string]: unknown }) =>
     Object.keys(modelStateAt(state, names, "modelFormUploading")).length > 0;
@@ -71,7 +70,7 @@ export const modelActionContextOf = (
     servedFetch,
     ...makeModelWriteGuard(names),
     ...makeFormDrafts(refName, names),
-    ...makeModelListPatches({ cnst, names, slices }),
+    ...makeModelListPatches({ cnst, slices }),
   };
 };
 

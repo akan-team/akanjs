@@ -1,4 +1,4 @@
-import { DataList, type Dayjs, type GetStateObject } from "akanjs/base";
+import type { Dayjs, GetStateObject } from "akanjs/base";
 import type { DynamicRecord } from "akanjs/common";
 import type { BaseObject } from "akanjs/constant";
 import type { CreateOption } from "./actionOption";
@@ -13,7 +13,8 @@ type Full = BaseObject;
 export const formSaveActionsOf = (ctx: ModelActionContext) => {
   const { modelRef, names, isUploadingIn, defaultModelOf, purified, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, openModelPatchOf } = ctx;
-  const { clearDraft, savingDraft, namingChanges, createdListPatchOf, applyLiveCreate, updatedListPatchOf } = ctx;
+  const { clearDraft, savingDraft, namingChanges } = ctx;
+  const { createdListPatchOf, applyLiveCreate, answeredListPatchOf } = ctx;
   return {
     [names.createModelInForm]: async function (
       this: SetGet,
@@ -80,7 +81,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
             ...(isOvertaken(this, openSeq) ? {} : { [names.modelModal]: modal ?? null }),
             ...staleAtOfSlices(),
             ...(typeof path === "string" && path ? { [path]: updatedModel } : {}),
-            ...updatedListPatchOf(latest, updatedModel),
+            ...answeredListPatchOf(latest, updatedModel),
           });
         },
       });
@@ -115,9 +116,10 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
 };
 
 export const modelWriteActionsOf = (ctx: ModelActionContext) => {
-  const { cnst, slices, names, inputToSend, staleAtOfSlices, servedFetch } = ctx;
+  const { names, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, withFlag, openModelPatchOf } = ctx;
-  const { createdListPatchOf, applyLiveCreate, updatedListPatchOf } = ctx;
+  const { createdListPatchOf, applyLiveCreate } = ctx;
+  const { answeredListPatchOf, removedListPatchOf, applyLiveRemove } = ctx;
   return {
     [names.createModel]: async function (
       this: SetGet,
@@ -167,7 +169,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
             ...(isOvertaken(this, openSeq) ? {} : { [names.modelModal]: modal ?? null }),
             ...staleAtOfSlices(),
             ...(typeof path === "string" && path ? { [path]: updatedModel } : {}),
-            ...updatedListPatchOf(latest, updatedModel),
+            ...answeredListPatchOf(latest, updatedModel),
           });
         },
       });
@@ -186,7 +188,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
         land: (model) => {
           const currentState = this.get();
           if (!model.removedAt) {
-            const listPatch = updatedListPatchOf(currentState, model);
+            const listPatch = answeredListPatchOf(currentState, model);
             this.set({
               ...listPatch,
               ...(modal !== undefined && Object.keys(listPatch).length ? { [names.modelModal]: modal } : {}),
@@ -194,23 +196,13 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
             });
             return;
           }
-          const removedPatch: { [key: string]: unknown } = {};
-          for (const { keys } of slices) {
-            const namesOfSlice = keys.state;
-            const modelList = modelStateAt(currentState, namesOfSlice, "modelList");
-            const modelSelection = modelStateAt(currentState, namesOfSlice, "modelSelection");
-            const modelInsight = modelStateAt(currentState, namesOfSlice, "modelInsight");
-            if (currentState[namesOfSlice.modelListLoading] || !modelList.has(model.id)) continue;
-            removedPatch[namesOfSlice.modelList] = new DataList(modelList).delete(id);
-            removedPatch[namesOfSlice.modelInsight] = new cnst.insight().set({
-              ...modelInsight,
-              count: modelInsight.count - 1,
-            });
-            if (modelSelection.has(model.id))
-              removedPatch[namesOfSlice.modelSelection] = new DataList(modelSelection).delete(id);
-            if (modal !== undefined) removedPatch[names.modelModal] = modal;
-          }
-          this.set({ ...removedPatch, ...staleAtOfSlices() });
+          const { patch, holding } = removedListPatchOf(currentState, id);
+          this.set({
+            ...patch,
+            ...(modal !== undefined && holding.length ? { [names.modelModal]: modal } : {}),
+            ...staleAtOfSlices(),
+          });
+          applyLiveRemove.call(this, holding, id);
         },
       });
     },
@@ -232,7 +224,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag),
             ...staleAtOfSlices(),
-            ...updatedListPatchOf(latest, updatedModel),
+            ...answeredListPatchOf(latest, updatedModel),
           });
         },
       });

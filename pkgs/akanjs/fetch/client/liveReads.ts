@@ -5,6 +5,8 @@ export interface LiveRoomReads {
   cursors(): string[] | undefined;
   /** `current` is what the server answered, absent from one that knows no cursors. */
   subscribed(current?: boolean): void;
+  /** Whether rows were read since the socket was last heard of, which a replay of what it missed would tell twice. */
+  hasReadSince?(at: number): boolean;
 }
 
 export interface LiveSubscribePolicy extends FetchPolicy {

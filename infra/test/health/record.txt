@@ -851,12 +851,12 @@ pkgs/akanjs/store/agentic/StToolBuilder.ts
 pkgs/akanjs/store/agentic/formFields.ts
   casts 5
 pkgs/akanjs/store/applyLiveAction.ts
-  casts 5
+  casts 4
 pkgs/akanjs/store/formFieldSetters.ts
   casts 4
 pkgs/akanjs/store/modelActionContext.ts
 pkgs/akanjs/store/modelListPatch.ts
-  casts 3
+  casts 2
 pkgs/akanjs/store/modelOpenActions.ts
   casts 3
 pkgs/akanjs/store/modelWriteActions.ts

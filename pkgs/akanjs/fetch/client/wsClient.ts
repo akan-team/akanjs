@@ -118,6 +118,14 @@ interface SubscribeRefusal {
 
 type WsRequestPayload = unknown | unknown[];
 
+//? On a dead peer the `close` event waits for a Close frame that never comes, 30 s in Bun and a minute in Chrome.
+const abandon = (ws: WebSocket) => {
+  if ("terminate" in ws) (ws as unknown as Bun.WebSocket).terminate();
+  else ws.close();
+  ws.onclose?.(new CloseEvent("close", { code: 1006 }));
+  ws.onmessage = null;
+};
+
 export class WsClient {
   /** What a room is called to a person or a hook. Two rooms can share it, so nothing is looked up by it. */
   static makeRoomId(key: string, args: unknown[]) {
@@ -132,7 +140,7 @@ export class WsClient {
   #ws: WebSocket | null = null;
   #opening = false;
   readonly #reconnect = new WsReconnect(this.logger, () => this.#connect());
-  readonly #heartbeat = new WsHeartbeat(this.logger, (ws) => this.#abandon(ws));
+  readonly #heartbeat = new WsHeartbeat(this.logger, abandon);
   readonly #rooms = new WsRooms<SubscribeOption>();
   #listenerMap = new Map<string, Set<Listener>>();
   #destroyed = false;
@@ -162,6 +170,10 @@ export class WsClient {
   configure(options: WsClientOptions) {
     this.#options = { ...this.#options, ...options };
     return this;
+  }
+
+  askSince(at: number) {
+    this.#heartbeat.ask(at);
   }
 
   get state(): WsClientState {
@@ -262,6 +274,7 @@ export class WsClient {
       this.connected = true;
       this.logger.debug(`WebSocket connected`);
       this.#setState("open");
+      const { heardAt } = this.#heartbeat;
       this.#heartbeat.start(ws);
       // Before the resubscribes: the server applies it synchronously, so every room below is authorized with it.
       if (this.#jwt) this.#sendAuth();
@@ -270,7 +283,8 @@ export class WsClient {
       this.#rooms.all().forEach((option) => {
         const { roomId, epoch, seq } = option.cursor;
         const isCounted = reconnected && epoch !== null && seq !== null && roomId === option.joinedAs;
-        option.since = isCounted ? { epoch, seq } : undefined;
+        const isReadSince = [...option.reads].some((reads) => reads.hasReadSince?.(heardAt));
+        option.since = isCounted && !isReadSince ? { epoch, seq } : undefined;
         this.#sendSubscribe(option, true, { since: option.since, rejoin: option.joined });
         //? Counted afresh: a replay starts right after `since`, and a restarted server numbers from 1 again.
         option.cursor = { roomId: null, epoch: null, seq: null };
@@ -440,14 +454,6 @@ export class WsClient {
       if (this.#destroyed || this.#ws || this.#reconnect.pending) return;
       this.#connect();
     });
-  }
-
-  //? On a dead peer the `close` event waits for a Close frame that never comes, 30 s in Bun and a minute in Chrome.
-  #abandon(ws: WebSocket) {
-    if ("terminate" in ws) (ws as unknown as Bun.WebSocket).terminate();
-    else ws.close();
-    ws.onclose?.(new CloseEvent("close", { code: 1006 }));
-    ws.onmessage = null;
   }
 
   //? Bun takes headers and TLS on a WebSocket; a browser's constructor takes neither.

@@ -6,10 +6,12 @@ import type { FetchInitForm } from "akanjs/fetch";
 import { LiveReads } from "../fetch/client/liveReads";
 import { ReadRound } from "../fetch/client/readRound";
 import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
+import { lastPageOf } from "./lastPageOf";
 import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
 import { noteGiven } from "./newFormOf";
 import { SliceRequest, type SliceWindow } from "./SliceRequest";
+import { type ShownRows, ToldRows } from "./ToldRows";
 import type { SetGet } from "./types";
 
 type Input = BaseObject;
@@ -33,17 +35,39 @@ interface WindowRead {
 const isSameWindow = (a: SliceWindow, b: SliceWindow) => isQueryEqual({ ...a, insight: b.insight }, b);
 const servedOf = (limit: number) => resolvePageLimit(limit, MAX_PAGE_SIZE);
 
+/** Reads which rows are on screen, and of which arguments. */
+const shownListOf = ({ state: names }: SliceEntry["keys"], roomArgsOf: (queryArgs: unknown[]) => unknown[]) => {
+  const queryArgsIn = (self: SetGet) => (self.get() as { [key: string]: any })[names.queryArgsOfModel] as object[];
+  let signed: { queryArgs: object[]; signature: string } | null = null;
+  /** The live room the rows on screen are of; written once for each arguments, as every event asks. */
+  const signatureIn = (self: SetGet) => {
+    const queryArgs = queryArgsIn(self);
+    if (signed?.queryArgs !== queryArgs) signed = { queryArgs, signature: JSON.stringify(roomArgsOf(queryArgs)) };
+    return signed.signature;
+  };
+  const shownIn = (self: SetGet): ShownRows => {
+    const state = self.get() as { [key: string]: any };
+    const { modelInitList, queryArgsOfModel, pageOfModel, limitOfModel, sortOfModel } = names;
+    return {
+      window: [modelInitList, queryArgsOfModel, pageOfModel, limitOfModel, sortOfModel].map((name) => state[name]),
+      rows: (state[names.modelList] as DataList<Light>).values,
+      count: (state[names.modelInsight] as Insight).count,
+    };
+  };
+  return { queryArgsIn, signatureIn, shownIn };
+};
+
 export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: SliceEntry) => {
   const { fetch } = ctx;
   // One ticket per slice: every action below writes the same list.
   const requests = new SliceRequest(() => fetch.instance?.http);
   // One room per slice, not per component: a second room would apply every event to the one list twice.
   const room = new LiveRoomWatch();
+  const told = new ToldRows();
   const roomArgsOf = (queryArgs: unknown[]) => expandQueryArgs(normalizeQueryArgs(queryArgs, slice.args), slice.args);
   const namesOfSlice = { ...keys.state, ...keys.action };
-  // `limit: 0` lists every row on one page.
   const lastPageFrom = (count: number, limit: number) => ({
-    [namesOfSlice.lastPageOfModel]: limit > 0 ? Math.max(Math.floor((count - 1) / limit) + 1, 1) : 1,
+    [namesOfSlice.lastPageOfModel]: lastPageOf(count, limit),
   });
   const fetchList = (queryArgs: unknown[], skip: number, limit: number, sort: Sort, options?: object) =>
     (fetch[keys.endpoint.list] as (...args: any[]) => Promise<Light[]>)(
@@ -61,8 +85,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const insightOf = (modelObjInsight: (Insight & BaseInsight) | null, modelDataList: Light[]) =>
     modelObjInsight ??
     (new ctx.cnst.insight().set({ count: modelDataList.length }) as unknown as Insight & BaseInsight);
-  const queryArgsIn = (self: SetGet) =>
-    (self.get() as { [key: string]: any })[namesOfSlice.queryArgsOfModel] as object[];
+  const { queryArgsIn, signatureIn, shownIn } = shownListOf(keys, roomArgsOf);
   // What the store shows, and what was last asked for: an action moves on from the second, as if it had landed.
   const windowsOf = (self: SetGet) => {
     const state = self.get() as { [key: string]: any };
@@ -97,13 +120,17 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   ) => {
     if (options?.signal?.aborted) return requests.endSpent(options.signal);
     self.set({ [namesOfSlice.modelListLoading]: true, [namesOfSlice.isRefreshingOfModel]: isRefresh });
-    const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal, next, queryArgsIn(self));
+    const asked = { window: next, over: queryArgsIn(self), counts: countsRows };
+    const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal, asked);
     try {
       for (let round = 0; round < 2; round += 1) {
         // Taken before the request: a write stamped while it runs may be missing from the rows it returns.
         const requestedAt = new Date();
+        // Rows read for another page or sort bring their count too where an event still waits for one.
+        const counts = countsRows || (next.insight && requests.isCountOwed);
+        const isCounted = counts || !next.insight;
         const read = requests.rows.begin();
-        const counting = countsRows && next.insight ? requests.counters.begin() : null;
+        const counting = counts && next.insight ? requests.counters.begin() : null;
         const { covering } = room;
         const queryArgs = queryArgsIn(self);
         const loaded = await Promise.all([
@@ -114,7 +141,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         if (!requests.isCurrent(ticket) || queryArgsIn(self) !== queryArgs) return;
         const [rows, counted] = loaded;
         const modelList = new DataList(rows);
-        const modelInsight: Insight = countsRows
+        const modelInsight: Insight = counts
           ? insightOf(counted, rows)
           : (self.get() as { [key: string]: any })[namesOfSlice.modelInsight];
         self.set({
@@ -135,9 +162,15 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         const state = self.get() as { [key: string]: any };
         if (slice.live) {
           requests.rows.landed(read);
+          requests.isCountBehind = !isCounted;
           if (counting) requests.counters.landed(counting);
-          const signature = JSON.stringify(roomArgsOf(queryArgsIn(self)));
-          room.loaded(loaded, { covering, signature, seed: state[namesOfSlice.modelInitList] as object });
+          if (isCounted) told.counted(read);
+          told.loaded(shownIn(self));
+          const seed = state[namesOfSlice.modelInitList] as object;
+          const begunAt = requestedAt.getTime();
+          const isCovered = room.loaded(loaded, { covering, signature: signatureIn(self), seed, isCounted, begunAt });
+          //? A socket that was silent is told of what these rows hold already, so a cut one reads again unless it answers.
+          if (isCovered) fetch.instance?.ws?.askSince(begunAt);
         }
         const staleAt = state[namesOfSlice.modelStaleAt] as Date;
         if (staleAt.getTime() <= requestedAt.getTime()) return;
@@ -159,12 +192,15 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     slice,
     requests,
     room,
+    told,
     roomArgsOf,
     namesOfSlice,
     lastPageFrom,
     fetchList,
     fetchInsight,
     queryArgsIn,
+    signatureIn,
+    shownIn,
     windowsOf,
     loadWindow,
   };
@@ -173,7 +209,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
 export type SliceListContext = ReturnType<typeof sliceListContextOf>;
 
 const moveSlice = async <Key extends keyof SliceWindow>(
-  { windowsOf, loadWindow }: SliceListContext,
+  { windowsOf, loadWindow, requests }: SliceListContext,
   self: SetGet,
   key: Key,
   value: SliceWindow[Key],
@@ -185,7 +221,9 @@ const moveSlice = async <Key extends keyof SliceWindow>(
   if (isKept && isQueryEqual(shown[key], value)) return;
   const next = isKept ? asked : { ...asked, page, [key]: value };
   const isOtherQuery = !isQueryEqual([next.queryArgs, next.insight], [shown.queryArgs, shown.insight]);
-  await loadWindow(self, next, options, { clearsSelection: isOtherQuery, countsRows: isOtherQuery });
+  // A load in flight that was to count the rows is cut off by this one.
+  const countsRows = isOtherQuery || !!requests.asked?.counts;
+  await loadWindow(self, next, options, { clearsSelection: isOtherQuery, countsRows });
 };
 
 const freshLoad = Symbol("freshLoad");
@@ -255,7 +293,7 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
 };
 
 export const slicePageActionsOf = (list: SliceListContext) => {
-  const { requests, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
+  const { requests, told, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
   return {
     [namesOfSlice.selectModel]: function (
       this: SetGet,
@@ -285,23 +323,43 @@ export const slicePageActionsOf = (list: SliceListContext) => {
       if (state[namesOfSlice.modelListLoading] || !state[namesOfSlice.hasMoreOfModel]) return;
       const { queryArgs, page, sort } = shown;
       const limit = shown.limit || 20;
-      const skip = (page - 1) * limit + (state[namesOfSlice.modelList] as DataList<Light>).length;
+      // Rows not loaded yet may belong before those that fell to the end: they begin after the sure ones, and are as many more.
+      const standingIn = (slices: { [key: string]: any }) => {
+        const { values } = slices[namesOfSlice.modelList] as DataList<Light>;
+        const held = new DataList(told.sureOf(values));
+        return { held, take: Math.max(limit, servedOf(limit + values.length - held.length)) };
+      };
+      let shownNow = standingIn(state);
       if (options?.signal?.aborted) return requests.endSpent(options.signal);
-      const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal);
-      const modelDataList = await fetchList(queryArgs, skip, limit, sort, { ...options, signal })
-        .catch((error: unknown) => {
-          if (endsQuietly()) return null;
-          throw error;
+      for (let round = 0; round < 2; round += 1) {
+        const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal);
+        const { held, take } = shownNow;
+        const modelDataList = await fetchList(queryArgs, (page - 1) * limit + held.length, take, sort, {
+          ...options,
+          signal,
         })
-        .finally(dispose);
-      if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgs) return;
-      // Re-read: a live event may have placed a row meanwhile, and `DataList` collapses the shifted duplicate.
-      const currentModelList = (this.get() as { [key: string]: any })[namesOfSlice.modelList] as DataList<Light>;
-      this.set({
-        [namesOfSlice.modelList]: new DataList([...currentModelList.values, ...modelDataList]),
-        [namesOfSlice.isCumulativeOfModel]: true,
-        [namesOfSlice.hasMoreOfModel]: modelDataList.length >= servedOf(limit),
-      });
+          .catch((error: unknown) => {
+            if (endsQuietly()) return null;
+            throw error;
+          })
+          .finally(dispose);
+        if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgs) return;
+        // Re-read: a live event may have placed a row meanwhile, and `DataList` collapses the shifted duplicate.
+        shownNow = standingIn(this.get() as { [key: string]: any });
+        const current = shownNow.held;
+        // An event overtook the answer: a row that left drew the next one up past where it began, or one of its own changed.
+        const hasLeft = held.values.some(({ id }) => !current.has(id));
+        const isOld = modelDataList.some(({ id }) => requests.passed.has(id) && !current.has(id));
+        if ((hasLeft || isOld) && !round) continue;
+        this.set({
+          [namesOfSlice.modelList]: new DataList([...current.values, ...modelDataList]),
+          [namesOfSlice.isCumulativeOfModel]: true,
+          [namesOfSlice.hasMoreOfModel]: modelDataList.length >= servedOf(take),
+        });
+        requests.isCountBehind = true;
+        told.loaded(list.shownIn(this));
+        return;
+      }
     },
     [namesOfSlice.setLimitOfModel]: async function (this: SetGet, limit: number, options?: FetchPolicy) {
       const { asked } = windowsOf(this);
