@@ -225,6 +225,16 @@ describe("a tab whose session the server renews with the page it answers", () =>
     expect(tab.handshakes()).toEqual([]);
   });
 
+  test("leaves alone a socket that dropped and came back with a newer session than the tab began with", async () => {
+    using tab = new FollowingTab(tokenOf("ann", 60));
+    tab.page.jwt = tokenOf("ann");
+    tab.shakeHands();
+    await pass(61_000);
+    tab.handshakes();
+    await tab.open(tokenOf("ann"));
+    expect(tab.handshakes()).toEqual([]);
+  });
+
   test("hears of no answer once it stops following", async () => {
     using tab = new FollowingTab(tokenOf("ann", -300));
     tab.unfollow();

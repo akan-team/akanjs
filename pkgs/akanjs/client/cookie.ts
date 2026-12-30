@@ -373,6 +373,11 @@ export interface FollowingSocket extends GrowingPause {
   later?: ReturnType<typeof setTimeout>;
 }
 
+export const isSocketUp = () => {
+  const state = isClientRuntimeRegistered() ? fetch.ws?.state : undefined;
+  return state === "open" || state === "connecting";
+};
+
 /** Whether a token has ended by the device's clock; true of none at all. */
 export const hasEnded = (jwt: string | undefined) => {
   const endsAt = jwt ? websocketCredentialContract.expiresAtOf(jwt) : 0;
@@ -403,7 +408,10 @@ export const followTabAccount = (onMoved: () => void): (() => void) => {
   };
   //? The server may renew the session as it renders a page, by a Set-Cookie that no script is told of.
   const hearAnswer = () => {
-    if (!hasEnded(getSessionClaims()) && hasEnded(sentAuthToken() ?? socket.claims)) adopt();
+    const sent = sentAuthToken();
+    //? A tab that sends no token and has no socket acts by the cookies alone, so nothing of its own can have ended.
+    if (!sent && !isSocketUp()) return;
+    if (hasEnded(sent ?? socket.claims) && !hasEnded(getSessionClaims())) adopt();
   };
   globalThis.__AKAN_PAGE_ANSWERED__ = hearAnswer;
   window.addEventListener("storage", hear);

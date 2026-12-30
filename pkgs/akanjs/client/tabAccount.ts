@@ -9,6 +9,7 @@ import {
   hasEnded,
   heldToken,
   isCsrClient,
+  isSocketUp,
   readCookieSession,
   reopenSocket,
   sentAuthToken,
@@ -55,8 +56,7 @@ export const adoptTabAccount = async (
     const hasDroppedToken = wasSentToken && !sentAuthToken() && ws?.state === "open";
     const isOutrun = hasEnded(socket.claims) && !hasEnded(claims);
     const isOutdated = socket.claims !== claims && (isOutrun || ws?.awaitsRooms);
-    const isUp = ws?.state === "open" || ws?.state === "connecting";
-    if (claims && isUp && (hasDroppedToken || isOutdated)) {
+    if (claims && isSocketUp() && (hasDroppedToken || isOutdated)) {
       Object.assign(socket, grown(socket));
       reopenSocket();
     }
