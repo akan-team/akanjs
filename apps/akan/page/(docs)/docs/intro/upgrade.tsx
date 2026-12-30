@@ -1470,8 +1470,8 @@ export default page()
       },
       {
         name: l.trans({
-          en: "`q.eq` on a list field in an index's `where`",
-          ko: "인덱스 `where`에서 목록 필드에 쓴 `q.eq`",
+          en: "q.eq on a list field in an index's where",
+          ko: "인덱스 where에서 목록 필드에 쓴 q.eq",
         }),
         desc: l.trans({
           en: "Such an index holds no row, and hid rows from a filter. It is left aside now, so remove it.",
