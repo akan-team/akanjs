@@ -1822,6 +1822,34 @@ describe("router navigation guards", () => {
         expect(calls.map((call) => (call as unknown[])[1])).toEqual(["/en/admin/other?tab=1", "/en/admin/second"]);
       });
 
+      test("leads there though the button that answers it takes the editor off the page's address as well", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        const { router, session, answers, holdMoves } = await decidingRouter("/en/admin/doc/1?edit=1");
+        const stop = holdMoves();
+        VisitorMove.make(() => router.push("/orders"));
+        VisitorMove.make(() => {
+          stop();
+          router.replace("/doc/1", { shallow: true });
+          answers[0]?.(true);
+        });
+        await session.settle();
+        expect(session.at()).toBe("/en/admin/orders");
+      });
+
+      test("holds up no move of the same page opened again, though it never answers", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        const { router, session, holdMoves } = await decidingRouter();
+        const stop = holdMoves();
+        VisitorMove.make(() => router.push("/orders"));
+        stop();
+        for (const href of ["/list", "/doc/1"]) VisitorMove.make(() => router.push(href));
+        await session.settle();
+        router.addNavigationGuard(() => true);
+        VisitorMove.make(() => router.push("/other"));
+        await session.settle();
+        expect(session.at()).toBe("/en/admin/other");
+      });
+
       test("is still waited for on a page the app moved on to where it is not taken away", async () => {
         const { router, session, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
         holdMoves();
