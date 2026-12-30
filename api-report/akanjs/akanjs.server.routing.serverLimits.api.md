@@ -27,6 +27,7 @@ export declare class ServerLimits {
     bodyLimitOf(req: Request): null | number;
     refuseDeclared(req: Request): Response | null;
     static limitBody(body: ReadableStream<Uint8Array>, limit: number, onExceeded?: () => void): ReadableStream<Uint8Array>;
+    static readText(req: Request, maxBytes: number): Promise<null | string>;
     static payloadTooLarge(): Response;
     static isPayloadTooLarge(error: unknown): boolean;
 }

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { enclosedCallContract } from "../common/enclosedCall";
 import { liveReadHeader } from "../common/websocketContract";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 
@@ -103,11 +104,31 @@ describe("CrossSiteGuard", () => {
     const req = new Request("http://akan-child/api/me", { headers: { origin: "https://app.localhost" } });
     const exposed = (headers: Record<string, string>) =>
       CrossSiteGuard.withCors(req, new Response("{}", { headers })).headers.get("access-control-expose-headers");
-    expect(exposed({ [liveReadHeader]: "cursor" })).toBe(liveReadHeader);
+    expect(exposed({ [liveReadHeader]: "cursor" })).toBe(`${enclosedCallContract.header}, ${liveReadHeader}`);
     expect(exposed({ [liveReadHeader]: "cursor", "access-control-expose-headers": "etag" })).toBe(
-      `etag, ${liveReadHeader}`,
+      `etag, ${enclosedCallContract.header}, ${liveReadHeader}`,
     );
-    expect(exposed({})).toBeNull();
+    expect(exposed({})).toBe(enclosedCallContract.header);
+  });
+
+  test("says that it takes enclosed calls, and that a page may begin once no older server runs beside it", () => {
+    const uptime = spyOn(process, "uptime");
+    const wordFor = (origin: string, answer: Record<string, string> = {}) => {
+      const req = new Request("http://akan-child/api/me", { headers: { origin } });
+      return CrossSiteGuard.withCors(req, new Response("{}", { headers: answer })).headers.get(
+        enclosedCallContract.header,
+      );
+    };
+    try {
+      uptime.mockReturnValue(30);
+      expect(wordFor("app://localhost")).toBe("soon");
+      uptime.mockReturnValue(601);
+      expect(wordFor("app://localhost")).toBe("taken");
+      expect(wordFor("app://localhost", { [enclosedCallContract.header]: "apart" })).toBe("apart");
+      expect(wordFor("https://evil.example")).toBeNull();
+    } finally {
+      uptime.mockRestore();
+    }
   });
 
   test("leaves an answer for another origin unlabelled", () => {

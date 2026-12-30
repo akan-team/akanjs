@@ -1,4 +1,5 @@
 import { hostFromRequest, isJsonContentType, Logger } from "akanjs/common";
+import { enclosedCallContract } from "../common/enclosedCall";
 import { liveReadHeader } from "../common/websocketContract";
 import { Exception } from "./exception";
 import { HttpPeer } from "./httpPeer";
@@ -18,6 +19,7 @@ export class CrossSiteGuard {
   /** The native shell serves the page from `app://localhost` on iOS, macOS and Linux, `https://app.localhost` on
    * Android and Windows; both WebViews send exactly that as `Origin`. */
   static readonly nativeOrigins = ["app://localhost", "https://app.localhost"] as const;
+  static readonly #rolloutSeconds = 600;
   static #enabled = true;
   static #allowedOrigins: string[] = [];
   static #allowed = new Set<string>(CrossSiteGuard.nativeOrigins);
@@ -80,7 +82,7 @@ export class CrossSiteGuard {
     return origin !== null && CrossSiteGuard.#allowed.has(origin) ? origin : null;
   }
 
-  // A native shell's page is cross-origin to the API, and its bearer header and JSON bodies always preflight.
+  // A native shell's page is cross-origin to the API, and its bearer header and JSON bodies preflight unless enclosed.
   static preflight(req: Request, methods: string[]): Response {
     const origin = CrossSiteGuard.corsOrigin(req);
     if (!origin) return new Response(null, { status: 403 });
@@ -92,7 +94,7 @@ export class CrossSiteGuard {
         // Echoed, not fixed: the origin is the decision, and a fixed list only breaks a caller sending one more header.
         "access-control-allow-headers":
           req.headers.get("access-control-request-headers") ?? "authorization, content-type",
-        // The preflight cache is per URL, so an app pays one for every record it opens; Chromium keeps an answer at
+        // The preflight cache is per URL, so a call that is not enclosed pays one for each; Chromium keeps an answer at
         // most two hours and WebKit ten minutes, whatever larger number is sent.
         "access-control-max-age": "7200",
         vary: "origin",
@@ -106,8 +108,16 @@ export class CrossSiteGuard {
     if (!origin) return res;
     res.headers.set("access-control-allow-origin", origin);
     res.headers.append("vary", "origin");
-    if (res.headers.has(liveReadHeader)) res.headers.append("access-control-expose-headers", liveReadHeader);
+    if (!res.headers.has(enclosedCallContract.header))
+      res.headers.set(enclosedCallContract.header, CrossSiteGuard.#enclosedWord());
+    for (const name of [enclosedCallContract.header, liveReadHeader])
+      if (res.headers.has(name)) res.headers.append("access-control-expose-headers", name);
     return res;
+  }
+
+  static #enclosedWord() {
+    const { soon, taken } = enclosedCallContract.words;
+    return process.uptime() < CrossSiteGuard.#rolloutSeconds ? soon : taken;
   }
 
   // Host, not full origin: a TLS-terminating edge loses the scheme, and matching our own host over plaintext
