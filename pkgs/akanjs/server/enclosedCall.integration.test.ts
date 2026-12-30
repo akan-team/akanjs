@@ -323,5 +323,21 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
       await expect(later.get("/fails", { headers })).rejects.toMatchObject({ statusCode: 404 });
       expect(page.take().filter((line) => !line.startsWith("enclosed"))).toEqual([]);
     });
+
+    test.each([
+      ["by itself", false],
+      ["enclosed", true],
+    ])("follows a write's redirect in its caller's name, %s", async (_, isEnclosed) => {
+      using page = new OtherOriginPage(shell, { server: origin });
+      const http = new HttpClient(`${origin}/api`);
+      const headers = { Authorization: "Bearer ann" };
+      for (let id = 0; isEnclosed && id < 2; id += 1) await http.get(`/caller/${id}`, { headers });
+      page.take();
+      const shown = await http.post("/sayThenShow", {}, { headers }).catch((error: unknown) => error);
+      const moved = await http.post("/sayMoved", { text: "on" }, { headers }).catch((error: unknown) => error);
+      expect(page.take()[0]).toBe(isEnclosed ? "enclosed POST /api/sayThenShow" : "OPTIONS /api/sayThenShow");
+      expect(shown).toMatchObject({ account: "ann" });
+      expect(moved).toMatchObject({ roomId: "7", text: "on" });
+    });
   });
 });

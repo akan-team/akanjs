@@ -116,6 +116,10 @@ class EnclosedEndpoint extends endpoint(enclosedService, ({ query, mutation }) =
   movedWrite: mutation(Any, { guards: [Public] }).exec(
     () => new Response(null, { status: 307, headers: { location: "https://elsewhere.example/" } }),
   ),
+  sayThenShow: mutation(Any, { guards: [SignedIn], middlewares }).exec(() => Response.redirect("/api/mine", 303)),
+  sayMoved: mutation(Any, { guards: [SignedIn], middlewares })
+    .body("text", String)
+    .exec(() => new Response(null, { status: 307, headers: { location: "/api/say/7" } })),
   room: query(String, { guards: [Public], path: "rooms/:roomId", mcp: false })
     .param("roomId", String)
     .exec((roomId) => `read ${roomId}`),
