@@ -1390,10 +1390,9 @@ export class BannerObject extends via(BannerInput, (field) => ({
                 en: (
                   <span>
                     <code>cascade</code> says which side of a relation is removed along with the other. Both directions
-                    fit the same field shape, so a swapped value is not a bug you notice; it is data loss. A relation
-                    without one stays when its target goes: make it <code>.optional()</code>, or every list that holds
-                    it answers 404. <code>heldBy</code> in that answer&apos;s <code>details</code>, and the
-                    server&apos;s log, name the row at fault.
+                    fit the same field shape, so a swapped value loses data without a warning. A relation without one
+                    stays when its target goes: make it <code>.optional()</code>, or every list that holds it answers
+                    404, with the row at fault as <code>heldBy</code> in its <code>details</code>.
                   </span>
                 ),
                 ko: (
