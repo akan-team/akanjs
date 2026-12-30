@@ -11,3 +11,6 @@ newest 20 of 200,000 rows by a value that 20 of them have took 137 ms and take 0
 gains the same. A list that was read the shorter way already takes about 0.03 ms longer. An index that ends in the field
 of the sort, as `{ removedAt: 1, status: 1, createdAt: -1 }`, is still the best for such a list, and nothing changes
 for it. Postgres knows its common values and is read as before.
+
+A table with an index that is not among the declared ones is read as before. That is one made by hand, or one that a
+release before 4.0.1 built over a list field: `akan migrate <app> prune-indexes` drops the latter.
