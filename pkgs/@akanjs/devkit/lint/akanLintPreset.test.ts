@@ -633,7 +633,13 @@ settle();
   },
 );
 
-const workspaceScopeTable = { ...workspaceScopesOf, ...templateScopesOf };
+const pageModuleScopesOf = Object.fromEntries(
+  ["user.service.ts", "user.store.ts", "User.Template.tsx", "User.Zone.tsx"].map((file) => [
+    `apps/demo/lib/page/${file.replace("user", "page").replace("User", "Page")}`,
+    workspaceScopesOf[`apps/demo/lib/user/${file}`],
+  ]),
+);
+const workspaceScopeTable = { ...workspaceScopesOf, ...pageModuleScopesOf, ...templateScopesOf };
 const workspaceScopeFiles = Object.keys(workspaceScopeTable);
 const workspaceScopes = await createWorkspace(
   "workspace-scopes",
