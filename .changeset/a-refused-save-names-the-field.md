@@ -9,4 +9,5 @@ server's log, and now have the text of the person's language.
 
 `onError` of a `Button` and of a generated write takes the values of the text as a second argument.
 
-API-compatible: `onError` gains an optional second argument, and a callback that takes the key alone still fits.
+API-compatible: `onError` gains an optional second argument, and a callback that takes the key alone still fits. One whose own second
+parameter is of another kind, such as a number of seconds, no longer typechecks: wrap it, `(key) => notify(key)`.
