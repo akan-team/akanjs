@@ -60,7 +60,10 @@ interface Kept {
   version: number | null;
   /** Nobody of this tab where another one wrote it. */
   by: Opening | null;
+  at: number;
 }
+/** How long a draft is kept after somebody last typed into it. */
+const keptMs = 7 * 24 * 60 * 60 * 1000;
 
 const holdsMore = ({ values }: Kept, sent: Fields) =>
   draftFields.some((field) => field in values && !isSame(values[field], sent[field]));
@@ -90,8 +93,13 @@ export interface Save {
   sent: Fields;
   /** What an update must name; nothing for a new record. */
   changed: PlanField[];
+  /** The draft that the form had by then, which a save that succeeds takes along. */
+  kept: Kept | null;
   opens: number;
 }
+const isSavedWith = (kept: Kept, { opening, sent, kept: before }: Save) =>
+  kept === before ||
+  (kept.by === opening && !holdsMore(kept, sent) && movedBetween(sent, opening.now).every((field) => field === "pin"));
 
 interface Upload {
   opening: Opening;
@@ -168,9 +176,9 @@ export class FormJudge {
     );
   }
 
-  /** The places of the drafts that the person of now has. */
+  /** The drafts that the person of now has, each with when it was last typed into. */
   get drafts() {
-    return [...this.#drafts.keys()].filter((key) => key.startsWith(this.#keyOf("")));
+    return [...this.#drafts].flatMap(([key, { at }]) => (key.startsWith(this.#keyOf("")) ? [{ key, at }] : []));
   }
 
   #keyOf(scope: string) {
@@ -203,7 +211,7 @@ export class FormJudge {
     const saves = this.#saving.filter((save) => save.opening.key === opened.key);
     if (saves.length) {
       //? No draft is shown during a save, so what was typed since is out of sight of the form that opens now.
-      this.isUndecided ||= !!kept.by && saves.every((save) => holdsMore(kept, save.sent));
+      this.isUndecided ||= !!kept.by && saves.every((save) => kept !== save.kept && holdsMore(kept, save.sent));
       return;
     }
     const merged = { ...opened.base, ...kept.values };
@@ -382,6 +390,7 @@ export class FormJudge {
         origin: {},
         version: offered ? offered.version : version,
         by: opening,
+        at: Date.now(),
       });
       return;
     }
@@ -392,7 +401,7 @@ export class FormJudge {
     const isUntyped =
       draftFields.every((field) => isSame(base[field], now[field])) || (!!restored && isSame(pickedOf(now), origin));
     if (isUntyped) this.#drop(opening);
-    else this.#drafts.set(key, { values: pickedOf(now), leftOut, origin, version: null, by: opening });
+    else this.#drafts.set(key, { values: pickedOf(now), leftOut, origin, version: null, by: opening, at: Date.now() });
   }
 
   #changedIn(opening: Opening): PlanField[] {
@@ -422,10 +431,13 @@ export class FormJudge {
   save(): Save | null {
     const { opening } = this;
     if (!opening) return null;
+    const kept = this.#drafts.get(opening.key ?? "");
+    const isOwn = !!kept?.by || kept === opening.restored || kept === opening.offered;
     const save = {
       opening,
       sent: opening.now,
       changed: opening.row ? this.#changedIn(opening) : [],
+      kept: (isOwn && kept) || null,
       opens: this.opens,
     };
     this.#saving.push(save);
@@ -442,15 +454,12 @@ export class FormJudge {
       if (!isOverwrite) for (const field of save.changed) opening.unanswered.add(field);
       return;
     }
-    const typedSince = movedBetween(save.sent, opening.now).filter((field) => field !== "pin");
     if (save.opens === this.opens && this.opening?.row === opening.row) {
       this.opening = null;
       this.#drop(opening);
     } else if (opening.key) {
       const kept = this.#drafts.get(opening.key);
-      const isOwn =
-        kept?.by === opening ? !typedSince.length && !holdsMore(kept, save.sent) : kept === opening.restored;
-      if (isOwn) this.#drafts.delete(opening.key);
+      if (kept && isSavedWith(kept, save)) this.#drafts.delete(opening.key);
     }
     if (save.opens === this.opens) this.isShown = false;
   }
@@ -486,7 +495,7 @@ export class FormJudge {
   typeInOtherTab(title: string) {
     const key = this.opening?.key ?? "";
     const kept = this.#drafts.get(key);
-    if (kept) this.#drafts.set(key, { ...kept, values: { ...kept.values, title }, by: null });
+    if (kept) this.#drafts.set(key, { ...kept, values: { ...kept.values, title }, by: null, at: Date.now() });
     return !!kept;
   }
 
@@ -505,6 +514,7 @@ export class FormJudge {
   }
 
   reload() {
+    for (const [key, { at }] of [...this.#drafts]) if (Date.now() - at > keptMs) this.#drafts.delete(key);
     this.opening = null;
     this.isShown = false;
     this.loading = null;

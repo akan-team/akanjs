@@ -43,6 +43,8 @@ const slice = { refName: planModel, sliceName: planModel, argLength: 0 };
 const buttonMs = 150;
 const draftMs = 450;
 const filePollMs = 3_000;
+const dayMs = 24 * 60 * 60 * 1000;
+const daysSince = (at: string | number) => Math.round((Date.now() - new Date(at).getTime()) / dayMs);
 const typedFields = ["title", "memo", "note", "count", "score", "day", "leftOn"] as const;
 
 const load = async () => {
@@ -517,7 +519,7 @@ export class FormApp {
     else if (move.does === "signIn") await this.#session(move.who);
     else if (move.does === "signOut") await this.#session(null);
     else if (move.does === "sessionEnds") await this.#session(null, { isEnd: true });
-    else if (move.does === "reload") await this.#reload();
+    else if (move.does === "reload") await this.#reload(move.days);
     else if (judge.isEditorShown) return await this.#makeInForm(move);
     return null;
   }
@@ -546,9 +548,11 @@ export class FormApp {
     this.#root = createRoot(this.#container);
   }
 
-  async #reload() {
+  async #reload(days = 0) {
     const { page } = this.#judge.page;
     await this.#leave();
+    await jest.advanceTimersByTimeAsync(days * dayMs);
+    await this.modules.DraftStore.sweep();
     this.#arrive();
     this.#judge.reload();
     this.#pages = [];
@@ -601,6 +605,10 @@ export class FormApp {
       if (!!this.#button("base.draftRestore") !== !!offered) return offered ? "offers no draft" : "offers a draft";
       if (!!this.#button("base.draftStartOver") !== !!restored)
         return restored ? "does not say it brought a draft back" : "says it brought a draft back";
+      const [draft, bar] = [offered ?? restored, this.#button("base.draftRestore", "base.draftStartOver")];
+      const days = Number(/(\d+) days/.exec(bar?.parentElement?.textContent ?? "")?.[1] ?? 0);
+      const daysKept = draft ? daysSince(draft.at) : 0;
+      if (days !== daysKept) return `says that its draft is ${days} days old, not ${daysKept}`;
       const button = this.#submit;
       if (stillMs > buttonMs && button?.disabled === isSubmittable)
         return `the button is ${isSubmittable ? "disabled" : "enabled"}`;
@@ -608,9 +616,13 @@ export class FormApp {
     if (stillMs <= draftMs) return null;
     const place = `akan.draft.${appName}.${this.modules.DraftStore.identity()}.`;
     const kept = Object.keys(localStorage).filter((key) => key.startsWith(place));
-    return kept.length === drafts.length
-      ? null
-      : `keeps ${kept.length} drafts, not ${drafts.length} (${drafts.join()})`;
+    if (kept.length !== drafts.length)
+      return `keeps ${kept.length} drafts, not ${drafts.length} (${drafts.map(({ key }) => key).join()})`;
+    const ages = kept.map((key) =>
+      daysSince((JSON.parse(localStorage.getItem(key) ?? "") as { savedAt: string }).savedAt),
+    );
+    const typed = drafts.map(({ at }) => daysSince(at));
+    return isSame(ages.sort(), typed.sort()) ? null : `keeps drafts of ${ages.join()} days, not of ${typed.join()}`;
   }
 
   async #begin(plan: FormPlan) {

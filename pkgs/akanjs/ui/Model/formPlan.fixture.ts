@@ -52,7 +52,8 @@ export type PlanAct =
   | { does: "others"; row: Row; field: PlanField; to: number }
   | { does: "otherTab"; to: number }
   | { does: "signIn"; who: Person }
-  | { does: "back" | "cancel" | "restore" | "discard" | "signOut" | "sessionEnds" | "reload" };
+  | { does: "reload"; days?: number }
+  | { does: "back" | "cancel" | "restore" | "discard" | "signOut" | "sessionEnds" };
 
 /** So many milliseconds after the one before it. */
 export type PlanMove = PlanAct & { after: number };
@@ -84,6 +85,8 @@ type Dice = ReturnType<typeof diceOf>;
 
 const waits = [0, 3, 30, 110, 170, 430, 430, 900, 900] as const;
 const answerMs = [0, 7, 60, 330, 1_300] as const;
+//? No sum of them is the seven days after which a draft goes, on which a millisecond would decide.
+const daysAway = [2, 4] as const;
 const failures = ["invalid", "unsigned", "conflict", "broken", "offline", "lost"] as const;
 
 const answeredOf = ({ pick, chance }: Dice, odds = 0.3) => ({
@@ -99,6 +102,7 @@ interface Likely {
   typed: PlanField[];
   hasDraft: boolean;
   hasMoved: boolean;
+  isSaving?: true;
 }
 
 const formOf = (page: PlanPage) => (isRow(page) ? page : page === "book" || page === "away" ? null : "new");
@@ -114,6 +118,11 @@ const typingOf = ({ pick, chance }: Dice, { typed }: Likely, serial: number): Pl
   };
 };
 
+const reloadOf = ({ pick, chance }: Dice): PlanAct => ({
+  does: "reload",
+  ...(chance(0.6) ? { days: pick(daysAway) } : {}),
+});
+
 const visitOf = (dice: Dice, { page, under }: Likely): PlanAct => {
   if (under.length && dice.chance(0.5)) return { does: "back" };
   if (page !== "sent" && dice.chance(0.12)) return { does: "send", by: dice.pick(planButtons) };
@@ -126,12 +135,24 @@ const sessionOf = ({ pick }: Dice): PlanAct =>
     ...people.map((who) => ({ does: "signIn", who }) as const),
   ] as const);
 
+//? No answer of the server tells of a secret field.
+const othersField = (field: PlanField) => (field === "pin" ? "title" : field);
+const othersOf = ({ pick, chance }: Dice, { form, typed }: Likely, serial: number): PlanAct => ({
+  does: "others",
+  row: form === "new" || !form ? pick(rows) : form,
+  field: chance(0.4) && typed.length ? othersField(pick(typed)) : pick(planFields.slice(0, -1)),
+  to: serial,
+});
+
 const actInForm = (dice: Dice, likely: Likely, serial: number): PlanAct => {
   const { pick, chance } = dice;
-  const { form, typed, hasDraft, hasMoved, page } = likely;
-  const row = form === "new" || !form ? pick(rows) : form;
-  if (hasDraft && chance(0.3)) return { does: pick(["restore", "discard"] as const) };
-  if (hasMoved && chance(0.3)) return { does: pick(["refresh", "reload"] as const) };
+  const { typed, hasDraft, hasMoved, page } = likely;
+  const isBehind = hasMoved && typed.length > 0;
+  if (hasDraft && chance(0.2)) return { does: pick(["restore", "discard"] as const) };
+  if (hasDraft && chance(0.25)) return { does: "save", ms: pick(answerMs.slice(-2)) };
+  if (hasDraft && chance(0.25)) return typed.length ? reloadOf(dice) : typingOf(dice, likely, serial);
+  if (hasMoved && chance(isBehind ? 0.6 : 0.2)) return chance(0.5) ? { does: "refresh" } : reloadOf(dice);
+  if (typed.length && isRow(page) && !hasMoved && chance(0.2)) return othersOf(dice, likely, serial);
   const does = pick([
     ...(["type", "type", "type", "type", "type", "type"] as const),
     ...(["save", "save", "visit", "upload"] as const),
@@ -146,23 +167,18 @@ const actInForm = (dice: Dice, likely: Likely, serial: number): PlanAct => {
   if (does === "save") return { does, ...answeredOf(dice), ...(chance(0.2) ? { twice: true as const } : {}) };
   if (does === "visit") return visitOf(dice, likely);
   if (does === "refresh") return { does, ...(chance(0.5) ? { ms: pick(answerMs) } : {}) };
+  if (does === "reload") return reloadOf(dice);
   if (does === "otherTab") return { does, to: serial };
-  if (does === "others")
-    return {
-      does,
-      row,
-      field: chance(0.4) && typed.length ? othersField(pick(typed)) : pick(planFields.slice(0, -1)),
-      to: serial,
-    };
+  if (does === "others") return othersOf(dice, likely, serial);
   return does === "session" ? sessionOf(dice) : { does };
 };
-//? No answer of the server tells of a secret field.
-const othersField = (field: PlanField) => (field === "pin" ? "title" : field);
 
 const actOutside = (dice: Dice, likely: Likely): PlanAct => {
   const { pick, chance } = dice;
+  if (likely.isSaving && chance(0.5))
+    return { does: "visit", page: pick((["new", "a", "b"] as const).filter((page) => page !== likely.page)) };
   if (chance(0.06)) return sessionOf(dice);
-  if (chance(0.08)) return { does: "reload" };
+  if (chance(0.08)) return reloadOf(dice);
   if (likely.page !== "book" || chance(0.15)) return visitOf(dice, likely);
   return chance(0.5)
     ? { does: "new", by: pick(planButtons) }
@@ -170,13 +186,20 @@ const actOutside = (dice: Dice, likely: Likely): PlanAct => {
 };
 
 /** What the act most likely leaves. */
-const afterAct = (likely: Likely, act: PlanAct): Likely => {
+const afterAct = ({ isSaving: _, ...likely }: Likely, act: PlanAct): Likely => {
   const left = { ...likely, form: null, typed: [], hasDraft: likely.hasDraft || likely.typed.length > 0 };
   if (act.does === "type") return { ...likely, typed: [...likely.typed, act.field] };
   if (act.does === "upload") return { ...likely, typed: [...likely.typed, act.field] };
   if (act.does === "new") return { ...likely, form: "new" };
   if (act.does === "edit") return { ...likely, form: act.row };
-  if (act.does === "save" && !act.answer) return { ...likely, form: null, typed: [], hasDraft: false };
+  if (act.does === "save" && !act.answer)
+    return {
+      ...likely,
+      form: null,
+      typed: [],
+      hasDraft: false,
+      ...((act.ms ?? 0) >= 330 ? { isSaving: true as const } : {}),
+    };
   if (act.does === "cancel") return left;
   const { page, under } = likely;
   if (act.does === "visit") return { ...left, page: act.page, under: [...under, page], form: formOf(act.page) };
@@ -185,7 +208,8 @@ const afterAct = (likely: Likely, act: PlanAct): Likely => {
     const before = under.at(-1);
     return before ? { ...left, page: before, under: under.slice(0, -1), form: formOf(before) } : likely;
   }
-  if (act.does === "reload") return { ...left, under: [], form: page === "sent" ? null : formOf(page) };
+  if (act.does === "reload")
+    return { ...left, under: [], form: page === "sent" ? null : formOf(page), hasMoved: false };
   if (act.does === "refresh")
     return {
       ...likely,
@@ -224,7 +248,7 @@ export const formPlanOf = (seed: number): FormPlan => {
     const isAstray = chance(0.06);
     const act =
       (likely.form === null) === !isAstray ? actOutside(dice, likely) : actInForm(dice, likely, moves.length + 1);
-    moves.push({ after: pick(waits), ...act });
+    moves.push({ after: pick(likely.isSaving ? waits.slice(0, 5) : waits), ...act });
     likely = afterAct(likely, act);
   }
   return { ...plan, moves };
@@ -243,7 +267,7 @@ const simplerOf = (plan: FormPlan): FormPlan[] => {
       .filter((key) => plan[key])
       .map((key) => omit(plan, key)),
     ...moves.flatMap((move, at) =>
-      ["answer", "ms", "twice"].filter((key) => key in move).map((key) => withMove(at, omit(move, key))),
+      ["answer", "ms", "twice", "days"].filter((key) => key in move).map((key) => withMove(at, omit(move, key))),
     ),
     ...(plan.signedIn ? [{ ...plan, signedIn: false }] : []),
     ...moves.flatMap((move, at) => (move.after === 900 ? [] : [withMove(at, { ...move, after: 900 })])),

@@ -26,6 +26,29 @@ export const foundPlans: { [person: string]: FormPlan } = {
       { after: 900, does: "restore" },
     ],
   },
+  "types beside a draft on offer that is days old, and is told how old it is": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "others", row: "a", field: "count", to: 2 },
+      { after: 900, does: "reload", days: 4 },
+      { after: 900, does: "type", field: "memo", to: 4 },
+      { after: 900, does: "reload" },
+    ],
+  },
+  "saves beside a draft on offer, and opens another record before the answer": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "others", row: "a", field: "count", to: 2 },
+      { after: 900, does: "refresh" },
+      { after: 900, does: "type", field: "memo", to: 4 },
+      { after: 900, does: "save", ms: 1300 },
+      { after: 30, does: "visit", page: "b" },
+    ],
+  },
   "types a secret again beside a draft on offer, and restores the draft": {
     opensOn: "b",
     signedIn: false,
