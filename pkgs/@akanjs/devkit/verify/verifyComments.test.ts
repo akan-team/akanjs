@@ -120,6 +120,8 @@ describe("VerifyComments", () => {
         "// the draft goes -> opened",
         "export const d = 1;",
         "// a -> b then saves it",
+        "export const e = 1;",
+        "// any → archived.",
         "",
       ].join("\n"),
     );
