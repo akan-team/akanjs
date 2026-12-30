@@ -5445,6 +5445,32 @@ describe("WsClient", () => {
     }
   });
 
+  test("asks a quiet socket once for all lists just read, and none that was heard of since", () => {
+    setFakeWebSocket();
+    const startedAt = new Date("2026-10-23T00:00:00Z").getTime();
+    const at = (ms: number) => startedAt + ms;
+    setSystemTime(new Date(startedAt));
+    const client = new WsClient("ws://example/ws");
+    try {
+      client.connect();
+      const ws = FakeWebSocket.instances[0];
+      ws.open();
+      const pings = () => ws.sent.filter((frame) => JSON.parse(frame).key === "__ping").length;
+      setSystemTime(new Date(at(1_000)));
+      client.askSince(at(900));
+      client.askSince(at(950));
+      expect(pings()).toBe(1);
+      setSystemTime(new Date(at(3_000)));
+      ws.receive({ type: "pong" });
+      client.askSince(at(2_900));
+      expect(pings()).toBe(1);
+      client.askSince(at(3_100));
+      expect(pings()).toBe(2);
+    } finally {
+      client.destroy();
+    }
+  });
+
   test("resubscribes rooms on reconnect and destroy prevents reconnect", async () => {
     setFakeWebSocket();
     globalThis.setTimeout = ((handler: TimerHandler, _timeout?: number, ...args: unknown[]) =>

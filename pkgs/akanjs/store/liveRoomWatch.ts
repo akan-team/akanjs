@@ -95,7 +95,7 @@ export class LiveRoomWatch {
     this.#loadedFor = null;
   }
 
-  /** What a load put on screen, `covering` being what it was as the load began. */
+  /** What a load put on screen, `covering` being what it was as the load began; whether the room tells what follows it. */
   loaded(answers: unknown[], { covering, signature, seed, isCounted, begunAt }: LoadedRows) {
     this.#seed = seed;
     this.#loadedFor = signature;
@@ -107,6 +107,7 @@ export class LiveRoomWatch {
     if (isCounted) this.#counted = read;
     this.#cursors = !covered && !isCounted && this.#counted ? [...this.#counted, ...(read ?? [])] : read;
     if (room?.live) this.verify();
+    return covered;
   }
 
   verify() {

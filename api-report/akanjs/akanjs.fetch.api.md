@@ -437,6 +437,7 @@ export declare class WsClient {
     connected: boolean;
     constructor(url: string, ErrorCls?: ErrorConstructor | undefined);
     configure(options: WsClientOptions): this;
+    askSince(at: number): void;
     get state(): WsClientState;
     setJwt(jwt: null | string): void;
     /** @internal */

@@ -267,6 +267,22 @@ describe("a live list whose rows the page cannot place", () => {
     expect(listOf).toHaveBeenCalledTimes(1);
   });
 
+  test("grows with every load of more rows, though many of those shown fell to the end", async () => {
+    const rows = Array.from("abcdefabcdef", (_, idx) => ({ ...rowOf("a", idx), id: `${idx}`.padStart(24, "0") }));
+    const { act, names, server, instance, tell } = await arrange("placed", rows, { limit: 2 });
+    const length = () =>
+      (instance.get() as unknown as { rereadItemListInGroup: DataList<Row> }).rereadItemListInGroup.length;
+    await act.loadMoreOfRereadItemInGroup();
+    await act.loadMoreOfRereadItemInGroup();
+    for (const [idx, row] of server.rows.slice(0, 3).entries()) {
+      row.place = 20 + idx;
+      tell({ op: "update", id: row.id, light: { ...row } });
+    }
+    const shown = length();
+    await act.loadMoreOfRereadItemInGroup();
+    expect(names().length).toBeGreaterThan(shown);
+  });
+
   test("loads on from the last row shown where that one only rose", async () => {
     const rows = [1, 3, 4, 5].map((place) => rowOf(`Item ${place}`, place));
     const { act, listOf, names, server, tell } = await arrange("placed", rows, { limit: 2 });

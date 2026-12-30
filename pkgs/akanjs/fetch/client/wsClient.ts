@@ -164,6 +164,10 @@ export class WsClient {
     return this;
   }
 
+  askSince(at: number) {
+    this.#heartbeat.ask(at);
+  }
+
   get state(): WsClientState {
     return this.#state;
   }

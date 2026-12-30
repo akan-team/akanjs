@@ -8,6 +8,7 @@ export class WsHeartbeat {
   #timer: ReturnType<typeof setInterval> | null = null;
   #wakeTimer: ReturnType<typeof setTimeout> | null = null;
   #heardAt = 0;
+  #askedAt = 0;
 
   constructor(
     private readonly logger: Logger,
@@ -43,6 +44,13 @@ export class WsHeartbeat {
 
   get heardAt() {
     return this.#heardAt;
+  }
+
+  /** Has a socket not heard of since `at` answer, which tells that it was not silent then; one answer does for many. */
+  ask(at: number) {
+    if (at <= Math.max(this.#heardAt, this.#askedAt)) return;
+    this.#askedAt = Date.now();
+    this.#beat();
   }
 
   #beat() {

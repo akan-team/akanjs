@@ -22,4 +22,5 @@ again:
 Two things wait for the next read of the list, as before: a page that rows left is not filled up, and a row whose sorted
 value sends it past the last one shown stands at the end of the page.
 
-API-compatible: what a live room keeps of its reads has one more method, and it is optional.
+API-compatible: what a live room keeps of its reads has one more method, which is optional, and the socket client has one
+more.
