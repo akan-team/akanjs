@@ -9,7 +9,7 @@ import { askedDateChanges, onAskedDates } from "../../store/askedDates";
 import { modelStateAt } from "../../store/modelState";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Modal } from "../Modal";
-import { namedStore, useModelState } from "../namedStore";
+import { modelStateNow, namedStore, useModelState } from "../namedStore";
 import DraftBar from "./DraftBar";
 import type { DraftProp } from "./draftScope";
 import { NewFormOrigin } from "./newFormOrigin";
@@ -158,11 +158,11 @@ export default function EditModal<Full extends { id: string }>({
     (modelFormLoading === false || modelFormLoading === modalId) &&
     ((!modelFormId && !modalId && opensNewForm) || (!!modalId && modalId === modelFormId));
   useEffect(() => {
-    if (!modelModal) NewFormOrigin.clear(modelName);
+    if (!modelStateNow(names, "modelModal")) NewFormOrigin.clear(modelName);
   }, [modelModal]);
+  const viewAt = (modelEdit as DynamicRecord)?.[names.modelViewAt];
+  useModalReset({ slice, modal, modalId, isModalOpen, path, type, viewAt });
   useEditSeed({ slice, modelEdit, modal, draft, path });
-
-  useModalReset({ slice, modal, modalId, isModalOpen });
 
   const handleCancel = useCallback(() => {
     const modelForm = namedStore.get()[names.modelForm] as Full;

@@ -1,10 +1,9 @@
 "use client";
-import { isRscNavigationFromCache } from "akanjs/client";
 import { type DynamicRecord, lowerlize, modelNames } from "akanjs/common";
 import { ConstantRegistry, immerify } from "akanjs/constant";
 import type { ServerEdit, SliceMeta } from "akanjs/fetch";
 import { st, StoreRegistry } from "akanjs/store";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { noteGiven } from "../../store/newFormOf";
 import { seedOpen } from "../../store/openSeq";
@@ -12,8 +11,7 @@ import { seedDatesOf } from "../../store/seedDates";
 import { modelStateNow, namedStore } from "../namedStore";
 import { type DraftProp, editDraftScope, newDraftScope } from "./draftScope";
 import { EditSeed } from "./editSeed";
-
-const EDIT_PAYLOAD_MAX_AGE_MS = 60_000;
+import { leftFormMark } from "./leftForm";
 
 interface EditSeedOptions<Full> {
   slice: SliceMeta;
@@ -33,24 +31,26 @@ export const useEditSeed = <Full extends { id: string }>({
   const { refName, sliceName } = slice;
   const modelName = lowerlize(refName);
   const names = useMemo(() => modelNames(modelName), []);
-  const isEditPayloadStale = useCallback((viewAt?: Date | null) => {
-    if (isRscNavigationFromCache()) return true;
-    return (
-      viewAt instanceof Date &&
-      !Number.isNaN(viewAt.getTime()) &&
-      Date.now() - viewAt.getTime() > EDIT_PAYLOAD_MAX_AGE_MS
-    );
-  }, []);
   const filledSeedRef = useRef<string | null>(null);
+  const leftRef = useRef<string | null>(null);
+  // A page the stack brings back fills its form again, unless it finds the one it left.
+  useEffect(() => {
+    if (leftRef.current !== leftFormMark(names.model)) filledSeedRef.current = null;
+    return () => {
+      leftRef.current = leftFormMark(names.model);
+    };
+  }, []);
   useEffect(() => {
     if (!modelEdit) return;
     const served = (modelEdit as ServerEdit<string, Full>).refName;
     const editType: "edit" | "new" = served && (modelEdit as DynamicRecord)[names.modelObj] ? "edit" : "new";
     const seedKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
     // `edit<Model>` may have read this very version already, for a page replayed from the navigation cache.
+    const held = namedStore.get()[names.modelForm] as Full | null;
+    const awaited = modelStateNow(names, "modelFormLoading");
     const filled =
       seedKey === filledSeedRef.current ||
-      EditSeed.isHeld(modelEdit, names.modelObj, namedStore.get()[names.modelForm] as Full | null);
+      ((!awaited || awaited === held?.id) && EditSeed.isHeld(modelEdit, names.modelObj, held));
     // While any form of the model is open it may hold typing, this editor's or another's; a closed one reopens as before.
     if (filled && modelStateNow(names, "modelModal")) return;
     filledSeedRef.current = seedKey;
@@ -72,7 +72,7 @@ export const useEditSeed = <Full extends { id: string }>({
         [names.modelViewAt]: viewAt,
         [names.modelDraft]: null,
       });
-      if (isEditPayloadStale(viewAt))
+      if (EditSeed.isStale(viewAt))
         void namedStore.do[names.editModel](modelObj.id, { modal, draftScope }).catch(() => {
           st.set({ [names.modelFormLoading]: false });
         });
@@ -89,5 +89,5 @@ export const useEditSeed = <Full extends { id: string }>({
       });
       void namedStore.do[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope, seedDates });
     }
-  }, [modelEdit, isEditPayloadStale]);
+  }, [modelEdit]);
 };

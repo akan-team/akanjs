@@ -1,4 +1,7 @@
+import { isRscNavigationFromCache } from "akanjs/client";
 import { deepObjectify, isRecord } from "akanjs/common";
+
+const EDIT_PAYLOAD_MAX_AGE_MS = 60_000;
 
 interface SeededRecord {
   id: string | null;
@@ -18,6 +21,15 @@ export class EditSeed {
     const modelObj = edit[modelObjKey] as SeededRecord | undefined;
     const version = EditSeed.#timeOf(modelObj?.updatedAt);
     return version !== null && form?.id === modelObj?.id && EditSeed.#timeOf(form?.updatedAt) === version;
+  }
+
+  static isStale(viewAt: unknown): boolean {
+    if (isRscNavigationFromCache()) return true;
+    return (
+      viewAt instanceof Date &&
+      !Number.isNaN(viewAt.getTime()) &&
+      Date.now() - viewAt.getTime() > EDIT_PAYLOAD_MAX_AGE_MS
+    );
   }
 
   static #timeOf(value: unknown): number | null {
