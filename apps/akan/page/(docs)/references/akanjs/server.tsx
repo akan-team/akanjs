@@ -879,8 +879,8 @@ export default page()
       {
         name: "setCrossSite(option)",
         desc: l.trans({
-          en: "Extra origins a browser may send mutations and open the websocket from. `{ enabled: false }` turns the check off.",
-          ko: "브라우저가 mutation을 보내고 웹소켓을 열어도 되는 다른 origin입니다. `{ enabled: false }`면 검사를 끕니다.",
+          en: "Other origins a browser may write from; `enabled: false` is no check, `enclosedCalls` no preflight for native pages.",
+          ko: "브라우저가 쓰기를 보내도 되는 다른 origin입니다. `enabled: false`는 검사를 끄고, `enclosedCalls`는 네이티브 앱의 preflight를 없앱니다.",
         }),
       },
       {

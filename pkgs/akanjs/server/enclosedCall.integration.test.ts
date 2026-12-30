@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { enclosedCallContract } from "../common/enclosedCall";
+import { EnclosedCalls } from "../fetch/client/enclosedCalls";
 import { HttpClient } from "../fetch/client/httpClient";
 import { OtherOriginPage } from "../fetch/client/otherOriginPage.fixture";
 import { TestFolders } from "../test/testFolders";
@@ -43,8 +44,9 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
     )
       .split("\n")
       .filter(Boolean);
-  const post = async (path: string, text: string, outer: Record<string, string> = {}, init: RequestInit = {}) =>
-    await fetch(`${origin}/api${path}`, {
+  const callAt = (method: string, path: string) => enclosedCallContract.addressOf("/api", method, `/api${path}`);
+  const post = async (address: string, text: string, outer: Record<string, string> = {}, init: RequestInit = {}) =>
+    await fetch(`${origin}${address}`, {
       method: "POST",
       body: text,
       headers: { origin: shell, "content-type": enclosedCallContract.type, ...outer },
@@ -55,7 +57,7 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
     { method = "GET", path, headers = json, body = "" }: Asked,
     outer?: Record<string, string>,
     init?: RequestInit,
-  ) => await post(path, enclosedCallContract.seal({ method, headers, body }), outer, init);
+  ) => await post(callAt(method, path), enclosedCallContract.seal({ headers, body }), outer, init);
   const plain = async ({ method = "GET", path, headers = json, body }: Asked, outer: Record<string, string> = {}) =>
     await fetch(`${origin}/api${path}`, {
       method,
@@ -188,12 +190,12 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
   test("is refused to a page of any origin the app did not name, before what it holds is read", async () => {
     const write = { method: "POST", path: "/say/7", headers: ann, body: '{"text":"stolen"}' };
     const unnamed = { method: "POST", body: "", headers: { "content-type": enclosedCallContract.type } };
-    expect((await fetch(`${origin}/api/say/7`, unnamed)).status).toBe(403);
+    expect((await fetch(`${origin}${callAt("POST", "/say/7")}`, unnamed)).status).toBe(403);
     for (const from of ["https://evil.example", "null", origin, "http://localhost", ""]) {
       const answer = await enclosed(write, { origin: from });
       expect(answer.status).toBe(403);
       expect(answer.headers.get("access-control-allow-origin")).toBeNull();
-      expect((await post("/say/7", "not a call", { origin: from })).status).toBe(403);
+      expect((await post(callAt("POST", "/say/7"), "not a call", { origin: from })).status).toBe(403);
     }
     expect((await noted()).filter((line) => line === "said stolen")).toEqual([]);
     expect((await enclosed({ path: "/awake" }, { origin: "https://admin.example.com" })).status).toBe(200);
@@ -225,24 +227,56 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
       { method: "POST", path: "/caller/7", body: "{}" },
       { path: "/nothing/here" },
       { path: "" },
-    ])
-      expect((await enclosed(asked)).status).toBe(404);
-    for (const method of ["DELETE", "OPTIONS", "PUT"])
-      expect((await enclosed({ method, path: "/say/7", headers: ann })).status).toBe(400);
+      { method: "DELETE", path: "/say/7", headers: ann },
+      { method: "PUT", path: "/say/7", headers: ann },
+    ]) {
+      const answer = await enclosed(asked);
+      expect([answer.status, answer.headers.get(enclosedCallContract.header)]).toEqual([404, "taken"]);
+    }
   });
 
-  test("leaves a POST that encloses none to the endpoint as before", async () => {
+  test("is taken nowhere but at its own address, and of its own type", async () => {
     const plainText = { origin: shell, "content-type": "text/plain" };
-    const sent = enclosedCallContract.seal({ method: "POST", headers: ann, body: '{"text":"smuggled"}' });
-    expect((await post("/say/7", sent, { ...plainText, authorization: "Bearer ann" })).status).toBe(415);
-    expect((await post("/caller/7", "{}", plainText)).status).toBe(404);
+    const sent = enclosedCallContract.seal({ headers: ann, body: '{"text":"smuggled"}' });
+    const signed = { authorization: "Bearer ann" };
+    expect((await post("/api/say/7", sent, { ...plainText, ...signed })).status).toBe(415);
+    expect((await post("/api/say/7", sent, signed)).status).toBe(415);
+    expect((await post("/api/caller/7", "{}", plainText)).status).toBe(404);
+    expect((await post(callAt("POST", "/say/7"), sent, { ...plainText, ...signed })).status).toBe(400);
     expect((await noted()).filter((line) => line === "said smuggled")).toEqual([]);
   });
 
+  test("takes no address from a mutation whose path a query's path fits too", async () => {
+    const post = { method: "POST", body: "{}" };
+    const answers = {
+      read: await plain({ path: "/rooms/7" }),
+      readEnclosed: await enclosed({ path: "/rooms/7" }),
+      write: await plain({ path: "/rooms/7", ...post }),
+      writeEnclosed: await enclosed({ path: "/rooms/7", ...post }),
+      hook: await plain({ path: "/hooks/github", ...post }),
+      hookEnclosed: await enclosed({ path: "/hooks/github", ...post }),
+      ownPage: await fetch(`${origin}/api/hooks/github`, { ...post, headers: { ...json, origin } }),
+    };
+    const told = Object.entries(answers).map(async ([name, answer]) => [name, answer.status, await answer.text()]);
+    expect(await Promise.all(told)).toEqual([
+      ["read", 200, '"read 7"'],
+      ["readEnclosed", 200, '"read 7"'],
+      ["write", 200, '"joined 7"'],
+      ["writeEnclosed", 200, '"joined 7"'],
+      ["hook", 200, '"took github"'],
+      ["hookEnclosed", 200, '"took github"'],
+      ["ownPage", 200, '"took github"'],
+    ]);
+  });
+
+  test("is told of under another name than 4.0.8-rc.0 gave it, whose pages post to the endpoint's own address", async () => {
+    expect((await plain({ path: "/awake" })).headers.get("x-akan-enclosed")).toBeNull();
+  });
+
   test("is refused where the text holds none, or is longer than one may be", async () => {
-    const unsendable = enclosedCallContract.seal({ method: "POST", headers: { accept: "a\nb" }, body: "{}" });
-    for (const text of ["", "hello", "{}\n", "null\n", unsendable])
-      expect((await post("/say/7", text)).status).toBe(400);
+    const unsendable = enclosedCallContract.seal({ headers: { accept: "a\nb" }, body: "{}" });
+    for (const text of ["", "hello", "{}", "null\n", unsendable])
+      expect((await post(callAt("POST", "/say/7"), text)).status).toBe(400);
     const long = { method: "POST", path: "/say/7", headers: ann, body: JSON.stringify({ text: "x".repeat(70_000) }) };
     const refused = await enclosed(long);
     expect(refused.status).toBe(413);
@@ -255,9 +289,17 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
     expect((await plain({ path: "/picture" })).headers.get(enclosedCallContract.header)).toBe("taken");
   });
 
-  test("sends no text it held on to where an answer moves its caller", async () => {
-    expect((await enclosed({ method: "POST", path: "/movedWrite", body: "{}" })).status).toBe(303);
-    expect((await enclosed({ path: "/moved" })).status).toBe(302);
+  test("is told in words where an answer moves its caller, which a browser would post its text to", async () => {
+    const told = async (asked: Asked) => {
+      const { status, headers } = await enclosed(asked);
+      const word = headers.get(enclosedCallContract.header);
+      const exposed = headers.get("access-control-expose-headers");
+      return [status, headers.get("location"), enclosedCallContract.moveIn(word), exposed];
+    };
+    const { header } = enclosedCallContract;
+    const elsewhere = { status: 307, location: "https://elsewhere.example/" };
+    expect(await told({ method: "POST", path: "/movedWrite", body: "{}" })).toEqual([204, null, elsewhere, header]);
+    expect(await told({ path: "/moved" })).toEqual([204, null, { status: 302, location: "/api/awake" }, header]);
   });
 
   test("adds no POST to a read in a list of the app's endpoints, nor to what its preflight allows", async () => {
@@ -276,8 +318,15 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
   });
 
   describe("sent by an installed app's page", () => {
+    //? Its first script holds them.
+    const pageOf = (origin: string) => {
+      const page = new OtherOriginPage(shell, { server: origin });
+      EnclosedCalls.ofPage();
+      return page;
+    };
+
     test("needs one preflight in a first start and none in a later one", async () => {
-      using page = new OtherOriginPage(shell, { server: origin });
+      using page = pageOf(origin);
       const first = new HttpClient(`${origin}/api`);
       const headers = { Authorization: "Bearer ann", "x-akan-session-tokens": "body" };
       await first.get("/caller/1", { headers });
@@ -290,6 +339,7 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
         "enclosed POST /api/say/2",
       ]);
       page.start();
+      EnclosedCalls.ofPage();
       const later = new HttpClient(`${origin}/api`);
       const rooms = ["3", "4", "5"].map(
         async (id) => await later.get<{ roomId: string }>(`/caller/${id}`, { headers }),
@@ -299,6 +349,22 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
       expect(await parts.text()).toBe("part 1;part 2;part 3;");
       await expect(later.get("/fails", { headers })).rejects.toMatchObject({ statusCode: 404 });
       expect(page.take().filter((line) => !line.startsWith("enclosed"))).toEqual([]);
+    });
+
+    test.each([
+      ["by itself", false],
+      ["enclosed", true],
+    ])("follows a write's redirect in its caller's name, %s", async (_, isEnclosed) => {
+      using page = pageOf(origin);
+      const http = new HttpClient(`${origin}/api`);
+      const headers = { Authorization: "Bearer ann" };
+      for (let id = 0; isEnclosed && id < 2; id += 1) await http.get(`/caller/${id}`, { headers });
+      page.take();
+      const shown = await http.post("/sayThenShow", {}, { headers }).catch((error: unknown) => error);
+      const moved = await http.post("/sayMoved", { text: "on" }, { headers }).catch((error: unknown) => error);
+      expect(page.take()[0]).toBe(isEnclosed ? "enclosed POST /api/sayThenShow" : "OPTIONS /api/sayThenShow");
+      expect(shown).toMatchObject({ account: "ann" });
+      expect(moved).toMatchObject({ roomId: "7", text: "on" });
     });
   });
 });

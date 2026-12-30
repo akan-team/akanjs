@@ -82,7 +82,7 @@ export class RequestTrace implements TraceParentRef {
 
   static serve<R extends Response | undefined>(
     trace: RequestTrace,
-    req: Request,
+    req: Pick<Request, "method" | "url">,
     route: string | null,
     handle: () => R | Promise<R>,
   ): R | Promise<R> {

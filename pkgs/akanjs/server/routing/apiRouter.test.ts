@@ -2,9 +2,11 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { brotliDecompressSync } from "node:zlib";
 import { Logger, type LogRecord, SessionCookies } from "akanjs/common";
 import { getDefaultInjectRegistry, LiveRoomLimitError } from "akanjs/service";
-import { SignalContext } from "akanjs/signal";
+import { CrossSiteGuard, SignalContext } from "akanjs/signal";
+import { enclosedCallContract } from "../../common/enclosedCall";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { RequestTrace } from "../../signal/requestTrace";
+import { SpanExport } from "../../signal/spanExport";
 import { until } from "../../test/until";
 import { AkanResponse, WebProxyRunner } from "../proxy";
 import type { HttpRoutes, WebsocketRoutes } from "../routeTypes";
@@ -76,6 +78,46 @@ describe("ApiRouter.buildRoutes", () => {
     expect(await (await (routes["/openapi.json"] as RouteFn)(get("/openapi.json"))).json()).toEqual({
       openapi: "3.1.0",
     });
+  });
+
+  test("has no address for enclosed calls unless the server is told to take them", async () => {
+    CrossSiteGuard.reset();
+    const routes = await buildRoutes({ routes: { "/room/:id": { GET: () => Response.json("room") } } as HttpRoutes });
+    expect(Object.keys(routes).filter((route) => route.includes("_akan/call"))).toEqual([]);
+  });
+
+  test("names a read in its server span as one, enclosed in a POST or not", async () => {
+    CrossSiteGuard.configure({ enclosedCalls: true });
+    const names: string[] = [];
+    SpanExport.install({ sample: () => true, enqueue: ({ name }) => void names.push(name) });
+    const routes = await buildRoutes({ routes: { "/room/:id": { GET: () => Response.json("room") } } as HttpRoutes });
+    const addressOf = (address: string) => enclosedCallContract.addressOf("/api", "GET", address);
+    const { GET } = routes["/api/room/:id"] as unknown as Record<string, RouteFn>;
+    const { POST } = routes[addressOf("/api/room/:id")] as unknown as Record<string, RouteFn>;
+    await GET?.(get("/api/room/7"));
+    const enclosed = new Request(`http://localhost${addressOf("/api/room/7")}`, {
+      method: "POST",
+      headers: { origin: "app://localhost", "content-type": enclosedCallContract.type },
+      body: enclosedCallContract.seal({ headers: {}, body: "" }),
+    });
+    expect(await (await POST?.(enclosed))?.json()).toBe("room");
+    SpanExport.install(null);
+    CrossSiteGuard.reset();
+    expect(names).toEqual(["GET /api/room/:id", "GET /api/room/:id"]);
+  });
+
+  test("names a read of an app hosted here as one too", async () => {
+    CrossSiteGuard.configure({ enclosedCalls: true });
+    const names: string[] = [];
+    SpanExport.install({ sample: () => true, enqueue: ({ name }) => void names.push(name) });
+    const routes = await buildRoutes({ hostedRoutes: { "/apps/*": () => Response.json("room") } as HttpRoutes });
+    const ask = routes["/apps/*"] as unknown as RouteFn;
+    await ask(get("/apps/shop/api/room/7"));
+    const address = enclosedCallContract.addressOf("/apps/shop/api", "GET", "/apps/shop/api/room/7");
+    await ask(new Request(`http://localhost${address}`, { method: "POST" }));
+    SpanExport.install(null);
+    CrossSiteGuard.reset();
+    expect(names).toEqual(["GET /apps/*", "GET /apps/*"]);
   });
 
   test("wraps only render routes with the web proxy runner", async () => {
@@ -245,7 +287,6 @@ describe("ApiRouter.buildRoutes", () => {
   });
 
   test("the socket upgrade refuses a cross-site Origin and admits same-site, native shell and Origin-less callers", async () => {
-    const { CrossSiteGuard } = await import("akanjs/signal");
     const upgraded: string[] = [];
     const routes = await buildRoutes({
       upgradeAppWs: (req) => {

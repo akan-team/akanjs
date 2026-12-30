@@ -68,7 +68,7 @@ export class SpanExport {
     return sampled === adopted.sampled ? adopted : { ...adopted, sampled };
   }
 
-  static openServerSpan(trace: ServedTrace, req: Request, route: string | null) {
+  static openServerSpan(trace: ServedTrace, req: Pick<Request, "method" | "url">, route: string | null) {
     const sink = slot.__akanSpanExport;
     if (!sink) return null;
     const startMs = performance.now();
