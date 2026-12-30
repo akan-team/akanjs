@@ -24,8 +24,8 @@ const moduleFiles = [
 ];
 
 const serverRenderedFiles = [
-  "{apps,libs}/**/page/**/*.ts",
-  "{apps,libs}/**/page/**/*.tsx",
+  "{apps,libs}/*/page/**/*.ts",
+  "{apps,libs}/*/page/**/*.tsx",
   "{apps,libs}/**/*.Unit.tsx",
   "{apps,libs}/**/*.View.tsx",
 ];
@@ -76,7 +76,7 @@ export const akanRuleScopes: AkanRuleScope[] = [
     rules: ["no-conditional-st-hook", "no-unpublished-form-setter"],
   },
   {
-    files: ["{apps,libs}/**/ui/**/*.tsx"],
+    files: ["{apps,libs}/*/ui/**/*.tsx"],
     excludeFiles: componentTestFiles,
     rules: ["no-async-component-in-ui"],
   },
@@ -107,10 +107,10 @@ export const akanRuleScopes: AkanRuleScope[] = [
   {
     files: [
       "{apps,libs}/**/*.tsx",
-      "{apps,libs}/**/ui/**/*.ts",
-      "{apps,libs}/**/webkit/**/*.ts",
-      "{apps,libs}/**/page/**/*.ts",
-      "{apps,libs}/**/common/**/*.ts",
+      "{apps,libs}/*/ui/**/*.ts",
+      "{apps,libs}/*/webkit/**/*.ts",
+      "{apps,libs}/*/page/**/*.ts",
+      "{apps,libs}/*/common/**/*.ts",
       "{apps,libs}/**/*.store.ts",
       "{apps,libs}/**/*.constant.ts",
       "apps/*/background.ts",
@@ -124,8 +124,8 @@ export const akanRuleScopes: AkanRuleScope[] = [
       "{apps,libs}/**/*.dictionary.ts",
       "{apps,libs}/**/*.service.ts",
       "{apps,libs}/**/*.signal.ts",
-      "{apps,libs}/**/srvkit/**/*.ts",
-      "{apps,libs}/**/common/**/*.ts",
+      "{apps,libs}/*/srvkit/**/*.ts",
+      "{apps,libs}/*/common/**/*.ts",
       "{apps,libs}/**/*.constant.ts",
     ],
     excludeFiles: testFiles,
@@ -147,7 +147,7 @@ export const akanRuleScopes: AkanRuleScope[] = [
       "**/*.View.tsx",
       "**/*.Zone.tsx",
     ],
-    excludeFiles: testFiles,
+    excludeFiles: [...testFiles, "{apps,libs}/*/lib/**/*.{dictionary,document,service,signal}.ts"],
     rules: ["no-bang-comment-in-client"],
   },
   {

@@ -16,6 +16,7 @@ import {
   ensureNamedImport,
   type FactoryParamPlan,
   fieldExpression,
+  fieldNameProblem,
   generatedFilePathsForTarget,
   generatedFilesForSync,
   hasClassMethod,
@@ -33,7 +34,6 @@ import {
   insertTemplateField,
   inspectConstantStructure,
   InteractionScaffold,
-  keyNameProblem,
   KeyRename,
   moduleComponentName,
   moduleSourcePaths,
@@ -226,7 +226,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     return compactDiagnostics([
       !sys && PrimitiveScript.#targetMissing(),
       PrimitiveScript.#moduleProblem(input.module),
-      input.field ? PrimitiveScript.#keyProblem("field", input.field) : PrimitiveScript.#inputMissing("field"),
+      input.field ? PrimitiveScript.#fieldProblem(input.field) : PrimitiveScript.#inputMissing("field"),
       !input.type && PrimitiveScript.#inputMissing("type"),
       enumValues?.length === 0 && PrimitiveScript.#inputMissing("values", "Enum values are required."),
       input.type && ambiguousNumberTypes.has(input.type.toLowerCase())
@@ -635,10 +635,10 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     return { severity: "error", code: "primitive-input-missing", message, input };
   }
 
-  static #keyProblem(input: string, name: string): WorkflowDiagnostic | null {
-    const problem = keyNameProblem(name);
+  static #fieldProblem(name: string): WorkflowDiagnostic | null {
+    const problem = fieldNameProblem(name);
     return problem
-      ? { severity: "error", code: "primitive-input-invalid", message: `"${input}" ${problem}.`, input }
+      ? { severity: "error", code: "primitive-input-invalid", message: `"field" ${problem}.`, input: "field" }
       : null;
   }
 

@@ -49,7 +49,7 @@ not flagged. Interaction-driven `fetch.*` inside an `onClick` is not flagged eit
 because those are the ones the server could have performed.
 
 ## Lint Rules Behind The Boundary
-- `no-async-component-in-ui` (`{apps,libs}/**/ui/**/*.tsx`) — React has no async client component, so a `ui/`
+- `no-async-component-in-ui` (`{apps,libs}/*/ui/**/*.tsx`) — React has no async client component, so a `ui/`
   component that awaits breaks as soon as a client parent renders it, and the load drops below the route, which
   could have started it before the first byte. Only a PascalCase binding whose own initializer is `async` is matched,
   so an async handler inside a synchronous component and `lazy(async () => import(…))` are untouched.

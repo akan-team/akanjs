@@ -295,8 +295,8 @@ akan create-ui --app koyo --module icecreamOrder --surface unit --format json`,
             required: "yes",
             enumOrFlag: "-f",
             desc: l.trans({
-              en: "Field name; a name already in the Input class is refused.",
-              ko: "필드 이름이며, Input 클래스에 이미 있는 이름이면 거절합니다.",
+              en: "Field name. One the model already has is refused, as is a document's own, such as `id` or `save`.",
+              ko: "필드 이름입니다. 모델에 이미 있는 이름과 `id`, `save`처럼 도큐먼트가 쓰는 이름은 거절합니다.",
             }),
           },
           {
