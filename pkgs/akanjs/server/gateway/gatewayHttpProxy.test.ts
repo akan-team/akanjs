@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger, type LogRecord, TrustedProxy } from "akanjs/common";
+import { enclosedCallContract } from "../../common/enclosedCall";
 import { RestartSchedule } from "../../common/restartSchedule";
 import { TestFolders } from "../../test/testFolders";
 import { AKAN_CHILD_HOST } from "../akanAppHeaders";
@@ -230,7 +231,7 @@ describe("GatewayHttpProxy", () => {
       const next = await reader("/stream");
       const nextRest = rest(next);
       while (!sending.waiting) await Bun.sleep(5);
-      return { ask, reader, rest, warnings, open, sending, first, begun, next, nextRest };
+      return { proxy, ask, reader, rest, warnings, open, sending, first, begun, next, nextRest };
     };
 
     test("has the next one wait until the first is over, while short ones, events and writes go on", async () => {
@@ -245,6 +246,24 @@ describe("GatewayHttpProxy", () => {
       expect(begun + (await rest(first))).toBe(2_000_000);
       expect(await nextRest).toBe(2_000_000);
       expect([open.count, sending.count, sending.waiting]).toEqual([0, 0, 0]);
+    });
+
+    const enclosed = enclosedCallContract.seal({ method: "GET", headers: {}, body: "" });
+    test.each<[string, RequestInit]>([
+      ["by itself", {}],
+      [
+        "enclosed in a POST",
+        {
+          method: "POST",
+          headers: { origin: "app://localhost", "content-type": enclosedCallContract.type },
+          body: enclosed,
+        },
+      ],
+    ])("has a long read wait that comes %s", async (_, init) => {
+      const { proxy, sending, first, next } = await start();
+      const answer = await proxy.proxyHttp(new Request("http://localhost/file", init), server);
+      expect([sending.count, sending.waiting]).toEqual([1, 2]);
+      await Promise.all([first.cancel(), next.cancel(), answer.body?.cancel()]);
     });
 
     test("says busy to one that declares its length, and cuts one that proves long, while all are taken", async () => {
