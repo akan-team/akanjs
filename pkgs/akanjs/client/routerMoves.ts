@@ -12,6 +12,7 @@ interface RouterMovesOwner {
   /** Settles once the browser stands on the entry on screen again, after a pop a guard was asked about. */
   undoing: () => Promise<void> | null;
   shownHref: () => string;
+  canGoBack: () => boolean;
 }
 
 interface QueuedMove {
@@ -97,7 +98,10 @@ export class RouterMoves {
     if (isPressed) this.pressed += 1;
     if (!this.asks(href)) {
       //? A back with no page to go to moves nothing.
-      if (this.guards.size === 0 && kind !== "back") this.#passed += 1;
+      if (this.guards.size === 0 && (kind !== "back" || this.owner.canGoBack())) {
+        this.#passed += 1;
+        if (asker && asker !== this.#pressAsked) this.guards.overtake();
+      }
       return this.track(move());
     }
     const { address } = this.owner;

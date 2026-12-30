@@ -1755,6 +1755,74 @@ describe("router navigation guards", () => {
       expect(calls.slice(1)).toEqual([["replace", "/en/admin/doc/1?tab=3", { shallow: true }]]);
     });
 
+    describe("a guard that is taken away before it has answered", () => {
+      type AppRouter = Awaited<ReturnType<typeof ssrRouter>>;
+      const moves = {
+        "a page pressed since": (router: AppRouter) => router.push("/other"),
+        "a back since": (router: AppRouter) => router.back(),
+      };
+      for (const [name, move] of Object.entries(moves))
+        test(`does not lead to the page it was asked about over ${name}`, async () => {
+          const { VisitorMove } = await import("./visitorMove");
+          const { router, session, calls, answers, holdMoves } = await decidingRouter("/en/admin/list");
+          router.push("/doc/1");
+          const stop = holdMoves();
+          router.push("/orders");
+          const first = router.navigation();
+          stop();
+          VisitorMove.make(() => move(router));
+          await session.settle();
+          const [at, made] = [session.at(), calls.length];
+          answers[0]?.(true);
+          await first;
+          await session.settle();
+          expect([session.at(), calls.length]).toEqual([at, made]);
+          expect(at).not.toBe("/en/admin/doc/1");
+        });
+
+      test("does not lead there over the browser's back since", async () => {
+        const { router, session, answers, holdMoves } = await decidingRouter("/en/admin/list");
+        router.push("/doc/1");
+        const stop = holdMoves();
+        router.push("/orders");
+        stop();
+        session.browserBack();
+        answers[0]?.(true);
+        await session.settle();
+        expect(session.at()).toBe("/en/admin/list");
+      });
+
+      test("does not go back where the browser's back was asked about, over a page pressed since", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        const { router, session, answers, holdMoves } = await decidingRouter("/en/admin/list");
+        router.push("/doc/1");
+        const stop = holdMoves();
+        session.browserBack();
+        await session.settle();
+        stop();
+        VisitorMove.make(() => router.push("/other"));
+        answers[0]?.(true);
+        await session.settle();
+        expect(session.at()).toBe("/en/admin/other");
+      });
+
+      test("leads there though the page moved by itself since, or a back had no page to go to", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        const { router, session, calls, answers, holdMoves } = await decidingRouter();
+        const stop = holdMoves();
+        router.push("/orders");
+        stop();
+        router.replace("/doc/1?tab=1", { shallow: true });
+        router.replace("/doc/2");
+        VisitorMove.make(() => router.back());
+        await session.settle();
+        answers[0]?.(true);
+        await settleMicrotasks();
+        const pages = ["/en/admin/doc/1?tab=1", "/en/admin/doc/2", "/en/admin/orders"];
+        expect(calls.map((call) => (call as unknown[])[1])).toEqual(pages);
+      });
+    });
+
     test("an address the visitor presses meanwhile takes its place", async () => {
       const { router, calls, asked, answers, holdMoves } = await decidingRouter();
       const { VisitorMove } = await import("./visitorMove");

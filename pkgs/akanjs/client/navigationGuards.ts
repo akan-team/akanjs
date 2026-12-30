@@ -76,6 +76,11 @@ export class NavigationGuards {
     };
   }
 
+  /** The visitor has moved on with no guard left to ask, which takes the place of the move still thought about. */
+  overtake() {
+    this.#newest = null;
+  }
+
   /** `null` for a move let through once a newer one has been asked for: the newer is made in its place. */
   decide(navigation: NavigationAttempt, isWrite = false): boolean | Promise<boolean | null> {
     this.#newest = navigation;

@@ -104,6 +104,7 @@ export class RouterHistory {
       return;
     }
     if (!this.owner.asks()) {
+      this.owner.guards.overtake();
       this.#landOn(landed);
       return;
     }

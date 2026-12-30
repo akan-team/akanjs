@@ -107,6 +107,7 @@ class Router {
     isInitialized: () => this.isInitialized,
     undoing: () => this.#history.undoing,
     shownHref: () => this.#history.shownHref,
+    canGoBack: () => this.canGoBack(),
   });
   #deepLinks = new DeepLinks({
     address: this.#address,
