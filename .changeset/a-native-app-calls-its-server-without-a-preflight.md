@@ -31,11 +31,11 @@ the call itself. It takes such a call only from an origin that a preflight lets 
   call has one address there too: `GET /apps/shop/api/room/1` is asked for at `/apps/shop/api/_akan/call/GET/room/1`. A
   segment that `admit` takes stays in front of `/api`.
 - Uploads, `DELETE`, a body over 64 KB, `keepalive` calls, headers of your own and reads with an `ETag` or a lifetime go
-  the usual way, as do all calls of a page of the server's own origin and of a server. A page that the server renders
-  does not load the code for it.
+  the usual way, as do all calls of a page of the server's own origin and of a server.
+- An installed app holds the code for it in its first script. Any other page loads it once its server has said so, and no
+  call waits for that: a page that the server renders does not load it.
 
 A built page also connects to its server while its scripts still load, which in WebKit saves the first call the time a
 connection takes.
 
-API-compatible: `setCrossSite` takes one more optional setting, `enclosedCalls`. `ServerLimits` and `CrossSiteGuard`, which the
-framework alone uses, have a static method more each.
+API-compatible: `ServerLimits`, which the framework alone constructs, has one static method more, `readText`.
