@@ -19,14 +19,18 @@ const draftedOf = <Form extends object>(form: Form, { changed }: { changed?: str
     : form;
 
 /** Whether a form holds what it opened with, or what the draft restored into it once did. */
-export const isUntyped = (refName: string, draft: DraftState, form: object, opened?: OpenedForm) =>
-  DraftStore.formHash(refName, form) === draft.baseHash ||
-  DraftStore.formHash(refName, draftedOf(form, { changed: opened?.keptIn(form, draft) })) === draft.draftedHash;
+export const isUntyped = (refName: string, draft: DraftState, form: object, opened?: OpenedForm) => {
+  const settled = opened?.settled(form) ?? form;
+  return (
+    DraftStore.formHash(refName, settled) === draft.baseHash ||
+    DraftStore.formHash(refName, draftedOf(settled, { changed: opened?.keptIn(form, draft) })) === draft.draftedHash
+  );
+};
 
 export const draftRecordOf = (refName: string, draft: DraftState, form: object, opened?: OpenedForm): DraftRecord => {
   const kept = opened?.keptIn(form, draft);
   const changed = opened && (form as { id?: string }).id ? opened.changedIn(form) : kept;
-  return {
+  const record: DraftRecord = {
     v: 1,
     savedAt: new Date().toISOString(),
     baseUpdatedAt: draft.baseUpdatedAt,
@@ -36,7 +40,67 @@ export const draftRecordOf = (refName: string, draft: DraftState, form: object, 
     form: DraftStore.encodeForm(refName, form),
     ...(changed ? { changed } : {}),
   };
+  return draft.pending ? besideOffered(refName, record, draft.pending) : record;
 };
+
+const holdsForm = (refName: string, record: DraftRecord, form: object) =>
+  DraftStore.contentHash(record.form) === DraftStore.contentHash(DraftStore.encodeForm(refName, form));
+
+const offerOf = (
+  { savedAt, baseUpdatedAt, changed }: DraftRecord,
+  form: object,
+): NonNullable<DraftState["pending"]> => ({
+  savedAt: new Date(savedAt),
+  form,
+  baseUpdatedAt,
+  ...(changed ? { changed } : {}),
+});
+
+/** What is typed beside a draft still on offer is kept with it: whoever leaves before they chose loses neither. */
+const besideOffered = (
+  refName: string,
+  { form, changed: typed = [], ...record }: DraftRecord,
+  { form: offered, changed, savedAt, baseUpdatedAt = null }: NonNullable<DraftState["pending"]>,
+): DraftRecord => ({
+  ...record,
+  savedAt: savedAt.toISOString(),
+  baseUpdatedAt,
+  form: {
+    ...form,
+    ...draftedOf(DraftStore.encodeForm(refName, offered), { changed }),
+    ...draftedOf(form, { changed: typed }),
+  },
+  ...(changed ? { changed: [...new Set([...changed, ...typed])] } : {}),
+});
+
+/** Writes what somebody typed; a form that holds what it opened with leaves nothing. */
+const keepTyped = async (refName: string, draft: DraftState, form: object, opened?: OpenedForm) => {
+  if (isUntyped(refName, draft, form, opened)) return;
+  await DraftStore.write(draft.key, draftRecordOf(refName, draft, form, opened));
+};
+
+// A form nobody opened through the store, or that the app set to another record since, is saved whole.
+const namingChangesOf =
+  (openedForm: (ctx: SetGet) => OpenedForm | undefined) =>
+  async <T>(
+    ctx: SetGet,
+    form: { id: string },
+    option: { refuseOverwrite?: boolean },
+    save: (named: [policy?: { changed: ChangedFields }]) => Promise<T>,
+  ) => {
+    const opened = openedForm(ctx);
+    if (!opened || (opened.form as { id?: string }).id !== form.id) return await save([]);
+    const changed = opened.namedIn(form, option);
+    try {
+      return await save([{ changed }]);
+    } catch (error) {
+      const isOverwrite = actionErrorKey(error) === "base.error.changedMeanwhile";
+      opened.failed(namesOfChanged(changed), { isOverwrite });
+      if (!isOverwrite || Array.isArray(changed)) throw error;
+      const data = isRecord(error) && isRecord(error.data) ? error.data : undefined;
+      throw new Err.Conflict("base.error.changedWhileEditing", data);
+    }
+  };
 
 export const makeFormDrafts = (refName: string, names: { modelDraft: string; modelForm: string }) => {
   const modelRef = ConstantRegistry.getDatabase(refName).full;
@@ -96,11 +160,9 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
       await DraftStore.remove(draft.key);
       return;
     }
-    const savedAt = new Date(record.savedAt);
-    const pending = { savedAt, form, ...(record.changed ? { changed: record.changed } : {}) };
     const offered = {
       ...draft,
-      pending,
+      pending: offerOf(record, form),
       ...(record.changed && draftedId ? {} : { draftedHash: record.baseHash, drafted: record.changed }),
     };
     if (auto || record.baseUpdatedAt === draft.baseUpdatedAt) restoreDraft(this, offered);
@@ -108,31 +170,43 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
   }
   const restoreDraft = (ctx: SetGet, draft: DraftState) => {
     if (!draft.pending) return;
-    const { savedAt, form } = draft.pending;
+    const { savedAt, form, changed } = draft.pending;
     const shownForm = (ctx.get() as { [key: string]: any })[names.modelForm] as object;
+    // A secret is named among the changed fields but never kept, so one typed since stays.
+    const held = DraftStore.encodeForm(refName, form);
     ctx.set({
-      [names.modelForm]: draft.pending.changed
-        ? immerify(modelRef, { ...shownForm, ...draftedOf(form, draft.pending) })
+      [names.modelForm]: changed
+        ? immerify(modelRef, {
+            ...shownForm,
+            ...draftedOf(form, { changed: changed.filter((field) => field in held) }),
+          })
         : form,
       [names.modelDraft]: { ...draft, pending: null, appliedAt: savedAt },
     });
   };
+  // Restoring and discarding move the slot, which schedules no write, and the form may hold more than the draft did.
+  const keepShown = (ctx: SetGet) => {
+    const state = ctx.get() as { [key: string]: unknown };
+    const draft = state[names.modelDraft] as DraftState | null;
+    if (draft) void keepTyped(refName, draft, state[names.modelForm] as object, openedForm(ctx));
+  };
   // A discard or reset during a save wins over that save's restore when it fails.
-  const forgetDraft = (ctx: SetGet, key: string) => {
-    for (const save of draftSaves.get(ctx)?.get(key) ?? []) save.restore = false;
-    void DraftStore.remove(key);
+  const forgetDraft = (ctx: SetGet, draft: DraftState) => {
+    for (const save of draftSaves.get(ctx)?.get(draft.key) ?? []) save.restore = false;
+    void DraftStore.removeOwn(draft);
   };
   const clearDraft = (ctx: SetGet, draft: DraftState | null) => {
     openedFormsOf(ctx)?.delete(names.modelForm);
-    if (draft) forgetDraft(ctx, draft.key);
+    if (draft) forgetDraft(ctx, draft);
     return null;
   };
-  const holdsSavedForm = (record: DraftRecord, form: object) =>
-    DraftStore.contentHash(record.form) === DraftStore.contentHash(DraftStore.encodeForm(refName, form));
-  const restoreSavedDraft = async (draft: DraftState, form: object, opened: OpenedForm | undefined) => {
+  const restoreSavedDraft = async (ctx: SetGet, draft: DraftState, saved: object, opened: OpenedForm | undefined) => {
     // A record still there is the saved form's or one a form opened meanwhile wrote; an unchanged form never had one.
-    if ((await DraftStore.read(draft.key)) || isUntyped(refName, draft, form, opened)) return;
-    await DraftStore.write(draft.key, draftRecordOf(refName, draft, form, opened));
+    if (await DraftStore.read(draft.key)) return;
+    // Still open, it may have been typed back since to what it opened with.
+    const isOpen = !!opened && openedForm(ctx) === opened;
+    const form = isOpen ? ((ctx.get() as { [key: string]: unknown })[names.modelForm] as object) : saved;
+    await keepTyped(refName, draft, form, opened);
   };
   // The record stays in storage until the request succeeds, so a reload mid-save that never reached the server keeps it.
   const savingDraft = async <T>(ctx: SetGet, draft: DraftState | null, form: object, save: () => Promise<T>) => {
@@ -151,11 +225,11 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
       // A form opened under the key during the save may have written its own record since.
       const record = await DraftStore.read(draft.key);
       const isRestored = !!record && new Date(record.savedAt).getTime() === draft.appliedAt?.getTime();
-      if (record && (isRestored || holdsSavedForm(record, form))) await DraftStore.remove(draft.key);
+      if (record && (isRestored || holdsForm(refName, record, form))) await DraftStore.remove(draft.key);
       return answer;
     } catch (error) {
       if (thisSave.restore)
-        await restoreSavedDraft(draft, form, opened).catch((restoreError: unknown) => {
+        await restoreSavedDraft(ctx, draft, form, opened).catch((restoreError: unknown) => {
           Logger.warn(`Failed to restore the ${refName} form draft: ${String(restoreError)}`);
         });
       throw error;
@@ -164,25 +238,15 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
       if (!keySaves.size) saves.delete(draft.key);
     }
   };
-  // A form nobody opened through the store, or that the app set to another record since, is saved whole.
-  const namingChanges = async <T>(
-    ctx: SetGet,
-    form: { id: string },
-    option: { refuseOverwrite?: boolean },
-    save: (named: [policy?: { changed: ChangedFields }]) => Promise<T>,
-  ) => {
-    const opened = openedForm(ctx);
-    if (!opened || (opened.form as { id?: string }).id !== form.id) return await save([]);
-    const changed = opened.namedIn(form, option);
-    try {
-      return await save([{ changed }]);
-    } catch (error) {
-      const isOverwrite = actionErrorKey(error) === "base.error.changedMeanwhile";
-      opened.failed(namesOfChanged(changed), { isOverwrite });
-      if (!isOverwrite || Array.isArray(changed)) throw error;
-      const data = isRecord(error) && isRecord(error.data) ? error.data : undefined;
-      throw new Err.Conflict("base.error.changedWhileEditing", data);
-    }
+  return {
+    openedForm,
+    namingChanges: namingChangesOf(openedForm),
+    armDraft,
+    applyDraft,
+    restoreDraft,
+    keepShown,
+    forgetDraft,
+    clearDraft,
+    savingDraft,
   };
-  return { openedForm, namingChanges, armDraft, applyDraft, restoreDraft, forgetDraft, clearDraft, savingDraft };
 };

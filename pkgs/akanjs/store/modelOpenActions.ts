@@ -93,7 +93,7 @@ export const modelOpenActionsOf = (ctx: ModelActionContext) => {
 
 export const modelStateActionsOf = (ctx: ModelActionContext) => {
   const { cnst, modelRef, names, staleAtOfSlices, updatedAtOf, updatedListPatchOf } = ctx;
-  const { openedForm, armDraft, applyDraft, restoreDraft, forgetDraft, clearDraft } = ctx;
+  const { openedForm, armDraft, applyDraft, restoreDraft, keepShown, forgetDraft, clearDraft } = ctx;
   return {
     [names.setModel]: function (this: SetGet, ...fullOrLightModels: Full[]) {
       const currentState = this.get() as { [key: string]: any };
@@ -139,18 +139,21 @@ export const modelStateActionsOf = (ctx: ModelActionContext) => {
     },
     [names.restoreModelFormDraft]: function (this: SetGet) {
       const draft = (this.get() as { [key: string]: any })[names.modelDraft] as DraftState | null;
-      if (draft) restoreDraft(this, draft);
+      if (!draft) return;
+      restoreDraft(this, draft);
+      keepShown(this);
     },
     [names.discardModelFormDraft]: function (this: SetGet) {
       const draft = (this.get() as { [key: string]: any })[names.modelDraft] as DraftState | null;
       if (!draft) return;
-      forgetDraft(this, draft.key);
+      forgetDraft(this, draft);
       // Saving stays armed; dropping an applied draft puts back the form as the editor opened it.
       const opened = openedForm(this);
       this.set({
         ...(draft.appliedAt && opened ? { [names.modelForm]: opened.form } : {}),
         [names.modelDraft]: { ...draft, pending: null, appliedAt: null, draftedHash: undefined },
       });
+      if (draft.pending) keepShown(this);
     },
   };
 };

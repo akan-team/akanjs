@@ -5,6 +5,7 @@ import { sessionIdentity, sessionPerson } from "../client/sessionIdentity";
 import { signedOutKeyOf } from "../client/storageKeys";
 import { pageStorage } from "../common/pageStorage";
 import { hash8, stableStringify } from "../common/stableHash";
+import type { DraftState } from "./state";
 
 const DRAFT_PREFIX = "akan.draft";
 /** Deliberately not under `DRAFT_PREFIX`, so the sweep's own prefix walk never picks these bookkeeping keys up. */
@@ -44,6 +45,8 @@ interface NewScopeInput {
 /** @internal Storage methods are async although localStorage is not, so the backend can move to IndexedDB unchanged. */
 export class DraftStore {
   static #warnedKeys = new Set<string>();
+  /** When this page's last record under a key was saved, which tells it from one of another tab. */
+  static readonly #written = new Map<string, number>();
   static #persistenceRequested = false;
 
   // Dates are dropped (a date default would rotate the key) and relations collapse to ids (the rest is display data).
@@ -128,12 +131,14 @@ export class DraftStore {
     const storage = pageStorage("localStorage");
     if (!storage) return;
     const raw = JSON.stringify(record);
+    const savedAt = new Date(record.savedAt).getTime();
     if (raw.length > MAX_DRAFT_CHARS) {
       DraftStore.#warnOnce(key, `Form draft not saved: ${raw.length} chars is over the ${MAX_DRAFT_CHARS} cap`);
       return;
     }
     try {
       storage.setItem(key, raw);
+      DraftStore.#written.set(key, savedAt);
       DraftStore.#requestPersistence();
       return;
     } catch {
@@ -142,6 +147,7 @@ export class DraftStore {
     if (!(await DraftStore.#evictOldest(key))) return;
     try {
       storage.setItem(key, raw);
+      DraftStore.#written.set(key, savedAt);
     } catch {
       DraftStore.#warnOnce(key, "Form draft not saved: storage quota is exhausted");
     }
@@ -155,6 +161,18 @@ export class DraftStore {
     } catch {
       // Nothing to do: the draft is unreachable either way.
     }
+  }
+
+  /** Removes the record this page wrote or read into the form; one that another tab wrote under the key since stays. */
+  static async removeOwn({
+    key,
+    appliedAt,
+    pending,
+  }: Pick<DraftState, "key" | "appliedAt" | "pending">): Promise<void> {
+    const storage = pageStorage("localStorage");
+    const savedAt = storage && DraftStore.#savedAtOf(storage, key);
+    const own = [DraftStore.#written.get(key), appliedAt?.getTime(), pending?.savedAt.getTime()];
+    if (savedAt === null || own.includes(savedAt)) await DraftStore.remove(key);
   }
 
   /** Every draft held for one identity. Called on sign-out, so a shared device leaves nothing for the next user. */
