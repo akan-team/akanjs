@@ -327,8 +327,8 @@ export default page()
         type: "number",
         default: "7000",
         desc: l.trans({
-          en: "Timeout for fetching a remote source, in milliseconds.",
-          ko: "원격 원본을 가져오는 제한 시간이며 밀리초 단위입니다.",
+          en: "Milliseconds a remote source may take, and the app's own storage may send nothing.",
+          ko: "원격 원본을 가져오는 제한 시간이자, 앱 저장소의 응답이 멈춰 있어도 되는 시간(ms)입니다.",
         }),
       },
       {
