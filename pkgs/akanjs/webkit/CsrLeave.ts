@@ -102,7 +102,8 @@ export class CsrLeave {
     //? has gone forward again meanwhile brings it back, and only then is it left.
     if (this.isOf(history) && (!this.isAhead || !BrowserEntry.isOnTop(history))) return true;
     //? Until the page under is drawn, only the one just left can have asked for it.
-    return drawn.entryId !== history.locations[history.idx].entryId;
+    const { entryId } = history.locations[history.idx];
+    return entryId === this.#to?.entryId && entryId !== drawn.entryId;
   }
 
   /**

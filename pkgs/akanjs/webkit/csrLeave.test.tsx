@@ -1,9 +1,12 @@
 import "../test/registerDom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import type { History, Location } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { act } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf } from "./csrFrame.fixture";
+import { CsrLeave } from "./CsrLeave";
+import type { CsrRefs } from "./useCsrRefs";
 import { WalkHistory } from "./walkHistory.fixture";
 
 let { client, drawnWithin, elapse, mountFrame } = {} as CsrFrame;
@@ -135,6 +138,26 @@ describe("a back pressed after the page is gone and before the browser has made 
     });
     await drawnWithin(1500);
     expect(where()).toEqual(at("list", "item", "photo"));
+  });
+});
+
+describe("a back pressed while another is on its way", () => {
+  const pageOf = (entryId: string) => ({ entryId }) as Location;
+  const [under, left, linked] = [pageOf("under"), pageOf("left"), pageOf("linked")];
+  const stackOf = (...locations: Location[]) => ({ locations, idx: locations.length - 1 }) as unknown as History;
+  const leaving = () => {
+    const refs = { leave: { current: null } } as unknown as CsrRefs;
+    return CsrLeave.begin(refs, { history: { current: stackOf(under, left) }, idx: 1, page: left, to: under });
+  };
+
+  test("is the same one until the page under is drawn", () => {
+    expect(leaving().takes(stackOf(under), left)).toBe(true);
+    expect(leaving().takes(stackOf(under), under)).toBe(false);
+  });
+
+  test("is another one on a page a link has opened meanwhile, drawn or not", () => {
+    expect(leaving().takes(stackOf(under, left, linked), left)).toBe(false);
+    expect(leaving().takes(stackOf(under, linked), under)).toBe(false);
   });
 });
 
