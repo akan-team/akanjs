@@ -5,7 +5,7 @@ import { OtherOriginPage } from "./otherOriginPage.fixture";
 import { PageCall } from "./pageCall";
 
 const base = "https://api.test/api";
-const readable = { "access-control-allow-origin": "app://localhost" };
+const readable = { "access-control-allow-origin": "app://localhost", "access-control-allow-headers": "content-type" };
 const send = (async () => Response.json("ok", { headers: readable })) as unknown as typeof fetch;
 
 describe("what a page carries to call its server", () => {
@@ -51,6 +51,6 @@ describe("what a page carries to call its server", () => {
     const http = new HttpClient(base);
     const answer = http.get("/self", { timeout: 200 }).catch((error: { error?: string }) => error.error);
     expect(await Promise.race([answer, Bun.sleep(1_000).then(() => "neither an answer nor a timeout")])).toBe("ok");
-    expect(page.sent).toEqual(["GET /api/self"]);
+    expect(page.sent).toEqual(["OPTIONS /api/self", "GET /api/self"]);
   });
 });
