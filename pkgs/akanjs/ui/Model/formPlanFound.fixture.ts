@@ -1,0 +1,95 @@
+import type { FormPlan } from "./formPlan.fixture";
+
+/** The smallest plan of each fault the random ones have found, or were shown to miss, by what a person does in it. */
+export const foundPlans: { [person: string]: FormPlan } = {
+  "types beside a draft on offer and leaves before choosing": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "others", row: "a", field: "count", to: 2 },
+      { after: 900, does: "refresh" },
+      { after: 900, does: "type", field: "memo", to: 4 },
+      { after: 900, does: "reload" },
+      { after: 900, does: "restore" },
+    ],
+  },
+  "types other words into a field that the draft on offer has too, and comes back": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "others", row: "a", field: "count", to: 2 },
+      { after: 900, does: "refresh" },
+      { after: 900, does: "type", field: "title", to: 4 },
+      { after: 900, does: "reload" },
+      { after: 900, does: "restore" },
+    ],
+  },
+  "types a secret again beside a draft on offer, and restores the draft": {
+    opensOn: "b",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "pin", to: 1 },
+      { after: 900, does: "type", field: "title", to: 2 },
+      { after: 900, does: "others", row: "b", field: "count", to: 4 },
+      { after: 900, does: "refresh" },
+      { after: 900, does: "type", field: "pin", to: 6 },
+      { after: 900, does: "restore" },
+    ],
+  },
+  "uploads a file, whose save nobody answers, and finds its draft on offer": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "upload", field: "photo" },
+      { after: 900, does: "save", answer: "lost" },
+      { after: 900, does: "type", field: "title", to: 5 },
+      { after: 900, does: "refresh" },
+    ],
+  },
+  "types into an optional text and empties it again": {
+    opensOn: "dayNew",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "memo", to: 3 },
+      { after: 900, does: "type", field: "memo", to: "empty" },
+    ],
+  },
+  "saves a record after an optional text was typed and emptied again": {
+    opensOn: "b",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "type", field: "memo", to: 2 },
+      { after: 900, does: "type", field: "memo", to: "empty" },
+      { after: 900, does: "save" },
+    ],
+  },
+  "finds a new form again whose text with an empty default nobody touched": {
+    opensOn: "new",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "reload" },
+    ],
+  },
+  "takes a change back while the save of it is on its way, which is refused": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "save", answer: "conflict", ms: 1300 },
+      { after: 30, does: "type", field: "title", to: "own" },
+    ],
+  },
+  "saves while another tab holds other words in the same form": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "count", to: 1 },
+      { after: 900, does: "otherTab", to: 2 },
+      { after: 900, does: "save", ms: 60 },
+    ],
+  },
+};

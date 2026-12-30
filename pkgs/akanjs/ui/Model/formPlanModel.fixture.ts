@@ -1,0 +1,518 @@
+import { stableStringify } from "../../common/stableHash";
+import {
+  type FormPlan,
+  isRow,
+  type Person,
+  type PlanAnswer,
+  type PlanButton,
+  type PlanField,
+  planFields,
+  type PlanPage,
+  type Row,
+} from "./formPlan.fixture";
+
+export type Fields = Record<PlanField | "code", unknown>;
+export interface Stored {
+  fields: Fields;
+  version: number;
+}
+
+const draftFields = [...planFields.filter((field) => field !== "pin"), "code"] as (keyof Fields)[];
+export const isSame = (one: unknown, other: unknown) => stableStringify(one ?? null) === stableStringify(other ?? null);
+const movedBetween = (before: Fields, after: Fields) =>
+  planFields.filter((field) => !isSame(before[field], after[field]));
+
+export const blank: Fields = {
+  title: "",
+  memo: null,
+  note: "",
+  count: 0,
+  score: null,
+  day: "unset",
+  leftOn: null,
+  kind: "visit",
+  isOpen: false,
+  tags: [],
+  stay: { city: "Seoul", nights: 1 },
+  stops: [],
+  place: null,
+  photo: null,
+  photos: [],
+  pin: null,
+  code: null,
+};
+/** What each button and page names of a new form. The days alone are that one form's. */
+export const seeds: Record<PlanButton | "new" | "dayNew", Partial<Fields>> = {
+  plain: {},
+  seeded: { title: "Seeded", count: 5 },
+  dated: { day: "2026-07-01", leftOn: "2026-07-02" },
+  new: { memo: "From the page" },
+  dayNew: { day: "2026-08-01" },
+};
+const formPages: PlanPage[] = ["new", "dayNew", "a", "b"];
+const datesOf = ({ day, leftOn }: Partial<Fields>) => ({ ...(day ? { day } : {}), ...(leftOn ? { leftOn } : {}) });
+
+/** What a draft holds: the form a new one was, but for the days its button named and nobody moved, or what was changed. */
+interface Kept {
+  values: Partial<Fields>;
+  leftOut: PlanField[];
+  origin: Partial<Fields>;
+  version: number | null;
+  /** Nobody of this tab where another one wrote it. */
+  by: Opening | null;
+}
+
+const holdsMore = ({ values }: Kept, sent: Fields) =>
+  draftFields.some((field) => field in values && !isSame(values[field], sent[field]));
+
+interface Opening {
+  row: Row | null;
+  person: Person | null;
+  /** Nothing where no draft is kept, as of a form that an action opened. */
+  key: string | null;
+  version: number | null;
+  /** The form as it opened, and as it must show now. */
+  base: Fields;
+  now: Fields;
+  seedDates: PlanField[];
+  restored: Kept | null;
+  offered: Kept | null;
+  /** Named by a save even where the value is back at the one it opened with. */
+  written: Set<PlanField>;
+  unanswered: Set<PlanField>;
+  isTouched?: true;
+  /** What was typed here since took the place of another tab's, unless it was taken back before it was written. */
+  isOverOther?: true;
+}
+
+export interface Save {
+  opening: Opening;
+  sent: Fields;
+  /** What an update must name; nothing for a new record. */
+  changed: PlanField[];
+  opens: number;
+}
+
+interface Upload {
+  opening: Opening;
+  field: "photo" | "photos";
+}
+
+export interface PageState {
+  page: PlanPage;
+  payload: { row: Row; stored: Stored } | null;
+  filled: string | null;
+  /** The form it showed as another page came, and how many had been asked for by then. */
+  left: { opening: Opening; opens: number } | null;
+}
+
+/**
+ * What a person may expect of the forms of one model. Nothing they typed goes while they have neither saved it, thrown
+ * it away nor signed out; a save carries what the form shows, and names what they changed; a form never shows a value of
+ * another person or of another record.
+ */
+export class FormJudge {
+  readonly #records = new Map<string, Stored>();
+  person: Person | null = null;
+  opening: Opening | null = null;
+  isShown = false;
+  loading: { row: Row; opens: number } | null = null;
+  readonly pages: PageState[] = [];
+  readonly #drafts = new Map<string, Kept>();
+  readonly #saving: Save[] = [];
+  #uploads: Upload[] = [];
+  /** How many forms have been opened. */
+  opens = 0;
+  #account: Person | null = null;
+  #hasSignedOut = false;
+  /** Whether a draft is there depends on more than a person sees: the milliseconds, or a save that fails later on. */
+  isUndecided = false;
+
+  constructor(private readonly plan: Pick<FormPlan, "keepsPages" | "keepsPlace">) {}
+
+  recordOf(row: string): Stored {
+    const record = this.#records.get(row);
+    if (!record) throw new Error(`no record of ${row}`);
+    return record;
+  }
+
+  store(row: string, fields: Partial<Fields>): Stored {
+    const { fields: held, version } = this.#records.get(row) ?? { fields: blank, version: 0 };
+    const record = { fields: { ...held, ...fields }, version: version + 1 };
+    this.#records.set(row, record);
+    return record;
+  }
+
+  get page() {
+    return this.pages.at(-1) as PageState;
+  }
+
+  get isUploading() {
+    return this.#uploads.some(({ opening }) => opening === this.opening);
+  }
+
+  /** The editor on screen, which the page in front draws. */
+  get isEditorShown() {
+    const { opening, page } = this;
+    if (!this.isShown || !opening || (this.loading && this.loading.row !== opening.row)) return false;
+    if (isRow(page.page) && !page.payload) return false;
+    return page.page === "book" || (isRow(page.page) ? opening.row === page.page : opening.row === null);
+  }
+
+  get isSubmittable() {
+    if (!this.opening || this.isUploading) return false;
+    const { title, count, day, stay, stops } = this.opening.now;
+    const isStay = (each: unknown) => !!(each as { city: string }).city;
+    return (
+      !!title && count !== null && day !== "unset" && day !== null && isStay(stay) && (stops as unknown[]).every(isStay)
+    );
+  }
+
+  /** The places of the drafts that the person of now has. */
+  get drafts() {
+    return [...this.#drafts.keys()].filter((key) => key.startsWith(this.#keyOf("")));
+  }
+
+  #keyOf(scope: string) {
+    return `${this.person ?? "anon"}|${scope}`;
+  }
+
+  #reconcile() {
+    if (!this.person && !this.#hasSignedOut) return;
+    const last = this.#account;
+    if (last && (last !== this.person || this.#hasSignedOut))
+      for (const key of [...this.#drafts.keys()]) if (key.startsWith(`${last}|`)) this.#drafts.delete(key);
+    this.#account = this.person;
+    this.#hasSignedOut = false;
+  }
+
+  #open(opening: Omit<Opening, "person" | "now" | "restored" | "offered" | "written" | "unanswered">) {
+    if (opening.key) this.#reconcile();
+    const opened: Opening = {
+      ...opening,
+      person: this.person,
+      now: opening.base,
+      restored: null,
+      offered: null,
+      written: new Set(),
+      unanswered: new Set(),
+    };
+    this.opening = opened;
+    const kept = opened.key && this.#drafts.get(opened.key);
+    if (!opened.key || !kept) return;
+    const saves = this.#saving.filter((save) => save.opening.key === opened.key);
+    if (saves.length) {
+      //? No draft is shown during a save, so what was typed since is out of sight of the form that opens now.
+      this.isUndecided ||= !!kept.by && saves.every((save) => holdsMore(kept, save.sent));
+      return;
+    }
+    const merged = { ...opened.base, ...kept.values };
+    if (draftFields.every((field) => isSame(merged[field], opened.base[field]))) this.#drafts.delete(opened.key);
+    else if (opened.row === null || kept.version === opened.version) this.#restore(opened, kept);
+    else opened.offered = kept;
+  }
+
+  #restore(opening: Opening, kept: Kept) {
+    const before = opening.now;
+    opening.now = { ...before, ...kept.values };
+    for (const field of movedBetween(before, opening.now)) opening.written.add(field);
+    opening.restored = kept;
+    opening.offered = null;
+  }
+
+  openNew(by: keyof typeof seeds, scope: string | null) {
+    const seed = seeds[by];
+    this.opens += 1;
+    this.#open({
+      row: null,
+      key: scope && this.#keyOf(scope),
+      version: null,
+      base: { ...blank, ...seed },
+      seedDates: Object.keys(datesOf(seed)) as PlanField[],
+    });
+    this.isShown = true;
+    this.loading = null;
+  }
+
+  /** The code its model gave the form, which the judge only learns by reading it. */
+  codeOf(code: unknown) {
+    const { opening } = this;
+    if (!opening || opening.base.code !== null || (opening.restored && isSame(opening.now.code, code))) return;
+    opening.base = { ...opening.base, code };
+    if (opening.now.code === null) opening.now = { ...opening.now, code };
+  }
+
+  askEdit(row: Row) {
+    this.opens += 1;
+    this.isShown = true;
+    this.loading = { row, opens: this.opens };
+    return this.loading;
+  }
+
+  readEdit(asked: { row: Row; opens: number }, stored: Stored | null) {
+    const isOwn = this.loading === asked;
+    if (isOwn) this.loading = null;
+    if (asked.opens !== this.opens) return;
+    if (stored) this.#openRow(asked.row, stored);
+    else if (this.opening?.row !== asked.row) this.isShown = false;
+  }
+
+  #openRow(row: Row, { fields, version }: Stored) {
+    this.#open({ row, key: this.#keyOf(`id:${row}`), version, base: { ...fields, pin: null }, seedDates: [] });
+  }
+
+  /** The page in front draws what it holds, as it does when it comes to the front or is given another payload. */
+  fill() {
+    const { page } = this;
+    if (page.page === "new" || page.page === "dayNew") {
+      if (this.isShown && page.filled === page.page) return;
+      page.filled = page.page;
+      this.openNew(page.page, `new:${page.page}`);
+      return;
+    }
+    if (!page.payload) return;
+    const { row, stored } = page.payload;
+    const key = `${row}@${stored.version}`;
+    const isHeld = this.opening?.row === row && this.opening.version === stored.version;
+    if (this.isShown && (page.filled === key || isHeld)) return;
+    page.filled = key;
+    this.opens += 1;
+    this.loading = null;
+    this.#openRow(row, stored);
+    this.isShown = true;
+  }
+
+  visit(page: PlanPage) {
+    const before = this.pages.at(-1);
+    const isTurned = !!before && this.#isSamePlace(before.page, page);
+    if (!isTurned) this.#leavePage();
+    this.pages.push({ page, payload: null, filled: isTurned ? before.filled : null, left: null });
+    if (!isRow(page)) this.fill();
+  }
+
+  back() {
+    const before = this.pages.pop();
+    const { page } = this;
+    if (!before) return;
+    const isTurned = this.#isSamePlace(before.page, page.page);
+    if (!this.plan.keepsPages) Object.assign(page, { payload: null, filled: isTurned ? before.filled : null });
+    if (!isTurned) {
+      this.isShown = false;
+      this.loading = null;
+      this.#showAsLeft();
+    }
+    if (this.plan.keepsPages || !isRow(page.page)) this.fill();
+  }
+
+  /** An action opens a form and moves on to the page that shows it. */
+  send(by: PlanButton, { isWritten }: { isWritten: boolean }) {
+    const { opening } = this;
+    //? A form without a draft of its own drops what the one before has not written yet, as `seedDateDrafts` asks.
+    this.isUndecided ||= !isWritten && !!opening?.isTouched;
+    this.#leavePage();
+    this.openNew(by, null);
+    this.pages.push({ page: "sent", payload: null, filled: null, left: null });
+  }
+
+  #isSamePlace(before: PlanPage, page: PlanPage) {
+    const placeOf = (each: PlanPage) => (isRow(each) ? "row" : /new/i.test(each) ? "new" : each);
+    return !!this.plan.keepsPlace && !this.plan.keepsPages && placeOf(before) === placeOf(page);
+  }
+
+  /** A page that could not be read draws no editor, in the place of the one that was there. */
+  readPage(page: PageState, payload: PageState["payload"]) {
+    if (!this.pages.includes(page)) return;
+    if (payload) page.payload = payload;
+    if (page !== this.page) return;
+    if (payload) return void this.fill();
+    if (this.opening?.row) this.isShown = false;
+    page.filled = null;
+  }
+
+  #leavePage() {
+    const { opening } = this;
+    const before = this.pages.at(-1);
+    if (!before) return;
+    //? The dialog of a record is closed with its page; whoever comes back presses its button again.
+    const isClosed = before.page === "book" && !!opening?.row && this.plan.keepsPages !== "live";
+    before.left = this.isEditorShown && opening && !isClosed ? { opening, opens: this.opens } : null;
+    this.isShown = false;
+    this.loading = null;
+  }
+
+  #showAsLeft() {
+    const { page } = this;
+    const { left } = page;
+    const isSameForm =
+      !!left &&
+      left.opening === this.opening &&
+      left.opens === this.opens &&
+      (!left.opening.person || left.opening.person === this.person);
+    const isFilledHere = formPages.includes(page.page);
+    if (isSameForm && (this.plan.keepsPages || !isFilledHere)) this.isShown = true;
+    else page.filled = null;
+    page.left = null;
+  }
+
+  type(field: PlanField, value: unknown) {
+    const { opening } = this;
+    if (!opening) return;
+    if (field === "photo")
+      this.#uploads = this.#uploads.filter((each) => each.opening !== opening || each.field !== field);
+    opening.now = { ...opening.now, [field]: value };
+    if (field === "pin") opening.written.add(field);
+    this.#keep(opening);
+  }
+
+  /** What the form holds is safe from here on, whatever becomes of the page. */
+  #keep(opening: Opening) {
+    const { base, now, restored, row, version, key } = opening;
+    opening.isTouched = true;
+    if (!key) return;
+    if (this.#drafts.get(key)?.by === null) opening.isOverOther = true;
+    const movedNow = movedBetween(base, now);
+    if (row) {
+      const { offered } = opening;
+      if (!offered && draftFields.every((field) => isSame(base[field], now[field]))) return void this.#drop(opening);
+      const changed = this.#changedIn(opening).filter((field) => field !== "pin");
+      const values = Object.fromEntries(changed.map((field) => [field, now[field]]));
+      this.#drafts.set(key, {
+        values: { ...offered?.values, ...values },
+        leftOut: [],
+        origin: {},
+        version: offered ? offered.version : version,
+        by: opening,
+      });
+      return;
+    }
+    const leftOut = (restored ? restored.leftOut : opening.seedDates).filter((field) => !movedNow.includes(field));
+    const fields = draftFields.filter((field) => !(leftOut as string[]).includes(field));
+    const pickedOf = (from: Partial<Fields>) => Object.fromEntries(fields.map((field) => [field, from[field]]));
+    const origin = restored?.origin ?? pickedOf(base);
+    const isUntyped =
+      draftFields.every((field) => isSame(base[field], now[field])) || (!!restored && isSame(pickedOf(now), origin));
+    if (isUntyped) this.#drop(opening);
+    else this.#drafts.set(key, { values: pickedOf(now), leftOut, origin, version: null, by: opening });
+  }
+
+  #changedIn(opening: Opening): PlanField[] {
+    return [...new Set([...movedBetween(opening.base, opening.now), ...opening.written, ...opening.unanswered])];
+  }
+
+  upload(field: "photo" | "photos") {
+    const { opening } = this;
+    if (!opening) return null;
+    if (field === "photo")
+      this.#uploads = this.#uploads.filter((each) => each.opening !== opening || each.field !== field);
+    const upload = { opening, field };
+    this.#uploads.push(upload);
+    return upload;
+  }
+
+  uploaded(upload: Upload, id: string | null) {
+    const isAwaited = this.#uploads.includes(upload);
+    this.#uploads = this.#uploads.filter((each) => each !== upload);
+    const { opening, field } = upload;
+    if (!id || !isAwaited || this.opening !== opening) return;
+    const value = field === "photo" ? id : [...(opening.now.photos as string[]), id];
+    opening.now = { ...opening.now, [field]: value };
+    this.#keep(opening);
+  }
+
+  save(): Save | null {
+    const { opening } = this;
+    if (!opening) return null;
+    const save = {
+      opening,
+      sent: opening.now,
+      changed: opening.row ? this.#changedIn(opening) : [],
+      opens: this.opens,
+    };
+    this.#saving.push(save);
+    return save;
+  }
+
+  saved(save: Save, answer: PlanAnswer, { isOverwrite = false } = {}) {
+    this.#saving.splice(this.#saving.indexOf(save), 1);
+    const { opening } = save;
+    if (answer !== "ok") {
+      const isTakenBack = !this.#drafts.has(opening.key ?? "") && movedBetween(save.sent, opening.now).length > 0;
+      const isReopened = this.opening !== opening && (this.opening?.key === opening.key || isTakenBack);
+      this.isUndecided ||= !!opening.key && isReopened;
+      if (!isOverwrite) for (const field of save.changed) opening.unanswered.add(field);
+      return;
+    }
+    const typedSince = movedBetween(save.sent, opening.now).filter((field) => field !== "pin");
+    if (save.opens === this.opens && this.opening?.row === opening.row) {
+      this.opening = null;
+      this.#drop(opening);
+    } else if (opening.key) {
+      const kept = this.#drafts.get(opening.key);
+      const isOwn =
+        kept?.by === opening ? !typedSince.length && !holdsMore(kept, save.sent) : kept === opening.restored;
+      if (isOwn) this.#drafts.delete(opening.key);
+    }
+    if (save.opens === this.opens) this.isShown = false;
+  }
+
+  cancel() {
+    this.isShown = false;
+  }
+
+  restore() {
+    const { opening } = this;
+    if (!opening?.offered) return;
+    this.#uploads = this.#uploads.filter((each) => each.opening !== opening);
+    this.#restore(opening, opening.offered);
+    this.#keep(opening);
+  }
+
+  discard() {
+    const { opening } = this;
+    if (!opening) return;
+    this.#drop(opening);
+    if (opening.restored) {
+      opening.now = opening.base;
+      opening.written.clear();
+      opening.restored = null;
+      this.#uploads = this.#uploads.filter((each) => each.opening !== opening);
+    }
+    const wasOffered = !!opening.offered;
+    opening.offered = null;
+    if (wasOffered) this.#keep(opening);
+  }
+
+  /** The same form in another tab of the browser, typed into since. */
+  typeInOtherTab(title: string) {
+    const key = this.opening?.key ?? "";
+    const kept = this.#drafts.get(key);
+    if (kept) this.#drafts.set(key, { ...kept, values: { ...kept.values, title }, by: null });
+    return !!kept;
+  }
+
+  #drop(opening: Opening) {
+    const { key, restored, offered, isOverOther } = opening;
+    if (!key) return;
+    const kept = this.#drafts.get(key);
+    if (kept?.by === null && kept !== restored && kept !== offered) return;
+    if (kept?.by === opening && isOverOther) this.isUndecided = true;
+    this.#drafts.delete(key);
+  }
+
+  signOut({ isEnd = false } = {}) {
+    this.person = null;
+    if (!isEnd) this.#hasSignedOut = true;
+  }
+
+  reload() {
+    this.opening = null;
+    this.isShown = false;
+    this.loading = null;
+    this.#saving.length = 0;
+    this.#uploads = [];
+    const { page } = this.page;
+    this.pages.length = 0;
+    this.pages.push({ page, payload: null, filled: null, left: null });
+    if (!isRow(page)) this.fill();
+  }
+}
