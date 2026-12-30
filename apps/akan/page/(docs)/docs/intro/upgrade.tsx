@@ -1453,6 +1453,39 @@ export default page()
       },
     ];
 
+    const readRows = [
+      {
+        name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
+        desc: l.trans({
+          en: "`akan update` calls them older. The commands it names change only the version noted in their `package.json`.",
+          ko: "`akan update`가 이전 버전이라고 알려 줍니다. 거기 나온 명령은 `package.json`에 적힌 버전만 바꿉니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Indexes left by 4.0.0", ko: "4.0.0이 남긴 인덱스" }),
+        desc: l.trans({
+          en: "Lists of a table that still has one gain no speed. `akan migrate <app> prune-indexes` drops them.",
+          ko: "남아 있는 테이블의 목록은 빨라지지 않습니다. `akan migrate <app> prune-indexes`로 지웁니다.",
+        }),
+      },
+      {
+        name: l.trans({
+          en: "q.eq on a list field in an index's where",
+          ko: "인덱스 where에서 목록 필드에 쓴 q.eq",
+        }),
+        desc: l.trans({
+          en: "Such an index holds no row, and hid rows from a filter. It is left aside now, so remove it.",
+          ko: "이런 인덱스에는 행이 없어서 필터 결과가 비었습니다. 이제 쓰지 않으니 지우세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "RecentTime just after midnight", ko: "자정 직후의 RecentTime" }),
+        desc: l.trans({
+          en: 'With a `relative` of your own it says "3 minutes ago", where it said "yesterday".',
+          ko: '`relative`를 넣은 경우 "어제"라고 하던 것을 이제 "3분 전"이라고 합니다.',
+        }),
+      },
+    ];
     const seedRows = [
       {
         name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
@@ -1590,6 +1623,10 @@ export default page()
               {" · "}
               <Link href="#from-4-0-5" className="text-primary">
                 4.0.5
+              </Link>
+              {" · "}
+              <Link href="#from-4-0-6" className="text-primary">
+                4.0.6
               </Link>
             </div>
             <Docs.IntroTable
@@ -2329,6 +2366,39 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
               items={seedRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-6" title={l.trans({ en: "From 4.0.6 To 4.0.7", ko: "4.0.6에서 4.0.7로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.6 To 4.0.7", ko: "4.0.6에서 4.0.7로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.7"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "Nothing in your code has to change. On SQLite, more lists and counts are read by an index. `libs/util` and `libs/shared` are those of 4.0.6. Servers of both versions can run over one database and one Redis. Installed phone apps take 4.0.7 as a web update.",
+                ko: "고칠 코드는 없습니다. SQLite에서는 더 많은 목록과 개수를 인덱스로 읽습니다. `libs/util`과 `libs/shared`는 4.0.6 그대로입니다. 두 버전의 서버가 데이터베이스 하나와 Redis 하나를 함께 써도 됩니다. 이미 설치된 폰 앱은 4.0.7을 웹 업데이트로 받습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "To go back to 4.0.6, `git revert` the commit of the update, run `bun install` and build again.",
+                ko: "4.0.6으로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
+              items={readRows}
             />
           </Docs.Description>
         </Scroll.Slide>
