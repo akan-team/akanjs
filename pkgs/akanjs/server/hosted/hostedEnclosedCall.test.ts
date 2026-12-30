@@ -119,6 +119,18 @@ describe("a read of an app that another server hosts", () => {
     expect(wordOf(await askReal("GET", "/picture"))).toBe(enclosedCallContract.words.apart);
   }, 50_000);
 
+  test("is taken at one address alone, which a rule in front of the host can name", async () => {
+    const init = {
+      method: "POST",
+      headers: { origin: "app://localhost", "content-type": enclosedCallContract.type },
+      body: enclosedCallContract.seal({ headers, body: "" }),
+    };
+    const statusAt = async (address: string) => (await fetch(`http://localhost:${server.port}${address}`, init)).status;
+    expect(await statusAt(enclosedMineOf("real"))).toBe(200);
+    expect(await statusAt("/apps/real/_akan/call/GET/api/mine")).toBe(404);
+    expect(await statusAt("/apps/_akan/call/GET/real/api/mine")).toBe(404);
+  }, 50_000);
+
   test("is opened by no app that an older host hands its text to", async () => {
     const id = new Bun.CryptoHasher("sha256").update("/apps/real").digest("hex").slice(0, HostedApp.idLength);
     const answer = await fetch(`http://akan-child${enclosedCallContract.addressOf("/api", "GET", "/api/mine")}`, {
