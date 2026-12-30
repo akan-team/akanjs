@@ -3,8 +3,10 @@ import { brotliDecompressSync } from "node:zlib";
 import { Logger, type LogRecord, SessionCookies } from "akanjs/common";
 import { getDefaultInjectRegistry, LiveRoomLimitError } from "akanjs/service";
 import { SignalContext } from "akanjs/signal";
+import { enclosedCallContract } from "../../common/enclosedCall";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { RequestTrace } from "../../signal/requestTrace";
+import { SpanExport } from "../../signal/spanExport";
 import { until } from "../../test/until";
 import { AkanResponse, WebProxyRunner } from "../proxy";
 import type { HttpRoutes, WebsocketRoutes } from "../routeTypes";
@@ -76,6 +78,22 @@ describe("ApiRouter.buildRoutes", () => {
     expect(await (await (routes["/openapi.json"] as RouteFn)(get("/openapi.json"))).json()).toEqual({
       openapi: "3.1.0",
     });
+  });
+
+  test("names a read in its server span as one, enclosed in a POST or not", async () => {
+    const names: string[] = [];
+    SpanExport.install({ sample: () => true, enqueue: ({ name }) => void names.push(name) });
+    const routes = await buildRoutes({ routes: { "/room/:id": { GET: () => Response.json("room") } } as HttpRoutes });
+    const { GET, POST } = routes["/api/room/:id"] as unknown as Record<string, RouteFn>;
+    await GET?.(get("/api/room/7"));
+    const enclosed = new Request("http://localhost/api/room/7", {
+      method: "POST",
+      headers: { origin: "app://localhost", "content-type": enclosedCallContract.type },
+      body: enclosedCallContract.seal({ method: "GET", headers: {}, body: "" }),
+    });
+    expect(await (await POST?.(enclosed))?.json()).toBe("room");
+    SpanExport.install(null);
+    expect(names).toEqual(["GET /api/room/:id", "GET /api/room/:id"]);
   });
 
   test("wraps only render routes with the web proxy runner", async () => {
