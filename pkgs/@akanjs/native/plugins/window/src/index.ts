@@ -106,7 +106,8 @@ export interface CreateWindowOptions {
   /**
    * A companion to the app's windows rather than one of them: closing the last other window quits or hides as if this
    * one were not there, the Dock and a second launch bring forward another window, macOS leaves it out of the Window
-   * menu, and Windows and Linux give it no app menu bar.
+   * menu, and Windows and Linux give it no app menu bar. On macOS its page draws 60 frames a second, where every other
+   * window's draws as many as the screen shows: what its script moves all day costs about half as much.
    */
   auxiliary?: boolean;
 }

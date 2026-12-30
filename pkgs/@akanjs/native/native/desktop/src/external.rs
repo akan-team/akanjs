@@ -800,6 +800,8 @@ fn build(
   let webview = platform::build(builder, window, opts.bounds)?;
   #[cfg(not(target_os = "linux"))]
   let webview = builder.build_as_child(window).map_err(|e| format!("external view: {e}"))?;
+  #[cfg(target_os = "macos")]
+  crate::draw_at_screen_rate(&webview);
   #[cfg(target_os = "linux")]
   platform::guard(&webview, &opts.view, allow.clone());
   platform::watch(&webview, &opts.view, opts.window, opts.console);
