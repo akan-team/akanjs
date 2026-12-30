@@ -13,6 +13,7 @@ interface TouchState {
 
 declare global {
   var touchState: () => TouchState;
+  var changeRows: (change: (rows: string[]) => string[]) => void;
 }
 
 const l = Object.assign((key: string) => key, { trans: (translation: Record<string, string>) => translation.en });
@@ -24,6 +25,7 @@ const Page = () => {
   const [rows, setRows] = useState(["one", "two", "three", "four"]);
   const [isSheetOpen, setSheetOpen] = useState(false);
   globalThis.touchState = () => ({ rows, isSheetOpen });
+  globalThis.changeRows = setRows;
   return (
     <div style={{ height: 3000 }}>
       <div style={{ height: 150 }}>

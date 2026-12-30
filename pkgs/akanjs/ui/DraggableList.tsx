@@ -4,7 +4,7 @@ import { useGesture } from "@use-gesture/react";
 import { cn, usePage } from "akanjs/client";
 import { clamp } from "akanjs/common";
 import { useFieldTool } from "akanjs/store";
-import { type KeyboardEvent, type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
+import { type Key, type KeyboardEvent, type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
 import { BiTrash } from "react-icons/bi";
 import { MdDragIndicator } from "react-icons/md";
 import { sharedContext } from "../client/sharedContext";
@@ -57,6 +57,7 @@ const DragList = <V,>({ className, mode = "vertical", children, onChange, onRemo
   const clientLengths = useRef(children.map((_, index) => 0));
   const centerLengths = useRef(children.map((_, index) => 0));
   const accLengths = useRef(children.map((_, index) => 0));
+  const draggedKey = useRef<Key | null>(null);
   const [springs, api] = useSprings<{
     movement: number;
     scale: number;
@@ -92,24 +93,32 @@ const DragList = <V,>({ className, mode = "vertical", children, onChange, onRemo
     // The rows trade places on the next render, and focus belongs to the row that moved.
     requestAnimationFrame(() => refs.current[to]?.querySelector<HTMLElement>(`[${HANDLE_ATTR}]`)?.focus());
   };
+  const measure = () => {
+    order.current = children.map((_, index) => index);
+    clientLengths.current = children.map((_, index) => {
+      const ref = refs.current[index];
+      return mode === "vertical" ? (ref?.clientHeight ?? 0) : (ref?.clientWidth ?? 0);
+    });
+    centerLengths.current = clientLengths.current.map(
+      (length, idx) => clientLengths.current.slice(0, idx).reduce((acc, cur) => acc + cur, 0) + length / 2,
+    );
+    accLengths.current = clientLengths.current.map((length, idx) =>
+      clientLengths.current.slice(0, idx).reduce((acc, cur) => acc + cur, 0),
+    );
+  };
   const bind = useGesture(
     {
-      onDragStart: () => {
-        order.current = children.map((_, index) => index);
-        clientLengths.current = refs.current.map((ref) =>
-          mode === "vertical" ? (ref?.clientHeight ?? 0) : (ref?.clientWidth ?? 0),
-        );
-        centerLengths.current = clientLengths.current.map(
-          (length, idx) => clientLengths.current.slice(0, idx).reduce((acc, cur) => acc + cur, 0) + length / 2,
-        );
-        accLengths.current = clientLengths.current.map((length, idx) =>
-          clientLengths.current.slice(0, idx).reduce((acc, cur) => acc + cur, 0),
-        );
+      onDragStart: ({ args: [originalIndex] }) => {
+        measure();
+        draggedKey.current = children[originalIndex as number]?.key ?? null;
       },
       onDrag: ({ event, args: [originalIndex], active, movement: [x, y] }) => {
         const originIdx = originalIndex as number;
+        //? The list can change under the finger, as when another person adds a row or removes this one.
+        if (children.length !== order.current.length) measure();
+        const isGone = originIdx >= children.length || children[originIdx].key !== draggedKey.current;
         //? The browser took the finger away, for a scroll or a gesture of the system's: nobody let go of the row there.
-        if (event.type === "pointercancel") {
+        if (isGone || event.type === "pointercancel") {
           void api.start(fn(order.current, clientLengths.current, clientLengths.current, children.length));
           return;
         }

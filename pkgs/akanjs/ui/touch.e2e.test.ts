@@ -21,6 +21,9 @@ describe.skipIf(!enabled)("a finger in a browser", () => {
     expect(run.errors).toEqual([]);
     expect(run.draggedDown.indexOf("one")).toBeGreaterThan(1);
     expect(run.draggedUp.indexOf(run.draggedDown[3])).toBeLessThan(2);
+    expect(run.draggedWhileOneCame.indexOf("one")).toBeGreaterThan(1);
+    expect(run.draggedWhileOneCame).toHaveLength(5);
+    expect(run.draggedWhileItWent).toEqual(["two", "three", "four"]);
     expect(run.scrolled).toBe(0);
     expect([run.sheetOpened, run.sheetDragged]).toEqual([true, false]);
     expect(run.chosen).toEqual([-390, 0, 390]);
