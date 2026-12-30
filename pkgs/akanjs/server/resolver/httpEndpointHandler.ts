@@ -1,5 +1,6 @@
 import type { BackendEnv } from "akanjs/base";
 import type { InjectRegistry, LiveRegistry } from "akanjs/service";
+import { carriedClientIps } from "../../signal/carriedClientIps";
 import type { Endpoint } from "../../signal/endpoint";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import type { MiddlewareCls } from "../../signal/middleware";
@@ -37,7 +38,7 @@ export const httpEndpointHandler = (
       // `exec` widened its return for the pubsub branch, which no HTTP route takes.
       return (await context.exec()) as Response | undefined;
     });
-    calls.observe(response?.status ?? 200, performance.now() - startedAt);
+    if (!carriedClientIps.get(req)?.isCounted) calls.observe(response?.status ?? 200, performance.now() - startedAt);
     return response;
   };
 };

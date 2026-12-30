@@ -122,6 +122,8 @@ export const websocketRoomContract = {
   //? A token escapes `:`, so the first `::` is where a live room's digest starts.
   liveOf: (roomId: string, digest: string) => `${roomId}::${digest}`,
   baseOf: (roomId: string) => roomId.split("::", 1)[0],
+  isOfBase: (roomId: string, baseId: string) =>
+    roomId === baseId || (roomId.startsWith(baseId) && roomId.startsWith("::", baseId.length)),
   /** For an argument of one declared type; `~` is never an escape's output, so it can stand for an absent value. */
   tokenOf: (value: unknown): string => {
     if (value === null || value === undefined) return "~";

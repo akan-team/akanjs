@@ -26,7 +26,7 @@ export const answers = {
   gate: null as Promise<void> | null,
   runs: 0,
   left: 0,
-  argument: { delayMs: 0, running: 0, most: 0, failures: 0, gate: null as Promise<void> | null },
+  argument: { asked: 0, delayMs: 0, running: 0, most: 0, failures: 0, gate: null as Promise<void> | null },
   teamOf: new Map<string, string>(),
   socket: null as Socket | null,
 };
@@ -35,6 +35,7 @@ export const answers = {
 class Caller implements InternalArg<Claims | null> {
   async getArg(context: SignalContext) {
     const { argument } = answers;
+    argument.asked += 1;
     argument.most = Math.max(argument.most, ++argument.running);
     const isFailing = argument.failures > 0;
     if (isFailing) argument.failures -= 1;

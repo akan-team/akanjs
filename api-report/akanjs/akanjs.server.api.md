@@ -2025,7 +2025,9 @@ export declare class WebProxyRunner {
 }
 
 /** @internal */
-export type WebsocketRoute = (ws: Bun.ServerWebSocket<unknown>, data: unknown[], event?: "message" | "subscribe" | "unsubscribe", request?: Pick<WebsocketReqData, "reads" | "rejoin" | "since" | "token">) => PromiseOrObject<unknown>;
+export type WebsocketRoute = (ws: Bun.ServerWebSocket<unknown>, data: unknown[], event?: "message" | "subscribe" | "unsubscribe", request?: Pick<WebsocketReqData, "reads" | "rejoin" | "since" | "token"> & {
+    frameLength?: number;
+}) => PromiseOrObject<unknown>;
 
 /** @internal */
 export type WebsocketRoutes = Record<string, WebsocketRoute>;

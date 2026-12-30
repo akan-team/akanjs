@@ -134,6 +134,7 @@ export class EndpointRateLimit {
 
   /** `ip` runs before the request body is read; `account` after the middlewares resolved the caller. */
   static admit(context: SignalContext, phase: "ip" | "account"): Promise<void> | undefined {
+    if (context.transport === "http" && carriedClientIps.get(context.getHttpContext().req)?.isCounted) return;
     const subscribing =
       context.transport === "websocket" && context.getWebSocketContext().eventType === "subscribe"
         ? EndpointRateLimit.subscribeBudgetOf(phase === "ip" ? "perSocket" : "perCaller")

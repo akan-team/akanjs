@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,11 +12,13 @@ import { until } from "../test/until";
 
 setTestEnv("crossTest");
 const { FetchClient } = await import("akanjs/fetch");
+const { LiveRoomLimit } = await import("akanjs/service");
 const { store, StoreInstance, StoreRegistry } = await import("akanjs/store");
 const { AkanServer } = await import("./akanServer");
 const { crossItemConstant, createCrossLib } = await import("./multiInstance.fixture");
 const { answers, callerSignal } = await import("./liveCaller.fixture");
 const { WsCleanups } = await import("../signal/wsCleanups");
+const { RoomLooks } = await import("./resolver/roomLooks");
 const { WsCredentialRevocation } = await import("./routing/wsCredentialRevocation");
 
 type Service = DatabaseService & { createCrossItem: (data: { title: string; category: string }) => Promise<unknown> };
@@ -124,6 +126,17 @@ describe("a live list whose rows depend on who asks", () => {
     expect(page.shown()).toEqual([1, 2, 3].map((n) => `${name} ${n}`));
   });
 
+  test("comes back to its room after more tokens than one socket takes", async () => {
+    await live("joy");
+    const looks = spyOn(RoomLooks, "admit").mockReturnValue(false);
+    page.is("joy");
+    await until(() => !page.isLive());
+    looks.mockRestore();
+    await until(page.isLive, 10_000);
+    await write("joy", "joy's");
+    await until(() => page.shown().includes("joy's"));
+  });
+
   test("keeps its room when the same caller's token is renewed", async () => {
     await live("cat");
     page.is("cat");
@@ -215,6 +228,30 @@ describe("what a socket is told when its caller changes", () => {
     frames.splice(0);
     signIn("eve");
     expect(await got(9)).toEqual([...[33, 34, 35, 36, 37, 38, 39, 40].map(askedFor), ...kept]);
+  });
+
+  test("a room asked for with a long argument takes the place of as many as fit in its length", async () => {
+    const shelf = (name: string, places: number) => name.repeat(places * 65_536 - 200);
+    const ask = async (argument: string, isSubscribe = true) => {
+      frames.splice(0);
+      ws.send(JSON.stringify({ key: "crossItemLiveOfCaller", data: [argument], subscribe: isSubscribe }));
+      await until(() => frames.length > 0);
+      return (frames[0] as Frame & { code?: string }).code ?? "taken";
+    };
+    LiveRoomLimit.configure({ roomsPerSocket: 4 });
+    try {
+      expect([await ask("a"), await ask(shelf("b", 3))]).toEqual(["taken", "taken"]);
+      expect([await ask("c"), await ask("a")]).toEqual(["liveRoomLimit", "taken"]);
+      await ask(shelf("b", 3), false);
+      expect([await ask("c"), await ask("d"), await ask("e"), await ask("f")]).toEqual([
+        "taken",
+        "taken",
+        "taken",
+        "liveRoomLimit",
+      ]);
+    } finally {
+      LiveRoomLimit.reset();
+    }
   });
 
   test("each subscribe that asks again is told to read again, and a first one is not", async () => {
@@ -356,6 +393,39 @@ describe("what a socket is told when its caller changes", () => {
       await until(() => frames.length === 1);
       again.resolve();
       expect(await got(2)).toEqual([...kept, askedFor(9)]);
+    });
+  });
+
+  describe("a socket that names its caller over and over", () => {
+    const { perMinute } = RoomLooks;
+    const isClosedBy = async (signIns: number) => {
+      const closed = Promise.withResolvers<number>();
+      ws.addEventListener("close", ({ code }) => closed.resolve(code));
+      for (let sent = 0; sent < signIns; sent++) present(first);
+      return await closed.promise;
+    };
+    beforeEach(() => void (RoomLooks.perMinute = 90));
+    afterEach(() => void (RoomLooks.perMinute = perMinute));
+
+    test("is closed by the rooms looked at for it, not by its frames", async () => {
+      for (let sent = 0; sent < 1_000; sent++) present(first);
+      await got(1_000);
+      for (const shelf of ["a", "b", "c"]) await join("OfCaller", [shelf]);
+      const { asked } = answers.argument;
+      expect(await isClosedBy(1_000)).toBe(1013);
+      expect(answers.argument.asked - asked).toBeLessThanOrEqual(90);
+    });
+
+    test("is closed by a room it is still on its way into as well", async () => {
+      RoomLooks.perMinute = 5;
+      answers.argument.delayMs = 20;
+      subscribe("OfCaller", []);
+      const renewing = setInterval(() => present(first), 1);
+      try {
+        expect(await isClosedBy(1)).toBe(1013);
+      } finally {
+        clearInterval(renewing);
+      }
     });
   });
 
