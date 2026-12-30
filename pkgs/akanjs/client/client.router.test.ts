@@ -1842,6 +1842,20 @@ describe("router navigation guards", () => {
           expect(session.at()).toBe("/en/admin/orders");
         });
 
+      test("leads there though that button writes an address the browser shows percent-encoded", async () => {
+        const { VisitorMove } = await import("./visitorMove");
+        const { router, session, answers, holdMoves } = await decidingRouter(encodeURI("/en/admin/doc/한글?edit=1"));
+        const stop = holdMoves();
+        VisitorMove.make(() => router.push("/orders"));
+        VisitorMove.make(() => {
+          stop();
+          router.replace("/doc/한글", { shallow: true });
+          answers[0]?.(true);
+        });
+        await session.settle();
+        expect(session.at()).toBe("/en/admin/orders");
+      });
+
       test.each([
         [
           "the browser's back",
