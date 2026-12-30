@@ -106,6 +106,20 @@ describe("ApiRouter.buildRoutes", () => {
     expect(names).toEqual(["GET /api/room/:id", "GET /api/room/:id"]);
   });
 
+  test("names a read of an app hosted here as one too", async () => {
+    CrossSiteGuard.configure({ enclosedCalls: true });
+    const names: string[] = [];
+    SpanExport.install({ sample: () => true, enqueue: ({ name }) => void names.push(name) });
+    const routes = await buildRoutes({ hostedRoutes: { "/apps/*": () => Response.json("room") } as HttpRoutes });
+    const ask = routes["/apps/*"] as unknown as RouteFn;
+    await ask(get("/apps/shop/api/room/7"));
+    const address = enclosedCallContract.addressOf("/apps/shop/api", "GET", "/apps/shop/api/room/7");
+    await ask(new Request(`http://localhost${address}`, { method: "POST" }));
+    SpanExport.install(null);
+    CrossSiteGuard.reset();
+    expect(names).toEqual(["GET /apps/*", "GET /apps/*"]);
+  });
+
   test("wraps only render routes with the web proxy runner", async () => {
     class RewriteRenderProxy {
       static refName = "rewriteRenderProxy";
