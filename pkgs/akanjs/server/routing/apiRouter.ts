@@ -156,20 +156,22 @@ export class ApiRouter {
     const limited = bodyLimits ? ApiRouter.#limitBodies(swept, bodyLimits, countChunkedBodies) : swept;
     const routed = ApiRouter.#identifyRequests(
       ApiRouter.#dropForgedForwarding(hostAllowlist ? ApiRouter.#guardHosts(limited, hostAllowlist) : limited),
+      new Set(Object.keys(hostedRoutes ?? {})),
     );
     return idleTimeout ? ApiRouter.#holdOpen(routed, idleTimeout) : routed;
   }
 
   //? Outermost, so a wrapper's own refusal names the request too.
-  static #identifyRequests(routes: NonNullHttpRoutes): NonNullHttpRoutes {
+  static #identifyRequests(routes: NonNullHttpRoutes, hostedPaths: ReadonlySet<string>): NonNullHttpRoutes {
     return Object.fromEntries(
       Object.entries(routes).map(([path, route]) => {
         if (route instanceof Response) return [path, route];
-        const called = enclosedCallContract.calledAt(path);
+        const enclosed = enclosedCallContract.calledAt(path);
+        const hostedAt = hostedPaths.has(path) ? path.slice(0, path.lastIndexOf("/")) : null;
         const traced = ApiRouter.#mapRoute(route, (handler) => (req) => {
           const trace = RequestTrace.accept(req.headers, HttpPeer.of(req));
-          const { method, pathname } = called ?? { method: req.method, pathname: path };
-          return RequestTrace.serve(trace, { method, url: req.url }, pathname, () => handler(req));
+          const { method } = (hostedAt ? EnclosedCall.hostedCallOf(req, hostedAt) : enclosed) ?? req;
+          return RequestTrace.serve(trace, { method, url: req.url }, enclosed?.pathname ?? path, () => handler(req));
         });
         return [path, traced];
       }),
