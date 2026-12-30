@@ -591,6 +591,25 @@ for (const kind of kinds) {
       expect(seen).toEqual(["run 1 of 3", "run 2 of 3", "run 3 of 3", "failed after 3"]);
     });
 
+    test("a job that rejects with nothing fails like any other, and onFailed is given an error", async () => {
+      const queue = await open(await backend());
+      const runs: number[] = [];
+      const failed = Promise.withResolvers<unknown>();
+      queue.registerProcessWorker(
+        "mail",
+        async ({ attemptsMade }) => {
+          runs.push(attemptsMade);
+          await new Promise<void>((_, reject) => setTimeout(reject, 1));
+        },
+        { onFailed: (_, error) => failed.resolve(error) },
+      );
+      await queue.registerProcessQueue("mail", [], { attempts: 2 });
+      expect(AkanError.is(await failed.promise, "nonErrorThrown")).toBe(true);
+      expect(runs).toEqual([1, 2]);
+      const [kept] = await queue.failedJobs("mail");
+      expect(kept?.error).toContain("undefined");
+    });
+
     test("a job that fails for good is logged with its stack, one that is tried again is not", async () => {
       const { queue, lines } = await openHeard(await backend());
       let runs = 0;
