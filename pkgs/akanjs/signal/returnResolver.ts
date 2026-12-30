@@ -25,9 +25,12 @@ interface ResolveMapOption {
   live: LiveRegistry;
   cache: ResolveCache;
   path: string;
+  heldBy: string | null;
 }
 
 export class ReturnResolver {
+  /** The answers that already said which row they are refused for: a list may hold a hundred such rows. */
+  static readonly #warned = new WeakSet<ResolveCache>();
   static async resolveReturn(
     value: unknown,
     {
@@ -38,6 +41,7 @@ export class ReturnResolver {
       live,
       cache = new Map(),
       path = "",
+      heldBy = null,
     }: {
       signalContext?: SignalContext | null;
       returnRef: ConstantFieldTypeInput;
@@ -47,6 +51,8 @@ export class ReturnResolver {
       cache?: ResolveCache;
       /** The field path from the endpoint's return to `value`, named by a relation that cannot load. */
       path?: string;
+      /** The id of the document that `value` is a part of, told where a relation of it cannot load. */
+      heldBy?: string | null;
     },
   ): Promise<unknown> {
     if (value === null || value === undefined) return value;
@@ -64,11 +70,13 @@ export class ReturnResolver {
             live,
             cache,
             path,
+            heldBy,
           }),
         ),
       );
     const valueRecord = value as RuntimeRecord;
     const resolvedValue = {} as RuntimeRecord;
+    const holder = typeof valueRecord.id === "string" ? valueRecord.id : heldBy;
     // Only a field that loads or computes gets a promise: awaiting every field cost a microtask hop per field.
     const pending: Promise<void>[] = [];
     const assign = (key: string, resolved: Promise<unknown>) =>
@@ -112,6 +120,7 @@ export class ReturnResolver {
               live,
               cache,
               path: fieldPath,
+              heldBy: holder,
             }),
           );
       } else if (kind === "map") {
@@ -127,6 +136,7 @@ export class ReturnResolver {
               live,
               cache,
               path: fieldPath,
+              heldBy: holder,
             }),
           );
       } else
@@ -138,6 +148,7 @@ export class ReturnResolver {
             arrDepth: field.arrDepth,
             nullable: field.nullable,
             path: fieldPath,
+            heldBy: holder,
             registry,
             live,
             cache,
@@ -231,6 +242,7 @@ export class ReturnResolver {
       arrDepth,
       nullable,
       path,
+      heldBy,
       registry,
       live,
       cache,
@@ -240,6 +252,7 @@ export class ReturnResolver {
       arrDepth: number;
       nullable: boolean;
       path: string;
+      heldBy: string | null;
       registry: InjectRegistry;
       live: LiveRegistry;
       cache: ResolveCache;
@@ -255,6 +268,7 @@ export class ReturnResolver {
             arrDepth: arrDepth - 1,
             nullable: true,
             path,
+            heldBy,
             registry,
             live,
             cache,
@@ -284,12 +298,19 @@ export class ReturnResolver {
               path,
             });
           });
-    if (resolved === null && !nullable)
+    if (resolved === null && !nullable) {
+      if (heldBy && signalContext && !ReturnResolver.#warned.has(cache)) {
+        ReturnResolver.#warned.add(cache);
+        signalContext.adaptor.logger.warn(
+          `${signalContext.key} was refused for one row: ${path} of ${heldBy} is required, and ${isEmpty ? `names no ${refName}` : `the ${refName} ${String(value)} it names is missing or removed`}.`,
+        );
+      }
       throw new Err.NotFound(
         "base.error.relationNotFound",
         { model: refName, field: path },
-        { details: { id: value ?? null } },
+        { details: { id: value ?? null, ...(heldBy ? { heldBy } : {}) } },
       );
+    }
     return resolved;
   }
   // Once per response per document; the promise is stored so rows asking together coalesce onto the first load.

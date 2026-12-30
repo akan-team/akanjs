@@ -1477,7 +1477,7 @@ export interface ReturnInfo<Returns extends ConstantFieldTypeInput = any, Nullab
 }
 
 export declare class ReturnResolver {
-    static resolveReturn(value: unknown, { signalContext, returnRef, arrDepth, registry, live, cache, path, }: {
+    static resolveReturn(value: unknown, { signalContext, returnRef, arrDepth, registry, live, cache, path, heldBy, }: {
         signalContext?: SignalContext | null;
         returnRef: ConstantFieldTypeInput;
         arrDepth: number;
@@ -1485,6 +1485,7 @@ export declare class ReturnResolver {
         live: LiveRegistry;
         cache?: ResolveCache;
         path?: string;
+        heldBy?: null | string;
     }): Promise<unknown>;
     static loadNested(value: unknown, service: DatabaseService, { arrDepth }: {
         arrDepth: number;
