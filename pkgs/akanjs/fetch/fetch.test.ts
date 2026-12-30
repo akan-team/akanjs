@@ -11,7 +11,7 @@ import {
   websocketBinaryMessageContract,
   websocketCredentialContract,
 } from "akanjs/common";
-import { ConstantRegistry, via } from "akanjs/constant";
+import { ConstantRegistry, MAX_PAGE_SIZE, via } from "akanjs/constant";
 import {
   buildEndpoint,
   type DatabaseSignal,
@@ -3305,6 +3305,27 @@ describe("FetchClient database signal helpers", () => {
     expect(serverInit.fetchTestItemObjInsight).toBeNull();
     expect(serverInit.lastPageOfFetchTestItem).toBe(1);
     expect(await handle.fetchTestItemInsightByOwner).toBeInstanceOf(FetchTestInsight);
+  });
+
+  test("a first page of as many rows as one answer holds says that more may follow, as the store does", async () => {
+    setMockFetch();
+    const rowsOf = (count: number) =>
+      Array.from({ length: count }, (_, idx) => ({ title: `Row ${idx}`, count: 1, nested: { label: "N" } }));
+    const client = new FetchClient("https://api.example", {}, { fetchTestItem: databaseSignal });
+    const hasMore = async (limit: number, served: number) => {
+      jsonResponses.push(rowsOf(served));
+      const handle = client.handler.initFetchTestItemByOwner("abcdefabcdefabcdefabcdef", {
+        limit,
+        insight: false,
+      }) as unknown as { fetchTestItemInitByOwner: Promise<Record<string, unknown>> };
+      return (await handle.fetchTestItemInitByOwner).hasMoreOfFetchTestItem;
+    };
+
+    expect(await hasMore(0, MAX_PAGE_SIZE)).toBe(true);
+    expect(await hasMore(MAX_PAGE_SIZE + 100, MAX_PAGE_SIZE)).toBe(true);
+    expect(await hasMore(2, 2)).toBe(true);
+    expect(await hasMore(0, 3)).toBe(false);
+    expect(await hasMore(2, 1)).toBe(false);
   });
 
   test("hands out the view payload and the model as separate promises", async () => {
