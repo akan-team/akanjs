@@ -122,6 +122,20 @@ describe("a back pressed after the page is gone and before the browser has made 
     await drawnWithin(1500);
     expect(where()).toEqual(at("list"));
   });
+
+  test("is of the page just left while the one under is not drawn yet, and takes no second page", async () => {
+    history.open("/en/list");
+    const { where } = await opened();
+    await press(() => client.router.push("/desk"));
+    await drawnWithin(1000);
+    await act(async () => {
+      appBack();
+      await elapse(1);
+      appBack();
+    });
+    await drawnWithin(1500);
+    expect(where()).toEqual(at("list", "item", "photo"));
+  });
 });
 
 describe("a slide the browser never tells the end of", () => {

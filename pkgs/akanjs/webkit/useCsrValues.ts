@@ -290,6 +290,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         //? has gone forward again meanwhile brings it back, and only then is it left.
         if (leaving?.isOf(history.current) && (!leaving.isAhead || !BrowserEntry.isOnTop(history.current)))
           return leaving.landed;
+        //? Until the page under is drawn, only the one just left can have asked for it.
+        if (leaving && nav.location.entryId !== location.entryId) return leaving.landed;
         //? The browser makes one at a time, and the page under is on screen a moment before it has made this one.
         if (leaving?.isSplit) {
           const { press } = VisitorMove;
