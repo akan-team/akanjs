@@ -20,6 +20,8 @@ const homeServer = (): string | null => {
   return server ? new URL(server).origin : null;
 };
 
+BootReads.install();
+
 //? As `getEnv` reads it: the server a past launch switched to and kept, while this page still allows it.
 const kept = ServerOrigin.stored(appName);
 const switched = kept && kept !== homeServer() ? kept : null;
@@ -34,14 +36,20 @@ const storedToken = async (): Promise<string | null> => {
 };
 
 //? Security: the token goes to the page's own origin and the server this launch calls, whatever URL the record holds.
-const origins = () => {
-  const server = switched ?? homeServer();
-  return [globalThis.location.origin, ...(server ? [server] : [])];
-};
+const ownOrigin = globalThis.location.origin;
+const server = switched ?? homeServer();
+const origins = [ownOrigin, ...(server ? [server] : [])];
 
-BootReads.install();
+//? The first call goes once the token is read or, in a first start, the bundle has run: three round trips saved then.
+const preconnect = (origin: string) => {
+  const link = Object.assign(document.createElement("link"), { rel: "preconnect", href: origin });
+  link.crossOrigin = "anonymous";
+  document.head.append(link);
+};
+if (server && server !== ownOrigin) preconnect(server);
+
 const record = BootReads.stored(BootReads.storageKeyOf(appName));
 if (record)
   void storedToken()
-    .then((jwt) => BootReads.replay(record, { jwt, origins: origins() }))
+    .then((jwt) => BootReads.replay(record, { jwt, origins }))
     .catch(() => undefined);
