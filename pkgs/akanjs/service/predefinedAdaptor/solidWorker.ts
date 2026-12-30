@@ -5,7 +5,7 @@ import type { SolidQueue } from "./solidQueue.adaptor";
 /** Runs the jobs of one name, `concurrency` at once: on a poll, and at once when told that one came. */
 export class SolidWorker implements AkanWorker {
   #timer: Timer | null = null;
-  readonly #lanes = new Set<Promise<void>>();
+  readonly #held = new Set<Promise<void>>();
   readonly #maxLanes: number;
   #laneNum = 0;
   #isRefused = false;
@@ -19,7 +19,7 @@ export class SolidWorker implements AkanWorker {
     private readonly options: ProcessWorkerOptions = {},
   ) {
     this.#maxLanes = options.concurrency ?? 1;
-    this.#timer = setInterval(() => void this.pump(), pollIntervalMs);
+    this.#timer = setInterval(() => void this.#poll(), pollIntervalMs);
     void this.pump();
   }
 
@@ -31,6 +31,12 @@ export class SolidWorker implements AkanWorker {
     await this.#openLane(async () => await this.queue.failStalled(this.name, this.options));
   }
 
+  //? Lanes that never run empty would leave a job whose process died unfailed for as long as there is work.
+  async #poll() {
+    if (this.#laneNum < this.#maxLanes) await this.pump();
+    else await this.#hold(this.queue.failStalled(this.name, this.options).catch((error: unknown) => this.#warn(error)));
+  }
+
   async #openLane(before?: () => Promise<void>) {
     if (this.#closed) return;
     if (this.#laneNum >= this.#maxLanes) {
@@ -38,10 +44,13 @@ export class SolidWorker implements AkanWorker {
       return;
     }
     this.#laneNum += 1;
-    const lane = this.#run(before);
-    this.#lanes.add(lane);
-    await lane;
-    this.#lanes.delete(lane);
+    await this.#hold(this.#run(before));
+  }
+
+  async #hold(work: Promise<void>) {
+    this.#held.add(work);
+    await work;
+    this.#held.delete(work);
   }
 
   async #run(before?: () => Promise<void>) {
@@ -57,17 +66,21 @@ export class SolidWorker implements AkanWorker {
         await this.queue.runJob(job, this.handler, this.options);
       }
     } catch (error) {
-      this.queue.logger.warn(
-        `Solid worker ${this.name} could not take jobs: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.#warn(error);
     } finally {
       this.#laneNum -= 1;
     }
   }
 
+  #warn(error: unknown) {
+    this.queue.logger.warn(
+      `Solid worker ${this.name} could not take jobs: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+
   async close() {
     this.#closed = true;
     if (this.#timer) clearInterval(this.#timer);
-    await Promise.all(this.#lanes);
+    await Promise.all(this.#held);
   }
 }
