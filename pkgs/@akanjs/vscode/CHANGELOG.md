@@ -1,5 +1,11 @@
 # @akanjs/vscode
 
+## 0.3.7
+
+### Patch Changes
+
+- @akanjs/language@4.0.7
+
 ## 0.3.6
 
 ### Patch Changes
