@@ -49,8 +49,8 @@ const configKeys = [
     key: "publicEnv",
     type: "string[]",
     default: "[]",
-    en: "Extra process.env names the browser build may inline, beyond the built-in AKAN_PUBLIC_* pattern.",
-    ko: "기본 AKAN_PUBLIC_* 패턴 외에 브라우저 빌드가 인라인해도 되는 process.env 이름입니다.",
+    en: "Extra process.env names for browser code. The build reads only the AKAN_PUBLIC_* prefix so far, so use that.",
+    ko: "브라우저 코드에 줄 추가 process.env 이름입니다. 아직 빌드는 AKAN_PUBLIC_* 접두사만 읽으므로 그 접두사를 씁니다.",
   },
   {
     key: "secrets",
@@ -1306,8 +1306,8 @@ export const env: ModulesOptions = {
           />
           <Docs.Alert type="warning">
             {l.trans({
-              en: "Client env and publicEnv are different. env.client.* stores app values for each environment, while publicEnv only allows selected process.env names to be exposed to browser builds.",
-              ko: "client env와 publicEnv는 다릅니다. env.client.*는 환경별 앱 값을 저장하고, publicEnv는 process.env 중 어떤 이름을 브라우저 빌드에 노출할지 허용하는 목록입니다.",
+              en: "env.client.* stores app values for each environment. A process.env value reaches a browser build only under the AKAN_PUBLIC_ prefix.",
+              ko: "env.client.*는 환경별 앱 값을 저장합니다. process.env 값은 AKAN_PUBLIC_ 접두사가 붙은 것만 브라우저 빌드에 들어갑니다.",
             })}
           </Docs.Alert>
           <Docs.Description>
@@ -1685,8 +1685,8 @@ export default config;`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "images controls the allow-list for optimized remote images. publicEnv is an allow-list for extra browser-visible environment variables beyond the built-in AKAN_PUBLIC_* pattern.",
-                ko: "images는 최적화할 수 있는 원격 이미지의 허용 목록을 정합니다. publicEnv는 기본 AKAN_PUBLIC_* 패턴 외에 브라우저에 노출할 환경변수 패턴을 추가하는 허용 목록입니다.",
+                en: "images controls the allow-list for optimized remote images. An environment variable reaches the browser by its name: every AKAN_PUBLIC_* one is inlined, and no other.",
+                ko: "images는 최적화할 수 있는 원격 이미지의 허용 목록을 정합니다. 환경변수는 이름으로 갈립니다. AKAN_PUBLIC_*는 모두 브라우저 번들에 들어가고, 그 밖의 것은 들어가지 않습니다.",
               })}
             </div>
           </Docs.Description>
@@ -1702,20 +1702,7 @@ export default config;`}
   },
 };`}
             />
-            <Code.Snippet
-              className="w-full"
-              title="publicEnv"
-              code={`const config: AppConfig = {
-  publicEnv: ["AKAN_PUBLIC_FEATURE", "BUN_PUBLIC_*"],
-};`}
-            />
           </div>
-          <Docs.Alert type="warning">
-            {l.trans({
-              en: "publicEnv does not store values. It only says which environment variable names are safe to expose to browser builds.",
-              ko: "publicEnv는 값을 저장하는 곳이 아닙니다. 어떤 환경변수 이름을 브라우저 빌드에 노출해도 되는지 정하는 목록입니다.",
-            })}
-          </Docs.Alert>
         </Scroll.Slide>
         <Divider />
 
@@ -1744,8 +1731,8 @@ export default config;`}
           />
           <Docs.Alert type="warning">
             {l.trans({
-              en: "publicEnv exposes variable names to the browser; secrets does the opposite. Only glob patterns live in config — the matched files stay local and git-ignored, so never commit their contents.",
-              ko: "publicEnv는 변수 이름을 브라우저에 노출하지만, secrets는 그 반대입니다. config에는 glob 패턴만 존재하며, 매칭된 파일은 로컬에 남고 git-ignore되므로 내용을 절대 commit하지 마세요.",
+              en: "secrets holds glob patterns alone: the matched files stay local and git-ignored, so never commit their contents.",
+              ko: "secrets에는 glob 패턴만 적습니다. 매칭된 파일은 로컬에 남고 git-ignore되므로 내용을 절대 commit하지 마세요.",
             })}
           </Docs.Alert>
         </Scroll.Slide>

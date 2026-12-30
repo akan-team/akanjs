@@ -1050,8 +1050,20 @@ export class TicketInsight extends via(Ticket, (field) => ({
           <Docs.Description>
             <div>
               {l.trans({
-                en: "Put display and predicate logic on the Light class as methods. Server and client both hold a Light, so one method there works in a page, a card, a store action and a service.",
-                ko: "표시와 판정 로직은 Light 클래스의 메서드로 둡니다. 서버와 클라이언트가 모두 Light를 들고 있으므로, 거기 쓴 메서드 하나를 페이지, 카드, store action, service에서 똑같이 부를 수 있습니다.",
+                en: (
+                  <span>
+                    Put display and predicate logic on the Light class as methods. A page on the server and the browser
+                    both hold a Light, so one method there works in a page, a card and a store action. A service holds
+                    documents, with the methods of <code>{"<model>.document.ts"}</code>.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    표시와 판정 로직은 Light 클래스의 메서드로 둡니다. 서버의 페이지와 브라우저가 모두 Light를 들고
+                    있으므로, 거기 쓴 메서드 하나를 페이지, 카드, store action에서 똑같이 부를 수 있습니다. service는{" "}
+                    <code>{"<model>.document.ts"}</code>의 메서드를 가진 도큐먼트를 다룹니다.
+                  </span>
+                ),
               })}
             </div>
             <Docs.IntroTable
@@ -1378,13 +1390,17 @@ export class BannerObject extends via(BannerInput, (field) => ({
                 en: (
                   <span>
                     <code>cascade</code> says which side of a relation is removed along with the other. Both directions
-                    fit the same field shape, so a swapped value is not a bug you notice; it is data loss.
+                    fit the same field shape, so a swapped value is not a bug you notice; it is data loss. A relation
+                    without one stays when its target goes: make it <code>.optional()</code>, or every list that holds
+                    it answers 404.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>cascade</code>는 관계의 어느 쪽이 다른 쪽과 함께 삭제되는지 정합니다. 두 방향 모두 같은 모양의
-                    필드에 붙을 수 있어서, 값을 바꿔 적으면 눈에 띄는 버그가 아니라 데이터 손실이 됩니다.
+                    필드에 붙을 수 있어서, 값을 바꿔 적으면 눈에 띄는 버그가 아니라 데이터 손실이 됩니다. cascade가 없는
+                    관계는 대상이 삭제돼도 남으므로 <code>.optional()</code>로 둡니다. 그러지 않으면 그 관계가 든 목록이
+                    모두 404로 응답합니다.
                   </span>
                 ),
               })}

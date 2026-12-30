@@ -2292,7 +2292,8 @@ export class StoryModel extends into(
                   en: (
                     <span>
                       <strong>Leave out the rows a field is empty in.</strong> Where most rows have no{" "}
-                      <code>parent</code>, give its index <code>{"{ where: { parent: q.ne(null) } }"}</code>: it stays
+                      <code>parent</code>, give its index <code>{"{ where: { parent: q.ne(null) } }"}</code>, with{" "}
+                      <code>documentQueryHelper</code> of <code>akanjs/document</code> as <code>q</code>: it stays
                       small, and SQLite reads none of those rows to find others. Not where a query looks for the rows
                       without one.
                     </span>
@@ -2300,7 +2301,8 @@ export class StoryModel extends into(
                   ko: (
                     <span>
                       <strong>대부분 비어 있는 필드의 인덱스에서는 빈 행을 뺍니다.</strong> <code>parent</code>가 없는
-                      행이 대부분이면 그 인덱스에 <code>{"{ where: { parent: q.ne(null) } }"}</code>를 줍니다. 인덱스가
+                      행이 대부분이면 그 인덱스에 <code>{"{ where: { parent: q.ne(null) } }"}</code>를 줍니다.{" "}
+                      <code>q</code>는 <code>akanjs/document</code>의 <code>documentQueryHelper</code>입니다. 인덱스가
                       작아지고, SQLite가 다른 행을 찾으려고 빈 행을 읽는 일도 없어집니다. 빈 행을 찾는 쿼리가 있으면
                       주지 않습니다.
                     </span>
