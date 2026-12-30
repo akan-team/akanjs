@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { CommandContainer, type Workspace } from "@akanjs/devkit/command";
 import { CommandExecutionError } from "@akanjs/devkit/executors";
@@ -355,6 +355,28 @@ describe("LibraryRunner", () => {
 
     await workspace.spawn("git", ["init", "--quiet"]);
     expect((await new LibSource(lib).status()).drift).toBe("clean");
+  });
+
+  test.skipIf(process.platform === "win32").each([
+    ["without git", null],
+    ["with the stand-in of a Mac that has no command line tools", "#!/bin/sh\necho 'no developer tools' >&2\nexit 1\n"],
+  ])("installs a library on a computer %s", async (_, standIn) => {
+    const { root, workspace } = await createInstallableLib("nogit", { gitInit: false });
+    await writeJson(`${root}/package.json`, { name: "repo", version: "1.0.0", description: "repo" });
+    const bin = path.join(root, ".bin");
+    await mkdir(bin);
+    await symlink(Bun.which("cp") ?? "", path.join(bin, "cp"));
+    if (standIn) await Bun.write(path.join(bin, "git"), standIn, { mode: 0o755 });
+    const { PATH } = process.env;
+    process.env.PATH = bin;
+    try {
+      const runner = new LibraryRunner();
+      const { lib } = await runner.installLibrary(workspace, "nogit");
+      expect([await runner.commitLibrary(lib), await runner.rootPackageChanges(workspace)]).toEqual([null, []]);
+      expect((await new LibSource(lib).status()).drift).toBe("clean");
+    } finally {
+      process.env.PATH = PATH;
+    }
   });
 
   test("rethrows git status failures inside a git repository when installing a library", async () => {

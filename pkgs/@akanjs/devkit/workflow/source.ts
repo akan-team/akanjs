@@ -15,6 +15,7 @@ export {
   insertDictionaryEndpointEntry,
   insertDictionaryEnum,
   insertDictionaryModelField,
+  insertDictionarySliceEntry,
   inspectDictionaryStructure,
 } from "./dictionarySource";
 export {

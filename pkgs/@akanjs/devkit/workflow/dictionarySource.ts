@@ -1,4 +1,4 @@
-import { DEFAULT_AKAN_I18N } from "akanjs/common";
+import { capitalize, DEFAULT_AKAN_I18N } from "akanjs/common";
 import { lineStartAt, spliceText } from "../transforms/sourceText";
 import { forEachChild, ts } from "../util/typescript";
 import { bilingualDescriptionForField, bilingualLabelForField, textsIn, titleize } from "./fieldLabel";
@@ -165,6 +165,31 @@ export const insertDictionaryEndpointEntry = (
   const locator = findDictionaryStageObject(source, "endpoint", `${moduleClassName}Endpoint`);
   if (!locator) return null;
   return insertOrderedFieldLine(content, locator, entryName, entryText, { fieldIndent: "    ", closingIndent: "  " });
+};
+
+/** The dictionary with a slice's texts, or null where it has no `.slice()` block to put them in. */
+export const insertDictionarySliceEntry = (
+  content: string,
+  moduleClassName: string,
+  sliceName: string,
+  argNames: readonly string[],
+) => {
+  const locator = findDictionaryStageObject(
+    sourceFileFor("dictionary.ts", content),
+    "slice",
+    `${moduleClassName}Slice`,
+  );
+  if (!locator) return null;
+  if (locator.fields.some(({ name }) => name === sliceName)) return content;
+  const languages = dictionaryLanguagesOf(content);
+  const label = bilingualLabelForField(`${moduleClassName}${capitalize(sliceName)}`);
+  const args = argNames.map((name) => `        ${dictionaryModelFieldLine(name, languages)}`);
+  const entry = [
+    `${sliceName}: fn(${textsIn(languages, label)})`,
+    `      .desc(${textsIn(languages, { en: `List of ${label.en.toLowerCase()}`, ko: `${label.ko} 목록` })})`,
+    ...(args.length ? ["      .arg((t) => ({", ...args, "      })),"] : ["      .arg((t) => ({})),"]),
+  ].join("\n");
+  return insertOrderedFieldLine(content, locator, sliceName, entry, { fieldIndent: "    ", closingIndent: "  " });
 };
 
 const dictionaryChainOf = (node: ts.Node): ts.CallExpression | undefined => {

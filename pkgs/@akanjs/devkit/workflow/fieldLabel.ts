@@ -5,7 +5,7 @@ export const titleize = (value: string) =>
   value
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/[-_]+/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+    .replace(/(?<!['’])\b\w/g, (char) => char.toUpperCase());
 
 const koLabels: Record<string, string> = {
   amount: "금액",

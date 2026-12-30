@@ -56,13 +56,19 @@ export const addSliceWorkflowSpec: WorkflowSpec = {
       target: "*/lib/<module>/<module>.service.ts",
       action: "modify",
       applyScope: "auto",
-      reason: "Query helper method stub is added.",
+      reason: "Query helper method stub is added, unless the document has a filter query of that name.",
     },
     {
       target: "*/lib/<module>/<module>.signal.ts",
       action: "modify",
       applyScope: "auto",
       reason: "Signal slice entry is added.",
+    },
+    {
+      target: "*/lib/<module>/<module>.dictionary.ts",
+      action: "modify",
+      applyScope: "auto",
+      reason: "Slice label is added.",
     },
     {
       target: "*/lib/<module>/<Module>.Zone.tsx",

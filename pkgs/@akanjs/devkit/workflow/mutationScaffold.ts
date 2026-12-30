@@ -1,4 +1,4 @@
-import { lowerlize, modelNames } from "akanjs/common";
+import { documentMethodNames, lowerlize, modelNames } from "akanjs/common";
 import type { Sys } from "../command";
 import { dictionaryLanguagesOf, hasDictionaryEndpointEntry, insertDictionaryEndpointEntry } from "./dictionarySource";
 import { GuardCatalog } from "./guardCatalog";
@@ -30,7 +30,7 @@ interface ServiceSource {
 }
 
 export class MutationScaffold {
-  static readonly #documentMethods = new Set(["isModified", "refresh", "remove", "save", "set", "toJSON", "toObject"]);
+  static readonly #documentMethods = new Set([...documentMethodNames, "remove", "constructor", "toString"]);
   static readonly #serviceMethods = new Set(["afterCommit", "logger", "onDestroy", "onInit", "onServe", "transaction"]);
   static readonly #callPattern = /^_?([a-z][A-Za-z0-9]*)\.([A-Za-z_$][\w$]*)$/;
   readonly #sys: Sys;
@@ -105,6 +105,12 @@ export class MutationScaffold {
           "add-mutation-name-reserved",
           "mutation",
           `"${mutation}" drops to the document chain method ${chainMethod}(), which every document already has.`,
+        );
+      else if (chainMethod === "then")
+        error(
+          "add-mutation-name-reserved",
+          "mutation",
+          `"${mutation}" drops to the document chain method then(), and awaiting a document would call it.`,
         );
       else if (MutationScaffold.#serviceMethods.has(chainMethod))
         error(

@@ -1,4 +1,5 @@
-import { plainFieldsOf } from "akanjs/common";
+import { FIELD_META } from "akanjs/base";
+import { documentMethodNames, plainFieldsOf } from "akanjs/common";
 import { type DocumentSaveOptions, sanitizeJson } from "akanjs/document";
 import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
@@ -22,7 +23,7 @@ export class DocumentHydrator {
   hydrate(data: DocumentRecord, originalData: DocumentRecord = data, { track = true }: { track?: boolean } = {}) {
     const isNew = !originalData.id;
     const hydratedData = isNew ? this.#codec.prepareDocument(data) : data;
-    const doc = Object.assign(Object.create(this.#documentPrototype()), hydratedData);
+    const doc = this.#documentOf(hydratedData);
     if (!isNew) UnsetFields.hold(doc, UnsetFields.standInsOf(data));
     if (!track) return doc;
     Object.defineProperty(doc, MODIFICATION_STATE, {
@@ -33,6 +34,22 @@ export class DocumentHydrator {
       } satisfies ModificationState,
     });
     return doc;
+  }
+
+  /** The fields no document can hold, since every document has a method of that name. */
+  get shadowedFields() {
+    return Object.keys(this.#store.database.doc[FIELD_META]).filter((key) => documentMethodNames.includes(key));
+  }
+
+  #documentOf(data: DocumentRecord) {
+    try {
+      return Object.assign(Object.create(this.#documentPrototype()), data);
+    } catch (cause) {
+      const field = cause instanceof TypeError ? this.shadowedFields.find((key) => key in data) : undefined;
+      if (!field) throw cause;
+      const message = `Field "${field}" of ${this.#store.table} has the name of a method every document has, so the document cannot be made. Rename the field.`;
+      throw new DocumentStoreError("invalidDocument", message, { cause });
+    }
   }
 
   /** Whether a document answers `key` from its class, whatever its row holds. */
