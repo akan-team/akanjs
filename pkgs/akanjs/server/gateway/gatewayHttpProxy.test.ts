@@ -196,6 +196,12 @@ describe("GatewayHttpProxy", () => {
       expect((await enclosed("POST"))[0]).toBe(502);
     });
 
+    test("asks no write again whose own path holds an enclosed read's address", async () => {
+      const { proxy } = await proxyToReplicas([hangsUp([]), answers()]);
+      const init = { method: "POST", headers: { "content-type": "application/json" }, body: "{}" };
+      expect((await ask(proxy, init, "/api/files/_akan/call/GET/notes.txt")).status).toBe(502);
+    });
+
     test("gives up on a read that a second replica hangs up on, leaving the third alone", async () => {
       const asked: string[] = [];
       const { proxy } = await proxyToReplicas([hangsUp(asked), hangsUp(asked), hangsUp(asked)]);
