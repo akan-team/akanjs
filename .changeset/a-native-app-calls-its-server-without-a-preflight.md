@@ -32,4 +32,5 @@ the call itself. It takes such a call only from an origin that a preflight lets 
 A built page also connects to its server while its scripts still load, which in WebKit saves the first call the time a
 connection takes.
 
-API-compatible: `ServerLimits`, which the framework alone constructs, has one static method more, `readText`.
+API-compatible: `setCrossSite` takes one more optional setting, `enclosedCalls`. `ServerLimits` and `CrossSiteGuard`, which the
+framework alone uses, have a static method more each.

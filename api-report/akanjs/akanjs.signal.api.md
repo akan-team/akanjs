@@ -321,8 +321,8 @@ export declare class CrossSiteGuard {
         "app://localhost",
         "https://app.localhost"
     ];
-    static configure({ allowedOrigins, enabled }: CrossSiteOption): void;
-    static option(): Required<CrossSiteOption>;
+    static configure({ allowedOrigins, enabled, enclosedCalls }: CrossSiteOption): void;
+    static option(): Required<Omit<CrossSiteOption, "enclosedCalls">>;
     static reset(): void;
     static assertJsonBody(contentType: null | string): void;
     static assertOrigin(req: Request, url: URL, key: string): void;
@@ -331,11 +331,14 @@ export declare class CrossSiteGuard {
     static corsOrigin(req: Request): null | string;
     static preflight(req: Request, methods: string[]): Response;
     static withCors(req: Request, res: Response): Response;
+    static takesEnclosedCalls(): boolean;
+    static withHostWord(req: Request, res: Response): Response;
 }
 
 export interface CrossSiteOption {
     allowedOrigins?: string[];
     enabled?: boolean;
+    enclosedCalls?: boolean;
 }
 
 export declare class DatabaseSignal<IntlCls extends InternalCls = InternalCls, EndpCls extends EndpointCls = EndpointCls, SlceCls extends SliceCls = SliceCls, SrvrCls extends ServerSignalCls = ServerSignalCls> {
