@@ -20,19 +20,20 @@ export class VerifyCommentLedger {
     const seen = await VerifyCommentLedger.#read(root, head);
     const next: Seen = { ...seen };
     for (const file of checked) delete next[file];
-    const fresh: VerifyDiagnostic[] = [];
+    const fresh: AddedComment[] = [];
     const kept: VerifyDiagnostic[] = [];
-    for (const { text, diagnostic } of found) {
+    for (const comment of found) {
+      const { text, diagnostic } = comment;
       const file = diagnostic.file ?? "";
       const hash = Bun.hash(text).toString(36);
-      (repeat || !seen[file]?.includes(hash) ? fresh : kept).push(diagnostic);
+      if (repeat || !seen[file]?.includes(hash)) fresh.push(comment);
+      else kept.push(diagnostic);
       next[file] = [...new Set([...(next[file] ?? []), hash])];
     }
     if (JSON.stringify(next) !== JSON.stringify(seen))
       await VerifyCommentLedger.#write(root, { head, seen: next }).catch(() => undefined);
-    const [first] = fresh;
-    if (first) first.fix = VerifyComments.fix;
-    return fresh.length && kept.length ? [...fresh, VerifyCommentLedger.#summary(kept)] : fresh;
+    const listed = VerifyComments.advised(fresh);
+    return listed.length && kept.length ? [...listed, VerifyCommentLedger.#summary(kept)] : listed;
   }
 
   static #summary(kept: VerifyDiagnostic[]): VerifyDiagnostic {

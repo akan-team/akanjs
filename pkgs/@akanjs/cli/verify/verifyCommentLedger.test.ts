@@ -60,6 +60,18 @@ describe("VerifyCommentLedger", () => {
     expect(await settle(root, ["a.ts"])).toEqual([]);
   });
 
+  test("advises to do what a new TODO says, beside the advice on another comment", async () => {
+    const root = await repo({ "a.ts": "export const a = 1;\n" });
+    await writeText(path.join(root, "a.ts"), "// why a\nexport const a = 1;\n// TODO: refuse a stranger\n");
+
+    const files = ["a.ts"];
+    const listed = await VerifyCommentLedger.settle(root, files, await VerifyComments.found(root, files), {
+      repeat: false,
+    });
+
+    expect(listed.map(({ fix }) => fix)).toEqual([VerifyComments.fix, VerifyComments.todoFix]);
+  });
+
   test("lists a new or reworded comment beside the count, and everything again when asked to repeat", async () => {
     const root = await repo({ "a.ts": "export const a = 1;\n" });
     await writeText(path.join(root, "a.ts"), "// why a\nexport const a = 1;\n");

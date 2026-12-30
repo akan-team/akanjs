@@ -106,6 +106,24 @@ describe("VerifyComments", () => {
     ]);
   });
 
+  test("tells a reader to do what a TODO says, and not to delete it as a comment too many", async () => {
+    const root = await repo({ "src/a.ts": "export const a = 1;\n" });
+    await writeText(
+      path.join(root, "src/a.ts"),
+      [
+        "// TODO: refuse a caller who may not",
+        "// the first",
+        "export const a = 1;",
+        "// the second",
+        "// TODO: later",
+      ].join("\n"),
+    );
+
+    const found = await VerifyComments.added(root, ["src/a.ts"]);
+
+    expect(found.map(({ fix }) => fix)).toEqual([VerifyComments.todoFix, VerifyComments.fix, undefined, undefined]);
+  });
+
   test("lets the line that names a method's state transition pass, with its reason or without, and nothing else with an arrow", async () => {
     const root = await repo({ "src/a.ts": "export const a = 1;\n" });
     await writeText(
