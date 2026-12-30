@@ -4,9 +4,9 @@ import { st } from "akanjs/store";
 import type React from "react";
 import type { KeyboardEvent } from "react";
 import { type ReactNode, useMemo } from "react";
-import { AiOutlineLoading3Quarters } from "react-icons/ai";
 
 import { Empty } from "./Empty";
+import { Icon } from "./Icon";
 import { Pagination, type PaginationProps } from "./Pagination";
 import { createOverridable } from "./UiOverride";
 
@@ -132,7 +132,7 @@ export const DefaultTable = ({
         </div>
         {loading ? (
           <div className="absolute inset-0 flex items-center justify-center">
-            {loadingIndicator ?? <AiOutlineLoading3Quarters className="animate-spin text-3xl text-primary/70" />}
+            {loadingIndicator ?? <Icon.Loading className="animate-spin text-3xl text-primary/70" />}
           </div>
         ) : null}
       </div>

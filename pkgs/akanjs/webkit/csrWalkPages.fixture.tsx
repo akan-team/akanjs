@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { CsrFrame, Screen } from "./csrFrame.fixture";
-import type { WalkPage } from "./csrWalkPlan.fixture";
+import { pathOf, type WalkPage } from "./csrWalkPlan.fixture";
 
 interface RunEnd {
   at: number;
@@ -14,6 +14,7 @@ const waitOf = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve
 export class WalkPages {
   readonly #client: CsrFrame["client"];
   #ends: RunEnd[] = [];
+  #moved: { at: number; paths: string[] } | null = null;
   /** How many times a page was mounted. */
   mounts = 0;
   /**
@@ -30,6 +31,7 @@ export class WalkPages {
 
   begin() {
     this.#ends = [];
+    this.#moved = null;
     this.isUndecided = false;
     this.#ask = null;
   }
@@ -50,6 +52,12 @@ export class WalkPages {
   async #waitAs(page: string, ms: number, isSending = false) {
     await waitOf(ms);
     this.#note(page, isSending);
+    this.isUndecided ||= Date.now() === this.#moved?.at && !this.#moved.paths.includes(`/${page}`);
+  }
+
+  /** A timer of the page at `address` leads `to` another: the run of a third that ends in that turn is taken for it. */
+  noteMove(address: string, to = address) {
+    this.#moved = { at: Date.now(), paths: [address, to].map(pathOf) };
   }
 
   #note(page: string, isSending: boolean) {

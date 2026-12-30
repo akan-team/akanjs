@@ -1617,15 +1617,15 @@ export class ProjectStore extends store(sig.project, () => ({
                     en: (
                       <>
                         A guard that throws or rejects keeps the page too, and a move made while one is still deciding
-                        is refused. Redirects, <code>notFound()</code>, <code>setLang</code> and moves off the origin
-                        are not asked — closing the tab is <code>beforeunload</code>'s.
+                        takes the place of the first. Redirects, <code>notFound()</code>, <code>setLang</code> and moves
+                        off the origin are not asked — closing the tab is <code>beforeunload</code>'s.
                       </>
                     ),
                     ko: (
                       <>
-                        throw하거나 reject하는 guard도 페이지에 머물게 하고, guard가 아직 답하는 중에 시작한 이동은
-                        거부합니다. redirect, <code>notFound()</code>, <code>setLang</code>, 다른 origin으로의 이동은
-                        묻지 않습니다. 탭 닫기는 <code>beforeunload</code>가 맡습니다.
+                        throw하거나 reject하는 guard도 페이지에 머물게 하고, guard가 아직 답하는 중에 시작한 이동은 앞의
+                        이동을 대신합니다. redirect, <code>notFound()</code>, <code>setLang</code>, 다른 origin으로의
+                        이동은 묻지 않습니다. 탭 닫기는 <code>beforeunload</code>가 맡습니다.
                       </>
                     ),
                   })}
