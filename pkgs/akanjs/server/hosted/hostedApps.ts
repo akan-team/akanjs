@@ -2,9 +2,11 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { AkanError, getEnv, type PromiseOrObject } from "akanjs/base";
 import { type Logger, trimSlashes } from "akanjs/common";
+import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import type { HttpRoutes } from "../routeTypes";
+import { EnclosedCall } from "../routing/enclosedCall";
 import { WsUpgrade } from "../routing/wsUpgrade";
 import { HostedApp, type HostedAppSpec } from "./hostedApp";
 import { HostedAppFrame } from "./hostedAppFrame";
@@ -95,7 +97,17 @@ export class HostedApps {
 
   routes(sockets: HostedWsSite): NonNullable<HttpRoutes> {
     return Object.fromEntries(
-      this.#groups.map((group) => [`${group.path}/*`, (req: Request) => this.#handle(group, req, sockets)]),
+      this.#groups.map((group) => {
+        const handle = async (req: Request) => {
+          const answer = await this.#handle(group, req, sockets);
+          return answer && CrossSiteGuard.withHostWord(req, answer);
+        };
+        //? Before `admit`, which reads the caller's own token and may set another in its place.
+        return [
+          `${group.path}/*`,
+          (req: Request) => (EnclosedCall.isOne(req) ? EnclosedCall.answer(req, handle) : handle(req)),
+        ];
+      }),
     );
   }
 

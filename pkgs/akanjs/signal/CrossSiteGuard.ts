@@ -2,6 +2,7 @@ import { hostFromRequest, isJsonContentType, Logger } from "akanjs/common";
 import { enclosedCallContract } from "../common/enclosedCall";
 import { liveReadHeader } from "../common/websocketContract";
 import { Exception } from "./exception";
+import { HostContext } from "./hostContext";
 import { HttpPeer } from "./httpPeer";
 
 export interface CrossSiteOption {
@@ -108,10 +109,19 @@ export class CrossSiteGuard {
     if (!origin) return res;
     res.headers.set("access-control-allow-origin", origin);
     res.headers.append("vary", "origin");
-    if (!res.headers.has(enclosedCallContract.header))
+    if (!res.headers.has(enclosedCallContract.header) && !process.env[HostContext.tokenEnv])
       res.headers.set(enclosedCallContract.header, CrossSiteGuard.#enclosedWord());
     for (const name of [enclosedCallContract.header, liveReadHeader])
       if (res.headers.has(name)) res.headers.append("access-control-expose-headers", name);
+    return res;
+  }
+
+  /** For an answer an app hosted here gives a page: this server is the one to open a call, and the one to say so. */
+  static withHostWord(req: Request, res: Response): Response {
+    res.headers.delete(enclosedCallContract.header);
+    if (!CrossSiteGuard.corsOrigin(req) || !res.headers.has("access-control-allow-origin")) return res;
+    res.headers.set(enclosedCallContract.header, CrossSiteGuard.#enclosedWord());
+    res.headers.append("access-control-expose-headers", enclosedCallContract.header);
     return res;
   }
 

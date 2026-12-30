@@ -65,9 +65,8 @@ export class OtherOriginPage implements Disposable {
     const { origin, pathname, search } = new URL(input);
     const { method = "GET", redirect, ...rest } = init;
     const headers = new Headers(init.headers);
-    const isEnclosed = enclosedCallContract.isType(headers.get("content-type"));
-    const call = isEnclosed ? enclosedCallContract.open(String(init.body)) : null;
-    this.sent.push(`${call ? `enclosed ${call.method}` : method} ${pathname}${search}`);
+    const called = enclosedCallContract.calledAt(pathname);
+    this.sent.push(`${called ? `enclosed ${called.method} ${called.pathname}` : `${method} ${pathname}`}${search}`);
     if (origin === this.#origin) return await this.#send(input, init);
     const asked = [...headers].filter((header) => !OtherOriginPage.#isSimple(header)).map(([name]) => name);
     if (asked.length || !["GET", "HEAD", "POST"].includes(method)) await this.#preflight(input, method, asked);

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Backoff, type Logger, TrustedProxy } from "akanjs/common";
+import { enclosedCallContract } from "../../common/enclosedCall";
 import { CallerHops } from "../../signal/callerHops";
 import { OwnCall } from "../../signal/ownCall";
 import { RequestTrace } from "../../signal/requestTrace";
@@ -105,7 +106,9 @@ export class GatewayHttpProxy {
   async proxyHttp(req: Request, server: Bun.Server<GatewayWsData>, body = ArrivingBody.of(req)): Promise<Response> {
     const peer = server.requestIP(req) ?? undefined;
     const trace = adoptProxyTrace(req, peer);
-    return await RequestTrace.serve(trace, req, null, () => this.#admitted(req, { body, peer, trace }));
+    return await RequestTrace.serve(trace, GatewayHttpProxy.#calledBy(req), null, () =>
+      this.#admitted(req, { body, peer, trace }),
+    );
   }
 
   async #admitted(req: Request, call: ProxiedCall): Promise<Response> {
@@ -168,7 +171,8 @@ export class GatewayHttpProxy {
           `Child ${child.idx}/${child.role} closed the connection mid-request (${GatewayHttpProxy.#nameOf(req)})`,
         );
         //? A read may be asked again, but once: a request that ends its replica would end every other one in turn.
-        const other = !isAskedAgain && GatewayHttpProxy.#isRead(req) ? this.#children.pickRenderingChild(child) : null;
+        const mayAsk = !isAskedAgain && GatewayHttpProxy.#isRead(req) && !call.body?.isSpent;
+        const other = mayAsk ? this.#children.pickRenderingChild(child) : null;
         if (!other) return this.#answers.replicaLost(req);
         isAskedAgain = true;
         child = other;
@@ -177,7 +181,13 @@ export class GatewayHttpProxy {
   }
 
   static #isRead(req: Request): boolean {
-    return req.method === "GET" || req.method === "HEAD";
+    const { method } = GatewayHttpProxy.#calledBy(req);
+    return method === "GET" || method === "HEAD";
+  }
+
+  static #calledBy({ method, url }: Request): Pick<Request, "method" | "url"> {
+    const called = method === "POST" ? enclosedCallContract.calledAt(new URL(url).pathname) : null;
+    return { method: called?.method ?? method, url };
   }
 
   static #nameOf(req: Request): string {

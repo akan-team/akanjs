@@ -239,8 +239,8 @@ export default page()
           ko: "이런 페이지의 읽기는 POST로 도착합니다.",
         }),
         body: l.trans({
-          en: "A browser asks before it sends a token to a new URL of another origin (a CORS preflight). To save that round trip, the page sends a call as a `POST` of `text/plain;akan=call` to the endpoint's own URL, with its method, headers and body inside. The app's guards, limits and logs see the call itself.",
-          ko: "브라우저는 다른 origin의 새 URL에 토큰을 보내기 전에 먼저 물어봅니다(CORS preflight). 이 왕복을 없애려고 페이지는 호출의 메서드, 헤더, 본문을 `text/plain;akan=call` 본문에 담아 그 endpoint의 URL에 `POST`로 보냅니다. 앱의 guard, 제한, 로그는 원래 호출을 봅니다.",
+          en: "A browser asks before it sends a token to a new URL of another origin (a CORS preflight). To save that round trip, the page sends a call as a `POST` of `text/plain;akan=call` to `/api/_akan/call/<method>/…`, with its headers and body inside. The app's guards, limits and logs see the call itself.",
+          ko: "브라우저는 다른 origin의 새 URL에 토큰을 보내기 전에 먼저 물어봅니다(CORS preflight). 이 왕복을 없애려고 페이지는 호출의 헤더와 본문을 `text/plain;akan=call` 본문에 담아 `/api/_akan/call/<method>/…`에 `POST`로 보냅니다. 앱의 guard, 제한, 로그는 원래 호출을 봅니다.",
         }),
       },
       {

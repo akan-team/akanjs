@@ -84,12 +84,14 @@ describe("ApiRouter.buildRoutes", () => {
     const names: string[] = [];
     SpanExport.install({ sample: () => true, enqueue: ({ name }) => void names.push(name) });
     const routes = await buildRoutes({ routes: { "/room/:id": { GET: () => Response.json("room") } } as HttpRoutes });
-    const { GET, POST } = routes["/api/room/:id"] as unknown as Record<string, RouteFn>;
+    const addressOf = (address: string) => enclosedCallContract.addressOf("/api", "GET", address);
+    const { GET } = routes["/api/room/:id"] as unknown as Record<string, RouteFn>;
+    const { POST } = routes[addressOf("/api/room/:id")] as unknown as Record<string, RouteFn>;
     await GET?.(get("/api/room/7"));
-    const enclosed = new Request("http://localhost/api/room/7", {
+    const enclosed = new Request(`http://localhost${addressOf("/api/room/7")}`, {
       method: "POST",
       headers: { origin: "app://localhost", "content-type": enclosedCallContract.type },
-      body: enclosedCallContract.seal({ method: "GET", headers: {}, body: "" }),
+      body: enclosedCallContract.seal({ headers: {}, body: "" }),
     });
     expect(await (await POST?.(enclosed))?.json()).toBe("room");
     SpanExport.install(null);

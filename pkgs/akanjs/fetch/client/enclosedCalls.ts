@@ -1,4 +1,5 @@
 import { EnclosedCallServer } from "./enclosedCallServer";
+import { MovedCall, type SentCall } from "./movedCall";
 
 const serversKey = "__AKAN_ENCLOSED_CALLS__";
 
@@ -12,8 +13,17 @@ export class EnclosedCalls {
 
   /** `base` is where the server's API begins; without it, what an earlier start of the page kept of that server. */
   static async send(url: string, init: RequestInit, base?: string): Promise<Response> {
-    const server = EnclosedCalls.#serverOf(url, base);
-    return await (server ? server.send(url, init) : fetch(url, init));
+    let call: SentCall = { url, init };
+    for (let moves = 0; moves < MovedCall.limit; moves += 1) {
+      const server = EnclosedCalls.#serverOf(call.url, base);
+      if (!server) return await fetch(call.url, call.init);
+      const answer = await server.send(call.url, call.init);
+      const next = MovedCall.after(call, answer);
+      if (!next) return answer;
+      call = next;
+    }
+    //? A browser counts the moves of a call by itself, and ends it.
+    return await fetch(call.url, call.init);
   }
 
   static #serverOf(url: string, named?: string): EnclosedCallServer | null {

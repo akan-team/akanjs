@@ -43,8 +43,9 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
     )
       .split("\n")
       .filter(Boolean);
-  const post = async (path: string, text: string, outer: Record<string, string> = {}, init: RequestInit = {}) =>
-    await fetch(`${origin}/api${path}`, {
+  const callAt = (method: string, path: string) => enclosedCallContract.addressOf("/api", method, `/api${path}`);
+  const post = async (address: string, text: string, outer: Record<string, string> = {}, init: RequestInit = {}) =>
+    await fetch(`${origin}${address}`, {
       method: "POST",
       body: text,
       headers: { origin: shell, "content-type": enclosedCallContract.type, ...outer },
@@ -55,7 +56,7 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
     { method = "GET", path, headers = json, body = "" }: Asked,
     outer?: Record<string, string>,
     init?: RequestInit,
-  ) => await post(path, enclosedCallContract.seal({ method, headers, body }), outer, init);
+  ) => await post(callAt(method, path), enclosedCallContract.seal({ headers, body }), outer, init);
   const plain = async ({ method = "GET", path, headers = json, body }: Asked, outer: Record<string, string> = {}) =>
     await fetch(`${origin}/api${path}`, {
       method,
@@ -188,12 +189,12 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
   test("is refused to a page of any origin the app did not name, before what it holds is read", async () => {
     const write = { method: "POST", path: "/say/7", headers: ann, body: '{"text":"stolen"}' };
     const unnamed = { method: "POST", body: "", headers: { "content-type": enclosedCallContract.type } };
-    expect((await fetch(`${origin}/api/say/7`, unnamed)).status).toBe(403);
+    expect((await fetch(`${origin}${callAt("POST", "/say/7")}`, unnamed)).status).toBe(403);
     for (const from of ["https://evil.example", "null", origin, "http://localhost", ""]) {
       const answer = await enclosed(write, { origin: from });
       expect(answer.status).toBe(403);
       expect(answer.headers.get("access-control-allow-origin")).toBeNull();
-      expect((await post("/say/7", "not a call", { origin: from })).status).toBe(403);
+      expect((await post(callAt("POST", "/say/7"), "not a call", { origin: from })).status).toBe(403);
     }
     expect((await noted()).filter((line) => line === "said stolen")).toEqual([]);
     expect((await enclosed({ path: "/awake" }, { origin: "https://admin.example.com" })).status).toBe(200);
@@ -225,17 +226,22 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
       { method: "POST", path: "/caller/7", body: "{}" },
       { path: "/nothing/here" },
       { path: "" },
-    ])
-      expect((await enclosed(asked)).status).toBe(404);
-    for (const method of ["DELETE", "OPTIONS", "PUT"])
-      expect((await enclosed({ method, path: "/say/7", headers: ann })).status).toBe(400);
+      { method: "DELETE", path: "/say/7", headers: ann },
+      { method: "PUT", path: "/say/7", headers: ann },
+    ]) {
+      const answer = await enclosed(asked);
+      expect([answer.status, answer.headers.get(enclosedCallContract.header)]).toEqual([404, "taken"]);
+    }
   });
 
-  test("leaves a POST that encloses none to the endpoint as before", async () => {
+  test("is taken nowhere but at its own address, and of its own type", async () => {
     const plainText = { origin: shell, "content-type": "text/plain" };
-    const sent = enclosedCallContract.seal({ method: "POST", headers: ann, body: '{"text":"smuggled"}' });
-    expect((await post("/say/7", sent, { ...plainText, authorization: "Bearer ann" })).status).toBe(415);
-    expect((await post("/caller/7", "{}", plainText)).status).toBe(404);
+    const sent = enclosedCallContract.seal({ headers: ann, body: '{"text":"smuggled"}' });
+    const signed = { authorization: "Bearer ann" };
+    expect((await post("/api/say/7", sent, { ...plainText, ...signed })).status).toBe(415);
+    expect((await post("/api/say/7", sent, signed)).status).toBe(415);
+    expect((await post("/api/caller/7", "{}", plainText)).status).toBe(404);
+    expect((await post(callAt("POST", "/say/7"), sent, { ...plainText, ...signed })).status).toBe(400);
     expect((await noted()).filter((line) => line === "said smuggled")).toEqual([]);
   });
 
@@ -263,9 +269,9 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
   });
 
   test("is refused where the text holds none, or is longer than one may be", async () => {
-    const unsendable = enclosedCallContract.seal({ method: "POST", headers: { accept: "a\nb" }, body: "{}" });
-    for (const text of ["", "hello", "{}\n", "null\n", unsendable])
-      expect((await post("/say/7", text)).status).toBe(400);
+    const unsendable = enclosedCallContract.seal({ headers: { accept: "a\nb" }, body: "{}" });
+    for (const text of ["", "hello", "{}", "null\n", unsendable])
+      expect((await post(callAt("POST", "/say/7"), text)).status).toBe(400);
     const long = { method: "POST", path: "/say/7", headers: ann, body: JSON.stringify({ text: "x".repeat(70_000) }) };
     const refused = await enclosed(long);
     expect(refused.status).toBe(413);
@@ -278,9 +284,17 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
     expect((await plain({ path: "/picture" })).headers.get(enclosedCallContract.header)).toBe("taken");
   });
 
-  test("sends no text it held on to where an answer moves its caller", async () => {
-    expect((await enclosed({ method: "POST", path: "/movedWrite", body: "{}" })).status).toBe(303);
-    expect((await enclosed({ path: "/moved" })).status).toBe(302);
+  test("is told in words where an answer moves its caller, which a browser would post its text to", async () => {
+    const told = async (asked: Asked) => {
+      const { status, headers } = await enclosed(asked);
+      const word = headers.get(enclosedCallContract.header);
+      const exposed = headers.get("access-control-expose-headers");
+      return [status, headers.get("location"), enclosedCallContract.moveIn(word), exposed];
+    };
+    const { header } = enclosedCallContract;
+    const elsewhere = { status: 307, location: "https://elsewhere.example/" };
+    expect(await told({ method: "POST", path: "/movedWrite", body: "{}" })).toEqual([204, null, elsewhere, header]);
+    expect(await told({ path: "/moved" })).toEqual([204, null, { status: 302, location: "/api/awake" }, header]);
   });
 
   test("adds no POST to a read in a list of the app's endpoints, nor to what its preflight allows", async () => {

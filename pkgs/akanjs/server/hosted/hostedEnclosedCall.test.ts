@@ -6,6 +6,8 @@ import { Logger } from "akanjs/common";
 import { enclosedCallContract } from "../../common/enclosedCall";
 import { configureTestEnv } from "../../test/testBaseEnv";
 import { TestFolders } from "../../test/testFolders";
+import { UnixSocketPath } from "../lifecycle/unixSocketPath";
+import { HostedApp } from "./hostedApp";
 import { HostedApps } from "./hostedApps";
 import type { HostedWsData } from "./hostedAppSocket";
 
@@ -57,24 +59,71 @@ describe("a read of an app that another server hosts", () => {
     await TestFolders.remove(dir);
   }, 20_000);
 
-  test.each<[string, RequestInit]>([
-    ["by itself", { headers }],
+  const mineOf = (app: string) => `/apps/${app}/api/mine`;
+  const enclosedMineOf = (app: string) => enclosedCallContract.addressOf(`/apps/${app}/api`, "GET", mineOf(app));
+  test.each<[string, (app: string) => string, RequestInit]>([
+    ["by itself", mineOf, { headers }],
     [
       "enclosed",
+      enclosedMineOf,
       {
         method: "POST",
         headers: { origin: "app://localhost", "content-type": enclosedCallContract.type },
-        body: enclosedCallContract.seal({ method: "GET", headers, body: "" }),
+        body: enclosedCallContract.seal({ headers, body: "" }),
       },
     ],
   ])(
     "is made in the name its host gives the caller, %s",
-    async (_, init) => {
-      const real = await fetch(`http://localhost:${server.port}/apps/real/api/mine`, init);
-      const echo = await fetch(`http://localhost:${server.port}/apps/echo/api/mine`, init);
+    async (_, addressOf, init) => {
+      const real = await fetch(`http://localhost:${server.port}${addressOf("real")}`, init);
+      const echo = await fetch(`http://localhost:${server.port}${addressOf("echo")}`, init);
       const names = [((await real.json()) as { account: string }).account, (await echo.json()).hostContext];
       expect(names).toEqual(["host", { role: "member" }]);
     },
     50_000,
   );
+
+  const askReal = async (method: string, path: string, origin = "app://localhost") => {
+    const base = `http://localhost:${server.port}/apps/real/api`;
+    const body = enclosedCallContract.seal({ headers: { ...headers, authorization: "Bearer ann" }, body: "" });
+    return await fetch(enclosedCallContract.addressOf(base, method, `${base}${path}`), {
+      method: "POST",
+      headers: { origin, cookie: "session=bob", "content-type": enclosedCallContract.type },
+      body,
+      redirect: "manual",
+    });
+  };
+  const wordOf = ({ headers }: Response) => headers.get(enclosedCallContract.header);
+
+  test("is taken by its host, which alone says so", async () => {
+    const plain = await fetch(`http://localhost:${server.port}/apps/real/api/awake`, {
+      headers: { origin: "app://localhost" },
+    });
+    expect([plain.status, wordOf(plain)]).toEqual([200, enclosedCallContract.words.soon]);
+    expect(plain.headers.get("access-control-expose-headers")).toContain(enclosedCallContract.header);
+    const unread = await fetch(`http://localhost:${server.port}/apps/real/api/awake`, {
+      headers: { origin: "https://evil.example" },
+    });
+    expect([unread.status, wordOf(unread)]).toEqual([200, null]);
+    expect((await askReal("GET", "/awake")).status).toBe(200);
+    expect((await askReal("GET", "/awake", "https://evil.example")).status).toBe(403);
+  }, 50_000);
+
+  test("is told where the app moved it, under the app's own path", async () => {
+    const answer = await askReal("POST", "/sayThenShow");
+    const location = "/apps/real/api/mine";
+    expect([answer.status, enclosedCallContract.moveIn(wordOf(answer))]).toEqual([204, { status: 303, location }]);
+    expect(wordOf(await askReal("GET", "/picture"))).toBe(enclosedCallContract.words.apart);
+  }, 50_000);
+
+  test("is opened by no app that an older host hands its text to", async () => {
+    const id = new Bun.CryptoHasher("sha256").update("/apps/real").digest("hex").slice(0, HostedApp.idLength);
+    const answer = await fetch(`http://akan-child${enclosedCallContract.addressOf("/api", "GET", "/api/mine")}`, {
+      unix: UnixSocketPath.pathFor(path.join(dir, "run"), `akan-hosted-${id}.sock`),
+      method: "POST",
+      headers: { origin: "app://localhost", "content-type": enclosedCallContract.type },
+      body: enclosedCallContract.seal({ headers, body: "" }),
+    });
+    expect([answer.status, wordOf(answer)]).toEqual([404, null]);
+  }, 50_000);
 });

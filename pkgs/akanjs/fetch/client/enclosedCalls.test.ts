@@ -26,25 +26,22 @@ const { taken, soon, apart } = enclosedCallContract.words;
 
 interface Served {
   enclosed: (path: string, method: string) => Response;
-  plain: (path: string) => Response;
+  plain: (path: string, method?: string) => Response;
 }
 const serverSaying = (word: string): Served => ({
   enclosed: (path) => Response.json(path, { headers: naming(word) }),
   plain: (path) => Response.json(path, { headers: naming(word) }),
 });
-//? A GET's address has no POST there, and a mutation takes JSON alone.
+//? It has no such address, and a page of another origin is not even told so.
 const olderServer: Served = {
-  enclosed: (_, method) =>
-    method === "GET"
-      ? new Response("Not Found", { status: 404 })
-      : Response.json({ error: "Content-Type must be application/json." }, { status: 415, headers: readable }),
+  enclosed: () => new Response("Not Found", { status: 404 }),
   plain: (path) => Response.json(path, { headers: readable }),
 };
 
 let server: Served;
 let page: OtherOriginPage;
 let ran: string[];
-let sentElsewhere: string[];
+let sentElsewhere: { headers: string[]; body: string }[];
 
 beforeEach(() => {
   ran = [];
@@ -54,13 +51,14 @@ beforeEach(() => {
     init.signal?.throwIfAborted();
     if (init.method === "OPTIONS") return preflight();
     if (!url.startsWith("https://api.test/")) {
-      sentElsewhere.push(String(init.body));
+      sentElsewhere.push({ headers: [...new Headers(init.headers).keys()], body: String(init.body) });
       return Response.json(null, { headers: readable });
     }
-    const path = url.slice(base.length);
-    const isEnclosed = enclosedCallContract.isType(new Headers(init.headers).get("content-type"));
-    const method = isEnclosed ? enclosedCallContract.open(String(init.body))?.method : init.method;
-    const answer = isEnclosed ? server.enclosed(path, String(method)) : server.plain(path);
+    const { pathname, search } = new URL(url);
+    const called = enclosedCallContract.calledAt(pathname);
+    const path = `${called?.pathname ?? pathname}${search}`.slice("/api".length);
+    const method = called?.method ?? String(init.method);
+    const answer = called ? server.enclosed(path, method) : server.plain(path, method);
     if (answer.ok) ran.push(`${method} ${path}`);
     return answer;
   }) as unknown as typeof fetch;
@@ -233,7 +231,8 @@ describe("a server that takes no enclosed call", () => {
 
   test("runs a write once, sent again by itself where the refusal says that nothing ran", async () => {
     const http = await clientThatKnows();
-    server = olderServer;
+    const refusal = () => Response.json({ error: "Not Found" }, { status: 404, headers: readable });
+    server = { ...olderServer, enclosed: refusal };
     expect(await http.post<string>("/say", { text: "hi" }, { headers })).toBe("/say");
     expect(page.take()).toEqual(["enclosed POST /api/say", "OPTIONS /api/say", "POST /api/say"]);
     expect(ran).toEqual(["POST /say"]);
@@ -244,22 +243,89 @@ describe("an older server that runs a write without looking at its text", () => 
   test("runs none for a page that only reads, where a mutation has the address of a query", async () => {
     await clientThatKnows();
     page.start();
-    const writes: string[] = [];
-    server.enclosed = (path) => {
-      writes.push(`POST ${path}`);
-      return Response.json(path, { headers: readable });
-    };
+    server = olderServer;
     const http = new HttpClient(base);
     await Promise.all(["1", "2", "3"].map((id) => http.get(`/room/${id}`, { headers })));
-    expect(writes).toEqual([]);
+    expect(ran).toHaveLength(3);
+    expect(ran.filter((line) => !line.startsWith("GET"))).toEqual([]);
   });
 
-  test("is sent the next one by itself, with its caller's token", async () => {
+  test("runs none without its caller's token, and is sent the next one by itself", async () => {
+    const http = await clientThatKnows();
+    server = olderServer;
+    await expect(http.post("/leave/1", {}, { headers })).rejects.toMatchObject({
+      error: "base.error.serverUnreachable",
+    });
+    expect(ran).toEqual([]);
+    await http.post("/leave/2", {}, { headers });
+    expect(page.take()).toEqual(["enclosed POST /api/leave/1", "OPTIONS /api/leave/2", "POST /api/leave/2"]);
+    expect(ran).toEqual(["POST /leave/2"]);
+  });
+
+  test("is sent the next one by itself, where something before it answers for it", async () => {
     const http = await clientThatKnows();
     server.enclosed = (path) => Response.json(path, { headers: readable });
     await http.post("/leave/1", {}, { headers });
     await http.post("/leave/2", {}, { headers });
     expect(page.take()).toEqual(["enclosed POST /api/leave/1", "OPTIONS /api/leave/2", "POST /api/leave/2"]);
+  });
+});
+
+describe("a server that moves a call", () => {
+  const movedTo = (status: number, location: string) => () =>
+    new Response(null, { status: 204, headers: naming(enclosedCallContract.moveTo({ status, location })) });
+  const once = (move: () => Response) => {
+    server.enclosed = (path) => {
+      server = serverSaying(taken);
+      return path === "/from" ? move() : Response.json(path, { headers: naming(taken) });
+    };
+  };
+
+  test("has it follow, a read as a read and a write as the answer says", async () => {
+    const http = await clientThatKnows();
+    once(movedTo(302, "/api/to?page=2"));
+    expect(await http.get<string>("/from", { headers })).toBe("/to?page=2");
+    once(movedTo(303, "to"));
+    expect(await http.post<string>("/from", { text: "hi" }, { headers })).toBe("/to");
+    once(movedTo(307, "/api/to"));
+    expect(await http.post<string>("/from", { text: "hi" }, { headers })).toBe("/to");
+    expect(page.take()).toEqual([
+      "enclosed GET /api/from",
+      "enclosed GET /api/to?page=2",
+      "enclosed POST /api/from",
+      "enclosed GET /api/to",
+      "enclosed POST /api/from",
+      "enclosed POST /api/to",
+    ]);
+  });
+
+  test("has it leave the caller's name behind on the way to another host", async () => {
+    const http = await clientThatKnows();
+    once(movedTo(302, "https://files.test/picture?signed=1"));
+    await http.get("/from", { headers });
+    once(movedTo(307, "https://files.test/say"));
+    await http.post("/from", { text: "hi" }, { headers });
+    expect(page.take()).toEqual([
+      "enclosed GET /api/from",
+      "OPTIONS /picture?signed=1",
+      "GET /picture?signed=1",
+      "enclosed POST /api/from",
+      "OPTIONS /say",
+      "POST /say",
+    ]);
+    expect(sentElsewhere).toEqual([
+      { headers: ["accept", "content-type", "origin"], body: "undefined" },
+      { headers: ["accept", "content-type", "origin"], body: '{"text":"hi"}' },
+    ]);
+  });
+
+  test("moves it twenty times at the most, and leaves the rest to the browser, which has a limit", async () => {
+    const http = await clientThatKnows();
+    server.enclosed = movedTo(302, "/api/round");
+    await http.get("/round", { headers });
+    const sent = page.take();
+    expect(sent.slice(0, 20)).toEqual(Array.from({ length: 20 }, () => "enclosed GET /api/round"));
+    expect(sent.slice(20)).toEqual(["OPTIONS /api/round", "GET /api/round"]);
   });
 });
 
@@ -311,7 +377,7 @@ describe("what stands before a server and sends a write on to another host", () 
     const headersTo = { ...readable, location: "https://elsewhere.test/api/say" };
     server.enclosed = () => new Response(null, { status: 308, headers: headersTo });
     await http.post("/say", { text: "hi" }, { headers }).catch(() => undefined);
-    expect(sentElsewhere.filter((text) => text.includes(jwt))).toEqual([]);
+    expect(sentElsewhere.filter(({ body }) => body.includes(jwt))).toEqual([]);
   });
 });
 
