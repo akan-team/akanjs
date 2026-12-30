@@ -268,6 +268,10 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
     ]);
   });
 
+  test("is told of under another name than 4.0.8-rc.0 gave it, whose pages post to the endpoint's own address", async () => {
+    expect((await plain({ path: "/awake" })).headers.get("x-akan-enclosed")).toBeNull();
+  });
+
   test("is refused where the text holds none, or is longer than one may be", async () => {
     const unsendable = enclosedCallContract.seal({ headers: { accept: "a\nb" }, body: "{}" });
     for (const text of ["", "hello", "{}", "null\n", unsendable])
