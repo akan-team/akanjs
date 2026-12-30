@@ -41,6 +41,8 @@ export class PlanLine {
   static readonly #reads = /GET (\/api\/\w+\/\w+(List|Insight)\S*) HTTP/g;
   /** The lists and counts the page asked for. */
   readonly reads: PlanRead[] = [];
+  /** How often the page opened its websocket. */
+  sockets = 0;
   readonly #to: number;
   readonly #links = new Set<Link>();
   readonly #dead = new Set<Socket>();
@@ -75,7 +77,10 @@ export class PlanLine {
     if (this.#isRefusing) return void client.destroy();
     const upstream = connect({ host: "127.0.0.1", port: this.#to });
     const link: Link = { ends: [client, upstream], asksSocket: false, isSocket: false, isDead: false };
-    client.once("data", (data) => void (link.asksSocket = data.includes("/api/ws")));
+    client.once("data", (data) => {
+      link.asksSocket = data.includes("/api/ws");
+      if (link.asksSocket) this.sockets += 1;
+    });
     this.#links.add(link);
     client.on("data", (data) => this.#note(data));
     for (const [idx, [from, to]] of [link.ends, link.ends.toReversed()].entries()) {
@@ -104,6 +109,12 @@ export class PlanLine {
   #note(data: Buffer | string) {
     for (const [, path, kind] of data.toString().matchAll(PlanLine.#reads))
       this.reads.push({ path, isCount: kind === "Insight", at: performance.now() });
+  }
+
+  /** Counts from here on. */
+  forget() {
+    this.reads.length = 0;
+    this.sockets = 0;
   }
 
   /** Ends every connection; new ones are taken. */

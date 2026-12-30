@@ -10,6 +10,7 @@ import type { PlanServer } from "./PlanServer.fixture";
 export class PlanRun {
   static #played = 0;
   static readonly #heldMs = 120;
+  static readonly #quietMs = 40;
   readonly #servers: PlanServer[];
   readonly #plan: LivePlan;
   readonly #space = `s${process.pid}x${PlanRun.#played++}e`;
@@ -58,8 +59,9 @@ export class PlanRun {
   async #started() {
     await until(() => this.#pages.every(({ isInRooms }) => isInRooms), 5_000, 5);
     //? A server's answer that rows were written since a list was read sets a read off at once.
-    await Bun.sleep(30);
-    for (const { line } of this.#pages) line.reads.length = 0;
+    const readSoFar = () => this.#pages.reduce((sum, { line }) => sum + line.reads.length, 0);
+    for (let before = -1; before !== readSoFar(); await Bun.sleep(PlanRun.#quietMs)) before = readSoFar();
+    for (const { line } of this.#pages) line.forget();
   }
 
   #act(page: number | undefined, act: LivePlan["steps"][number]["act"]) {

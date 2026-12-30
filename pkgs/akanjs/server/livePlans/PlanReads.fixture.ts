@@ -37,6 +37,8 @@ export class PlanReads {
   static fault(plan: LivePlan, pages: PlanPage[]): PlanFault | null {
     if (!plan.isSettled) return null;
     for (const [tab, { line }] of pages.entries()) {
+      //? A page that lost its socket for want of time has missed events, and reads for them.
+      if (line.sockets) continue;
       const lists = line.reads.filter(({ isCount }) => !isCount).map(({ path, at }) => ({ path, at: Math.round(at) }));
       const counts = line.reads.filter(({ isCount }) => isCount);
       if (PlanReads.#tellsAll(plan) && lists.length)
