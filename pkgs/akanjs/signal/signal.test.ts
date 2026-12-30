@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
   AkanError,
   Any,
@@ -3098,6 +3098,36 @@ describe("SignalContext return resolution", () => {
     await expect(
       resolveHolder({ label: "a", related: "gone", relateds: [], requiredRelated: null }),
     ).rejects.toMatchObject(notFound(null));
+  });
+
+  test("names the row whose required relation is gone, in the refusal and once in the log", async () => {
+    const live = getDefaultLiveRegistry();
+    live.service.set("signalTestRelated", {
+      __load: async (id: string) => (id === "gone" ? null : { toJSON: () => ({ id, title: `related:${id}` }) }),
+    } as unknown as Service);
+    const warn = mock((_: string) => undefined);
+    const row = (id: string, requiredRelated: string) => ({
+      id,
+      label: id,
+      related: null,
+      relateds: [],
+      requiredRelated,
+    });
+
+    await expect(
+      ReturnResolver.resolveReturn([row("row-1", "rel-1"), row("row-2", "gone"), row("row-3", "gone")], {
+        signalContext: { key: "holderList", adaptor: { logger: { warn } } } as unknown as SignalContext,
+        returnRef: SignalTestHolderFull,
+        arrDepth: 1,
+        registry: getDefaultInjectRegistry(),
+        live,
+      }),
+    ).rejects.toMatchObject({ details: { id: "gone", heldBy: "row-2" } });
+    expect(warn.mock.calls).toEqual([
+      [
+        "holderList was refused for one row: requiredRelated of row-2 is required, and the signalTestRelated gone it names is missing or removed.",
+      ],
+    ]);
   });
 
   test("answers an empty relation without the related model's service", async () => {
