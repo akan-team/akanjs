@@ -193,6 +193,7 @@ export class CsrWalker {
       hasGoneOn = true;
       this.#make(and, shown);
     };
+    if (move.by === "timer") this.#pages.noteMove(shown, "to" in move ? move.to : undefined);
     if (isPagesOwn(move) || move.does === "hide" || move.does === "show") {
       await act(async () => this.#make(move, shown));
       return false;

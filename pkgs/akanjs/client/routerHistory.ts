@@ -27,7 +27,7 @@ export class RouterHistory {
   //? The popstates this router's own `history.go` and an allowed `back` cause, by the entry index each lands on.
   #expectedPops: { idx: number; isAllowed: boolean; onLand?: () => void }[] = [];
 
-  /** The way back to the entry a pop has left, while a guard thinks about that pop or has refused it. */
+  /** The way back to the entry a pop has left, for a guard to think or as it refused, or on again once let through. */
   undoing: Promise<void> | null = null;
 
   constructor(private readonly owner: RouterHistoryOwner) {}
@@ -36,7 +36,7 @@ export class RouterHistory {
     return this.#idx;
   }
 
-  /** The address of the page on screen, which the browser has left for a moment while it undoes a pop. */
+  /** The address of the page on screen, which the browser has left for a moment while it undoes a pop or makes it again. */
   get shownHref() {
     return this.undoing ? csrLocation.entry().href : csrLocation.href;
   }
@@ -80,9 +80,12 @@ export class RouterHistory {
     const landed = CsrLocation.idxOf(event.state);
     const expected = this.#expectedPops.shift();
     if (expected && expected.idx === landed) {
-      expected.onLand?.();
-      if (expected.isAllowed) this.#landOn(landed);
-      else {
+      if (expected.isAllowed) {
+        this.#landOn(landed);
+        //? A browser runs microtasks between two listeners of a pop, and the one that draws its page comes after this.
+        if (expected.onLand) setTimeout(expected.onLand, 0);
+      } else {
+        expected.onLand?.();
         event.stopImmediatePropagation();
         csrLocation.observe();
       }
@@ -103,34 +106,40 @@ export class RouterHistory {
       drop();
       return;
     }
-    if (!this.owner.asks()) {
-      this.#landOn(landed);
-      return;
-    }
     const navigation: NavigationAttempt = {
       kind: "pop",
       isBack: landed < leftIdx,
       from: this.owner.routeShown(left.href),
       to: this.owner.routeShown(csrLocation.href),
     };
+    if (!this.owner.asks()) {
+      this.owner.guards.overtake(navigation.from, navigation.to ?? undefined);
+      this.#landOn(landed);
+      return;
+    }
     const verdict = this.owner.guards.decide(navigation);
     if (verdict === true) {
       this.#landOn(landed);
       return;
     }
     event.stopImmediatePropagation();
-    const reverted = this.#traverse(landed, leftIdx, false);
-    const undone = Promise.race([reverted, new Promise<void>((resolve) => setTimeout(resolve, undoWaitMs))]);
-    this.undoing = undone;
-    void undone.then(() => {
-      if (this.undoing === undone) this.undoing = null;
-    });
+    const reverted = this.#holdFor(this.#traverse(landed, leftIdx, false));
     if (verdict === false) return;
     //? A traversal started before the last one lands may cancel it, so the replay waits for the undo.
     void Promise.all([verdict, reverted]).then(([isAllowed]) => {
       if (isAllowed && this.owner.guards.isNewest(navigation))
-        void this.#traverse(csrLocation.entry().idx ?? leftIdx, landed, true);
+        void this.#holdFor(this.#traverse(csrLocation.entry().idx ?? leftIdx, landed, true));
     });
+  }
+
+  /** A page opened before the traversal lands would be lost to it. */
+  #holdFor(traversal: Promise<void>) {
+    const undone = Promise.race([traversal, new Promise<void>((resolve) => setTimeout(resolve, undoWaitMs))]);
+    this.undoing = undone;
+    void undone.then(() => {
+      if (this.undoing === undone) this.undoing = null;
+    });
+    return traversal;
   }
 
   #traverse(from: number, to: number, isAllowed: boolean) {
