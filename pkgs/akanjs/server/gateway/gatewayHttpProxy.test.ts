@@ -188,7 +188,8 @@ describe("GatewayHttpProxy", () => {
     test("asks it again, text and all, for a read enclosed in a POST, and not for a write in one", async () => {
       const enclosed = async (method: string) => {
         const { proxy } = await proxyToReplicas([hangsUp([]), answers()]);
-        const answer = await ask(proxy, { method: "POST", body: "a call" }, callAt(method));
+        const headers = { "content-type": enclosedCallContract.type };
+        const answer = await ask(proxy, { method: "POST", headers, body: "a call" }, callAt(method));
         return [answer.status, await answer.text()];
       };
       const callAt = (method: string) => enclosedCallContract.addressOf("/api", method, "/api/orders");

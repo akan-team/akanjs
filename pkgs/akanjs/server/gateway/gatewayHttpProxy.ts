@@ -185,8 +185,9 @@ export class GatewayHttpProxy {
     return method === "GET" || method === "HEAD";
   }
 
-  static #calledBy({ method, url }: Request): Pick<Request, "method" | "url"> {
-    const called = method === "POST" ? enclosedCallContract.calledAt(new URL(url).pathname) : null;
+  static #calledBy({ method, url, headers }: Request): Pick<Request, "method" | "url"> {
+    const isEnclosed = method === "POST" && enclosedCallContract.isType(headers.get("content-type"));
+    const called = isEnclosed ? enclosedCallContract.calledAt(new URL(url).pathname) : null;
     return { method: called?.method ?? method, url };
   }
 
