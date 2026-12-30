@@ -745,14 +745,14 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Shared logic goes on Light.</strong> The server and the client both hold the Light class,
-                      so <code>isNew()</code> or <code>canWrite(user)</code> belongs there, not in a util module.
+                      <strong>Shared logic goes on Light.</strong> A server page and the browser both hold the Light
+                      class, so <code>isNew()</code> or <code>canWrite(user)</code> belongs there, not in a util module.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>공유 로직은 Light에 둡니다.</strong> 서버와 클라이언트가 모두 Light class를 갖고 있으므로{" "}
-                      <code>isNew()</code>나 <code>canWrite(user)</code>는 util 모듈이 아니라 여기에 둡니다.
+                      <strong>공유 로직은 Light에 둡니다.</strong> 서버의 페이지와 브라우저가 모두 Light class를 갖고
+                      있으므로 <code>isNew()</code>나 <code>canWrite(user)</code>는 util 모듈이 아니라 여기에 둡니다.
                     </span>
                   ),
                 })}
