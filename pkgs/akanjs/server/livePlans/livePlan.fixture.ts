@@ -28,7 +28,8 @@ export type PlanAct =
   | { do: "turn"; slice: PlanSlice; to: number }
   | { do: "limit"; slice: PlanSlice; limit: number }
   | { do: "create"; row: string; data: PlanRow; slice?: PlanSlice }
-  | { do: "update" | "merge"; row: string; data: PlanRow }
+  /** `ahead` shows the change before it is sent, as an app does that will not wait. */
+  | { do: "update" | "merge" | "ahead"; row: string; data: PlanRow }
   | { do: "remove" | "view"; row: string }
   | { do: "sign"; as: string | null }
   | { do: "cut" | "strand" | "refuse" | "accept" }
@@ -51,9 +52,21 @@ export interface PlanStep {
   after?: number;
 }
 
+export interface PlanTab {
+  as: string | null;
+  lag: number;
+  /** Milliseconds an answer takes longer than an event that came with it, as from a server short of time. */
+  tardy?: number;
+  /** Milliseconds from new rows in the store to the effects of the components that show them. */
+  commit?: number;
+  lists: PlanList[];
+}
+
 export interface LivePlan {
   model: PlanModel;
   rows: Record<string, PlanRow>;
-  pages: { as: string | null; lag: number; lists: PlanList[] }[];
+  pages: PlanTab[];
+  /** The first step waits until each list is in its room, so no read of a start is left to come. */
+  isSettled?: true;
   steps: PlanStep[];
 }

@@ -3,6 +3,7 @@ import type { LivePlan, PlanAct, PlanWeather } from "./livePlan.fixture";
 import { PlanBrowser } from "./PlanBrowser.fixture";
 import { type PlanFault, PlanJudge } from "./PlanJudge.fixture";
 import { PlanPage, PlanReader } from "./PlanPage.fixture";
+import { PlanReads } from "./PlanReads.fixture";
 import type { PlanServer } from "./PlanServer.fixture";
 
 /** Plays a plan, waits until all is quiet and says what is wrong on screen by then. */
@@ -23,7 +24,7 @@ export class PlanRun {
   }
 
   async fault({ patienceMs = 6_000 }: { patienceMs?: number } = {}): Promise<PlanFault | null> {
-    const { model, rows, pages, steps } = this.#plan;
+    const { model, rows, pages, isSettled, steps } = this.#plan;
     const origins = this.#servers.map(({ origin }) => origin);
     const reader = new PlanReader(model, origins[0]);
     const judge = new PlanJudge(this.#plan, origins, this.#space, this.#ids);
@@ -31,6 +32,7 @@ export class PlanRun {
       for (const [name, data] of Object.entries(rows)) this.#ids.set(name, await reader.create(data, this.#space));
       for (const idx of pages.keys())
         this.#pages.push(await PlanPage.open(this.#plan, idx, this.#serverOf(idx).port, this.#space, this.#ids));
+      if (isSettled) await this.#started();
       for (const { page, act, waits, after } of steps) {
         const acting = this.#act(page, act);
         if (waits) await acting;
@@ -39,6 +41,11 @@ export class PlanRun {
       await this.#calm();
       const fault = await this.#settled(async () => await judge.fault(this.#pages), patienceMs);
       if (fault) return fault;
+      const readFault = PlanReads.fault(this.#plan, this.#pages);
+      if (readFault) return readFault;
+      await Promise.all(this.#pages.map((page) => page.readAgain()));
+      const late = await judge.fault(this.#pages, { isFresh: true });
+      if (late) return late;
       for (const page of this.#pages) page.leave();
       return await this.#settled(async () => await judge.fault(this.#pages), patienceMs);
     } finally {
@@ -46,6 +53,13 @@ export class PlanRun {
       await this.#serving;
       await Promise.all(this.#pages.map((page) => page.close()));
     }
+  }
+
+  async #started() {
+    await until(() => this.#pages.every(({ isInRooms }) => isInRooms), 5_000, 5);
+    //? A server's answer that rows were written since a list was read sets a read off at once.
+    await Bun.sleep(30);
+    for (const { line } of this.#pages) line.reads.length = 0;
   }
 
   #act(page: number | undefined, act: LivePlan["steps"][number]["act"]) {
@@ -79,7 +93,7 @@ export class PlanRun {
     await this.#serving;
     for (const { line } of this.#pages) {
       line.accept();
-      line.lagMs = 0;
+      Object.assign(line, { lagMs: 0, tardyMs: 0 });
     }
     //? Past the moment within which a socket that was heard from is not asked whether it still is there.
     await Bun.sleep(80);

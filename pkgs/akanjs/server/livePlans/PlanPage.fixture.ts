@@ -57,6 +57,7 @@ export class PlanPage {
   readonly #ids: Map<string, string>;
   as: string | null;
   readonly failures: string[] = [];
+  #commitMs = 1;
 
   private constructor(line: PlanLine, plan: Pick<LivePlan, "model">, space: string, ids: Map<string, string>) {
     this.line = line;
@@ -73,13 +74,19 @@ export class PlanPage {
   }
 
   static async open(plan: LivePlan, idx: number, port: number, space: string, ids: Map<string, string>) {
-    const { as, lag, lists } = plan.pages[idx];
+    const { as, lag, tardy = 0, commit = 1, lists } = plan.pages[idx];
     const page = new PlanPage(await PlanLine.open(port), plan, space, ids);
-    page.line.lagMs = lag;
+    Object.assign(page.line, { lagMs: lag, tardyMs: tardy });
+    page.#commitMs = commit;
     page.#sign(as);
     page.#fetch.instance.connect();
     for (const list of lists) await page.act({ do: "open", list });
     return page;
+  }
+
+  /** Whether the server has answered for every room the page asked for. */
+  get isInRooms() {
+    return !this.#fetch.instance.ws.awaitsRooms;
   }
 
   get #do() {
@@ -140,6 +147,8 @@ export class PlanPage {
         const id = this.#ids.get(act.row);
         return id ? await this.#do[`${act.do}${Model}`](id, { ...act.data, space: this.#space }) : undefined;
       }
+      case "ahead":
+        return await this.#setAhead(act.row, { ...act.data, space: this.#space });
       case "remove":
       case "view": {
         const id = this.#ids.get(act.row);
@@ -148,15 +157,42 @@ export class PlanPage {
       case "sign":
         this.#sign(act.as);
         //? As an app does that stays on its page: who signs in reads what the page shows again.
-        return await Promise.all(
-          [...this.#watching.keys()].map((slice) => this.#do[this.#names(slice).refreshModel]({ invalidate: true })),
-        );
+        return await this.#refresh();
       case "lag":
         this.line.lagMs = act.ms;
         return;
       default:
         this.line[act.do]();
     }
+  }
+
+  async #setAhead(row: string, data: PlanRow & { space: string }) {
+    const { model } = this.#plan;
+    const Model = model.replace(/^./, (letter) => letter.toUpperCase());
+    const id = this.#ids.get(row);
+    if (!id) return;
+    const lists = [...this.#watching.keys()].map(
+      (slice) => this.#state[this.#names(slice).modelList] as DataList<ShownRow>,
+    );
+    const held = lists.find((list) => list.has(id))?.get(id);
+    const { light } = ConstantRegistry.getDatabase(model);
+    if (held) this.#st.do[`set${Model}`](new light().set(held).set(data));
+    try {
+      return await this.#do[`update${Model}`](id, data);
+    } catch (error) {
+      await this.#refresh({ untilAnswered: true });
+      throw error;
+    }
+  }
+
+  async #refresh(policy: object = {}) {
+    const refresh = (slice: PlanSlice) => this.#do[this.#names(slice).refreshModel]({ invalidate: true, ...policy });
+    return await Promise.all([...this.#watching.keys()].map(refresh));
+  }
+
+  /** Reads what is on screen once more. */
+  async readAgain() {
+    await this.#refresh();
   }
 
   async #open({ slice, arg, sort, limit, page = 1, isServed }: PlanList) {
@@ -213,7 +249,7 @@ export class PlanPage {
         watched.signature = signature;
         void watch(null);
         void watch(argsNow());
-      }, 1);
+      }, this.#commitMs);
     watched.stop = this.#st.subscribe(() => {
       if (JSON.stringify(argsNow()) !== watched.signature) follow();
     });

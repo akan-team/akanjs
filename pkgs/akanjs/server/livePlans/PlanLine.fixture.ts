@@ -4,9 +4,9 @@ import { connect, createServer, type Server, type Socket } from "node:net";
 class Way {
   readonly #due: { at: number; run: () => void }[] = [];
 
-  pass(lagMs: number, run: () => void) {
-    if (!lagMs && !this.#due.length) return run();
-    const at = Math.max(this.#due.at(-1)?.at ?? 0, performance.now() + Math.random() * lagMs);
+  pass(waitMs: number, run: () => void) {
+    if (!waitMs && !this.#due.length) return run();
+    const at = Math.max(this.#due.at(-1)?.at ?? 0, performance.now() + waitMs);
     this.#due.push({ at, run });
     if (this.#due.length === 1) this.#wait();
   }
@@ -30,8 +30,17 @@ interface Link {
   isDead: boolean;
 }
 
+export interface PlanRead {
+  path: string;
+  isCount: boolean;
+  at: number;
+}
+
 /** The way from one page to the server: slow, cut, refusing, or open and carrying nothing. */
 export class PlanLine {
+  static readonly #reads = /GET (\/api\/\w+\/\w+(List|Insight)\S*) HTTP/g;
+  /** The lists and counts the page asked for. */
+  readonly reads: PlanRead[] = [];
   readonly #to: number;
   readonly #links = new Set<Link>();
   readonly #dead = new Set<Socket>();
@@ -41,6 +50,8 @@ export class PlanLine {
   #isRefusing = false;
   /** How long each piece takes at most, drawn anew for every piece. */
   lagMs = 0;
+  /** How much longer an answer takes than an event that came with it. */
+  tardyMs = 0;
   port = 0;
 
   private constructor(to: number) {
@@ -66,11 +77,17 @@ export class PlanLine {
     const link: Link = { ends: [client, upstream], asksSocket: false, isSocket: false, isDead: false };
     client.once("data", (data) => void (link.asksSocket = data.includes("/api/ws")));
     this.#links.add(link);
+    client.on("data", (data) => this.#note(data));
     for (const [idx, [from, to]] of [link.ends, link.ends.toReversed()].entries()) {
       const way = this.#ways[idx];
+      const own = new Way();
+      const pass = (run: () => void) =>
+        way.pass(Math.random() * this.lagMs, () =>
+          own.pass(from === upstream && !link.asksSocket ? this.tardyMs : 0, run),
+        );
       from.on("data", (data) => {
         if (link.isDead) return;
-        way.pass(this.lagMs, () => {
+        pass(() => {
           if (link.isDead || to.destroyed) return;
           to.write(data);
           if (to === client) link.isSocket = link.asksSocket;
@@ -78,10 +95,15 @@ export class PlanLine {
       });
       from.on("error", () => undefined);
       from.on("close", () => {
-        if (!link.isDead) way.pass(this.lagMs, () => to.destroy());
+        if (!link.isDead) pass(() => to.destroy());
         this.#links.delete(link);
       });
     }
+  }
+
+  #note(data: Buffer | string) {
+    for (const [, path, kind] of data.toString().matchAll(PlanLine.#reads))
+      this.reads.push({ path, isCount: kind === "Insight", at: performance.now() });
   }
 
   /** Ends every connection; new ones are taken. */

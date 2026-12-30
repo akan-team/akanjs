@@ -37,6 +37,8 @@ export class PlanShrinker {
     if (model !== "planNote") yield { ...plan, model: "planNote" };
     for (const less of eachOf(pages, (page) => [
       ...(page.lag ? [{ ...page, lag: 0 }] : []),
+      ...(page.tardy ? [{ ...page, tardy: undefined }] : []),
+      ...(page.commit ? [{ ...page, commit: undefined }] : []),
       ...(page.as ? [{ ...page, as: null }] : []),
       ...eachOf(page.lists, PlanShrinker.#lists).map((lists) => ({ ...page, lists })),
     ]))

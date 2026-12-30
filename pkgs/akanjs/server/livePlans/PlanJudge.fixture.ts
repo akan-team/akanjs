@@ -1,5 +1,6 @@
 import type { LivePlan } from "./livePlan.fixture";
 import { type PlanPage, PlanReader, type ShownRow } from "./PlanPage.fixture";
+import { PlanReads } from "./PlanReads.fixture";
 
 export interface PlanFault {
   what: string;
@@ -24,7 +25,8 @@ export class PlanJudge {
     this.#ids = ids;
   }
 
-  async fault(pages: PlanPage[]): Promise<PlanFault | null> {
+  /** `isFresh` once every list was read again: each holds the very rows of its page then. */
+  async fault(pages: PlanPage[], { isFresh = false } = {}): Promise<PlanFault | null> {
     for (const [idx, page] of pages.entries()) {
       const opened = page.opened();
       if (!opened || page.failures.length || !this.#isOnlyWrittenBy(idx, opened.id)) continue;
@@ -34,7 +36,7 @@ export class PlanJudge {
     for (const [idx, page] of pages.entries())
       for (const shown of page.shown()) {
         if (shown.isPaused) continue;
-        const fault = await this.#faultIn(shown, page.as);
+        const fault = await this.#faultIn(shown, page.as, isFresh);
         if (fault) return { tab: idx, list: shown.slice, args: shown.args.slice(1), ...fault };
       }
     return await this.#roomFault(pages);
@@ -42,7 +44,7 @@ export class PlanJudge {
 
   //? An open document is not live: it follows the page's own writes alone.
   #isOnlyWrittenBy(page: number, id: string) {
-    const writes = ["create", "update", "merge", "remove"];
+    const writes = ["create", "update", "merge", "ahead", "remove"];
     return this.#plan.steps.every(({ act, page: by }) => {
       const isOfIt = "row" in act && writes.includes(act.do) && this.#ids.get(act.row) === id;
       return !isOfIt || (by === page && act.do !== "remove");
@@ -57,7 +59,7 @@ export class PlanJudge {
     return { what, rooms, open: open.map(({ slice, args }) => [slice, ...args]) };
   }
 
-  async #faultIn(shown: Shown, as: string | null): Promise<PlanFault | null> {
+  async #faultIn(shown: Shown, as: string | null, isFresh: boolean): Promise<PlanFault | null> {
     const { slice, args, sort, limit, page, isCumulative, rows, insight, hasMore, lastPage, isLoading } = shown;
     const fresh = await this.#reader.read(slice, args, sort, as);
     const said = {
@@ -79,11 +81,16 @@ export class PlanJudge {
     if (rows.some(({ id }) => !ofId.has(id))) return { what: "a row that left is shown", ...said };
     if (rows.some((row) => !Bun.deepEquals(row, ofId.get(row.id)))) return { what: "an old value is shown", ...said };
     const places = rows.map(({ id }) => fresh.rows.findIndex((row) => row.id === id));
-    if (places.some((place, idx) => idx > 0 && place < places[idx - 1]))
-      return { what: "a row in the wrong place", ...said };
+    const first = (page - 1) * limit;
+    if (isFresh && !isCumulative) {
+      const all = fresh.rows.slice(first, limit ? first + limit : undefined);
+      if (!Bun.deepEquals(rows, all)) return { what: "a list just read holds other rows", ...said };
+    }
+    const isOutOfOrder = places.some((place, idx) => idx > 0 && place < places[idx - 1]);
+    if (isOutOfOrder && !PlanReads.keepsMoved(shown)) return { what: "a row in the wrong place", ...said };
     if (page === 1) {
       const what = `a row is missing between two${isCumulative ? " of a list loaded further" : ""}`;
-      if (places.some((place, idx) => place !== idx)) return { what, ...said };
+      if (places.some((place, idx) => place !== idx) && !PlanReads.missesRisen(shown)) return { what, ...said };
       if (rows.length < total && !hasMore) return { what: "rows are missing and cannot be loaded", ...said };
       if (!isCumulative && limit && rows.length > limit) return { what: "a page is longer than its limit", ...said };
     }

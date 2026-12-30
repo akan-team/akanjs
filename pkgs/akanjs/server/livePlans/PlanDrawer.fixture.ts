@@ -7,6 +7,7 @@ import type {
   PlanRow,
   PlanSlice,
   PlanStep,
+  PlanTab,
   PlanWeather,
 } from "./livePlan.fixture";
 
@@ -29,18 +30,71 @@ export class PlanDrawer {
   }
 
   plan(): LivePlan {
+    const model = this.#dice.of(["planTask", "planNote"] as const);
+    const kind = this.#dice.weighed([
+      [6, "any"],
+      [2, "placed"],
+      [1, "watched"],
+    ] as const);
+    if (kind === "any") return { model, ...this.#any() };
+    return { model, ...(kind === "placed" ? this.#placed() : this.#watched()) };
+  }
+
+  /** People write, and each list can place what it is told of. */
+  #placed(): Omit<LivePlan, "model"> {
     const dice = this.#dice;
-    const rows = Object.fromEntries(
-      Array.from({ length: dice.of([0, 1, 2, 3, 5, 8]) }, () => [this.#named(), this.#row()]),
-    );
-    const pages = Array.from({ length: dice.of([1, 2, 2, 3]) }, (_, page) => {
-      this.#lists[page] = new Map();
-      const shown = dice.pick(slices, 1, 3);
-      const lists = shown.map((slice) => this.#list(page, slice));
-      return { as: dice.of([null, ...people]), lag: dice.of([0, 0, 5, 20, 40]), lists };
+    const rows = this.#stored([3, 5, 8]);
+    const pages = Array.from({ length: dice.of([1, 2, 3]) }, (_, page) => {
+      const shown = dice.pick(["inSpace", "onShelf", "ofMine"] as const, 1, 2);
+      const lists = shown.map((slice) => ({
+        ...this.#list(page, slice),
+        sort: slice === "ofMine" ? ("latest" as const) : dice.of(["latest", "byScore", "byScore"] as const),
+      }));
+      return this.#tab(lists);
     });
+    const steps = Array.from({ length: 2 + dice.upTo(10) }, () => {
+      const page = dice.upTo(pages.length);
+      return this.#timed({ page, act: this.#write(page, dice.of([...this.#lists[page].keys()])) });
+    });
+    return { rows, pages, isSettled: true, steps };
+  }
+
+  /** One page is only looked at, while another writes row after row. */
+  #watched(): Omit<LivePlan, "model"> {
+    const dice = this.#dice;
+    const rows = this.#stored([3, 5]);
+    const pages = [0, 1].map((page) => this.#tab(dice.pick(slices, 1, 2).map((slice) => this.#list(page, slice))));
+    const steps = Array.from({ length: 8 + dice.upTo(8) }, () => ({
+      page: 1,
+      act: this.#write(1, dice.of([...this.#lists[1].keys()])),
+      after: dice.of([1, 2, 3]),
+    }));
+    return { rows, pages, isSettled: true, steps };
+  }
+
+  #any(): Omit<LivePlan, "model"> {
+    const dice = this.#dice;
+    const rows = this.#stored([0, 1, 2, 3, 5, 8]);
+    const pages = Array.from({ length: dice.of([1, 2, 2, 3]) }, (_, page) =>
+      this.#tab(dice.pick(slices, 1, 3).map((slice) => this.#list(page, slice))),
+    );
     const steps = Array.from({ length: 1 + dice.upTo(14) }, () => this.#step());
-    return { model: dice.of(["planTask", "planNote"] as const), rows, pages, steps };
+    return { rows, pages, steps };
+  }
+
+  #stored(sizes: number[]) {
+    return Object.fromEntries(Array.from({ length: this.#dice.of(sizes) }, () => [this.#named(), this.#row()]));
+  }
+
+  #tab(lists: PlanList[]): PlanTab {
+    const dice = this.#dice;
+    return {
+      as: dice.of([null, ...people]),
+      lag: dice.of([0, 0, 5, 20, 40]),
+      ...(dice.isIn(1, 3) ? { tardy: dice.of([10, 40, 80]) } : {}),
+      ...(dice.isIn(1, 3) ? { commit: dice.of([5, 20, 40]) } : {}),
+      lists,
+    };
   }
 
   #named() {
@@ -79,25 +133,29 @@ export class PlanDrawer {
   #list(page: number, slice: PlanSlice): PlanList {
     const dice = this.#dice;
     const arg = this.#arg(slice);
+    this.#lists[page] ??= new Map();
     this.#lists[page].set(slice, arg);
     return {
       slice,
       ...(arg === undefined ? {} : { arg }),
       sort: this.#sort(),
       limit: dice.of([2, 3, 3, 5, 20]),
-      ...(dice.isIn(1, 12) ? { page: 2 } : {}),
+      ...(dice.isIn(1, 8) ? { page: 2 } : {}),
       ...(dice.isIn(1, 2) ? { isServed: true as const } : {}),
     };
   }
 
   #step(): PlanStep {
     const dice = this.#dice;
-    const after = dice.of([0, 0, 0, 1, 5, 20, 60]);
-    const waits = dice.isIn(1, 2) ? { waits: true as const } : {};
-    const paused = after ? { after } : {};
-    if (dice.isIn(1, 14)) return { act: this.#weather(), ...paused };
+    if (dice.isIn(1, 14)) return this.#timed({ act: this.#weather() });
     const page = dice.upTo(this.#lists.length);
-    return { page, act: this.#act(page), ...waits, ...paused };
+    return this.#timed({ page, act: this.#act(page) });
+  }
+
+  #timed(step: PlanStep): PlanStep {
+    const after = this.#dice.of([0, 0, 0, 1, 5, 20, 60]);
+    const waits = step.page !== undefined && this.#dice.isIn(1, 2);
+    return { ...step, ...(waits ? { waits: true as const } : {}), ...(after ? { after } : {}) };
   }
 
   #weather(): PlanWeather {
@@ -115,18 +173,14 @@ export class PlanDrawer {
     const dice = this.#dice;
     const open = [...this.#lists[page].keys()];
     const slice = dice.of(open);
-    const row = () => dice.of(this.#rows.length ? this.#rows : ["r0"]);
     const makers: Maker<PlanAct>[] = [
-      [8, () => this.#create(page, slice)],
-      [10, () => ({ do: "update", row: row(), data: this.#row() })],
-      [2, () => ({ do: "merge", row: row(), data: this.#row() })],
-      [6, () => ({ do: "remove", row: row() })],
-      [2, () => ({ do: "view", row: row() })],
+      [28, () => this.#write(page, slice)],
+      [2, () => ({ do: "view", row: this.#known() })],
       [3, () => ({ do: "more", slice })],
       [2, () => ({ do: "refresh", slice })],
       [3, () => this.#ask(page, slice)],
       [2, () => ({ do: "sort", slice, sort: this.#sort() })],
-      [1, () => ({ do: "turn", slice, to: 1 + dice.upTo(3) })],
+      [2, () => ({ do: "turn", slice, to: 1 + dice.upTo(3) })],
       [1, () => ({ do: "limit", slice, limit: dice.of([2, 3, 5, 0]) })],
       [1, () => ({ do: "hide", slice })],
       [2, () => ({ do: "show", slice })],
@@ -136,6 +190,21 @@ export class PlanDrawer {
       [1, () => ({ do: "lag", ms: dice.of([0, 5, 30]) })],
     ];
     return dice.weighed(makers)();
+  }
+
+  #known() {
+    return this.#dice.of(this.#rows.length ? this.#rows : ["r0"]);
+  }
+
+  #write(page: number, slice: PlanSlice): PlanAct {
+    const makers: Maker<PlanAct>[] = [
+      [8, () => this.#create(page, slice)],
+      [10, () => ({ do: "update", row: this.#known(), data: this.#row() })],
+      [2, () => ({ do: "merge", row: this.#known(), data: this.#row() })],
+      [2, () => ({ do: "ahead", row: this.#known(), data: this.#row() })],
+      [6, () => ({ do: "remove", row: this.#known() })],
+    ];
+    return this.#dice.weighed(makers)();
   }
 
   #ask(page: number, slice: PlanSlice): PlanAct {
