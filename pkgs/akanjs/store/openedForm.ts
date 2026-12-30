@@ -1,6 +1,7 @@
 import { type ChangedFields, deepObjectify, isRecord } from "akanjs/common";
 import { type ConstantCls, FieldPlan } from "akanjs/constant";
 import { stableStringify } from "../common/stableHash";
+import { emptiedAsNone } from "./emptiedAsNone";
 import type { DraftState } from "./state";
 
 type Fields = Record<string, unknown>;
@@ -86,6 +87,6 @@ export class OpenedForm {
       serializable: true,
       convertDate: "string",
     });
-    return stableStringify(plain ?? null);
+    return stableStringify(emptiedAsNone(this.#modelRef, { [field]: plain ?? null }));
   }
 }

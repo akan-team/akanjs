@@ -176,8 +176,8 @@ export class StorePersistence {
     const opened = this.openedForms.get(formKey);
     try {
       // Back at the opened value: a leftover record would offer to restore what is already on screen.
-      if (isUntyped(refName, draft, form, opened)) {
-        await DraftStore.remove(draft.key);
+      if (!draft.pending && isUntyped(refName, draft, form, opened)) {
+        await DraftStore.removeOwn(draft);
         return;
       }
       await DraftStore.write(draft.key, draftRecordOf(refName, draft, form, opened));

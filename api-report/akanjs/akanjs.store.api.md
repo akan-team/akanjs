@@ -189,6 +189,7 @@ export interface DraftState {
         savedAt: Date;
         form: object;
         changed?: string[];
+        baseUpdatedAt?: null | string;
     };
     appliedAt: Date | null;
 }
@@ -206,6 +207,7 @@ export declare class DraftStore {
     static read(key: string): Promise<DraftRecord | null>;
     static write(key: string, record: DraftRecord): Promise<void>;
     static remove(key: string): Promise<void>;
+    static removeOwn({ key, appliedAt, pending, }: Pick<DraftState, "appliedAt" | "key" | "pending">): Promise<void>;
     static removeIdentity(identity?: string): Promise<void>;
     static sweep(): Promise<void>;
     static reconcileIdentity(): Promise<void>;

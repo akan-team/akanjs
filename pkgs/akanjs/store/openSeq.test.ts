@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { markOpenedIn, openSeqIn, seedOpen } from "./openSeq";
+import { markOpenedIn, markTakenIn, openSeqIn, seedOpen } from "./openSeq";
 
 type OpenSeqModule = typeof import("./openSeq");
 
@@ -16,11 +16,12 @@ describe("open counters", () => {
     };
 
     routeCopy.seedOpen(store, "item", "form", { itemModal: "edit" });
-    expect(openSeqIn(store, "item")).toEqual({ open: 1, form: 1 });
+    expect(openSeqIn(store, "item")).toEqual({ open: 1, form: 1, taken: 0 });
     expect(state).toEqual({ itemModal: "edit" });
 
     markOpenedIn(store, "item", { form: false });
-    expect(routeCopy.openSeqIn(store, "item")).toEqual({ open: 2, form: 1 });
-    expect(openSeqIn(store, "other")).toEqual({ open: 0, form: 0 });
+    markTakenIn(store, "item");
+    expect(routeCopy.openSeqIn(store, "item")).toEqual({ open: 2, form: 1, taken: 1 });
+    expect(openSeqIn(store, "other")).toEqual({ open: 0, form: 0, taken: 0 });
   });
 });
