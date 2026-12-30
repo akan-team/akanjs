@@ -28,13 +28,11 @@ const resolveRecentTimeUnit = (date: Dayjs, now: Dayjs): Pick<RecentTimeRelative
   const ms = date.valueOf() - now.valueOf();
   if (ms === 0) return { unit: "second", count: 0 };
   const sign = ms > 0 ? 1 : -1;
-  if (date.isSame(now, "day")) {
-    const secs = Math.abs(now.diff(date, "second"));
-    if (secs < 60) return { unit: "second", count: sign * secs };
-    const mins = Math.abs(now.diff(date, "minute"));
-    if (mins < 60) return { unit: "minute", count: sign * mins };
-    return { unit: "hour", count: sign * Math.abs(now.diff(date, "hour")) };
-  }
+  const secs = Math.abs(now.diff(date, "second"));
+  if (secs < 60) return { unit: "second", count: sign * secs };
+  const mins = Math.abs(now.diff(date, "minute"));
+  if (mins < 60) return { unit: "minute", count: sign * mins };
+  if (date.isSame(now, "day")) return { unit: "hour", count: sign * Math.abs(now.diff(date, "hour")) };
   const days = Math.abs(now.startOf("day").diff(date.startOf("day"), "day"));
   if (days < 7) return { unit: "day", count: sign * days };
   const months = Math.abs(now.startOf("month").diff(date.startOf("month"), "month"));
