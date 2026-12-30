@@ -80,7 +80,7 @@ export const mayLiveRowMove = (props: LivePlacementProps, held?: LiveSortableRow
 
 export interface LiveMove {
   index: number;
-  /** The row fell to a place past the rows in hand, among rows only the server knows. */
+  /** The row may belong past the rows in hand, where only a refetch can tell. */
   isPastTail: boolean;
 }
 
@@ -96,8 +96,17 @@ export const liveMoveOf = (props: LivePlacementProps, held: LiveSortableRow): Li
   if (isBetween && (isSame || !isLast)) return null;
   const rest = list.filter((item) => item !== held);
   const index = livePlacementIndex({ ...props, list: rest, count: count - 1 }) ?? rest.length;
-  const hasRisen = isLast && (compareRows(row, held, paths) ?? 1) < 0;
-  return { index, isPastTail: index === rest.length && count > list.length && !hasRisen };
+  return { index, isPastTail: index === rest.length && count > list.length };
+};
+
+/** Whether a listed row stands at `index` as a read would bring it; past the `sure` ones the server may hold others. */
+export const isLivePlaceSure = (props: LivePlacementProps, held: LiveSortableRow, index: number, sure: number) => {
+  const { list, row, count, page, sortKey, allowedSorts, sorts } = props;
+  if (page !== 1 || !allowedSorts.includes(sortKey)) return true;
+  const wasSure = list.indexOf(held) < sure;
+  const others = wasSure ? sure - 1 : sure;
+  if (index < others || (others === list.length - 1 && count <= list.length)) return true;
+  return wasSure && (compareRows(row, held, Object.entries(sorts?.[sortKey] ?? {})) ?? 1) <= 0;
 };
 
 /** Where a row of a later page lands once a change lifted it into the window; null for one that stays outside. */

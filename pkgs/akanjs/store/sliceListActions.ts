@@ -165,7 +165,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
           requests.isCountBehind = !isCounted;
           if (counting) requests.counters.landed(counting);
           if (isCounted) told.counted(read);
-          told.show(shownIn(self));
+          told.loaded(shownIn(self));
           const seed = state[namesOfSlice.modelInitList] as object;
           const begunAt = requestedAt.getTime();
           room.loaded(loaded, { covering, signature: signatureIn(self), seed, isCounted, begunAt });
@@ -291,7 +291,7 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
 };
 
 export const slicePageActionsOf = (list: SliceListContext) => {
-  const { requests, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
+  const { requests, told, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
   return {
     [namesOfSlice.selectModel]: function (
       this: SetGet,
@@ -321,7 +321,10 @@ export const slicePageActionsOf = (list: SliceListContext) => {
       if (state[namesOfSlice.modelListLoading] || !state[namesOfSlice.hasMoreOfModel]) return;
       const { queryArgs, page, sort } = shown;
       const limit = shown.limit || 20;
-      let held = state[namesOfSlice.modelList] as DataList<Light>;
+      // Rows not loaded yet may belong before one that fell to the end, so the next ones begin after the sure ones.
+      const heldIn = (slices: { [key: string]: any }) =>
+        new DataList(told.sureOf((slices[namesOfSlice.modelList] as DataList<Light>).values));
+      let held = heldIn(state);
       if (options?.signal?.aborted) return requests.endSpent(options.signal);
       for (let round = 0; round < 2; round += 1) {
         const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal);
@@ -336,7 +339,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
           .finally(dispose);
         if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgs) return;
         // Re-read: a live event may have placed a row meanwhile, and `DataList` collapses the shifted duplicate.
-        const current = (this.get() as { [key: string]: any })[namesOfSlice.modelList] as DataList<Light>;
+        const current = heldIn(this.get() as { [key: string]: any });
         // An event overtook the answer: a row that left drew the next one up past where it began, or one of its own changed.
         const hasLeft = held.values.some(({ id }) => !current.has(id));
         const isOld = modelDataList.some(({ id }) => requests.passed.has(id) && !current.has(id));
@@ -348,7 +351,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
           [namesOfSlice.hasMoreOfModel]: modelDataList.length >= servedOf(limit),
         });
         requests.isCountBehind = true;
-        list.told.show(list.shownIn(this));
+        told.loaded(list.shownIn(this));
         return;
       }
     },

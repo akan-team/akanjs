@@ -1,6 +1,7 @@
 import type { LivePlan } from "./livePlan.fixture";
 import { type PlanPage, PlanReader, type ShownRow } from "./PlanPage.fixture";
 import { PlanReads } from "./PlanReads.fixture";
+import { PlanWrites } from "./PlanWrites.fixture";
 
 export interface PlanFault {
   what: string;
@@ -14,6 +15,7 @@ export class PlanJudge {
   readonly #reader: PlanReader;
   readonly #origins: string[];
   readonly #plan: LivePlan;
+  readonly #writes: PlanWrites;
   readonly #space: string;
   readonly #ids: Map<string, string>;
 
@@ -21,6 +23,7 @@ export class PlanJudge {
     this.#reader = new PlanReader(plan.model, origins[0]);
     this.#origins = origins;
     this.#plan = plan;
+    this.#writes = new PlanWrites(plan, ids);
     this.#space = space;
     this.#ids = ids;
   }
@@ -67,8 +70,8 @@ export class PlanJudge {
       limit,
       page,
       ...(isCumulative ? { isCumulative } : {}),
-      shown: rows.map(short),
-      fresh: fresh.rows.map(short),
+      shown: rows.map(told),
+      fresh: fresh.rows.map(told),
       insight,
       freshInsight: fresh.insight,
       hasMore,
@@ -90,9 +93,14 @@ export class PlanJudge {
     if (isOutOfOrder && !PlanReads.keepsMoved(shown)) return { what: "a row in the wrong place", ...said };
     if (page === 1) {
       const what = `a row is missing between two${isCumulative ? " of a list loaded further" : ""}`;
-      if (places.some((place, idx) => place !== idx) && !PlanReads.missesRisen(shown)) return { what, ...said };
+      const gap = places.findIndex((place, idx) => place !== idx);
+      const lost = fresh.rows.slice(0, rows.length).filter(({ id }) => !rows.some((row) => row.id === id)).length;
+      const isKnownGap = PlanReads.missesRisen(shown) || this.#writes.mayEnd(shown, rows.slice(gap), lost);
+      if (gap >= 0 && !isKnownGap) return { what, ...said };
       if (rows.length < total && !hasMore) return { what: "rows are missing and cannot be loaded", ...said };
       if (!isCumulative && limit && rows.length > limit) return { what: "a page is longer than its limit", ...said };
+      const short = isCumulative || !limit ? 0 : Math.min(limit, total) - rows.length;
+      if (short > this.#writes.leaving(shown)) return { what: "a page is shorter than by the rows that left", ...said };
     }
     if (insight.doneCount !== fresh.insight.doneCount) return { what: "a counter is off", ...said };
     //? A list read on one server may hold a write whose event is still on its way from the other, and count it twice.
@@ -103,4 +111,4 @@ export class PlanJudge {
   }
 }
 
-const short = ({ id, shelf, title, score, owner }: ShownRow) => `${id.slice(-4)} ${shelf} ${title} ${score} ${owner}`;
+const told = ({ id, shelf, title, score, owner }: ShownRow) => `${id.slice(-4)} ${shelf} ${title} ${score} ${owner}`;

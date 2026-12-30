@@ -24,6 +24,8 @@ export class ToldRows {
   readonly #rows = new Map<string, ToldRow>();
   /** Each row on screen as it was when the store last put it in its place; the app may have set another since. */
   #placed = new Map<string, BaseObject>();
+  /** Rows at the end of a page that may stand there before others the server holds: one fell there, or came beside it. */
+  readonly #unsure = new Set<string>();
   #shown: Omit<ShownRows, "rows"> | null = null;
 
   /** Whether it is news. */
@@ -38,6 +40,7 @@ export class ToldRows {
   forget() {
     this.#rows.clear();
     this.#placed.clear();
+    this.#unsure.clear();
     this.#shown = null;
   }
 
@@ -50,10 +53,27 @@ export class ToldRows {
     return this.#placed.get(id);
   }
 
-  /** What is on screen after a load, or after the event of one row. */
+  stands(id: string, isSure: boolean) {
+    if (isSure) this.#unsure.delete(id);
+    else this.#unsure.add(id);
+  }
+
+  /** Those at the front, which stand where a read would bring them. */
+  sureOf<Row extends BaseObject>(rows: Row[]) {
+    return rows.filter(({ id }) => !this.#unsure.has(id));
+  }
+
+  /** What a load put on screen. */
+  loaded(shown: ShownRows) {
+    this.#shown = null;
+    this.show(shown);
+  }
+
+  /** What is on screen after the event of one row, or as another component begins to watch. */
   show({ rows, ...shown }: ShownRows, id?: string) {
-    const kept = id !== undefined && this.#isOf(shown.window) ? this.#placed : null;
+    const kept = this.#isOf(shown.window) ? this.#placed : null;
     this.#placed = new Map(rows.map((row) => [row.id, (row.id !== id && kept?.get(row.id)) || row]));
+    for (const unsure of this.#unsure) if (!kept || !this.#placed.has(unsure)) this.#unsure.delete(unsure);
     this.#shown = shown;
   }
 

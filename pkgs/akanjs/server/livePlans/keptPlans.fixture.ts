@@ -45,14 +45,9 @@ export const keptPlans: Record<string, LivePlan> = {
     isSettled: true,
     steps: [by(1, { do: "update", row: "r0", data: row(0) })],
   }),
-  "a row falls past the last one shown and rises again": plan({
+  "more rows are loaded after one fell to the end": plan({
     pages: [tab(list({ sort: "byScore" })), other],
-    isSettled: true,
-    steps: [
-      by(1, { do: "update", row: "r0", data: row(0) }, { after: 30 }),
-      by(1, { do: "update", row: "r3", data: row(1) }, { after: 30 }),
-      by(1, { do: "update", row: "r0", data: row(9) }),
-    ],
+    steps: [by(1, { do: "update", row: "r0", data: row(0) }, { after: 30 }), by(0, { do: "more", slice: "inSpace" })],
   }),
   "a new row comes last on a page that rows have left": plan({
     pages: [tab(list({ sort: "byScore" })), other],

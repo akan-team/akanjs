@@ -24,6 +24,11 @@ export class PlanReads {
     return (list.page ?? 1) > 1 && isMoving(list) && isPlaced(list);
   }
 
+  /** A row whose value sent it past the last one shown stays on the first page as the last one. */
+  static keepsFallen(list: Listed) {
+    return (list.page ?? 1) === 1 && isMoving(list) && isPlaced(list);
+  }
+
   /** An event that tells a row's id alone does not tell that it rose from below the page. */
   static missesRisen(list: Listed) {
     return list.slice === "scoring" && isMoving(list);

@@ -224,7 +224,7 @@ describe("a live list whose rows the page cannot place", () => {
     expect(listOf).toHaveBeenCalledTimes(2);
   });
 
-  test("lets a row go that fell past the last one shown, and keeps a last one that rises, without a read", async () => {
+  test("keeps a row that fell past the last one shown as the last one, without a read", async () => {
     const rows = [rowOf("Apples", 1), rowOf("Bread", 3), rowOf("Cheese", 4), rowOf("Dates", 5)];
     const { instance, listOf, names, server, tell } = await arrange("placed", rows, { limit: 2 });
     const [apples, bread] = server.rows;
@@ -233,7 +233,7 @@ describe("a live list whose rows the page cannot place", () => {
     expect(names()).toEqual(["Apples", "Bread"]);
     apples.place = 9;
     tell({ op: "update", id: apples.id, light: { ...apples } });
-    expect(names()).toEqual(["Bread"]);
+    expect(names()).toEqual(["Bread", "Apples"]);
     expect(instance.get()).toMatchObject({ hasMoreOfRereadItemInGroup: true, rereadItemInsightInGroup: { count: 4 } });
     apples.place = 1;
     tell({ op: "update", id: apples.id, light: { ...apples } });
@@ -247,12 +247,37 @@ describe("a live list whose rows the page cannot place", () => {
     const { act, listOf, names, tell } = await arrange("placed", rows, { limit: 2 });
     await act.updateRereadItem(rows[1].id, { name: "Dates", place: 9 });
     tell({ op: "update", id: rows[1].id, light: { ...rows[1] } });
-    expect(names()).toEqual(["Bread"]);
+    expect(names()).toEqual(["Bread", "Dates"]);
     await pass(5_000);
     expect(listOf).not.toHaveBeenCalled();
   });
 
-  test("lets the last row go once the server tells what the app had set ahead of it", async () => {
+  test("loads the rows that belong before one that fell to the end", async () => {
+    const rows = [1, 2, 3, 4, 5].map((place) => rowOf(`Item ${place}`, place));
+    const { act, listOf, names, server, tell } = await arrange("placed", rows, { limit: 3 });
+    const move = (at: number, place: number) => {
+      server.rows[at].place = place;
+      tell({ op: "update", id: server.rows[at].id, light: { ...server.rows[at] } });
+    };
+    move(0, 9);
+    move(4, 7);
+    expect(names()).toEqual(["Item 2", "Item 3", "Item 5"]);
+    await act.loadMoreOfRereadItemInGroup();
+    expect(names()).toEqual(["Item 2", "Item 3", "Item 4", "Item 5", "Item 1"]);
+    expect(listOf).toHaveBeenCalledTimes(1);
+  });
+
+  test("loads on from the last row shown where that one only rose", async () => {
+    const rows = [1, 3, 4, 5].map((place) => rowOf(`Item ${place}`, place));
+    const { act, listOf, names, server, tell } = await arrange("placed", rows, { limit: 2 });
+    server.rows[1].place = 2;
+    tell({ op: "update", id: server.rows[1].id, light: { ...server.rows[1] } });
+    await act.loadMoreOfRereadItemInGroup();
+    expect(names()).toEqual(["Item 1", "Item 3", "Item 4", "Item 5"]);
+    expect(listOf.mock.calls.at(-1)?.slice(1, 3)).toEqual([2, 2]);
+  });
+
+  test("finds no place beside a row whose value only the app has changed so far", async () => {
     const rows = [1, 2, 3, 4].map((place) => rowOf(`Item ${place}`, place));
     const { act, names, tell } = await arrange("placed", rows, { limit: 2 });
     const fallen = { ...rows[1], place: 9 };
@@ -260,7 +285,7 @@ describe("a live list whose rows the page cannot place", () => {
     tell({ op: "update", id: rows[3].id, light: { ...rows[3], place: 5 } });
     expect(names()).toEqual(["Item 1", "Item 2"]);
     tell({ op: "update", id: fallen.id, light: { ...fallen } });
-    expect(names()).toEqual(["Item 1"]);
+    expect(names()).toEqual(["Item 1", "Item 2"]);
   });
 
   test("keeps a change made ahead of the server on screen until the server has it", async () => {

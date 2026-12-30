@@ -3,6 +3,7 @@ import type { BaseInsight, BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import {
   isLiveOrderKnown,
+  isLivePlaceSure,
   liveLiftIndex,
   liveMoveOf,
   livePlacementIndex,
@@ -105,6 +106,8 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
       // What the app set ahead of the server is on screen in the old place, so a place is found among the rows as placed.
       const placed = modelList.values.map((row) => told.placed(row.id) ?? row) as unknown[] as LiveSortableRow[];
       const placesFor = (row: Light) => ({ ...windowFor(row), list: placed });
+      const sure = told.sureOf(modelList.values).length;
+      const cameTo = (index: number) => told.stands(event.id, index < sure || sure === modelList.length);
       if (event.op === "update") {
         const held = modelList.get(event.id);
         if (!light) {
@@ -119,18 +122,21 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
             return;
           }
           this.set({ ...listWith(light, lifted), ...staleAt });
+          cameTo(lifted);
           return;
         }
-        const move = liveMoveOf(placesFor(light), placed[modelList.indexOf(event.id)]);
+        const [places, at] = [placesFor(light), modelList.indexOf(event.id)];
+        const move = liveMoveOf(places, placed[at]);
+        told.stands(event.id, isLivePlaceSure(places, placed[at], move?.index ?? at, sure));
         if (!move) {
           this.set({ [namesOfSlice.modelList]: new DataList(modelList).set(light).save() });
           if (mayLiveRowMove(windowFor(light), held as unknown as LiveSortableRow)) readAgain();
           return;
         }
-        const others = new DataList(modelList).delete(event.id);
-        // Its place is among rows of the next page, whose first one only a read would bring.
-        if (move.isPastTail) this.set({ [namesOfSlice.modelList]: others.save(), ...moreIf(true), ...staleAt });
-        else this.set(listWith(light, move.index, others));
+        this.set({
+          ...listWith(light, move.index, new DataList(modelList).delete(event.id)),
+          ...(move.isPastTail ? staleAt : {}),
+        });
         return;
       }
       // A row already in the window is an echo of an applied insert, so the count must not rise twice.
@@ -157,6 +163,7 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
       }
       const count = (isWhole ? modelList.length : modelInsight.count) + 1;
       this.set({ ...listWith(light, placement), ...countedTo(count), ...staleAt });
+      cameTo(placement);
     },
   };
 };
