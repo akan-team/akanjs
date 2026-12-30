@@ -373,7 +373,7 @@ export interface FollowingSocket extends GrowingPause {
   later?: ReturnType<typeof setTimeout>;
 }
 
-export const isSocketUp = () => {
+const isSocketUp = () => {
   const state = isClientRuntimeRegistered() ? fetch.ws?.state : undefined;
   return state === "open" || state === "connecting";
 };
