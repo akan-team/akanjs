@@ -22,6 +22,7 @@ export class GuardCatalog {
       { argName: "CurrentUserId", param: "currentUserId", value: "currentUserId", serviceParam: "currentUserId" },
     ],
   ]);
+  static readonly #signInGuards = new Set([...GuardCatalog.#actingArgOf.keys(), "Every"]);
   readonly #guards: CatalogEntry[];
   readonly #internalArgs: CatalogEntry[];
   readonly reachedLibs: string[];
@@ -63,6 +64,13 @@ export class GuardCatalog {
       if (acting && specifier) return { ...acting, specifier };
     }
     return null;
+  }
+
+  /** Whether the guards ask for a sign-in alone, so any account gets at any record: a `Can<Verb><Model>` beside them does not. */
+  static admitsAnySignedIn(guards: readonly string[]) {
+    return (
+      guards.some((guard) => GuardCatalog.#signInGuards.has(guard)) && !guards.some((guard) => /^Can[A-Z]/.test(guard))
+    );
   }
 
   static async #reachedLibs(sys: Sys) {

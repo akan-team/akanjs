@@ -21,6 +21,8 @@ export interface MutationSourceSpec {
   mutation: string;
   guards: readonly string[];
   acting: MutationActingUser | null;
+  /** The guards ask for a sign-in alone and hand over no id, so the service cannot tell whose record it is. */
+  admitsAnySignedIn?: boolean;
   withCalls: readonly MutationCall[];
   afterCalls: readonly MutationCall[];
 }
@@ -124,7 +126,11 @@ export class MutationSource {
       ? [
           `// TODO: ${this.spec.guards.join(" and ")} admits any signed-in caller; refuse a ${acting.serviceParam} that may not ${this.#verb} this ${this.#noun}.`,
         ]
-      : [];
+      : this.spec.admitsAnySignedIn
+        ? [
+            `// TODO: ${this.spec.guards.join(" and ")} admits any signed-in caller; take who calls through .with() and refuse one who may not ${this.#verb} this ${this.#noun}.`,
+          ]
+        : [];
     const chained = `${this.model}.${this.chainMethod}().save({ refuseOverwrite: true })`;
     const head = `  async ${this.serviceMethod}(${params.join(", ")}) {`;
     if (!this.spec.withCalls.length && !this.spec.afterCalls.length)
@@ -192,7 +198,7 @@ export class MutationSource {
       ...(this.spec.guards.every((guard) => guard === "Public")
         ? []
         : [`${this.spec.mutation} refuses a caller ${guards} turns away`]),
-      ...(this.spec.acting
+      ...(this.spec.acting || this.spec.admitsAnySignedIn
         ? [`${this.spec.mutation} refuses a signed-in caller who may not ${this.#verb} the ${this.#noun}`]
         : []),
     ];
