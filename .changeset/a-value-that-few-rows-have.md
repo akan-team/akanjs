@@ -14,3 +14,6 @@ for it. Postgres knows its common values and is read as before.
 
 A table with an index that is not among the declared ones is read as before. That is one made by hand, or one that a
 release before 4.0.1 built over a list field: `akan migrate <app> prune-indexes` drops the latter.
+
+API-compatible: the plans that an adaptor of your own may give have one more optional method, `definitionsOf`. Without
+it, such lists are read as before.

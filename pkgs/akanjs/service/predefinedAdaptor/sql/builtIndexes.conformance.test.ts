@@ -108,6 +108,22 @@ describe("a page held to a declared index by its name (sqlite)", () => {
     expect(new Set(names)).toEqual(new Set([null]));
   });
 
+  test("leaves the choice to SQLite where an adaptor's plans do not tell how the indexes are written", async () => {
+    await open(byPhase());
+    const plans = looked.sqlite.readPlans();
+    if (!plans) throw new Error("a file has plans");
+    const told = spyOn(looked.sqlite, "readPlans").mockImplementation(() => ({
+      schemaVersion: () => plans.schemaVersion(),
+      plannedVersion: () => plans.plannedVersion(),
+      explain: async (sql) => await plans.explain(sql),
+      indexesOf: (table) => plans.indexesOf(table),
+    }));
+    const { answer, names } = await read();
+    told.mockRestore();
+    expect(answer).toEqual(oldest(rowCount / 100));
+    expect(names).toEqual([null]);
+  });
+
   test("names none that another process dropped, before the schema tells of it and after", async () => {
     await open(byPhase());
     await read();

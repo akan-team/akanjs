@@ -16,7 +16,7 @@ export interface ReadPlans {
   /** The indexes of `table` by their names. */
   indexesOf(table: string): ReadonlyMap<string, SqliteIndexKey>;
   /** The statements the indexes of `table` were made by, whoever wrote them, by their names. */
-  definitionsOf(table: string): ReadonlyMap<string, string>;
+  definitionsOf?(table: string): ReadonlyMap<string, string>;
 }
 
 export interface LookedRead {

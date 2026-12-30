@@ -20,6 +20,8 @@ export class BuiltIndexes {
   #built = new Map<string, string>();
   #others: ReadonlySet<string> | null = null;
   #version = -1;
+  /** The plans of an adaptor made elsewhere may not tell how an index was written. */
+  #isUntold = false;
 
   constructor(options: BuiltIndexesOptions) {
     this.#options = options;
@@ -36,9 +38,9 @@ export class BuiltIndexes {
     return name;
   }
 
-  /** Whether the table has an index the schema does not declare, as one a person made or an earlier release left. */
+  /** Whether the table has, or may have, one the schema does not declare: a person made it, or an earlier release. */
   holdsOthers(): boolean {
-    if (!this.#isCurrent()) return false;
+    if (!this.#isCurrent()) return this.#isUntold;
     const declared = () => this.#options.declared().map((index) => this.#definitionOf(index));
     this.#others ??= new Set(this.#built.keys()).difference(new Set(declared()));
     return this.#others.size > 0;
@@ -60,7 +62,8 @@ export class BuiltIndexes {
 
   #isKnown() {
     const plans = this.#options.plans();
-    if (!plans) return false;
+    this.#isUntold = !!plans && !plans.definitionsOf;
+    if (!plans?.definitionsOf) return false;
     const version = plans.schemaVersion();
     if (version === this.#version) return true;
     //? A transaction that changes the schema reads by one no other connection knows yet.
