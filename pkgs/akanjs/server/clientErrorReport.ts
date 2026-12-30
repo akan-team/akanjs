@@ -16,6 +16,7 @@ import { ClientReportId } from "./clientReportId";
 import { AppInfo } from "./ops/appInfo";
 import { FailureLimiter } from "./ops/failureLimiter";
 import type { HttpRoutes } from "./routeTypes";
+import { ServerLimits } from "./routing/serverLimits";
 
 export interface ClientReportSetting {
   /** The share of page views, from 0 to 1, whose browser sends its errors, drawn from the page view's request id. */
@@ -141,7 +142,7 @@ export class ClientErrorReport {
     if (!ClientErrorReport.#sameOrigin(req) && !ClientErrorReport.#shellOrigin(req)) return null;
     if (req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/plain") return null;
     if (!ClientErrorReport.#admitAddress(req)) return 429;
-    const text = await ClientErrorReport.readText(req, ClientErrorReport.maxBodyBytes);
+    const text = await ServerLimits.readText(req, ClientErrorReport.maxBodyBytes);
     const body = text === null ? null : ClientErrorReport.#parse(text);
     if (!body) return null;
     const traceId = ClientReportId.verify(body.requestId);
@@ -208,23 +209,6 @@ export class ClientErrorReport {
   static #shellOrigin(req: Request): string | null {
     const origin = req.headers.get("origin");
     return CrossSiteGuard.nativeOrigins.find((shell) => shell === origin) ?? null;
-  }
-
-  static async readText(req: Request, maxBytes: number): Promise<string | null> {
-    if (Number(req.headers.get("content-length") ?? 0) > maxBytes) return null;
-    const reader = req.body?.getReader();
-    if (!reader) return null;
-    const chunks: Uint8Array[] = [];
-    let bytes = 0;
-    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      bytes += chunk.value.byteLength;
-      if (bytes > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        return null;
-      }
-      chunks.push(chunk.value);
-    }
-    return Buffer.concat(chunks).toString("utf8");
   }
 
   static #parse(text: string): ClientReportBody | null {

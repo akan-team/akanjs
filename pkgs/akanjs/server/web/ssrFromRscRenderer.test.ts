@@ -881,6 +881,43 @@ describe("SsrFromRscRenderer head", () => {
     expect(head).toContain('"modules":["/_akan/rsc-client.js"]');
     expect(html).not.toContain('<script type="module"');
   });
+
+  test("names the session cookie's kind only where the server runs in another mode than the page was built for", async () => {
+    const { AKAN_PUBLIC_ENV, AKAN_PUBLIC_OPERATION_MODE } = process.env;
+    const flight = `0:["$","html",null,{"children":[["$","head","head",{}],["$","body","body",{"children":"page"}]]}]\n`;
+    const told: Record<string, string | undefined> = {};
+    try {
+      for (const [environment, mode] of [
+        ["local", "cloud"],
+        ["local", "edge"],
+        ["debug", "local"],
+        ["local", "local"],
+        ["main", "cloud"],
+        ["main", "edge"],
+      ]) {
+        Object.assign(process.env, { AKAN_PUBLIC_ENV: environment, AKAN_PUBLIC_OPERATION_MODE: mode });
+        const stream = await new SsrFromRscRenderer().render({
+          rscStream: textStream([{ text: flight }]),
+          ssrManifest: { moduleLoading: null, moduleMap: {} },
+          bootstrapModules: ["/_akan/rsc-client.js"],
+        });
+        const html = await new Response(stream).text();
+        told[`${environment} in ${mode}`] = /"hostCookies":(true|false)/.exec(html)?.[1];
+      }
+    } finally {
+      for (const [key, value] of Object.entries({ AKAN_PUBLIC_ENV, AKAN_PUBLIC_OPERATION_MODE }))
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+    }
+    expect(told).toEqual({
+      "local in cloud": "true",
+      "local in edge": "true",
+      "debug in local": "false",
+      "local in local": undefined,
+      "main in cloud": undefined,
+      "main in edge": undefined,
+    });
+  });
 });
 
 describe("SsrFromRscRenderer without the client", () => {

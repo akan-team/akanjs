@@ -1390,9 +1390,9 @@ export class BannerObject extends via(BannerInput, (field) => ({
                 en: (
                   <span>
                     <code>cascade</code> says which side of a relation is removed along with the other. Both directions
-                    fit the same field shape, so a swapped value is not a bug you notice; it is data loss. A relation
-                    without one stays when its target goes: make it <code>.optional()</code>, or every list that holds
-                    it answers 404.
+                    fit the same field shape, so a swapped value loses data without a warning. A relation without one
+                    stays when its target goes: make it <code>.optional()</code>, or every list that holds it answers
+                    404, with the row at fault as <code>heldBy</code> in its <code>details</code>.
                   </span>
                 ),
                 ko: (
@@ -1400,7 +1400,8 @@ export class BannerObject extends via(BannerInput, (field) => ({
                     <code>cascade</code>는 관계의 어느 쪽이 다른 쪽과 함께 삭제되는지 정합니다. 두 방향 모두 같은 모양의
                     필드에 붙을 수 있어서, 값을 바꿔 적으면 눈에 띄는 버그가 아니라 데이터 손실이 됩니다. cascade가 없는
                     관계는 대상이 삭제돼도 남으므로 <code>.optional()</code>로 둡니다. 그러지 않으면 그 관계가 든 목록이
-                    모두 404로 응답합니다.
+                    모두 404로 응답합니다. 문제가 된 문서의 id는 응답의 <code>details</code>에 <code>heldBy</code>로
+                    들어 있고, 서버 로그에도 남습니다.
                   </span>
                 ),
               })}

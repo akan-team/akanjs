@@ -44,6 +44,32 @@ describe("authTokenKey", () => {
   });
 });
 
+describe("a page whose server runs in another mode than its build has it", () => {
+  const page = globalThis as { __AKAN_HOST_COOKIES__?: unknown };
+  afterEach(() => {
+    delete page.__AKAN_HOST_COOKIES__;
+  });
+
+  test("goes by the name its server said it gives the session cookie", () => {
+    runLocal();
+    page.__AKAN_HOST_COOKIES__ = true;
+    expect(authTokenKey()).toBe(key);
+    expect(retiredAuthTokenKeys()).toEqual(["jwt", "jwt:alpha"]);
+  });
+
+  test("goes by the plain name where a server in the mode `local` serves a build for another environment", () => {
+    page.__AKAN_HOST_COOKIES__ = false;
+    expect(authTokenKey()).toBe("jwt:alpha");
+  });
+
+  //? Security: an element with this id is the same property of `window`.
+  test("takes nothing but that word for it", () => {
+    runLocal();
+    page.__AKAN_HOST_COOKIES__ = { id: "__AKAN_HOST_COOKIES__" };
+    expect(authTokenKey()).toBe("jwt:alpha");
+  });
+});
+
 describe("retiredAuthTokenKeys", () => {
   test("names every earlier spelling of the session cookie, never the current one", () => {
     expect(retiredAuthTokenKeys()).toEqual(["jwt", "jwt:alpha"]);

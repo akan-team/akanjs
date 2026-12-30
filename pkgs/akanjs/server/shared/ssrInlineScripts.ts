@@ -18,6 +18,12 @@ export interface SsrBootstrapData {
   dictionaryUrl?: string;
   importMapKey?: string;
   prefix?: { api: string; ws: string };
+  /**
+   * Whether this server names its session cookie `__Host-`, where the page's build has it otherwise. Over plain HTTP some
+   * browsers keep no such cookie, so the page tries one first, under a name of its own since tabs that load together
+   * share the jar, and goes by the plain name where it is dropped.
+   */
+  hostCookies?: boolean;
   /** When this HTML was drawn, in milliseconds: what `useNow` answers until React has taken it over. */
   drawnAt?: number;
 }
@@ -109,6 +115,13 @@ export class SsrInlineScripts {
   if (d.dictionaryUrl) self.__AKAN_DICT_URL__ = d.dictionaryUrl;
   if (d.importMapKey) self.__AKAN_IMPORT_MAP_KEY__ = d.importMapKey;
   if (d.prefix) self.__AKAN_PREFIX__ = d.prefix;
+  if (d.hostCookies === false) self.__AKAN_HOST_COOKIES__ = false;
+  if (d.hostCookies) try {
+    var tried = "__Host-akan" + Math.random().toString(36).slice(2) + "=";
+    document.cookie = tried + "1; Path=/; Secure";
+    if (document.cookie.includes(tried)) self.__AKAN_HOST_COOKIES__ = true;
+    document.cookie = tried + "; Path=/; Secure; Max-Age=0";
+  } catch (e) {}
   if (d.drawnAt) self.__AKAN_DRAWN_AT__ = d.drawnAt;
   if (d.modules.length) {${earlyInputSource}}
   ${goneScriptsSource}

@@ -83,6 +83,50 @@ const openerOf = (surface: Surface) => {
   return surface.from;
 };
 
+//? A live range stays at the place of what it stood before once that is removed, as the browser's own start of a Tab does.
+let lastFocused: Range | null = null;
+const noteFocus = ({ target }: FocusEvent) => {
+  if (!(target instanceof Element) || !target.parentNode) return;
+  lastFocused ??= document.createRange();
+  lastFocused.setStartBefore(target);
+  lastFocused.collapse(true);
+};
+
+const isShown = (panel: HTMLElement | null) =>
+  !!panel && (panel.checkVisibility?.({ visibilityProperty: true }) ?? true);
+
+/**
+ * Tab with nothing focused, as after the row it was on is removed: no key reaches `keepTabInside` then, and the browser's
+ * own step from the panel's last control is out to the page under it.
+ */
+const keepLostTabInside = (event: globalThis.KeyboardEvent) => {
+  if (event.key !== "Tab" || event.isComposing || event.defaultPrevented) return;
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const panel = [...openSurfaces].map(({ panelRef }) => panelRef.current).findLast(isShown);
+  if (!panel) return;
+  const stops = focusablesIn(panel);
+  const sideOf = (stop: Element) => lastFocused?.comparePoint(stop, 0) ?? 0;
+  const next = event.shiftKey
+    ? (stops.findLast((stop) => sideOf(stop) < 0) ?? stops.at(-1))
+    : (stops.find((stop) => sideOf(stop) > 0) ?? stops[0]);
+  (next ?? panel).focus();
+  if (document.activeElement !== document.body) event.preventDefault();
+};
+
+const addSurface = (surface: Surface) => {
+  openSurfaces.add(surface);
+  if (openSurfaces.size > 1) return;
+  document.addEventListener("focusin", noteFocus);
+  document.addEventListener("keydown", keepLostTabInside);
+};
+const dropSurface = (surface: Surface) => {
+  openSurfaces.delete(surface);
+  if (openSurfaces.size) return;
+  document.removeEventListener("focusin", noteFocus);
+  document.removeEventListener("keydown", keepLostTabInside);
+  lastFocused = null;
+};
+
 /** Moves focus into a surface as it opens and back to where it was as it closes. */
 export const useFocusInside = (open: boolean, panelRef: RefObject<HTMLElement | null>) => {
   const surface = useRef<Surface | null>(null);
@@ -95,17 +139,19 @@ export const useFocusInside = (open: boolean, panelRef: RefObject<HTMLElement | 
   useEffect(() => {
     const own = surface.current;
     if (!open || !own) return;
-    openSurfaces.add(own);
+    addSurface(own);
     openerOf(own);
     const cancel = panelRef.current?.contains(document.activeElement) ? null : focusOnceShown(() => panelRef.current);
     return () => {
       cancel?.();
-      openSurfaces.delete(own);
+      dropSurface(own);
       const from = openerOf(own);
       const at = document.activeElement;
       const layer = panelRef.current?.closest("[data-akan-overlay]") ?? panelRef.current;
       const isLeftBehind = !at || at === document.body || !!layer?.contains(at);
-      if (isLeftBehind && from instanceof HTMLElement && document.contains(from)) from.focus({ preventScroll: true });
+      if (!isLeftBehind) return;
+      const back = from instanceof HTMLElement && document.contains(from) ? from : own.under?.panelRef.current;
+      back?.focus({ preventScroll: true });
     };
   }, [open]);
 };

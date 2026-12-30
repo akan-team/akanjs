@@ -163,6 +163,58 @@ describe("a dialog with a keyboard", () => {
     });
   });
 
+  const Rows = ({ asks }: { asks: boolean }) => {
+    const [rows, setRows] = useState(["one", "two", "three"]);
+    const removed = (row: string) => () => setRows((was) => was.filter((one) => one !== row));
+    return (
+      <>
+        <button type="button">Under</button>
+        <Modal open aria-label="Rows">
+          {rows.map((row) =>
+            asks ? (
+              <Popconfirm key={row} title={`Remove ${row}?`} onConfirm={removed(row)}>
+                <button type="button">{row}</button>
+              </Popconfirm>
+            ) : (
+              <button key={row} type="button" onClick={removed(row)}>
+                {row}
+              </button>
+            ),
+          )}
+        </Modal>
+      </>
+    );
+  };
+  const tabbed = async (shiftKey = false) => {
+    const at = document.activeElement ?? document.body;
+    await act(async () => {
+      at.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+    });
+    return nameOf(document.activeElement ?? document.body);
+  };
+
+  test("Tab after the focused row is removed goes on from its place, and never to the page under the dialog", async () => {
+    await shown(<Rows asks={false} />, async () => {
+      await press(byRole("button", "two"), "Enter");
+      expect(document.activeElement).toBe(document.body);
+      expect(await tabbed()).toBe("three");
+      await press(byRole("button", "three"), "Enter");
+      expect(await tabbed()).toBe("base.close");
+      await press(byRole("button", "one"), "Enter");
+      expect(await tabbed(true)).toBe("base.close");
+    });
+    expect(await tabbed()).toBe(nameOf(document.body));
+  });
+
+  test("a question about a row that goes with it hands the focus to the dialog the row was in", async () => {
+    await shown(<Rows asks />, async () => {
+      await press(byRole("button", "two"), "Enter");
+      await press(byRole("button", "base.ok"), "Enter");
+      expect(allByRole("button").map(nameOf)).not.toContain("two");
+      expect(document.activeElement).toBe(byRole("dialog", "Rows"));
+    });
+  });
+
   test("in Safari, whose Tab goes past buttons, it stops at each of them and stays inside", async () => {
     const vendor = Object.getOwnPropertyDescriptor(navigator, "vendor");
     Object.defineProperty(navigator, "vendor", { value: "Apple Computer, Inc.", configurable: true });

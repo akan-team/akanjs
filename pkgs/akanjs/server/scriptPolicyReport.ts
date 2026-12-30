@@ -1,10 +1,10 @@
 import { isRecord, Logger } from "akanjs/common";
 import { ReportText } from "../client/reportText";
 import { SignalContext } from "../signal/signalContext";
-import { ClientErrorReport } from "./clientErrorReport";
 import { ClientReport } from "./clientReport";
 import { FailureLimiter } from "./ops/failureLimiter";
 import type { HttpRoutes } from "./routeTypes";
+import { ServerLimits } from "./routing/serverLimits";
 import { SCRIPT_POLICY_REPORT_PATH } from "./scriptPolicy";
 
 interface ReportedFields {
@@ -60,7 +60,7 @@ export class ScriptPolicyReport {
       });
     const type = req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
     const text = ScriptPolicyReport.#contentTypes.has(type)
-      ? await ClientErrorReport.readText(req, ScriptPolicyReport.maxBodyBytes).catch(() => null)
+      ? await ServerLimits.readText(req, ScriptPolicyReport.maxBodyBytes).catch(() => null)
       : null;
     for (const violation of text ? ScriptPolicyReport.violationsOf(text) : [])
       ScriptPolicyReport.#log(violation, routeOf);
