@@ -1,5 +1,5 @@
 import { AkanError } from "akanjs/base";
-import type { Logger } from "akanjs/common";
+import { type Logger, toError } from "akanjs/common";
 import type { AkanJob } from "../ipcTypes";
 import { DatabaseAway } from "./databaseAway";
 
@@ -27,6 +27,9 @@ export class JobRuns {
       const isBack = DatabaseAway.over(this.#stopping.signal);
       if (isBack && !(await isBack)) return JobRuns.takenBack;
       return await Promise.race([run(), promise]);
+    } catch (error) {
+      //? bullmq reads `message` of what a run rejects with: without a reason it threw itself and never failed the job.
+      throw error ?? toError(error);
     } finally {
       this.#running.delete(resolve);
     }

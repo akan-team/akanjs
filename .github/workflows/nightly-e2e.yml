@@ -168,7 +168,7 @@ jobs:
           if-no-files-found: ignore
 
   random-plans:
-    name: Pages in random plans
+    name: Pages and jobs in random plans
     if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' random-plans ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -184,6 +184,14 @@ jobs:
           bun test --isolate ./webkit ./server/browser ./client/sessionWalk.test.ts -t "random plans"
         working-directory: pkgs/akanjs
         timeout-minutes: 20
+      - if: ${{ !cancelled() }}
+        run: |
+          export JOB_PLAN_RUNS=2000
+          export JOB_PLAN_SEED=$(($(date -u +%s) / 86400 * JOB_PLAN_RUNS))
+          echo "JOB_PLAN_SEED=$JOB_PLAN_SEED JOB_PLAN_RUNS=$JOB_PLAN_RUNS"
+          bun test --isolate ./service/predefinedAdaptor/solidJobPlans.test.ts
+        working-directory: pkgs/akanjs
+        timeout-minutes: 5
 
   desktop-e2e:
     name: Desktop apps and their updates

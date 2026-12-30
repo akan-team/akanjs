@@ -56,11 +56,12 @@ const centerOf = (selector: string, index = 0): Promise<{ x: number; y: number }
 const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: { x: number; y: number }) =>
   view.cdp("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
 const steps = 12;
-const drag = async (from: { x: number; y: number }, dx: number, dy: number) => {
+const drag = async (from: { x: number; y: number }, dx: number, dy: number, halfway?: string) => {
   await touch("touchStart", from);
   for (let step = 1; step <= steps; step += 1) {
     await touch("touchMove", { x: from.x + (dx * step) / steps, y: from.y + (dy * step) / steps });
     await Bun.sleep(20);
+    if (halfway && step === steps / 2) await view.evaluate(halfway);
   }
   await touch("touchEnd");
   await Bun.sleep(900);
@@ -84,6 +85,12 @@ try {
   const draggedDown = (await read("touchState()")).rows;
   await drag(await centerOf(handle, 3), 0, -70);
   const draggedUp = (await read("touchState()")).rows;
+  await view.evaluate(`changeRows(() => ["one", "two", "three", "four"])`);
+  await drag(await centerOf(handle, 0), 0, 70, `changeRows((rows) => [...rows, "five"])`);
+  const draggedWhileOneCame = (await read("touchState()")).rows;
+  await view.evaluate(`changeRows(() => ["one", "two", "three", "four"])`);
+  await drag(await centerOf(handle, 0), 0, 70, `changeRows((rows) => rows.slice(1))`);
+  const draggedWhileItWent = (await read("touchState()")).rows;
   const scrolled = await read("scrollY");
 
   await view.evaluate("document.getElementById('open').click()");
@@ -118,6 +125,8 @@ try {
     JSON.stringify({
       draggedDown,
       draggedUp,
+      draggedWhileOneCame,
+      draggedWhileItWent,
       scrolled,
       sheetOpened,
       sheetDragged,

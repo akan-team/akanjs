@@ -246,4 +246,13 @@ describe("a required date nobody chose", () => {
     await form.write(() => visitDo().setSpansOnVisitTest([{ from: day }, { from: day }]));
     expect(await form.settled()).toBe("can be sent");
   });
+
+  test("is named to an agent beside the text that is empty", async () => {
+    const form = await openForm((held) => shown[0][1](held));
+    await form.write(() => visitDo().setTitleOnVisitTest(""));
+    await form.settled();
+    expect(await form.surface.call("submitVisitTest", {}).catch(String)).toBe(
+      "Error: The visitTest form is not ready to submit. No date is chosen yet for at. Empty, or holding what the model refuses: title.",
+    );
+  });
 });
