@@ -21,4 +21,5 @@ export const formatOption = <const Kind extends FormatKind>(kind: Kind, flag?: s
 
 export const printReport = (report: PrimitiveWriteReport, format: PrimitiveFormat) => {
   Logger.rawLog(renderPrimitiveReport(report, format));
+  if (report.status === "failed") process.exitCode = 1;
 };

@@ -1,3 +1,5 @@
+import path from "node:path";
+import { lowerlize } from "akanjs/common";
 import type { Sys } from "../command";
 import { statementsIn } from "../util/moduleRecord";
 import { ts } from "../util/typescript";
@@ -7,8 +9,14 @@ import { sourceFileFor } from "./sourceAst";
 import { ensureBaseImport, ensureNamedImport } from "./sourceImports";
 import type { WorkflowDiagnostic } from "./types";
 
-const builtInFieldTypes = new Set(["String", "Boolean", "Date", "Map"]);
-const baseFieldTypes = new Set(["Int", "Float", "ID", "Any", "Binary", "ImageResult"]);
+const builtInFieldTypes = new Set(["String", "Boolean", "Date"]);
+const baseFieldTypes = new Set(["Int", "Float", "ID", "Any"]);
+const refusedFieldTypes = new Map<string, string>([
+  ...["Binary", "ByteStream", "ImageResult"].map(
+    (type) => [type, "which no model stores. Use the File model for a file or an image"] as const,
+  ),
+  ["Map", "which needs the type of its values. Write `field(Map, { of: Int })` by hand in the Input class"],
+]);
 const fieldTypeReference = /^\[*([A-Za-z_$][\w$]*)((?:\.[A-Za-z_$][\w$]*)*)\]*$/;
 
 export const ensureBaseTypeImport = (content: string, typeName: string) => {
@@ -46,6 +54,27 @@ const libraryHolding = async (sys: Sys, typeName: string) => {
   );
 };
 
+const constantReaches = async (sys: Sys, from: string, to: string, seen = new Set<string>()): Promise<boolean> => {
+  if (from === to) return true;
+  if (seen.has(from) || !(await sys.exists(from))) return false;
+  seen.add(from);
+  for (const { kind, isType, specifier } of statementsIn(sourceFileFor("source.ts", await sys.readFile(from)))) {
+    if (kind !== "import" || isType || !specifier.startsWith(".")) continue;
+    const next = path.posix.join(path.posix.dirname(from), `${specifier}.ts`);
+    if (await constantReaches(sys, next, to, seen)) return true;
+  }
+  return false;
+};
+
+const byIdOf = (typeName: string, model: string, reason: string) => ({
+  diagnostic: {
+    severity: "error" as const,
+    code: "primitive-field-type-circular",
+    input: "type",
+    message: `Field type "${typeName}" ${reason}. Hold the id instead: write \`field(ID, { ref: "${lowerlize(model)}" })\` by hand in the Input class.`,
+  },
+});
+
 export const fieldTypeSource = async (
   sys: Sys,
   module: string,
@@ -63,14 +92,36 @@ export const fieldTypeSource = async (
       },
     };
   const [, name = "", member] = reference;
+  const refusal = member ? undefined : refusedFieldTypes.get(name);
+  if (refusal)
+    return {
+      diagnostic: {
+        severity: "error",
+        code: "primitive-field-type-unsupported",
+        input: "type",
+        message: `Field type "${typeName}" names ${name}, ${refusal}.`,
+      },
+    };
+  const own = moduleComponentName(module);
+  if (!member && [own, `Light${own}`, `${own}Object`, `${own}Input`, `${own}Insight`].includes(name))
+    return byIdOf(typeName, own, `is ${own} itself, which its own Input class cannot hold`);
   if (builtInFieldTypes.has(name) || baseFieldTypes.has(name) || valueNamesOf(constantContent).has(name)) return {};
   const [scalars, models] = await Promise.all([sys.getScalarModules(), sys.getDatabaseModules()]);
   const scalar = member ? undefined : scalars.find((scalarName) => moduleComponentName(scalarName) === name);
   if (scalar) return { import: { name, from: `../__scalar/${scalar}/${scalar}.constant` } };
   const model = member ? undefined : models.find((modelName) => moduleComponentName(modelName) === name);
-  if (model) return { import: { name, from: `../${model}/${model}.constant` } };
   const root = getSysRoot(sys);
   const constantPath = `${root}/${moduleSourcePaths(module).constant}`;
+  if (model) {
+    const target = moduleSourcePaths(model).constant;
+    if (await constantReaches(sys, target, moduleSourcePaths(module).constant))
+      return byIdOf(
+        typeName,
+        model,
+        `is made of ${own}, so ${constantPath} and ${root}/${target} would import each other`,
+      );
+    return { import: { name, from: `../${model}/${model}.constant` } };
+  }
   const typeInLib = member ? member.slice(1) : name;
   const lib = await libraryHolding(sys, typeInLib);
   if (lib)

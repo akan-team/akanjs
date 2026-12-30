@@ -106,7 +106,7 @@ export const addSliceViewSurfaceInspection = (plan: WorkflowPlan): WorkflowStepR
   return surfaceReview(plan, {
     code: "add-slice-view-surface-review",
     target: `*/${moduleSourcePaths(module).zone}`,
-    action: `Fill in the service query stub and add the dictionary .slice() entry. After sync, load fetch.init${moduleClassName}${capitalize(slice)}() in the page and pass the result to a ${moduleClassName}.Zone as an init prop.`,
+    action: `Fill in the service query stub, name the guard and reword the dictionary entry. After sync, load fetch.init${moduleClassName}${capitalize(slice)}() in the page and pass the result to a ${moduleClassName}.Zone as an init prop.`,
     message: `Workflow apply does not write page or Zone code for ${module}.${slice}; review where the list should render.`,
     reason: "Review view surface guidance before manually editing Zone or page files.",
   });

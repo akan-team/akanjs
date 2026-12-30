@@ -19,14 +19,14 @@ export type FieldDefaultValue = string | number | boolean | null;
 const numericDefault = (typeName: "Int" | "Float", rawDefault: FieldDefaultValue): string | null => {
   if (typeof rawDefault === "number") {
     if (!Number.isFinite(rawDefault)) return null;
-    if (typeName === "Int" && !Number.isInteger(rawDefault)) return null;
+    if (typeName === "Int" && !Number.isSafeInteger(rawDefault)) return null;
     return String(rawDefault);
   }
   if (typeof rawDefault !== "string") return null;
   const trimmed = rawDefault.trim();
   if (!trimmed || !Number.isFinite(Number(trimmed))) return null;
-  if (typeName === "Int" && !/^-?\d+$/.test(trimmed)) return null;
-  return trimmed;
+  if (typeName === "Int" && (!/^-?\d+$/.test(trimmed) || !Number.isSafeInteger(Number(trimmed)))) return null;
+  return String(Number(trimmed));
 };
 
 const booleanDefault = (rawDefault: FieldDefaultValue): string | null => {
@@ -67,7 +67,9 @@ export const coerceFieldDefault = (
         code: "primitive-default-value-invalid",
         input: "default",
         failureScope: "source-change",
-        message: `Default value for ${normalizedType} must be a numeric literal. Received: ${JSON.stringify(defaultValue)}.`,
+        message: `Default value for ${normalizedType} must be ${
+          normalizedType === "Int" ? "a whole number up to 9007199254740991" : "a number"
+        }. Received: ${JSON.stringify(defaultValue)}.`,
       },
     };
   }
@@ -146,8 +148,11 @@ export const fieldExpression = (
   return `${options.builderName ?? "field"}(${typeExpression}${defaultOption})${options.optional ? ".optional()" : ""}`;
 };
 
-export const parseValues = (value: string | null) =>
-  value
-    ?.split(",")
-    .map((item) => item.trim())
-    .filter(Boolean) ?? [];
+export const parseValues = (value: string | null) => [
+  ...new Set(
+    value
+      ?.split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  ),
+];

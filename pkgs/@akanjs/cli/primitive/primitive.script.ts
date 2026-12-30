@@ -17,6 +17,7 @@ import {
   type FactoryParamPlan,
   fieldExpression,
   fieldNameProblem,
+  FilterSource,
   generatedFilePathsForTarget,
   generatedFilesForSync,
   hasClassMethod,
@@ -27,6 +28,7 @@ import {
   insertClassMethod,
   insertDictionaryEnum,
   insertDictionaryModelField,
+  insertDictionarySliceEntry,
   insertEnumClass,
   insertIntoObject,
   insertLightProjectionField,
@@ -418,6 +420,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     const serviceRef = lowerlize(moduleClassName);
     const name = input.slice;
     const queryName = name ? `query${capitalize(name)}` : null;
+    const filtered = await PrimitiveScript.#sliceOverFilter(workspace, input);
     return await this.#writeServiceSignalEntry(workspace, {
       command: "add-slice",
       app: input.app,
@@ -426,7 +429,7 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
       entryName: name,
       requiredInput: "slice",
       serviceMethod:
-        name && queryName
+        name && queryName && !filtered
           ? {
               name: queryName,
               block: [
@@ -443,14 +446,25 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
               className: `${moduleClassName}Slice`,
               entryLine: [
                 `${name}: init({ guards: [None] })`,
-                `    .exec(function () {`,
-                `      return this.${serviceRef}Service.${queryName}();`,
+                ...(filtered?.args ?? []).map((arg) => `    ${arg.link}`),
+                `    .exec(function (${(filtered?.args ?? []).map((arg) => arg.name).join(", ")}) {`,
+                `      return this.${serviceRef}Service.${queryName}(${(filtered?.args ?? []).map((arg) => arg.passed).join(", ")});`,
                 `    }),`,
               ].join("\n"),
               param: { mode: "positional", name: "init" },
+              withImports: filtered?.withImports,
+              argNames: filtered?.args.map((arg) => arg.name) ?? [],
             }
           : null,
     });
+  }
+
+  static async #sliceOverFilter(workspace: Workspace, { app, module, slice }: AddSliceInput) {
+    const sys = module && slice ? await resolveWorkflowSys(workspace, app) : null;
+    if (!sys || !module || !slice) return null;
+    const { document } = moduleSourcePaths(module);
+    if (!(await sys.exists(document))) return null;
+    return FilterSource.sliceOver(await sys.readFile(document), `${moduleComponentName(module)}Filter`, slice);
   }
 
   async renameKey(workspace: Workspace, input: RenameKeyInput) {
@@ -485,7 +499,13 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
       entryName: string | null;
       requiredInput: string;
       serviceMethod: { name: string; block: string } | null;
-      signal: { className: string; entryLine: string; param: FactoryParamPlan } | null;
+      signal: {
+        className: string;
+        entryLine: string;
+        param: FactoryParamPlan;
+        withImports?: (content: string) => string;
+        argNames: string[];
+      } | null;
     },
   ) {
     const sys = await resolveWorkflowSys(workspace, spec.app);
@@ -495,10 +515,10 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
       !spec.entryName &&
         PrimitiveScript.#inputMissing(spec.requiredInput, `${capitalize(spec.requiredInput)} name is required.`),
     ]);
-    if (!sys || !spec.module || !spec.entryName || !spec.serviceMethod || !spec.signal)
+    if (!sys || !spec.module || !spec.entryName || !spec.signal)
       return PrimitiveScript.#refuse(spec.command, diagnostics);
 
-    const { service: servicePath, signal: signalPath } = moduleSourcePaths(spec.module);
+    const { service: servicePath, signal: signalPath, dictionary: dictionaryPath } = moduleSourcePaths(spec.module);
     const changedFiles: PrimitiveChangedFile[] = [];
     const [hasServiceFile, hasSignalFile] = await Promise.all([sys.exists(servicePath), sys.exists(signalPath)]);
     if (!hasServiceFile) diagnostics.push(PrimitiveScript.#sourceMissing("Service", servicePath));
@@ -509,13 +529,14 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     const serviceClassName = `${moduleComponentName(spec.module)}Service`;
     const serviceContent = await sys.readFile(servicePath);
     const signalContent = await sys.readFile(signalPath);
-    const serviceMethodExists = hasClassMethod(serviceContent, serviceClassName, spec.serviceMethod.name);
+    const stub = spec.serviceMethod;
+    const serviceMethodExists = !!stub && hasClassMethod(serviceContent, serviceClassName, stub.name);
     if (serviceMethodExists) {
       diagnostics.push({
         severity: "error",
         code: "primitive-service-method-exists",
         input: spec.requiredInput,
-        message: `Method "${spec.serviceMethod.name}" already exists in ${serviceClassName}.`,
+        message: `Method "${stub.name}" already exists in ${serviceClassName}.`,
       });
     }
     if (hasSignalFactoryEntry(signalContent, spec.signal.className, spec.entryName)) {
@@ -527,9 +548,8 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
       });
     }
 
-    const nextServiceContent = serviceMethodExists
-      ? serviceContent
-      : insertClassMethod(serviceContent, serviceClassName, spec.serviceMethod.block);
+    const nextServiceContent =
+      serviceMethodExists || !stub ? serviceContent : insertClassMethod(serviceContent, serviceClassName, stub.block);
     // `None` refuses every caller until the author names a guard; a guardless entry would serve unguarded over HTTP.
     const insertedSignalContent = insertSignalFactoryEntry(
       signalContent,
@@ -539,8 +559,20 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
       spec.signal.param,
     );
     const nextSignalContent = insertedSignalContent
-      ? ensureNamedImport(insertedSignalContent, "akanjs/signal", "None")
+      ? ensureNamedImport(
+          spec.signal.withImports?.(insertedSignalContent) ?? insertedSignalContent,
+          "akanjs/signal",
+          "None",
+        )
       : insertedSignalContent;
+    const nextDictionaryContent = (await sys.exists(dictionaryPath))
+      ? insertDictionarySliceEntry(
+          await sys.readFile(dictionaryPath),
+          moduleComponentName(spec.module),
+          spec.entryName,
+          spec.signal.argNames,
+        )
+      : null;
     if (!nextServiceContent) {
       diagnostics.push({
         severity: "error",
@@ -581,12 +613,16 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     }
 
     if (workflowStatus(diagnostics) === "passed" && nextServiceContent && nextSignalContent) {
-      await sys.writeFile(servicePath, nextServiceContent);
+      if (stub) {
+        await sys.writeFile(servicePath, nextServiceContent);
+        changedFiles.push(sourceFile(sys, servicePath, "modify", `Service ${spec.entryKind} was added.`));
+      }
       await sys.writeFile(signalPath, nextSignalContent);
-      changedFiles.push(
-        sourceFile(sys, servicePath, "modify", `Service ${spec.entryKind} was added.`),
-        sourceFile(sys, signalPath, "modify", `Signal ${spec.entryKind} was added.`),
-      );
+      changedFiles.push(sourceFile(sys, signalPath, "modify", `Signal ${spec.entryKind} was added.`));
+      if (nextDictionaryContent) {
+        await sys.writeFile(dictionaryPath, nextDictionaryContent);
+        changedFiles.push(sourceFile(sys, dictionaryPath, "modify", `Dictionary ${spec.entryKind} was added.`));
+      }
     }
 
     return PrimitiveScript.#report(spec.command, sys, changedFiles, diagnostics);
