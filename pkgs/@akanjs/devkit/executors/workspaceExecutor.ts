@@ -172,7 +172,9 @@ export class WorkspaceExecutor extends Executor {
       .sort();
   }
   async #outsideGitWorkTree(error: unknown) {
-    if (!(error instanceof CommandExecutionError) || error.code !== 128) return false;
+    //? 128 is git's own word for it. Without git there is no code, and a Mac without its command line tools has a stand-in
+    //? that ends with 1.
+    if (!(error instanceof CommandExecutionError) || error.signal) return false;
     return !(await this.isInsideGitWorkTree());
   }
   /** Workspace-relative files under `paths` that differ from the last commit, or `null` outside a git work tree. */
