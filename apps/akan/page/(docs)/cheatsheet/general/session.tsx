@@ -234,6 +234,23 @@ export default page()
         }),
       },
       {
+        lead: l.trans({
+          en: "Reads arrive as POST from such a page.",
+          ko: "이런 페이지의 읽기는 POST로 도착합니다.",
+        }),
+        body: l.trans({
+          en: "A browser asks before it sends a token to a new URL of another origin (a CORS preflight). To save that round trip, the page sends a call as a `POST` of `text/plain;akan=call` to the endpoint's own URL, with its method, headers and body inside. The app's guards, limits and logs see the call itself.",
+          ko: "브라우저는 다른 origin의 새 URL에 토큰을 보내기 전에 먼저 물어봅니다(CORS preflight). 이 왕복을 없애려고 페이지는 호출의 메서드, 헤더, 본문을 `text/plain;akan=call` 본문에 담아 그 endpoint의 URL에 `POST`로 보냅니다. 앱의 guard, 제한, 로그는 원래 호출을 봅니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Write edge rules by path.", ko: "edge 규칙은 경로로 씁니다." }),
+        body: l.trans({
+          en: "A proxy sees the URL and a `POST` of such a call, so a rule by path holds, and one by method or `Authorization` has to know this. When a proxy refuses the call, the page sends it the usual way.",
+          ko: "프록시는 이런 호출에서 URL과 `POST`만 봅니다. 경로 규칙은 그대로 통하지만, 메서드나 `Authorization`으로 거르는 규칙은 이를 감안해야 합니다. 프록시가 거부하면 페이지는 원래 방식으로 다시 보냅니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "An agent is a different caller.", ko: "에이전트는 다른 호출자입니다." }),
         body: l.trans({
           en: "An MCP client gets its token from the OAuth flow, never from this header.",

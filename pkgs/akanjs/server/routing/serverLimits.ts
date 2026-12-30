@@ -167,6 +167,23 @@ export class ServerLimits {
     );
   }
 
+  static async readText(req: Request, maxBytes: number): Promise<string | null> {
+    if (Number(req.headers.get("content-length") ?? 0) > maxBytes) return null;
+    const reader = req.body?.getReader();
+    if (!reader) return null;
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      bytes += chunk.value.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(chunk.value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+
   static payloadTooLarge(): Response {
     return new Response("Payload Too Large", {
       status: 413,

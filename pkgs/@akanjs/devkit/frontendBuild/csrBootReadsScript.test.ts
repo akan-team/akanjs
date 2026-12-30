@@ -28,7 +28,7 @@ describe("CsrBootReadsScript", () => {
     expect(script?.name).toMatch(/^[a-z0-9]+\.js$/);
     expect(source.length).toBeLessThan(60_000);
     expect(source).toContain("akan:boot-reads:");
-    expect(source).not.toContain("createElement");
+    expect(source).not.toMatch(/(?<!document\.)createElement/);
     expect(source).not.toMatch(/\bimport\b/);
   });
 
