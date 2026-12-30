@@ -1,6 +1,6 @@
 import { cn, usePage } from "akanjs/client";
 import type { ReactNode } from "react";
-import { AiOutlineLoading3Quarters } from "react-icons/ai";
+import { Icon } from "../Icon";
 
 export interface SpinProps {
   className?: string;
@@ -28,11 +28,7 @@ export const Spin = ({ className, indicator, isCenter, size = "md", tone = "prim
     )}
     style={typeof size === "number" ? { fontSize: size } : undefined}
   >
-    {indicator ? (
-      <span className="[&>svg]:animate-spin">{indicator}</span>
-    ) : (
-      <AiOutlineLoading3Quarters className="animate-spin" />
-    )}
+    {indicator ? <span className="[&>svg]:animate-spin">{indicator}</span> : <Icon.Loading className="animate-spin" />}
   </div>
 );
 
