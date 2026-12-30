@@ -219,7 +219,7 @@ export interface EditOption {
 }
 
 export interface ErrorReportOption {
-    onError?: (key: string) => void;
+    onError?: (key: string, data?: TextData) => void;
 }
 
 export interface FieldToolOptions {

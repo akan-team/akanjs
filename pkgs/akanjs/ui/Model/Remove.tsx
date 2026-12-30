@@ -2,7 +2,7 @@
 import { cn, msg, router, usePage } from "akanjs/client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
-import { st } from "akanjs/store";
+import { type ErrorReportOption, st } from "akanjs/store";
 import { type ReactNode, useRef, useState } from "react";
 import { AiOutlineDelete } from "react-icons/ai";
 
@@ -53,7 +53,7 @@ export default function Remove({
   const { refName: modelName } = slice;
   const names = modelNames(modelName);
   const model = l(`${modelName}.modelName` as "base.new");
-  const removeModel = async (id: string, { onError }: { onError?: (e: string) => void } = {}) => {
+  const removeModel = async (id: string, { onError }: ErrorReportOption = {}) => {
     await storeDo[names.removeModel](id, { onError, modal });
     msg.success("base.removeSuccess", { data: { model } });
     setModalOpen(false);

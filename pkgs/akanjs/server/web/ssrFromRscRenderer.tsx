@@ -299,6 +299,12 @@ export class SsrFromRscRenderer {
     ssrChunkEvictionCount: 0,
   };
 
+  static #hostCookies() {
+    const { AKAN_PUBLIC_ENV: environment, AKAN_PUBLIC_OPERATION_MODE: mode } = process.env;
+    const isLocal = mode === "local";
+    return mode === undefined || isLocal === (environment === "local") ? undefined : !isLocal;
+  }
+
   // Not a bundle constant (only AKAN_PUBLIC_* is inlined, at build time) nor a React prop (FetchClient fixes its
   // origin at module init): the bootstrap script is the one thing that runs ahead of every module script.
   static #prefix() {
@@ -370,6 +376,7 @@ export class SsrFromRscRenderer {
         modules: input.bootstrapModules ?? [],
         ...input.bootstrapData,
         prefix: SsrFromRscRenderer.#prefix(),
+        hostCookies: SsrFromRscRenderer.#hostCookies(),
         drawnAt,
       },
       devInline: input.devBootstrapInline,

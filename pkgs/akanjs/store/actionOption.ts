@@ -1,8 +1,10 @@
 import type { Dayjs } from "akanjs/base";
+import type { TextData } from "akanjs/common";
 
 export interface ErrorReportOption {
-  /** Called with the failed request's dictionary key, as a `Button`'s `onError` takes it; the action still rejects. */
-  onError?: (key: string) => void;
+  /** Called with the failed request's dictionary key and the values its text names, as a `Button`'s `onError` takes them;
+   *  the action still rejects. */
+  onError?: (key: string, data?: TextData) => void;
 }
 export interface CreateOption<Full extends { id: string }> extends ErrorReportOption {
   path?: string;
