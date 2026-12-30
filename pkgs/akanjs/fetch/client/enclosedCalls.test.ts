@@ -241,6 +241,19 @@ describe("a server that takes no enclosed call", () => {
 });
 
 describe("an older server that runs a write without looking at its text", () => {
+  test("runs none for a page that only reads, where a mutation has the address of a query", async () => {
+    await clientThatKnows();
+    page.start();
+    const writes: string[] = [];
+    server.enclosed = (path) => {
+      writes.push(`POST ${path}`);
+      return Response.json(path, { headers: readable });
+    };
+    const http = new HttpClient(base);
+    await Promise.all(["1", "2", "3"].map((id) => http.get(`/room/${id}`, { headers })));
+    expect(writes).toEqual([]);
+  });
+
   test("is sent the next one by itself, with its caller's token", async () => {
     const http = await clientThatKnows();
     server.enclosed = (path) => Response.json(path, { headers: readable });
