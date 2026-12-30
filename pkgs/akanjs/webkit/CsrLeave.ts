@@ -97,6 +97,14 @@ export class CsrLeave {
     return idx === this.#idx && locations[idx].entryId === this.#page.entryId;
   }
 
+  takes(history: History, drawn: Location): boolean {
+    //? A second back asked for while this page leaves would take the one under it off the stack too. A browser that
+    //? has gone forward again meanwhile brings it back, and only then is it left.
+    if (this.isOf(history) && (!this.isAhead || !BrowserEntry.isOnTop(history))) return true;
+    //? Until the page under is drawn, only the one just left can have asked for it.
+    return drawn.entryId !== history.locations[history.idx].entryId;
+  }
+
   /**
    * Whether it is the address of the page just left, asked for as the browser's own back landed on another, or of a page
    * of the last server being left: written, that would open the page anew in place of the one under it.
