@@ -21,6 +21,14 @@ const owner = "apps/portal/akan.config.ts";
 const inApp = (config: object) => AkanConfigKeys.problemInApp(config, owner);
 
 describe("AkanConfigKeys", () => {
+  test("names what publicEnv lists in vain, and stays quiet on a name every browser build carries", () => {
+    expect(AkanConfigKeys.unreadPublicEnv([], owner)).toBeNull();
+    expect(AkanConfigKeys.unreadPublicEnv(["AKAN_PUBLIC_FEATURE"], owner)).toBeNull();
+    expect(AkanConfigKeys.unreadPublicEnv(["MAPS_KEY", "AKAN_PUBLIC_FEATURE", "BUN_PUBLIC_*"], owner)).toStartWith(
+      `publicEnv in ${owner} names MAPS_KEY, BUN_PUBLIC_*, which no browser build carries: `,
+    );
+  });
+
   test("knows every setting the config types declare", () => {
     const unlisted: [
       Unlisted<AppConfigInput, typeof appConfigKeys.app>,

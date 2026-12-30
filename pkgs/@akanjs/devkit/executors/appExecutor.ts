@@ -13,6 +13,7 @@ import {
 import { SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import { ListenPort } from "akanjs/server/lifecycle/listenPort";
 import { AkanAppConfig, AkanWorkers } from "../akanConfig";
+import { AkanConfigKeys } from "../akanConfig/akanConfigKeys";
 import { AppTimeZone } from "../akanConfig/appTimeZone";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
@@ -219,6 +220,8 @@ export class AppExecutor extends SysExecutor {
     if (this.hasScanInfo()) AkanWorkers.publish(await this.selectWorkers());
     const dateNotice = DateLocales.notice(akanConfig.i18n.locales);
     if (dateNotice) this.logger.warn(dateNotice);
+    const unread = AkanConfigKeys.unreadPublicEnv(akanConfig.publicEnv, `apps/${this.name}/akan.config.ts`);
+    if (unread) this.logger.warn(unread);
     if (type === "build") {
       //* `scanSync` read the route set unfiltered; drop the cache so build phases re-read it without dev-only routes.
       this.#excludeDevOnlyPages = true;
