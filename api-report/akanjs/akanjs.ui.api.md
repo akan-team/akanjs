@@ -1466,7 +1466,7 @@ interface BottomTabProps {
 // ui/Button
 type ButtonProps<Result> = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & ButtonVariants & {
     onClick?: (e: React.MouseEvent<HTMLButtonElement>, { onError }: {
-        onError: (error: string) => void;
+        onError: (error: string, data?: TextData) => void;
     }) => Promise<Result> | Result;
     onSuccess?: (result: Result) => void;
     loadingMode?: "hold" | "replace";
