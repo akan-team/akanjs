@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 import { enclosedCallContract } from "../../common/enclosedCall";
 import { sessionTokenContract } from "../../common/sessionTokenContract";
 import { BootReads } from "./bootReads";
+import { EarlyReadsSlot } from "./earlyReads";
 import { HttpClient } from "./httpClient";
 import { OtherOriginPage } from "./otherOriginPage.fixture";
 
@@ -335,6 +336,17 @@ describe("a server that was told to take no enclosed call", () => {
     server = { ...olderServer, plain: (path) => Response.json(path, { headers: naming(moved) }) };
     expect(await new HttpClient(base).post<string>("/say", { text: "hi" }, { headers })).toBe("/say");
     expect(sentElsewhere).toEqual([]);
+  });
+});
+
+describe("a page whose visitor signs out", () => {
+  test("keeps no address that was asked for in their name", async () => {
+    await clientThatKnows();
+    server.enclosed = (path) => Response.json(path, { headers: naming(apart) });
+    await new HttpClient(base).get("/patients/6651/photo", { headers });
+    expect(JSON.stringify(page.stored)).toContain("6651");
+    EarlyReadsSlot.forget("enclosed");
+    expect(JSON.stringify(page.stored)).not.toContain("6651");
   });
 });
 
