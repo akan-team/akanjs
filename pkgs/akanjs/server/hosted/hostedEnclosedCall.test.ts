@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { CrossSiteGuard } from "akanjs/signal";
 import { enclosedCallContract } from "../../common/enclosedCall";
 import { configureTestEnv } from "../../test/testBaseEnv";
 import { TestFolders } from "../../test/testFolders";
@@ -20,6 +21,7 @@ describe("a read of an app that another server hosts", () => {
   let server: Bun.Server<HostedWsData>;
 
   beforeAll(async () => {
+    CrossSiteGuard.configure({ enclosedCalls: true });
     dir = await mkdtemp(path.join(tmpdir(), "akan-he-"));
     const env = {
       AKAN_TEST_ENCLOSED_CALL_DIR: dir,
@@ -54,6 +56,7 @@ describe("a read of an app that another server hosts", () => {
     });
   });
   afterAll(async () => {
+    CrossSiteGuard.reset();
     await hosted?.stop();
     await server.stop(true);
     await TestFolders.remove(dir);

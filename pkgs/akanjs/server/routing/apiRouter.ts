@@ -11,7 +11,6 @@ import type { InjectRegistry, LiveRegistry } from "akanjs/service";
 import { CrossSiteGuard, isExceptionLike, SignalContext, SignalFailure, type WebsocketReqData } from "akanjs/signal";
 import { enclosedCallContract } from "../../common/enclosedCall";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
-import { HostContext } from "../../signal/hostContext";
 import { HttpPeer } from "../../signal/httpPeer";
 import { RequestTrace } from "../../signal/requestTrace";
 import { compressResponse, compressStreamResponse } from "../contentEncoding";
@@ -114,8 +113,7 @@ export class ApiRouter {
     const endpointEntries = endpoints.map(
       ([path, handler]) => [path, ApiRouter.#corsRoute(ApiRouter.#compressRoute(handler))] as const,
     );
-    //? A host opens the calls to its apps itself: what `admit` reads and writes is the call's, not the text's.
-    const enclosedEntries = process.env[HostContext.tokenEnv] ? {} : EnclosedCall.routesOf(prefix, endpointEntries);
+    const enclosedEntries = EnclosedCall.routesOf(prefix, endpointEntries);
     const builtinEntries = Object.entries(builtinRoutes ?? {}).map(
       ([path, handler]) => [path, ApiRouter.#compressRoute(handler)] as const,
     );

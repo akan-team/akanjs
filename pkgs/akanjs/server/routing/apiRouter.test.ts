@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { brotliDecompressSync } from "node:zlib";
 import { Logger, type LogRecord, SessionCookies } from "akanjs/common";
 import { getDefaultInjectRegistry, LiveRoomLimitError } from "akanjs/service";
-import { SignalContext } from "akanjs/signal";
+import { CrossSiteGuard, SignalContext } from "akanjs/signal";
 import { enclosedCallContract } from "../../common/enclosedCall";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { RequestTrace } from "../../signal/requestTrace";
@@ -80,7 +80,14 @@ describe("ApiRouter.buildRoutes", () => {
     });
   });
 
+  test("has no address for enclosed calls unless the server is told to take them", async () => {
+    CrossSiteGuard.reset();
+    const routes = await buildRoutes({ routes: { "/room/:id": { GET: () => Response.json("room") } } as HttpRoutes });
+    expect(Object.keys(routes).filter((route) => route.includes("_akan/call"))).toEqual([]);
+  });
+
   test("names a read in its server span as one, enclosed in a POST or not", async () => {
+    CrossSiteGuard.configure({ enclosedCalls: true });
     const names: string[] = [];
     SpanExport.install({ sample: () => true, enqueue: ({ name }) => void names.push(name) });
     const routes = await buildRoutes({ routes: { "/room/:id": { GET: () => Response.json("room") } } as HttpRoutes });
@@ -95,6 +102,7 @@ describe("ApiRouter.buildRoutes", () => {
     });
     expect(await (await POST?.(enclosed))?.json()).toBe("room");
     SpanExport.install(null);
+    CrossSiteGuard.reset();
     expect(names).toEqual(["GET /api/room/:id", "GET /api/room/:id"]);
   });
 
@@ -265,7 +273,6 @@ describe("ApiRouter.buildRoutes", () => {
   });
 
   test("the socket upgrade refuses a cross-site Origin and admits same-site, native shell and Origin-less callers", async () => {
-    const { CrossSiteGuard } = await import("akanjs/signal");
     const upgraded: string[] = [];
     const routes = await buildRoutes({
       upgradeAppWs: (req) => {

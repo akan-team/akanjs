@@ -10,6 +10,8 @@ export interface CrossSiteOption {
   allowedOrigins?: string[];
   /** `false` turns the gate off, for an API reached only by non-browser callers. */
   enabled?: boolean;
+  /** Off by default, for security: a rule of a proxy in front by an endpoint's path does not see a call that comes this way. */
+  enclosedCalls?: boolean;
 }
 
 // A page on another origin of the same site (a sibling subdomain, another port) still sends the Lax auth cookie, so
@@ -22,24 +24,27 @@ export class CrossSiteGuard {
   static readonly nativeOrigins = ["app://localhost", "https://app.localhost"] as const;
   static readonly #rolloutSeconds = 600;
   static #enabled = true;
+  static #enclosedCalls = false;
   static #allowedOrigins: string[] = [];
   static #allowed = new Set<string>(CrossSiteGuard.nativeOrigins);
 
   /** Applied at boot from the mounting app's `option.ts`; the native shells stay allowed unless disabled. */
-  static configure({ allowedOrigins = [], enabled = true }: CrossSiteOption) {
+  static configure({ allowedOrigins = [], enabled = true, enclosedCalls = false }: CrossSiteOption) {
     CrossSiteGuard.#enabled = enabled;
+    CrossSiteGuard.#enclosedCalls = enclosedCalls;
     CrossSiteGuard.#allowedOrigins = [...allowedOrigins];
     CrossSiteGuard.#allowed = new Set([...CrossSiteGuard.nativeOrigins, ...allowedOrigins]);
   }
 
   //? The gateway loads no `option.ts`: a replica hands it this in its ready message, so a socket is refused before
   //? the gateway upgrades it.
-  static option(): Required<CrossSiteOption> {
+  static option(): Required<Omit<CrossSiteOption, "enclosedCalls">> {
     return { allowedOrigins: [...CrossSiteGuard.#allowedOrigins], enabled: CrossSiteGuard.#enabled };
   }
 
   static reset() {
     CrossSiteGuard.#enabled = true;
+    CrossSiteGuard.#enclosedCalls = false;
     CrossSiteGuard.#allowedOrigins = [];
     CrossSiteGuard.#allowed = new Set(CrossSiteGuard.nativeOrigins);
   }
@@ -109,16 +114,22 @@ export class CrossSiteGuard {
     if (!origin) return res;
     res.headers.set("access-control-allow-origin", origin);
     res.headers.append("vary", "origin");
-    if (!res.headers.has(enclosedCallContract.header) && !process.env[HostContext.tokenEnv])
+    if (CrossSiteGuard.takesEnclosedCalls() && !res.headers.has(enclosedCallContract.header))
       res.headers.set(enclosedCallContract.header, CrossSiteGuard.#enclosedWord());
     for (const name of [enclosedCallContract.header, liveReadHeader])
       if (res.headers.has(name)) res.headers.append("access-control-expose-headers", name);
     return res;
   }
 
+  //? Never in a hosted process, for security: its host opens the call, so that `admit` reads the call and not its text.
+  static takesEnclosedCalls(): boolean {
+    return CrossSiteGuard.#enclosedCalls && !process.env[HostContext.tokenEnv];
+  }
+
   /** For an answer an app hosted here gives a page: this server is the one to open a call, and the one to say so. */
   static withHostWord(req: Request, res: Response): Response {
     res.headers.delete(enclosedCallContract.header);
+    if (!CrossSiteGuard.takesEnclosedCalls()) return res;
     if (!CrossSiteGuard.corsOrigin(req) || !res.headers.has("access-control-allow-origin")) return res;
     res.headers.set(enclosedCallContract.header, CrossSiteGuard.#enclosedWord());
     res.headers.append("access-control-expose-headers", enclosedCallContract.header);

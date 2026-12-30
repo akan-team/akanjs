@@ -16,6 +16,7 @@ export class EnclosedCall {
    * router, so a call reaches the endpoint that it would reach by itself.
    */
   static routesOf(prefix: string, endpoints: (readonly [path: string, route: unknown])[]): Record<string, unknown> {
+    if (!CrossSiteGuard.takesEnclosedCalls()) return {};
     const base = prefix.replace(/\/$/, "");
     const routes = endpoints.flatMap(([path, route]) => {
       if (!path.startsWith(`${base}/`) || !route || typeof route !== "object" || route instanceof Response) return [];
@@ -33,6 +34,7 @@ export class EnclosedCall {
 
   static isOne(req: Request): boolean {
     return (
+      CrossSiteGuard.takesEnclosedCalls() &&
       req.method === "POST" &&
       enclosedCallContract.isType(req.headers.get("content-type")) &&
       enclosedCallContract.calledAt(new URL(req.url).pathname) !== null

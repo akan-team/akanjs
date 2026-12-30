@@ -138,7 +138,7 @@ class EnclosedInternal extends internal(enclosedService, () => ({})) {}
 class EnclosedSignal extends serverSignal(EnclosedEndpoint, EnclosedInternal) {}
 
 const option = new AkanOption();
-option.setCrossSite({ allowedOrigins: ["https://admin.example.com"] });
+option.setCrossSite({ allowedOrigins: ["https://admin.example.com"], enclosedCalls: true });
 export const server = new AkanServer(
   "enclosedCallTest",
   makeSqliteEnv(path.join(dir, String(process.env.AKAN_REPLICA_IDX ?? 0))),
