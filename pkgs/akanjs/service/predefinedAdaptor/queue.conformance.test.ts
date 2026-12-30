@@ -591,6 +591,25 @@ for (const kind of kinds) {
       expect(seen).toEqual(["run 1 of 3", "run 2 of 3", "run 3 of 3", "failed after 3"]);
     });
 
+    test("a job that rejects with nothing fails like any other, and onFailed is given an error", async () => {
+      const queue = await open(await backend());
+      const runs: number[] = [];
+      const failed = Promise.withResolvers<unknown>();
+      queue.registerProcessWorker(
+        "mail",
+        async ({ attemptsMade }) => {
+          runs.push(attemptsMade);
+          await new Promise<void>((_, reject) => setTimeout(reject, 1));
+        },
+        { onFailed: (_, error) => failed.resolve(error) },
+      );
+      await queue.registerProcessQueue("mail", [], { attempts: 2 });
+      expect(AkanError.is(await failed.promise, "nonErrorThrown")).toBe(true);
+      expect(runs).toEqual([1, 2]);
+      const [kept] = await queue.failedJobs("mail");
+      expect(kept?.error).toContain("undefined");
+    });
+
     test("a job that fails for good is logged with its stack, one that is tried again is not", async () => {
       const { queue, lines } = await openHeard(await backend());
       let runs = 0;
@@ -663,6 +682,22 @@ for (const kind of kinds) {
         await until(() => seen.length > 0, 20_000);
         expect(seen).toEqual(["run 3"]);
       }, 60_000);
+
+      test("reaches onFailed while other jobs keep the worker busy without a pause", async () => {
+        const location = await backend();
+        const producer = await open(location, { leaseMs });
+        await producer.registerProcessQueue("mail", ["pay"]);
+        expect(await killedMidRun(kind, location, leaseMs)).toBe("running 1");
+        for (let idx = 0; idx < 3; idx++) await producer.registerProcessQueue("mail", ["news"]);
+        const isTold = () => seen.includes("failed after 1: jobStalled");
+        const stopsAt = performance.now() + 12_000;
+        const seen = await rescue(location, async () => {
+          if (!isTold() && performance.now() < stopsAt) await producer.registerProcessQueue("mail", ["news"]);
+          await Bun.sleep(50);
+        });
+        await until(() => isTold() || performance.now() >= stopsAt, 20_000);
+        expect(isTold()).toBe(true);
+      }, 40_000);
     });
 
     describe("a queue that is drained", () => {

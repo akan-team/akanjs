@@ -315,3 +315,19 @@ describe("fetchRscPrefetchResponse", () => {
     }
   });
 });
+
+test("the page's own bundle is told of each answer once its cookies are in", async () => {
+  const told: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    told.push(`asked ${new URL(String(input)).searchParams.get("url")}`);
+    return new Response(null, { status: 404 });
+  }) as unknown as typeof fetch;
+  globalThis.__AKAN_PAGE_ANSWERED__ = () => void told.push("answered");
+  try {
+    await fetchRscNavigationResponse("/en/a", { currentRouterState: null });
+    await fetchRscPrefetchResponse("/en/b", new AbortController().signal);
+  } finally {
+    globalThis.__AKAN_PAGE_ANSWERED__ = undefined;
+  }
+  expect(told).toEqual(["asked /en/a", "answered", "asked /en/b", "answered"]);
+});

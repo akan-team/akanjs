@@ -69,6 +69,12 @@ class FollowingTab {
       await pass(everyMs);
     }
   }
+  /** A page or a refresh is answered, and the session with it is the one `jwt` names. */
+  async open(jwt = this.page.jwt) {
+    this.page.jwt = jwt;
+    globalThis.__AKAN_PAGE_ANSWERED__?.();
+    await pass(0);
+  }
   [Symbol.dispose]() {
     this.unfollow();
     this.page.leave();
@@ -77,7 +83,10 @@ class FollowingTab {
 
 describe("a tab whose socket another tab's renewals have opened again", () => {
   useFakeClock();
-  beforeAll(() => resetEnvCache());
+  beforeAll(() => {
+    process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
+    resetEnvCache();
+  });
   afterAll(() => {
     delete process.env.AKAN_PUBLIC_RENDER_ENV;
     resetEnvCache();
@@ -172,5 +181,64 @@ describe("a tab whose socket another tab's renewals have opened again", () => {
     expect(tab.handshakes()).toEqual([]);
     await tab.renew();
     expect(tab.handshakes()).toEqual([0]);
+  });
+});
+
+describe("a tab whose session the server renews with the page it answers", () => {
+  useFakeClock();
+  beforeAll(() => {
+    process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
+    resetEnvCache();
+  });
+  afterAll(() => {
+    delete process.env.AKAN_PUBLIC_RENDER_ENV;
+    resetEnvCache();
+  });
+
+  test("opens its socket again with it, once, where the one of its last handshake has ended", async () => {
+    using tab = new FollowingTab(tokenOf("ann", -300));
+    await tab.open(tokenOf("ann"));
+    await tab.open();
+    expect(tab.handshakes()).toEqual([0]);
+    expect(tab.moves).toBe(0);
+  });
+
+  test("drops the token it was handed once that has ended, and the cookie speaks for it", async () => {
+    using tab = new FollowingTab();
+    const handed = tokenOf("ann", 60);
+    tab.page.jwt = handed;
+    setAuth({ jwt: handed });
+    await pass(61_000);
+    tab.handshakes();
+    await tab.open(tokenOf("ann"));
+    expect(tab.sent).toEqual([handed, null]);
+    expect(tab.handshakes()).toEqual([0]);
+  });
+
+  test.each<[string, () => FollowingTab, string | undefined]>([
+    ["the page came with no other session", () => new FollowingTab(tokenOf("ann", -300)), undefined],
+    ["the session of its handshake still runs", () => new FollowingTab(), tokenOf("ann")],
+  ])("leaves its socket alone where %s", async (_, open, jwt) => {
+    using tab = open();
+    await tab.open(jwt);
+    await pass(60_000);
+    expect(tab.handshakes()).toEqual([]);
+  });
+
+  test("leaves alone a socket that dropped and came back with a newer session than the tab began with", async () => {
+    using tab = new FollowingTab(tokenOf("ann", 60));
+    tab.page.jwt = tokenOf("ann");
+    tab.shakeHands();
+    await pass(61_000);
+    tab.handshakes();
+    await tab.open(tokenOf("ann"));
+    expect(tab.handshakes()).toEqual([]);
+  });
+
+  test("hears of no answer once it stops following", async () => {
+    using tab = new FollowingTab(tokenOf("ann", -300));
+    tab.unfollow();
+    await tab.open(tokenOf("ann"));
+    expect(tab.handshakes()).toEqual([]);
   });
 });

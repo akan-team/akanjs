@@ -12,6 +12,7 @@ import {
   retiredAuthTokenKeys,
   type SessionCookieDuplicate,
   SessionCookies,
+  websocketCredentialContract,
 } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
@@ -203,6 +204,8 @@ declare global {
   interface WindowEventMap {
     "akan:auth": CustomEvent<AuthEventDetail>;
   }
+  /** Called by the RSC client, a bundle of its own, once the server answered for a page: its cookies are in the jar. */
+  var __AKAN_PAGE_ANSWERED__: (() => void) | undefined;
 }
 //? Kept, not read back when needed: another tab's sign-out has already changed the cookies this tab would read.
 let actingToken: string | undefined;
@@ -370,6 +373,17 @@ export interface FollowingSocket extends GrowingPause {
   later?: ReturnType<typeof setTimeout>;
 }
 
+const isSocketUp = () => {
+  const state = isClientRuntimeRegistered() ? fetch.ws?.state : undefined;
+  return state === "open" || state === "connecting";
+};
+
+/** Whether a token has ended by the device's clock; true of none at all. */
+export const hasEnded = (jwt: string | undefined) => {
+  const endsAt = jwt ? websocketCredentialContract.expiresAtOf(jwt) : 0;
+  return endsAt !== null && endsAt <= Date.now();
+};
+
 /** Follows the account of the origin's other tabs; `onMoved` runs once `fetch` and the socket act for the new one. */
 export const followTabAccount = (onMoved: () => void): (() => void) => {
   const socket: FollowingSocket = { claims: getSessionClaims(), pauseMs: 0, until: 0 };
@@ -392,10 +406,19 @@ export const followTabAccount = (onMoved: () => void): (() => void) => {
     //? A page in the back/forward cache is sent no storage event while it is away.
     if ("persisted" in event ? event.persisted : event.key === tabsKey() && event.newValue) adopt();
   };
+  //? The server may renew the session as it renders a page, by a Set-Cookie that no script is told of.
+  const hearAnswer = () => {
+    const sent = sentAuthToken();
+    //? A tab that sends no token and has no socket acts by the cookies alone, so nothing of its own can have ended.
+    if (!sent && !isSocketUp()) return;
+    if (hasEnded(sent ?? socket.claims) && !hasEnded(getSessionClaims())) adopt();
+  };
+  globalThis.__AKAN_PAGE_ANSWERED__ = hearAnswer;
   window.addEventListener("storage", hear);
   window.addEventListener("pageshow", hear);
   return () => {
     clearTimeout(socket.later);
+    if (globalThis.__AKAN_PAGE_ANSWERED__ === hearAnswer) globalThis.__AKAN_PAGE_ANSWERED__ = undefined;
     window.removeEventListener("storage", hear);
     window.removeEventListener("pageshow", hear);
   };
