@@ -115,6 +115,14 @@ describe("a write between a live list's first read and its subscription", () => 
     expect(page.shown()).toEqual({ titles: ["added", "kept"], count: 2 });
   });
 
+  test("an insert is counted once the room is live, though another limit brought its row before", async () => {
+    await service.createCrossItem({ title: "added", category: "a" });
+    await page.do.setLimitOfCrossItemInCategory(10);
+    expect(page.shown().titles).toEqual(["added", "kept"]);
+    page.connect();
+    await settled(() => page.shown().count === 2);
+  });
+
   test("an update is on screen once the room is live", async () => {
     await service.updateCrossItem(kept.id, { title: "renamed", category: "a" });
     page.connect();

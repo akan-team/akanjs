@@ -12,6 +12,14 @@ interface LiveRoom {
   sent: string | null;
 }
 
+interface LoadedRows {
+  covering: object | null;
+  signature: string;
+  seed: object;
+  /** Whether the load brought the count too, or has none to bring. */
+  isCounted: boolean;
+}
+
 /**
  * A slice's one live room, and the cursors of the rows on screen until the server has answered for what was written
  * between that read and the room going live.
@@ -19,6 +27,10 @@ interface LiveRoom {
 export class LiveRoomWatch {
   #room: LiveRoom | null = null;
   #cursors: string[] | undefined;
+  /** Those the count was read with, which rows read later without it do not bring up to date. */
+  #counted: string[] | undefined;
+  /** The query of the rows a load brought, which is on screen before the room moves to it. */
+  #loadedFor: string | null = null;
   #seed: unknown;
 
   get signature(): string | null {
@@ -64,15 +76,20 @@ export class LiveRoomWatch {
   seeded(list: object) {
     if (list === this.#seed) return;
     this.#seed = list;
-    this.#cursors = LiveReads.of(list);
+    this.#counted = LiveReads.of(list);
+    this.#cursors = this.#counted;
+    this.#loadedFor = null;
   }
 
-  /** Rows a load put on screen, `covering` being what it was as the load began. */
-  loaded(rows: unknown[], { covering, signature, seed }: { covering: object | null; signature: string; seed: object }) {
+  /** What a load put on screen, `covering` being what it was as the load began. */
+  loaded(answers: unknown[], { covering, signature, seed, isCounted }: LoadedRows) {
     this.#seed = seed;
+    this.#loadedFor = signature;
     const room = this.#room?.signature === signature ? this.#room : null;
     const covered = !!room && (room === covering || room.vouched);
-    this.#cursors = covered ? undefined : LiveReads.of(...rows);
+    const read = covered ? undefined : LiveReads.of(...answers);
+    if (isCounted) this.#counted = read;
+    this.#cursors = !covered && !isCounted && this.#counted ? [...this.#counted, ...(read ?? [])] : read;
     if (room?.live) this.verify();
   }
 
@@ -87,11 +104,13 @@ export class LiveRoomWatch {
     if (this.#room !== room) return;
     room.live = true;
     room.vouched = current === true;
+    if (this.#loadedFor !== null && this.#loadedFor !== room.signature) return;
     if (current === undefined && this.#cursors && room.sent !== LiveRoomWatch.#joined(this.#cursors)) {
       this.#reopen(room);
       return;
     }
     this.#cursors = undefined;
+    this.#counted = undefined;
   }
 
   //? A second subscribe over the first would leave a room behind on the server when the query is built from the clock.

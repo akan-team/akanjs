@@ -1,6 +1,5 @@
-import { type DataList, FIELD_META } from "akanjs/base";
+import { FIELD_META } from "akanjs/base";
 import type { DynamicRecord } from "akanjs/common";
-import type { BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
@@ -9,6 +8,7 @@ import { LiveReread } from "./liveReread";
 import { owedRead } from "./owedRead";
 import type { ReadOrder } from "./ReadOrder";
 import type { SliceListContext } from "./sliceListActions";
+import { ToldRows } from "./ToldRows";
 import type { SetGet } from "./types";
 
 interface OwedReread {
@@ -40,17 +40,16 @@ const hasLiveCounters = ({ cnst, slice }: SliceListContext) =>
   Object.entries(cnst.insight[FIELD_META]).some(([key, field]) => key !== "count" && field.getProps().accumulate);
 
 export const sliceLiveActionsOf = (list: SliceListContext) => {
-  const { fetch, keys, slice, requests, room, roomArgsOf, namesOfSlice } = list;
+  const { fetch, keys, slice, requests, room, roomArgsOf, queryArgsIn, namesOfSlice } = list;
   const reread: LiveRereadSlot = { open: null, counters: null };
   const applyRow = applyLiveActionOf(list, reread)[namesOfSlice.applyLiveModel];
   const isCounting = hasLiveCounters(list);
   let liveWatchers = 0;
   let liveClosed: { signature: string; rows: unknown; begun: number } | null = null;
   const rowsDrawnIn = (self: SetGet) => (self.get() as { [key: string]: unknown })[namesOfSlice.modelInitList];
-  /** One's own new rows whose event is still to come. Somebody else's, here before its event, may not be counted. */
-  const ownRows = new Set<string>();
+  const told = new ToldRows();
   const closeLiveWatch = (self: SetGet) => {
-    ownRows.clear();
+    told.forget();
     reread.open?.stop();
     reread.counters?.stop();
     reread.open = null;
@@ -64,13 +63,16 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
     .filter((idx) => idx >= 0);
   return {
     [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload, { isOwn = false } = {}) {
-      const modelList = (this.get() as { [key: string]: unknown })[namesOfSlice.modelList] as DataList<BaseObject>;
-      const isHere = modelList.has(event.id);
-      const isEcho = !isOwn && ownRows.delete(event.id) && event.op === "enter" && isHere;
-      if (isOwn && !isHere && reread.counters) ownRows.add(event.id);
-      applyRow.call(this, event, { isOwn });
+      if (requests.isOpen) requests.told.add(event.id);
+      const isMove = event.op === "enter" || event.op === "leave";
+      const isNews = !isMove || !reread.open || told.tell(event.id, event.op === "enter");
+      const isOwnUpdate = isOwn && event.op === "update";
+      // One's own removal has dropped the row by now, and only the event of it is still to come.
+      if ((isOwn && event.op === "leave") || (isOwnUpdate && !reread.open)) return;
+      applyRow.call(this, event, { isOwn, isNews });
+      if (isOwnUpdate) return;
       // After the rows, whose own read may have begun by now and brings the counters too.
-      if (!isEcho) reread.counters?.ask({ viewers: event.viewers, isOwn });
+      if (isOwn || isNews || event.op !== "enter") reread.counters?.ask({ viewers: event.viewers, isOwn });
     },
     // Points this slice's live room at `queryArgs` for one more watcher, or lets one go on null; the last one closes it.
     [namesOfSlice.watchLiveModel]: function (this: SetGet, queryArgs: unknown[] | null) {
@@ -95,7 +97,11 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       if (room.signature) room.verify();
       if (!signature || room.signature) return;
       const self = this as unknown as DynamicRecord;
-      const apply = self[namesOfSlice.applyLiveModel] as (event: unknown) => void;
+      const applyLive = self[namesOfSlice.applyLiveModel] as (event: unknown) => void;
+      // Rows of another query are on screen before the page moves the room to it, and an event till then is not of them.
+      const apply = (event: unknown) => {
+        if (JSON.stringify(roomArgsOf(queryArgsIn(this))) === signature) applyLive(event);
+      };
       const refresh = self[namesOfSlice.refreshModel] as (form: object) => Promise<void>;
       // The generated subscriber serializes room args as the list query does; a hand-built id would not.
       const subscribe = fetch[keys.endpoint.subscribeLive] as ((...args: unknown[]) => () => void) | undefined;
@@ -124,6 +130,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         // The events missed while the socket was down are gone, so the list is refetched rather than patched. A server
         // that just came back is asked by every client at once, so a read it cannot answer yet is sent again.
         onResync: () => {
+          told.forget();
           this.set({ [namesOfSlice.modelStaleAt]: new Date() });
           void missed.run();
         },
@@ -138,7 +145,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
           );
         },
       };
-      room.open(signature, (reads) => subscribe(...args, (event: unknown) => apply(event), { ...policy, reads }));
+      room.open(signature, (reads) => subscribe(...args, apply, { ...policy, reads }));
       // Rows that were there as the room was last closed missed the events sent meanwhile, as on a page shown again.
       if (
         liveClosed?.signature !== signature ||

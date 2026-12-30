@@ -1358,7 +1358,8 @@ describe("signal generated store contract", () => {
     class OverlappingCreateStore extends store(signal, () => ({})) {}
     StoreRegistry.register(OverlappingCreateStore);
     const instance = new StoreInstance(makeRoot("overlappingCreateRoot", OverlappingCreateStore));
-    await instance.do.initStoreTestItem();
+    await instance.do.initStoreTestItem({}, { limit: 2 });
+    expect(instance.get().lastPageOfStoreTestItem).toBe(1);
     const answers: ((model: unknown) => void)[] = [];
     signal.calls.createStoreTestItem = mock(() => new Promise((resolve) => answers.push(resolve)));
 
@@ -1372,6 +1373,7 @@ describe("signal generated store contract", () => {
     const rows = [...(instance.get().storeTestItemList as DataList<InstanceType<typeof StoreTestLight>>)];
     expect(rows.map((row) => row.title)).toEqual(["two", "one", "Ada", "Ben"]);
     expect((instance.get().storeTestItemInsight as { count: number }).count).toBe(4);
+    expect(instance.get().lastPageOfStoreTestItem).toBe(2);
   });
 
   const deferredCall = () => {

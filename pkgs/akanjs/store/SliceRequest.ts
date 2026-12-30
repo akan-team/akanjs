@@ -15,22 +15,27 @@ export interface SliceWindow {
 export class SliceRequest {
   #latest = 0;
   #controller: AbortController | null = null;
-  /** The window the request in flight asks for, and the arguments the store held when it was asked. */
-  asked: { window: SliceWindow; over: object[] } | null = null;
+  /** The window the request in flight asks for, the arguments the store held then, and whether it counts anew. */
+  asked: { window: SliceWindow; over: object[]; counts: boolean } | null = null;
   readonly #httpOf: () => HttpClient | undefined;
   readonly rows = new ReadOrder();
   readonly counters = new ReadOrder();
+  /** Whether the rows on screen were read later than their count, so one of them may be uncounted. */
+  isCountBehind = false;
+  /** The rows events told of since the request in flight was sent, whose answer may be older than they are. */
+  readonly told = new Set<string>();
   #open = 0;
 
   constructor(httpOf: () => HttpClient | undefined = () => undefined) {
     this.#httpOf = httpOf;
   }
 
-  claim(callerSignal?: AbortSignal, window?: SliceWindow, over: object[] = []) {
+  claim(callerSignal?: AbortSignal, asked?: SliceRequest["asked"]) {
     this.#controller?.abort();
     this.#controller = new AbortController();
     this.#latest += 1;
-    this.asked = window ? { window, over } : null;
+    this.asked = asked ?? null;
+    this.told.clear();
     const ownSignal = this.#controller.signal;
     const joined = AbortSignals.join([ownSignal, callerSignal]);
     const ticket = this.#latest;

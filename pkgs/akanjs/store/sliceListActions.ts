@@ -6,6 +6,7 @@ import type { FetchInitForm } from "akanjs/fetch";
 import { LiveReads } from "../fetch/client/liveReads";
 import { ReadRound } from "../fetch/client/readRound";
 import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
+import { lastPageOf } from "./lastPageOf";
 import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
 import { noteGiven } from "./newFormOf";
@@ -41,9 +42,8 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const room = new LiveRoomWatch();
   const roomArgsOf = (queryArgs: unknown[]) => expandQueryArgs(normalizeQueryArgs(queryArgs, slice.args), slice.args);
   const namesOfSlice = { ...keys.state, ...keys.action };
-  // `limit: 0` lists every row on one page.
   const lastPageFrom = (count: number, limit: number) => ({
-    [namesOfSlice.lastPageOfModel]: limit > 0 ? Math.max(Math.floor((count - 1) / limit) + 1, 1) : 1,
+    [namesOfSlice.lastPageOfModel]: lastPageOf(count, limit),
   });
   const fetchList = (queryArgs: unknown[], skip: number, limit: number, sort: Sort, options?: object) =>
     (fetch[keys.endpoint.list] as (...args: any[]) => Promise<Light[]>)(
@@ -97,12 +97,15 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   ) => {
     if (options?.signal?.aborted) return requests.endSpent(options.signal);
     self.set({ [namesOfSlice.modelListLoading]: true, [namesOfSlice.isRefreshingOfModel]: isRefresh });
-    const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal, next, queryArgsIn(self));
+    const asked = { window: next, over: queryArgsIn(self), counts: countsRows };
+    const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal, asked);
     try {
       for (let round = 0; round < 2; round += 1) {
         // Taken before the request: a write stamped while it runs may be missing from the rows it returns.
         const requestedAt = new Date();
-        const read = requests.rows.begin();
+        // Rows read without their count, as for another page or sort, leave a read that events asked for still owed.
+        const isCounted = countsRows || !next.insight;
+        const read = isCounted ? requests.rows.begin() : null;
         const counting = countsRows && next.insight ? requests.counters.begin() : null;
         const { covering } = room;
         const queryArgs = queryArgsIn(self);
@@ -134,10 +137,12 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         });
         const state = self.get() as { [key: string]: any };
         if (slice.live) {
-          requests.rows.landed(read);
+          if (read) requests.rows.landed(read);
+          requests.isCountBehind = !isCounted;
           if (counting) requests.counters.landed(counting);
           const signature = JSON.stringify(roomArgsOf(queryArgsIn(self)));
-          room.loaded(loaded, { covering, signature, seed: state[namesOfSlice.modelInitList] as object });
+          const seed = state[namesOfSlice.modelInitList] as object;
+          room.loaded(loaded, { covering, signature, seed, isCounted });
         }
         const staleAt = state[namesOfSlice.modelStaleAt] as Date;
         if (staleAt.getTime() <= requestedAt.getTime()) return;
@@ -173,7 +178,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
 export type SliceListContext = ReturnType<typeof sliceListContextOf>;
 
 const moveSlice = async <Key extends keyof SliceWindow>(
-  { windowsOf, loadWindow }: SliceListContext,
+  { windowsOf, loadWindow, requests }: SliceListContext,
   self: SetGet,
   key: Key,
   value: SliceWindow[Key],
@@ -185,7 +190,9 @@ const moveSlice = async <Key extends keyof SliceWindow>(
   if (isKept && isQueryEqual(shown[key], value)) return;
   const next = isKept ? asked : { ...asked, page, [key]: value };
   const isOtherQuery = !isQueryEqual([next.queryArgs, next.insight], [shown.queryArgs, shown.insight]);
-  await loadWindow(self, next, options, { clearsSelection: isOtherQuery, countsRows: isOtherQuery });
+  // A load in flight that was to count the rows is cut off by this one.
+  const countsRows = isOtherQuery || !!requests.asked?.counts;
+  await loadWindow(self, next, options, { clearsSelection: isOtherQuery, countsRows });
 };
 
 const freshLoad = Symbol("freshLoad");
@@ -285,23 +292,34 @@ export const slicePageActionsOf = (list: SliceListContext) => {
       if (state[namesOfSlice.modelListLoading] || !state[namesOfSlice.hasMoreOfModel]) return;
       const { queryArgs, page, sort } = shown;
       const limit = shown.limit || 20;
-      const skip = (page - 1) * limit + (state[namesOfSlice.modelList] as DataList<Light>).length;
+      let held = state[namesOfSlice.modelList] as DataList<Light>;
       if (options?.signal?.aborted) return requests.endSpent(options.signal);
-      const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal);
-      const modelDataList = await fetchList(queryArgs, skip, limit, sort, { ...options, signal })
-        .catch((error: unknown) => {
-          if (endsQuietly()) return null;
-          throw error;
+      for (let round = 0; round < 2; round += 1) {
+        const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal);
+        const modelDataList = await fetchList(queryArgs, (page - 1) * limit + held.length, limit, sort, {
+          ...options,
+          signal,
         })
-        .finally(dispose);
-      if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgs) return;
-      // Re-read: a live event may have placed a row meanwhile, and `DataList` collapses the shifted duplicate.
-      const currentModelList = (this.get() as { [key: string]: any })[namesOfSlice.modelList] as DataList<Light>;
-      this.set({
-        [namesOfSlice.modelList]: new DataList([...currentModelList.values, ...modelDataList]),
-        [namesOfSlice.isCumulativeOfModel]: true,
-        [namesOfSlice.hasMoreOfModel]: modelDataList.length >= servedOf(limit),
-      });
+          .catch((error: unknown) => {
+            if (endsQuietly()) return null;
+            throw error;
+          })
+          .finally(dispose);
+        if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgs) return;
+        // Re-read: a live event may have placed a row meanwhile, and `DataList` collapses the shifted duplicate.
+        const current = (this.get() as { [key: string]: any })[namesOfSlice.modelList] as DataList<Light>;
+        // An event overtook the answer: a row that left drew the next one up past where it began, or one of its own changed.
+        const hasLeft = held.values.some(({ id }) => !current.has(id));
+        const isOld = modelDataList.some(({ id }) => requests.told.has(id) && !current.has(id));
+        held = current;
+        if ((hasLeft || isOld) && !round) continue;
+        this.set({
+          [namesOfSlice.modelList]: new DataList([...current.values, ...modelDataList]),
+          [namesOfSlice.isCumulativeOfModel]: true,
+          [namesOfSlice.hasMoreOfModel]: modelDataList.length >= servedOf(limit),
+        });
+        return;
+      }
     },
     [namesOfSlice.setLimitOfModel]: async function (this: SetGet, limit: number, options?: FetchPolicy) {
       const { asked } = windowsOf(this);
