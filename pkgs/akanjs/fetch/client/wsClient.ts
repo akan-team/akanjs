@@ -132,7 +132,7 @@ export class WsClient {
   #ws: WebSocket | null = null;
   #opening = false;
   readonly #reconnect = new WsReconnect(this.logger, () => this.#connect());
-  readonly #heartbeat = new WsHeartbeat(this.logger, (ws) => this.#abandon(ws));
+  readonly #heartbeat = new WsHeartbeat(this.logger, abandon);
   readonly #rooms = new WsRooms<SubscribeOption>();
   #listenerMap = new Map<string, Set<Listener>>();
   #destroyed = false;
@@ -446,14 +446,6 @@ export class WsClient {
       if (this.#destroyed || this.#ws || this.#reconnect.pending) return;
       this.#connect();
     });
-  }
-
-  //? On a dead peer the `close` event waits for a Close frame that never comes, 30 s in Bun and a minute in Chrome.
-  #abandon(ws: WebSocket) {
-    if ("terminate" in ws) (ws as unknown as Bun.WebSocket).terminate();
-    else ws.close();
-    ws.onclose?.(new CloseEvent("close", { code: 1006 }));
-    ws.onmessage = null;
   }
 
   //? Bun takes headers and TLS on a WebSocket; a browser's constructor takes neither.
@@ -791,6 +783,14 @@ const refuseForLimit = (
   }
   rooms.delete(room);
   for (const handler of room.refused) handler(error);
+};
+
+//? On a dead peer the `close` event waits for a Close frame that never comes, 30 s in Bun and a minute in Chrome.
+const abandon = (ws: WebSocket) => {
+  if ("terminate" in ws) (ws as unknown as Bun.WebSocket).terminate();
+  else ws.close();
+  ws.onclose?.(new CloseEvent("close", { code: 1006 }));
+  ws.onmessage = null;
 };
 
 const outboxLimitOf = (outboxLimit: number | undefined) => {
