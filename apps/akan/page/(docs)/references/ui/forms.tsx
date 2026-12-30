@@ -1420,14 +1420,15 @@ export const TicketGate = ({ onTicket }: TicketGateProps) => {
           l.trans({
             en: (
               <>
-                <strong>Fail without throwing.</strong> Call <code>{'onError("<dictionary key>")'}</code>: the success
-                check is skipped and the key shows translated under the button.
+                <strong>Fail without throwing.</strong> Call <code>{'onError("<dictionary key>", data?)'}</code>: the
+                success check is skipped and the key shows translated under the button, with <code>data</code> in its
+                placeholders.
               </>
             ),
             ko: (
               <>
-                <strong>던지지 않고 실패 알리기.</strong> <code>{'onError("<dictionary key>")'}</code>를 호출하세요.
-                성공 체크는 건너뛰고, 버튼 아래에 번역된 메시지가 뜹니다.
+                <strong>던지지 않고 실패 알리기.</strong> <code>{'onError("<dictionary key>", data?)'}</code>를
+                호출하세요. 성공 체크는 건너뛰고, 버튼 아래에 번역된 메시지가 <code>data</code>로 채워져 뜹니다.
               </>
             ),
           }),

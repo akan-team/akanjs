@@ -1,6 +1,6 @@
 "use client";
 import { cn, ShellState, usePage } from "akanjs/client";
-import { isThenable } from "akanjs/common";
+import { isThenable, type TextData } from "akanjs/common";
 import type React from "react";
 import { type ButtonHTMLAttributes, type ComponentType, createElement, useState } from "react";
 import { agentAttrs } from "./agentAttrs";
@@ -16,7 +16,7 @@ export type ButtonProps<Result> = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
     /** Returning a promise opts into the pending/success states; `onError` shows a localized error without throwing. */
     onClick?: (
       e: React.MouseEvent<HTMLButtonElement>,
-      { onError }: { onError: (error: string) => void },
+      { onError }: { onError: (error: string, data?: TextData) => void },
     ) => Promise<Result> | Result;
     /** Called after the brief success state, unless the page has changed by then, by the person or by `onClick` itself:
      *  a click that navigates closes its dialog in `onClick`. */
@@ -55,6 +55,7 @@ const DefaultButton = <Result = unknown,>({
   const [state, setState] = useState<{
     mode: "idle" | "loading" | "success" | "error";
     error: string | null;
+    data?: TextData;
     shown: "loading" | "success";
   }>({ mode: "idle", error: null, shown: "loading" });
   const busy = state.mode === "loading" || state.mode === "success";
@@ -84,9 +85,9 @@ const DefaultButton = <Result = unknown,>({
           const { pathname } = ShellState.get();
           let errored = false;
           const result = onClick(e, {
-            onError: (error) => {
+            onError: (error, data) => {
               errored = true;
-              setState((s) => ({ ...s, mode: "error", error }));
+              setState((s) => ({ ...s, mode: "error", error, data }));
             },
           });
           if (!isThenable(result)) return;
@@ -166,7 +167,7 @@ const DefaultButton = <Result = unknown,>({
       </button>
       {showError && state.error ? (
         <span role="alert" className="mt-1 block text-center text-xs text-destructive">
-          {l(state.error as "base.error")}
+          {l(state.error as "base.error", state.data)}
         </span>
       ) : null}
     </>

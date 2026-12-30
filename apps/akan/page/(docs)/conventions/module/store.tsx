@@ -474,8 +474,11 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       },
       {
         key: "onError",
-        type: "(error: string) => void",
-        desc: l.trans({ en: "Runs when the request fails.", ko: "요청이 실패하면 실행됩니다." }),
+        type: "(key: string, data?) => void",
+        desc: l.trans({
+          en: "Runs when the request fails, with its dictionary key and the values that text names.",
+          ko: "요청이 실패하면 사전 키와 그 문구에 들어갈 값을 받아 실행됩니다.",
+        }),
       },
       {
         key: "modal",

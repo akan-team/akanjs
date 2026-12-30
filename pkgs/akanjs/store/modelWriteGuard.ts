@@ -1,5 +1,6 @@
 import { AbortSignals } from "akanjs/common";
-import { actionErrorKey } from "./actionErrorKey";
+import { actionErrorDataOf, actionErrorTextKey } from "./actionErrorMessage";
+import type { ErrorReportOption } from "./actionOption";
 import { modelStateAt } from "./modelState";
 import { markOpenedIn, type OpenSeq, openSeqIn } from "./openSeq";
 import type { SetGet } from "./types";
@@ -35,7 +36,7 @@ export const makeModelWriteGuard = (names: WriteGuardNames) => {
       flag: { key: string; value: string | true } | null;
       opening?: StateRecord;
       failed?: () => StateRecord;
-      onError?: (key: string) => void;
+      onError?: ErrorReportOption["onError"];
       request: () => Promise<T>;
       land: (answer: T, ownsFlag: boolean) => void;
     },
@@ -57,7 +58,7 @@ export const makeModelWriteGuard = (names: WriteGuardNames) => {
       const released = { ...(flag && ownsFlag() ? { [flag.key]: false } : {}), ...failed?.() };
       if (Object.keys(released).length) ctx.set(released);
       // A landing that throws after the server took the write is not the caller's failed request to report.
-      if (!answered && !AbortSignals.isAbort(error)) onError?.(actionErrorKey(error));
+      if (!answered && !AbortSignals.isAbort(error)) onError?.(actionErrorTextKey(error), actionErrorDataOf(error));
       throw error;
     }
   };
