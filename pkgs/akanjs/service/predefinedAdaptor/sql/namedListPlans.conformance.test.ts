@@ -88,6 +88,7 @@ const cases: Record<string, Case> = {
     schema: () => byTime().index({ removedAt: 1, room: 1 }).index({ createdAt: -1 }, { name: "part", where: rare }),
     doc: (idx) => ({ phase: rarely(idx), room: roomOf(idx) }),
     query: { ...rare, room: "r5" },
+    read: "count",
     index: "lookRow_removedAt_room",
   },
   "an index of the field, beside one of its one value that is led by another": {

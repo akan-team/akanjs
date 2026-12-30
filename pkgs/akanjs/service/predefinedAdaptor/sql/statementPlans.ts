@@ -134,14 +134,18 @@ export class SqlitePlans implements StatementPlanner, ReadPlans {
     return schema_version;
   }
 
-  indexesOf(table: string): ReadonlyMap<string, SqliteIndexKey> {
+  definitionsOf(table: string): ReadonlyMap<string, string> {
     const indexes = SqlitePlans.#all<{ name: string; definition: string }>(
       this.#planned(),
       `SELECT "name", "sql" AS "definition" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ? AND "sql" IS NOT NULL`,
       [table],
     );
+    return new Map(indexes.map(({ name, definition }) => [name, definition]));
+  }
+
+  indexesOf(table: string): ReadonlyMap<string, SqliteIndexKey> {
     return new Map(
-      indexes.flatMap(({ name, definition }) => {
+      [...this.definitionsOf(table)].flatMap(([name, definition]) => {
         const key = SqliteIndexKey.of(table, definition);
         return key ? [[name, key] as const] : [];
       }),

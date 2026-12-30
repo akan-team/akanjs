@@ -3380,6 +3380,7 @@ interface ReadPlans {
     plannedVersion(): number;
     explain(sql: string): Promise<string[]>;
     indexesOf(table: string): ReadonlyMap<string, SqliteIndexKey>;
+    definitionsOf?(table: string): ReadonlyMap<string, string>;
 }
 
 type ReadValues = Map<string, string | undefined>;

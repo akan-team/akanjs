@@ -6,12 +6,13 @@ import {
   documentQueryHelper,
   type DocumentSchema,
 } from "akanjs/document";
+import type { BuiltIndexes } from "./BuiltIndexes";
 import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
 import { IndexOrder } from "./IndexOrder";
 import { otherValuesOf } from "./otherValues";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import type { IndexedRows, SqlFrag } from "./types";
-import { encodeSqlValue, holdsObject, inlineParams } from "./values";
+import { encodeSqlValue, holdsObject, inlineParams, quoteIdent } from "./values";
 
 /** What a condition leaves of an index on its field: the rows of one value, of each of several, a stretch, or several. */
 type Hold = "one" | "several" | "stretch" | "stretches";
@@ -23,6 +24,9 @@ interface Held {
 }
 
 export interface IndexRoute {
+  index: DocumentIndexDescriptor;
+  /** What SQLite knows the index by, where a statement can be held to it. */
+  name: string | null;
   /** The filtered fields the index narrows by, and what an index of part of the rows leaves out beside them. */
   paths: ReadonlySet<string>;
   /** The conditions it answers by itself. */
@@ -39,6 +43,8 @@ export interface IndexRoute {
   isExact: boolean;
   /** How many comparisons `held` makes on the columns of the index. */
   terms: number;
+  /** Whether nothing but the condition of the index narrows the filter, so that only its name leads a statement to it. */
+  isByWhere: boolean;
 }
 
 export interface Routes {
@@ -56,26 +62,49 @@ export class ListRoutes {
   static readonly #live: Written = { query: documentQueryHelper.empty("removedAt") };
   readonly #indexes: DocumentIndexDescriptor[];
   readonly #compiler: QueryCompiler;
+  readonly #built: BuiltIndexes | null;
 
-  constructor(schema: DocumentSchema, compiler: QueryCompiler) {
+  constructor(schema: DocumentSchema, compiler: QueryCompiler, built: BuiltIndexes | null = null) {
     this.#indexes = schema.indexes.filter(IndexOrder.isOrdered);
     this.#compiler = compiler;
+    this.#built = built;
   }
 
-  /** Null where one index is known to be the shorter: no range and no list in the filter, or a value one row has. */
+  //? A value counts as unknown too: SQLite expects as many rows of any value as of the average one, so it sorts all of
+  //? one that most rows have, and passes the whole table along the sort for one that few have or none.
+  /** Null where one index is known to be the shorter: none narrows the filter beside the sort's, or one finds one row. */
   of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query ?? {});
     const held = this.#withOtherValues(this.#heldOf(conjuncts), conjuncts);
-    if (!held || ![...held.values()].some(({ hold }) => hold !== "one")) return null;
+    if (!held?.size) return null;
+    if ([...held.values()].every(({ hold }) => hold === "one") && this.#hasOtherWays(conjuncts)) return null;
     const walks = this.#walksOf(conjuncts, held, sort);
     if (!walks.length) return null;
     const narrow = this.#narrowOf(conjuncts, held, walks);
+    if (this.#built) narrow.push(...this.#byWhereOf(conjuncts, held, [...walks, ...narrow]));
     const walked = new Set(walks.flatMap(({ paths }) => [...paths]));
-    const isUncertain = narrow.some(({ paths }) =>
-      [...paths].some((path) => !walked.has(path) && held.get(path)?.hold !== "one"),
-    );
-    return isUncertain && !this.#isSingle(held) ? { walks, narrow } : null;
+    const isUncertain = narrow.some(({ paths }) => [...paths].some((path) => !walked.has(path)));
+    if (!isUncertain || this.#isSingle(held)) return null;
+    return { walks: walks.map(this.#named), narrow: narrow.map(this.#named) };
   }
+
+  //? SQLite may answer a part that names no field, as an OR, by an index for each of its own parts, which no route is.
+  #hasOtherWays(conjuncts: Conjunct[]) {
+    return conjuncts.some((part) => !("path" in part)) || !!this.#built?.holdsOthers();
+  }
+
+  /**
+   * Told of routes SQLite refused a statement by: for the condition of an index, or as another process dropped one,
+   * which changes the schema and so needs no note.
+   */
+  refuse({ walks, narrow }: Routes) {
+    this.#built?.refuse([...walks, ...narrow].flatMap(({ name, known }) => (known && name) || []));
+  }
+
+  readonly #named = (route: IndexRoute): IndexRoute => ({
+    ...route,
+    name: this.#built?.nameOf(route.index) ?? null,
+  });
 
   /**
    * The index of the sort alone, for a filter no index is known to narrow; null for any other. One may answer it all the
@@ -108,10 +137,16 @@ export class ListRoutes {
     return narrow.map((route) => (columns) => ListRoutes.rowsOf(route, table, columns));
   }
 
+  /** `table` as a statement names it that reads `route`, and nothing else. */
+  static sourceOf({ name }: IndexRoute, table: string): string {
+    return name ? `${table} INDEXED BY ${quoteIdent(name)}` : table;
+  }
+
   //? One statement for each stretch: over a condition that joins them with OR, SQLite reads the whole index and Postgres
   //? marks every row it finds before it gives the first.
   static rowsOf(route: IndexRoute, table: string, columns: string): SqlFrag {
-    return ListRoutes.#readsOf(route, (sql) => `SELECT ${columns} FROM ${table} WHERE ${sql}`);
+    const source = ListRoutes.sourceOf(route, table);
+    return ListRoutes.#readsOf(route, (sql) => `SELECT ${columns} FROM ${source} WHERE ${sql}`);
   }
 
   /** As many of its rows as an answer to "more than `most`?" needs, in the order of the index. */
@@ -143,6 +178,15 @@ export class ListRoutes {
       return this.#routeOf(index, isReached ? [...lead, keys[0]] : lead, conjuncts, held) ?? [];
     });
     return ListRoutes.#widest(walks);
+  }
+
+  #byWhereOf(conjuncts: Conjunct[], held: Map<string, Held>, others: IndexRoute[]): IndexRoute[] {
+    const routes = this.#indexes.flatMap((index) => {
+      const columns = ListRoutes.#narrowed(Object.keys(index.fields), held);
+      const route = index.where && columns.every((column) => column === "removedAt");
+      return (route && this.#routeOf(index, columns, conjuncts, held)) || [];
+    });
+    return ListRoutes.#widest(routes).filter(({ paths }) => !others.some((other) => paths.isSubsetOf(other.paths)));
   }
 
   #narrowOf(conjuncts: Conjunct[], held: Map<string, Held>, walks: Pick<IndexRoute, "paths">[]): IndexRoute[] {
@@ -200,6 +244,9 @@ export class ListRoutes {
     const split = columns.find((column) => held.get(column)?.stretches);
     const others = conditions.flatMap(({ path, query }) => (path === split ? [] : [query]));
     return {
+      index,
+      name: null,
+      isByWhere: columns.every((column) => column === "removedAt"),
       paths: new Set([...columns.filter((column) => column !== "removedAt"), ...left]),
       known,
       isExact: columns.every((column) => column === "removedAt" || held.get(column)?.hold === "one"),

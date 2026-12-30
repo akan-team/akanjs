@@ -118,7 +118,10 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     driver = await openFilled("sqlite", removedOf);
     return await bootOn(driver);
   };
-  const planOf = async (run: () => Promise<unknown>) => await queryPlanOf(driver, (await sentQueries(driver, run))[0]);
+  const planOf = async (run: () => Promise<unknown>) => {
+    const sent = await sentQueries(driver, run);
+    return await queryPlanOf(driver, sent[sent.length - 1]);
+  };
   const statisticsOf = async () =>
     await driver.database
       .getConnection()
@@ -258,7 +261,8 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     const everyMinute = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
     registered.mockRestore();
     const store = await bootOn(driver);
-    const openPage = () => store.find({ phase: "open" }, byScore);
+    //? Written in SQL, a filter is read as SQLite plans it by itself, without a look at both ways.
+    const openPage = () => store.find(q.all({ phase: "open" }, q.raw("1 = 1")), byScore);
     for (let idx = 0; idx < 20; idx++)
       await store.create({ title: "t", code: `x${idx}`, note: "n", owner: "u", phase: "open", score: 1, tags: [] });
     await everyMinute?.();

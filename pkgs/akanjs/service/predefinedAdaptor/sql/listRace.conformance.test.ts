@@ -146,6 +146,12 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
       ["one field from both sides", q.all({ expireAt: q.gte(4000) }, { expireAt: q.lt(4200) })],
       ["two ranges", { nextAt: q.lte(2500), expireAt: q.gte(4900) }],
       ["two wide ranges", { nextAt: q.gte(10), expireAt: q.gte(10) }],
+      ["a value few rows have", { phase: "stuck" }],
+      ["a value half the rows have", { phase: "open" }],
+      ["a value no row has", { phase: "lost" }],
+      ["two values, each with an index", { owner: "u7", phase: "open" }],
+      ["a value few rows have, with a condition no index holds", { phase: "stuck", note: q.ne("n0") }],
+      ["a field left out", { nextAt: null }],
       ["a rare value and one no row has", { phase: q.oneOf(["stuck", "lost"]) }],
       ["the values of every row", { phase: q.oneOf(["stuck", "open", "done"]) }],
       ["many values", { phase: q.oneOf(["stuck", ...Array.from({ length: 200 }, (_, idx) => `x${idx}`)]) }],
@@ -230,12 +236,13 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
       const id = idOf(1);
       const single: [DocumentQuery | undefined, FindManyOptions?][] = [
         [undefined, { limit: 20 }],
-        [{ owner: "u7" }, { sort: latest, limit: 20 }],
+        [{ owner: "u7" }, { sort: { createdAt: -1 }, limit: 20 }],
         [{ note: "n1" }, { sort: { note: 1 }, limit: 20 }],
         [
           { note: "n1", owner: "u7" },
-          { sort: latest, limit: 20 },
+          { sort: { createdAt: 1 }, limit: 20 },
         ],
+        [{ code: "c7" }, { sort: latest, limit: 20 }],
         [{ note: q.contains("1") }, { sort: latest }],
         [{ id: q.oneOf([id, idOf(2)]), nextAt: q.gte(0) }, { sort: latest }],
         [
@@ -308,6 +315,8 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
           [{ nextAt: q.lt(0), phase: q.ne("held") }, "raceRow_removedAt_nextAt"],
           [{ nextAt: q.lte(5) }, "raceRow_removedAt_nextAt"],
           [{ phase: q.oneOf(["stuck", "lost"]) }, "raceRow_removedAt_phase"],
+          [{ phase: "stuck" }, "raceRow_removedAt_phase"],
+          [{ phase: "lost", note: "n1" }, "raceRow_removedAt_phase"],
           [{ phase: "open", dueAt: q.lte(20) }, "raceRow_removedAt_dueAt"],
           [{ nextAt: q.gte(0), expireAt: q.gte(4990) }, "raceRow_removedAt_expireAt"],
         ];
@@ -332,6 +341,7 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
           { nextAt: q.gte(0) },
           { expireAt: q.between(0, 5000) },
           { phase: q.oneOf(["open", "done"]) },
+          { phase: "open" },
           { nextAt: q.gte(0), expireAt: q.gte(0) },
         ])
           for (const run of [

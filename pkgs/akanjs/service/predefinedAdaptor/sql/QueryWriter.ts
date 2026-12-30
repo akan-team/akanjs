@@ -22,6 +22,7 @@ import { ModelPath } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
 import { FilterParts } from "./FilterParts";
 import { IdLooks } from "./IdLooks";
+import { IndexRead } from "./IndexRead";
 import type { ListReferee } from "./ListRace";
 import type { ListRoutes } from "./ListRoutes";
 import type { MemberReads } from "./members/MemberReads";
@@ -109,20 +110,32 @@ export class QueryWriter {
     const missed = { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
     if (matchesNone && !options.upsert) return missed;
     const race = raws.length ? null : this.#scope.raceOf(query, { ...options, limit: 1 });
-    const newest = (await this.#members.list(query, { withRemoved: options.withRemoved, limit: 1 })) ??
-      (await race?.settle(this.#referee)) ?? {
-        tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${filter.where} ORDER BY ${this.#scope.newestOrder(query, options)} LIMIT 1`,
-        args: filter.params,
-      };
-    const subquery = `SELECT ${quoteIdent("id")} ${newest.tail}`;
+    const plain = {
+      tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${filter.where} ORDER BY ${this.#scope.newestOrder(query, options)} LIMIT 1`,
+      args: filter.params,
+    };
+    let newest =
+      (await this.#members.list(query, { withRemoved: options.withRemoved, limit: 1 })) ??
+      (await race?.settle(this.#referee)) ??
+      plain;
     //? Postgres re-checks a row another write changed meanwhile against the outer WHERE only, never the subquery's,
     //? so the condition is repeated there or two racing writes both apply it (READ COMMITTED's EvalPlanQual).
     const tested = this.#testedAgain(filter);
-    const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND ${tested.sql}`;
-    const isUpdated = async () => {
+    const isUpdatedBy = async ({ tail, args }: typeof plain) => {
+      const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (SELECT ${quoteIdent("id")} ${tail}) AND ${tested.sql}`;
       const statement = this.#owner.getConnection().prepare(sql);
-      const result = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...tested.params));
+      const result = await this.#unique.guard(() => statement.run(...params, ...args, ...tested.params));
       return this.#dialect.affectedRows(result) > 0;
+    };
+    const isUpdated = async () => {
+      try {
+        return await isUpdatedBy(newest);
+      } catch (error) {
+        if (!race || newest === plain || !IndexRead.isRefused(error)) throw error;
+        race.refuse();
+        newest = plain;
+        return await isUpdatedBy(newest);
+      }
     };
     const updated = { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
     if (await isUpdated()) return updated;

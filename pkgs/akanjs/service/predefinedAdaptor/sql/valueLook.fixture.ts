@@ -84,10 +84,13 @@ export class LookedStore {
   }
 
   /** As a server does that finds the rows of an earlier one, or of others beside it, in `file`. */
-  static async start(schema: DocumentSchema, { file, memory }: { file?: string; memory?: boolean } = {}) {
+  static async start(
+    schema: DocumentSchema,
+    { file, memory, journalMode }: { file?: string; memory?: boolean; journalMode?: "WAL" | "DELETE" } = {},
+  ) {
     const driver = await ConformanceEnv.openSqlDriver("sqlite", {
       memory,
-      ...(file && { sqlite: { filePath: file } }),
+      sqlite: { ...(file && { filePath: file }), ...(journalMode && { journalMode }) },
     });
     const looked = new LookedStore(
       driver,

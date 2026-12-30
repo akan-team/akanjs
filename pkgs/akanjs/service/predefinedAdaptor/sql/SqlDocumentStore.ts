@@ -17,6 +17,7 @@ import {
 } from "akanjs/document";
 import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
+import { BuiltIndexes } from "./BuiltIndexes";
 import { DeclaredIndexes } from "./DeclaredIndexes";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
@@ -103,7 +104,17 @@ export class SqlDocumentStore {
       compiler: this.compiler,
       logger,
     });
-    const listRoutes = new ListRoutes(schema, this.compiler);
+    const declared = new DeclaredIndexes({ table: this.table, schema, dialect, compiler: this.compiler });
+    const built =
+      dialect.name === "sqlite"
+        ? new BuiltIndexes({
+            table: this.table,
+            compiler: this.compiler,
+            declared: () => declared.built(),
+            plans: () => this.owner.readPlans?.(),
+          })
+        : null;
+    const listRoutes = new ListRoutes(schema, this.compiler, built);
     const dates = new WrittenDates(this.table, fields);
     this.#codec = new DocumentRowCodec({ database, table: this.table, dialect, compiler: this.compiler, dates });
     const leadingNulls = dialect.name === "postgres" ? new LeadingNulls(schema, this.compiler) : null;
@@ -121,7 +132,6 @@ export class SqlDocumentStore {
     });
     this.#rows = new StoredRows(owner, this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
-    const declared = new DeclaredIndexes({ table: this.table, schema, dialect, compiler: this.compiler });
     const unique = new UniqueKeys({
       table: this.table,
       schema,

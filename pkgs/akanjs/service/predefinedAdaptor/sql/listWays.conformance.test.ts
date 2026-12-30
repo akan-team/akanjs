@@ -14,6 +14,7 @@ import {
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
 import { sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
+import type { SqliteDatabase } from "./SqliteDatabase";
 import type { FindManyOptions } from "./types";
 
 const q = createDocumentQueryHelper();
@@ -195,13 +196,17 @@ const describeDriver = (kind: SqlDriverKind) => {
         await begin(3000, (idx) => ({ ...spread(idx), dueAt: idx < 40 ? 7000 : idx % 3000 }));
         const query = { dueAt: q.gte(6000) };
         const matches = sorted(({ dueAt }) => dueAt >= 6000);
+        const planner = driver.database as SqliteDatabase;
+        //? A statement held to its index by name goes no other way.
+        const unnamed = spyOn(planner, "readPlans");
+        unnamed.mockReturnValue(null);
         expect(await statementsOf(query, matches)).toBe(2);
-        const planner = driver.database as unknown as { narrowsByIndex: (sql: string) => Promise<boolean> };
         const spy = spyOn(planner, "narrowsByIndex");
         spy.mockResolvedValue(false);
         expect(await statementsOf(query, matches)).toBe(1);
         spy.mockRestore();
         expect(await statementsOf(query, matches)).toBe(2);
+        unnamed.mockRestore();
       });
 
       test("is raced anew every so often, as another way may have become the shorter", async () => {

@@ -1,8 +1,11 @@
 import { LoopTurn } from "../../loopTurn";
-import type { ListReferee } from "./ListRace";
+import { IndexRead } from "./IndexRead";
+import { ListRace, type ListReferee } from "./ListRace";
 import type { QueryScope } from "./QueryScope";
 import type { AkanSqlStatement, DocumentDatabaseOwner, SqlFrag } from "./types";
 import type { ValueLook } from "./ValueLook";
+
+type ListQuery = ReturnType<QueryScope["listQuery"]>;
 
 interface ListReaderOptions {
   owner: DocumentDatabaseOwner;
@@ -29,7 +32,18 @@ export class ListReader implements ListReferee {
     return await this.#prepare(sql).get<Row>(...params);
   }
 
-  async read<Row>(columns: string, { race, deep, matchesNone, looked, ...plain }: ReturnType<QueryScope["listQuery"]>) {
+  async read<Row>(columns: string, query: ListQuery): Promise<Row[]> {
+    const { race } = query;
+    try {
+      return await this.#rowsOf<Row>(columns, query);
+    } catch (error) {
+      if (!(race instanceof ListRace) || !IndexRead.isRefused(error)) throw error;
+      race.refuse();
+      return await this.#rowsOf<Row>(columns, { ...query, race: null });
+    }
+  }
+
+  async #rowsOf<Row>(columns: string, { race, deep, matchesNone, looked, ...plain }: ListQuery): Promise<Row[]> {
     if (matchesNone) return [];
     const known = race && "filled" in race && !deep ? race : null;
     const page = known?.filled();

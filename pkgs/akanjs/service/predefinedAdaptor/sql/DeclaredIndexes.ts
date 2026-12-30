@@ -53,7 +53,7 @@ export class DeclaredIndexes {
   async read(): Promise<DeclaredIndex[]> {
     this.#assertValidRefName(this.#table);
     const candidates = await Promise.all(
-      this.#built().map(async (descriptor) => {
+      this.built().map(async (descriptor) => {
         const paths = Object.keys(descriptor.fields);
         const base =
           descriptor.name ??
@@ -126,7 +126,7 @@ export class DeclaredIndexes {
   /** By definition, the hashes under which an earlier release recorded an ascending index it built for a mixed sort. */
   async #earlierHashes(): Promise<Map<string, string[]>> {
     const earlier = new Map<string, string[]>();
-    for (const { fields, directed, where, unique } of this.#built()) {
+    for (const { fields, directed, where, unique } of this.built()) {
       if (!directed || where || unique) continue;
       const columns = this.#columnsOf({ fields });
       const mirror = Object.entries(fields).map(([path, order]) => [path, path === "removedAt" ? 1 : -Number(order)]);
@@ -150,7 +150,7 @@ export class DeclaredIndexes {
   // The elements of a list are found through a table beside this one, so what is left to a B-tree are the fields before
   // the list: over the list itself it answers for the whole list only, and Postgres refuses a row whose entry in it is
   // over 2704 bytes, some hundred ids. Postgres's index on a list alone is a GIN one, which finds elements.
-  #built(): DocumentIndexDescriptor[] {
+  built(): DocumentIndexDescriptor[] {
     const indexes = this.#schema.indexes.filter(IndexOrder.isOrdered);
     const isWhole = (index: DocumentIndexDescriptor) =>
       !DeclaredMembers.listOf(index, this.#compiler) ||
