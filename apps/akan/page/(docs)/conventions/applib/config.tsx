@@ -1565,13 +1565,15 @@ export default config;`}
                   en: (
                     <span>
                       <strong>The current build reads only that prefix.</strong> Names listed here are not inlined yet,
-                      so give a browser-visible variable the <code>AKAN_PUBLIC_</code> prefix.
+                      so give a browser-visible variable the <code>AKAN_PUBLIC_</code> prefix. <code>akan start</code>{" "}
+                      and <code>akan build</code> name the ones that stay out.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>현재 빌드는 그 접두사만 읽습니다.</strong> 여기에 적은 이름은 아직 인라인되지 않으므로,
-                      브라우저에서 읽을 변수에는 <code>AKAN_PUBLIC_</code> 접두사를 붙입니다.
+                      브라우저에서 읽을 변수에는 <code>AKAN_PUBLIC_</code> 접두사를 붙입니다. 빠지는 이름은{" "}
+                      <code>akan start</code>와 <code>akan build</code>가 알려 줍니다.
                     </span>
                   ),
                 })}

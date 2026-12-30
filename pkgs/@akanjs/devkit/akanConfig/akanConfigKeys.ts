@@ -109,6 +109,13 @@ export class AkanConfigKeys {
     );
   }
 
+  /** A name in `publicEnv` that reaches no browser build, which takes the variables with the public prefix alone. */
+  static unreadPublicEnv(names: readonly string[], owner: string): string | null {
+    const unread = names.filter((name) => !name.startsWith("AKAN_PUBLIC_"));
+    if (!unread.length) return null;
+    return `publicEnv in ${owner} names ${unread.join(", ")}, which no browser build carries: only a variable named AKAN_PUBLIC_… reaches the browser. Give it such a name if the browser may read it, and take it out of publicEnv.`;
+  }
+
   static problemInLib(config: object, owner: string): string | null {
     const { docker, assets } = config as Record<string, unknown>;
     return (
