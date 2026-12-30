@@ -45,7 +45,7 @@ export class OtherOriginPage implements Disposable {
 
   /** As the app closed and opened again: what is stored stays, and nothing else. */
   start() {
-    for (const kept of ["__AKAN_ENCLOSED_CALLS__", "akan:reads-apart"]) Reflect.deleteProperty(globalThis, kept);
+    for (const kept of ["akan:enclosed-calls", "akan:reads-apart"]) Reflect.deleteProperty(globalThis, kept);
   }
 
   /** What went out since this was last asked. */

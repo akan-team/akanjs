@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { enclosedCallContract } from "../common/enclosedCall";
+import { EnclosedCalls } from "../fetch/client/enclosedCalls";
 import { HttpClient } from "../fetch/client/httpClient";
 import { OtherOriginPage } from "../fetch/client/otherOriginPage.fixture";
 import { TestFolders } from "../test/testFolders";
@@ -317,8 +318,15 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
   });
 
   describe("sent by an installed app's page", () => {
+    //? Its first script holds them.
+    const pageOf = (origin: string) => {
+      const page = new OtherOriginPage(shell, { server: origin });
+      EnclosedCalls.ofPage();
+      return page;
+    };
+
     test("needs one preflight in a first start and none in a later one", async () => {
-      using page = new OtherOriginPage(shell, { server: origin });
+      using page = pageOf(origin);
       const first = new HttpClient(`${origin}/api`);
       const headers = { Authorization: "Bearer ann", "x-akan-session-tokens": "body" };
       await first.get("/caller/1", { headers });
@@ -331,6 +339,7 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
         "enclosed POST /api/say/2",
       ]);
       page.start();
+      EnclosedCalls.ofPage();
       const later = new HttpClient(`${origin}/api`);
       const rooms = ["3", "4", "5"].map(
         async (id) => await later.get<{ roomId: string }>(`/caller/${id}`, { headers }),
@@ -346,7 +355,7 @@ describe.each(modes)("a call enclosed in another, with $name", ({ options }) => 
       ["by itself", false],
       ["enclosed", true],
     ])("follows a write's redirect in its caller's name, %s", async (_, isEnclosed) => {
-      using page = new OtherOriginPage(shell, { server: origin });
+      using page = pageOf(origin);
       const http = new HttpClient(`${origin}/api`);
       const headers = { Authorization: "Bearer ann" };
       for (let id = 0; isEnclosed && id < 2; id += 1) await http.get(`/caller/${id}`, { headers });

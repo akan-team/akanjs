@@ -3,6 +3,7 @@ import { enclosedCallContract } from "../../common/enclosedCall";
 import { sessionTokenContract } from "../../common/sessionTokenContract";
 import { BootReads } from "./bootReads";
 import { EarlyReadsSlot } from "./earlyReads";
+import { EnclosedCalls } from "./enclosedCalls";
 import { HttpClient } from "./httpClient";
 import { OtherOriginPage } from "./otherOriginPage.fixture";
 
@@ -43,6 +44,11 @@ let server: Served;
 let page: OtherOriginPage;
 let ran: string[];
 let sentElsewhere: { headers: string[]; body: string }[];
+/** As an installed app starts, whose first script holds `EnclosedCalls`. */
+const start = () => {
+  page.start();
+  EnclosedCalls.ofPage();
+};
 
 beforeEach(() => {
   ran = [];
@@ -64,6 +70,7 @@ beforeEach(() => {
     return answer;
   }) as unknown as typeof fetch;
   page = new OtherOriginPage("app://localhost", { send });
+  start();
 });
 afterEach(() => {
   setSystemTime();
@@ -96,7 +103,7 @@ describe("a page's calls to a server of another origin", () => {
 
   test("are enclosed from a later start's first read on, and its writes once one of them was answered", async () => {
     await clientThatKnows();
-    page.start();
+    start();
     const http = new HttpClient(base);
     await http.post("/say", { text: "hi" }, { headers });
     expect(page.take()).toEqual(["OPTIONS /api/say", "POST /api/say"]);
@@ -112,7 +119,7 @@ describe("a page's calls to a server of another origin", () => {
 
   test("replays the reads of the last start enclosed too", async () => {
     await clientThatKnows();
-    page.start();
+    start();
     const reads = [{ url: `${base}/self`, headers: { Accept: "application/json" }, isSigned: true }];
     const record = { v: 1 as const, account: BootReads.accountOf(jwt), reads };
     BootReads.replay(record, { jwt, origins: [new URL(base).origin] });
@@ -186,7 +193,7 @@ describe("a page's calls to a server of another origin", () => {
     server.enclosed = (path) => Response.json(path, { headers: naming(path === "/picture" ? apart : taken) });
     const http = await clientThatKnows();
     for (const path of ["/picture", "/picture"]) await http.get(path, { headers });
-    page.start();
+    start();
     page.take();
     await new HttpClient(base).get("/picture", { headers });
     expect(page.take()).not.toContain("enclosed GET /api/picture");
@@ -219,13 +226,13 @@ describe("a server that takes no enclosed call", () => {
 
   test("answers all the same after it took the place of one that did, and is remembered as such", async () => {
     await clientThatKnows();
-    page.start();
+    start();
     server = olderServer;
     const http = new HttpClient(base);
     expect(await http.get<string>("/room/2", { headers })).toBe("/room/2");
     expect(page.take()).toEqual(["enclosed GET /api/room/2", "OPTIONS /api/room/2", "GET /api/room/2"]);
     await http.get("/room/3", { headers });
-    page.start();
+    start();
     await http.get("/room/4", { headers });
     expect(page.take().some((line) => line.startsWith("enclosed"))).toBe(false);
   });
@@ -243,7 +250,7 @@ describe("a server that takes no enclosed call", () => {
 describe("an older server that runs a write without looking at its text", () => {
   test("runs none for a page that only reads, where a mutation has the address of a query", async () => {
     await clientThatKnows();
-    page.start();
+    start();
     server = olderServer;
     const http = new HttpClient(base);
     await Promise.all(["1", "2", "3"].map((id) => http.get(`/room/${id}`, { headers })));

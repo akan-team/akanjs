@@ -39,7 +39,7 @@ export class EnclosedCallServer {
     if (enclosed) return { answer: enclosed, next: MovedCall.after(call, enclosed) };
     const answer = await fetch(url, init);
     if (text !== null) this.#misses += 1;
-    this.#hear(answer);
+    this.hear(answer);
     //? Security: an endpoint may hand on another server's answer, and with it a word that names where to go.
     return { answer, next: null };
   }
@@ -97,8 +97,10 @@ export class EnclosedCallServer {
     return null;
   }
 
-  #hear(plain: Response) {
+  hear(plain: Response) {
     const { header, words } = enclosedCallContract;
+    //? Security: a browser followed a redirect by itself, and another server may have answered.
+    if (plain.redirected) return;
     const word = plain.headers.get(header);
     if (word === words.soon || (!word && plain.status >= 500)) return;
     const isTaking = word === words.taken;

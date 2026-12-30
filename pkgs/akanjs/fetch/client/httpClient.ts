@@ -16,6 +16,7 @@ import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
 import { keepBody } from "./keptBodies";
 import { LiveReads } from "./liveReads";
+import { PageCall } from "./pageCall";
 import {
   type ErrorConstructor,
   type ErrorResponsePayload,
@@ -103,6 +104,7 @@ export class HttpClient {
     this.baseUrl = baseUrl;
     this.#headers = options.headers ?? {};
     this.#timeout = options.timeout;
+    PageCall.begin(baseUrl);
   }
   /** Abandons every request this client has out, and refuses each one it is asked for after. */
   abort(reason?: unknown) {

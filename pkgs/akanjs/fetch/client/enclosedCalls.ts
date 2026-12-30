@@ -1,21 +1,24 @@
 import { EnclosedCallServer } from "./enclosedCallServer";
 import { MovedCall, type SentCall } from "./movedCall";
 
-const serversKey = "__AKAN_ENCLOSED_CALLS__";
+//? Spelled out in `PageCall` too, which every page holds, as this file is loaded late.
+const pageKey = "akan:enclosed-calls";
 
 export class EnclosedCalls {
-  //? On `globalThis`: a page's first script is a bundle apart from the app's.
-  static #servers(): Map<string, EnclosedCallServer | null> {
-    const scope = globalThis as { [serversKey]?: Map<string, EnclosedCallServer | null> };
-    scope[serversKey] ??= new Map();
-    return scope[serversKey];
+  readonly #servers = new Map<string, EnclosedCallServer | null>();
+
+  //? On `globalThis`: a page's first script is a bundle apart from the app's, and what it holds needs no late file.
+  static ofPage(): EnclosedCalls {
+    const scope = globalThis as { [pageKey]?: EnclosedCalls };
+    scope[pageKey] ??= new EnclosedCalls();
+    return scope[pageKey];
   }
 
   /** `base` is where the server's API begins; without it, what an earlier start of the page kept of that server. */
-  static async send(url: string, init: RequestInit, base?: string): Promise<Response> {
+  async send(url: string, init: RequestInit, base?: string): Promise<Response> {
     let call: SentCall = { url, init };
     for (let moves = 0; moves < MovedCall.limit; moves += 1) {
-      const server = EnclosedCalls.#serverOf(call.url, base);
+      const server = this.#serverOf(call.url, base);
       if (!server) return await fetch(call.url, call.init);
       const { answer, next } = await server.send(call);
       if (!next) return answer;
@@ -25,15 +28,19 @@ export class EnclosedCalls {
     return await fetch(call.url, call.init);
   }
 
-  static #serverOf(url: string, named?: string): EnclosedCallServer | null {
+  /** What a call that went by itself was answered. */
+  hear(url: string, answer: Response, base: string) {
+    this.#serverOf(url, base)?.hear(answer);
+  }
+
+  #serverOf(url: string, named?: string): EnclosedCallServer | null {
     const base = named?.replace(/\/$/, "") ?? EnclosedCalls.#storedBaseOf(url);
     if (!base || !url.startsWith(`${base}/`)) return null;
-    const servers = EnclosedCalls.#servers();
-    const known = servers.get(base);
+    const known = this.#servers.get(base);
     if (known !== undefined) return known;
     const origin = EnclosedCalls.#originOf(base);
     const server = origin && origin !== location.origin ? new EnclosedCallServer(origin, base) : null;
-    servers.set(base, server);
+    this.#servers.set(base, server);
     return server;
   }
 

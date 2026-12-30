@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { enclosedCallContract } from "../common/enclosedCall";
 import { BootReads } from "../fetch/client/bootReads";
 import { OtherOriginPage } from "../fetch/client/otherOriginPage.fixture";
+import { PageCall } from "../fetch/client/pageCall";
 import { until } from "../test/until";
 
 const shell = globalThis as { __AKAN_NATIVE__?: unknown };
@@ -40,6 +41,15 @@ describe("the first script of a built page", () => {
     await start("https://api.test/api");
     expect(appended).toEqual([{ tag: "link", rel: "preconnect", href: "https://api.test", crossOrigin: "anonymous" }]);
     expect(page.sent).toEqual([]);
+  });
+
+  test("holds what encloses a call, so that the app's bundle loads no file for it", async () => {
+    using page = new OtherOriginPage("app://localhost", { send });
+    await start("https://api.test/api");
+    expect("akan:enclosed-calls" in globalThis).toBe(true);
+    const base = "https://api.test/api";
+    for (const path of ["/1", "/2"]) await (await PageCall.send(`${base}${path}`, {}, base)).text();
+    expect(page.sent).toEqual(["GET /api/1", "enclosed GET /api/2"]);
   });
 
   test("leaves a page of the server's own origin as it is", async () => {
