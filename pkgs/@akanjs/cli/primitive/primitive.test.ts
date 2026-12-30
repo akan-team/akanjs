@@ -39,6 +39,24 @@ describe("PrimitiveScript", () => {
     expect(await filesOf()).toEqual(before);
   });
 
+  test("a field for a module that is not there names what is: a scalar, a library's model, or none", async () => {
+    const { workspace, module, app } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    await app.writeFile("lib/__scalar/address/address.constant.ts", "export class Address {}\n");
+    await workspace.writeFile("libs/shared/akan.config.ts", "export default {};\n");
+    await workspace.writeFile("libs/shared/lib/file/file.constant.ts", "export class File {}\n");
+    const script = CommandContainer.get(PrimitiveScript);
+    const messageOf = async (name: string) => {
+      const report = await script.addField(workspace, { app: "demo", module: name, field: "city", type: "String" });
+      expect(report).toMatchObject({ status: "failed", changedFiles: [] });
+      return report.diagnostics.map((diagnostic) => diagnostic.message).join("\n");
+    };
+
+    expect(await messageOf("address")).toContain("apps/demo/lib/__scalar/address is a scalar");
+    expect(await messageOf("file")).toContain("file is in libs/shared, so plan this with --app shared.");
+    expect(await messageOf("nosuch")).toContain("Its database modules are post. If nosuch is a new model, create it");
+  });
+
   test("creates a Zone or Util, for a service module too, and never overwrites a component", async () => {
     const { workspace, module, app } = track(await createTempModule("post"));
     await new ModuleRunner().createModuleTemplate(module);

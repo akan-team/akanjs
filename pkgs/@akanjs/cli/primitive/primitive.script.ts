@@ -38,6 +38,7 @@ import {
   InteractionScaffold,
   KeyRename,
   moduleComponentName,
+  moduleMissing,
   moduleSourcePaths,
   MutationScaffold,
   nextActionsForTarget,
@@ -120,6 +121,8 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     const templatePath = paths.template;
     const changedFiles: PrimitiveChangedFile[] = [];
     const [hasConstant, hasDictionary] = await Promise.all([sys.exists(constantPath), sys.exists(dictionaryPath)]);
+    const missing = hasConstant ? null : await moduleMissing(workspace, sys, input.module);
+    if (missing) return PrimitiveScript.#refuse(command, [...diagnostics, missing]);
     if (!hasConstant) diagnostics.push(PrimitiveScript.#sourceMissing("Constant", constantPath));
     if (!hasDictionary) diagnostics.push(PrimitiveScript.#sourceMissing("Dictionary", dictionaryPath));
     if (workflowStatus(diagnostics) === "failed")
