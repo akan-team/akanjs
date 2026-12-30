@@ -1,4 +1,5 @@
 import { isPagesOwn, pathOf, type Walk, type WalkAct, type WalkAsk, type WalkPage } from "./csrWalkPlan.fixture";
+import { traversalMs } from "./walkHistory.fixture";
 
 /**
  * Whether a move a page makes by itself may take the place of a press, or be made in the moment of one, as it may today.
@@ -61,11 +62,15 @@ export class WalkModel {
   readonly #isGuarded: boolean;
   /** How long after a press the guard may still think about it: it thinks about the move before that one first. */
   readonly #thinksMs: number;
+  #pressedAt = Number.NEGATIVE_INFINITY;
   #backPressedAt = Number.NEGATIVE_INFINITY;
+  #traversedAt = Number.NEGATIVE_INFINITY;
   /** A page that goes back by itself has met an act, or has gone back before: it may stay, or have called the act off. */
   #mayStay = false;
   /** Behind a guard: such a page was on top since the last rest, and its back may be made after it was left. */
   #isBackLate = false;
+  /** Such a page has written its address, and waits anew once that is drawn: by then it may have gone back already. */
+  #mayGoTwice = false;
   #restedOn = "";
 
   constructor({ pages, opensOn, asksMs }: Walk, indexPath: string) {
@@ -113,9 +118,12 @@ export class WalkModel {
   }
 
   /** A press on the page already on its way asks for nothing new, nor does a back the guard still thinks about. */
-  #isAsked({ open }: World, act: OpenAct): boolean {
+  #isAsked({ open }: World, act: OpenAct, shown: string): boolean {
     if (act.does === "back") return !open && Date.now() - this.#backPressedAt < this.#thinksMs;
-    return "to" in act && !!open && "to" in open && this.chainOf(open.to).includes(act.to);
+    if (!("to" in act) || !open) return false;
+    if ("to" in open) return this.chainOf(open.to).includes(act.to);
+    //? Behind a guard the browser's step is undone and made again, and until then its page is still on screen.
+    return act.to === shown && Date.now() - this.#traversedAt < this.#thinksMs + 3 * traversalMs;
   }
 
   #underOf(path: string): string[] {
@@ -172,7 +180,7 @@ export class WalkModel {
     if (!mayOvertake) return [];
     const inStack = world.entries.slice(0, world.at + 1).map(pathOf);
     const leaving = [...inStack.filter((path) => this.#held.has(path)), ...this.#left];
-    return leaving.flatMap((each) => this.#pages.get(each)?.sends?.to ?? []);
+    return [...new Set(leaving.flatMap((each) => this.#pages.get(each)?.sends?.to ?? []))];
   }
 
   #isBackPage(world: World): boolean {
@@ -180,21 +188,36 @@ export class WalkModel {
   }
 
   /** The other ways it may stand where a page has gone back by itself, before what is on its way or in its place. */
-  #goneBack(world: World, isLate = this.#isBackPage(world)): World[] {
+  #goneBack(world: World, isLate: boolean, met: Set<string>): World[] {
+    const isNew = (each: World) => {
+      const way = JSON.stringify(each);
+      return !met.has(way) && !!met.add(way);
+    };
     //? Asked for as the page is being left already, that back takes the next one off again: the router cannot tell.
     const backed = [world, ...this.#made(world)]
       .filter((each) => each.at > 0 && (isLate || this.#isBackPage(each)))
-      .map((each) => ({ ...each, at: each.at - 1 }))
-      .flatMap((each) => [each, { ...each, open: null }, ...this.#goneBack(each)]);
+      .flatMap((each) => this.#backFrom(each))
+      .filter(isNew)
+      .flatMap((each) => {
+        const isLateAgain = this.#mayGoTwice || this.#isBackPage(each);
+        return [each, { ...each, open: null }, ...this.#goneBack(each, isLateAgain, met)];
+      });
     return isLate ? [{ ...world, open: null }, ...backed] : backed;
+  }
+
+  /** One page back, where the page left may have sent the visitor on by its own `replace` meanwhile. */
+  #backFrom(world: World): World[] {
+    const back = { ...world, at: world.at - 1 };
+    const { sends } = this.#pages.get(pathOf(topOf(world))) ?? {};
+    return mayOvertake && sends?.how === "replace" ? [back, withTop(back, sends.to)] : [back];
   }
 
   /** Where the world comes to rest: a page that goes back by itself does so whenever it is shown over another. */
   #restsOf(world: World, shown = this.#restedOn): World[] {
     return this.#endsOf(topOf(world)).flatMap((address) => {
       const end = withTop(world, address);
-      if (!end.at || !this.#isBackPage(end)) return [end];
       const path = pathOf(address);
+      if (!end.at || this.#pages.get(path)?.goesBackMs === undefined) return [end];
       const further = this.#restsOf({ ...end, at: end.at - 1 }, path);
       //? Mounted once for all its entries, a kept page is not shown anew as one of them gives way to another.
       const isStillShown = !!this.#pages.get(path)?.cache && path === shown;
@@ -277,8 +300,9 @@ export class WalkModel {
 
   #meet(): boolean {
     const isAtRest = this.#isAtRest;
-    if (!isAtRest) this.#hold();
+    //? A page that goes back by itself may have led to one that leaves by itself as well.
     if (!isAtRest) this.#meetBacks();
+    if (!isAtRest) this.#hold();
     this.#mayStack ||= this.#hasSwitched && !isAtRest;
     this.#isAtRest = false;
     return isAtRest;
@@ -287,13 +311,14 @@ export class WalkModel {
   #meetBacks() {
     this.#mayStay = true;
     this.#isBackLate ||= this.#isGuarded && this.#worlds.some((world) => this.#isBackPage(world));
-    this.#become(
-      this.#worlds.flatMap((world) => [world, ...this.#goneBack(world, this.#isBackLate || this.#isBackPage(world))]),
-    );
+    const met = new Set<string>();
+    const isLate = (world: World) => this.#isBackLate || this.#isBackPage(world);
+    this.#become(this.#worlds.flatMap((world) => [world, ...this.#goneBack(world, isLate(world), met)]));
   }
 
   /** What the page at `shown` writes on its address: everything on its way goes on over it. */
   #write(query: string, shown: string, inPress = false) {
+    this.#mayGoTwice ||= this.#pages.get(pathOf(shown))?.goesBackMs !== undefined;
     this.#meet();
     this.#become(
       this.#worlds.flatMap((world) => {
@@ -303,9 +328,7 @@ export class WalkModel {
           ...this.#writtenGone(world, query, shown),
         ];
         //? A page on its way that sends on may have led to one that is drawn already: what the page writes may be lost.
-        const { open } = world;
-        const isLed = !!open && "to" in open && this.chainOf(open.to).length > 1;
-        const isKept = pathOf(topOf(world)) === pathOf(shown) && !this.#isTakenAway && !isLed;
+        const isKept = pathOf(topOf(world)) === pathOf(shown) && !this.#isTakenAway && !this.#isLed(world);
         //? A page of the server the app has left writes on its own entry, which this page asked of the next one replaces.
         //? A page the press has opened at once has taken this one off the screen, and its address with it.
         const isAlone = isKept && !this.#isAskedAnew && !this.#isGuarded && !inPress;
@@ -313,6 +336,10 @@ export class WalkModel {
       }),
     );
     this.#isAskedAnew ||= this.#isSwitching;
+  }
+
+  #isLed({ open }: World): boolean {
+    return !!open && "to" in open && this.chainOf(open.to).length > 1;
   }
 
   #writtenOn(worlds: World[], query: string, shown: string): World[] {
@@ -382,6 +409,8 @@ export class WalkModel {
     if (asked.does === "switch") return this.#switch(asked.to, shown);
     const act = asked;
     const isAtRest = this.#meet();
+    const isInMoment = Date.now() - this.#pressedAt <= 1;
+    this.#pressedAt = Date.now();
     this.#beforePress = isAtRest ? [] : this.#worlds;
     if (this.#isGuarded && (act.does === "link" || act.does === "launch"))
       for (const each of this.chainOf(act.to)) {
@@ -391,6 +420,7 @@ export class WalkModel {
     if (act.does === "back" || act.does === "browserBack") this.#leave(this.#worlds.map(topOf));
     this.#isTakenAway ||= act.does === "browserBack";
     if (act.does === "browserBack" || act.does === "browserForward") {
+      if (this.#isGuarded) this.#traversedAt = Date.now();
       this.#become(this.#worlds.flatMap((world) => this.#traversed(world, act, isAtRest)));
       return;
     }
@@ -407,7 +437,10 @@ export class WalkModel {
           const late = [...this.#writtenLate(world, act.query, shown), ...gone, ...goneAlone];
           if (world.open?.does === "back" || this.#isTakenAway || !isOnTop)
             return [world, givenUp, ...this.#made(world), ...written, ...late];
-          return [...(written.length && !this.#hasSwitched && !this.#isGuarded ? [] : [world]), ...written, ...gone];
+          //? Pressed in the very moment of a link, it is written a turn later, and that page may have led on by then.
+          const isLate = isInMoment && this.#isLed(world);
+          const isMade = written.length && !this.#hasSwitched && !this.#isGuarded && !isLate;
+          return [...(isMade ? [] : [world]), ...written, ...gone];
         }),
       );
       return;
@@ -419,7 +452,7 @@ export class WalkModel {
           ...(act.does === "back" && this.#mayLeave(made) ? [made] : []),
         ]),
         ...(world.open ? this.#insteadOf(world, act) : []),
-        ...(this.#isAsked(world, act) ? [world] : []),
+        ...(this.#isAsked(world, act, shown) ? [world] : []),
         ...(this.#mayBeLost(world, act) ? this.#made(world) : []),
       ]),
     );
@@ -493,6 +526,7 @@ export class WalkModel {
     this.#switchesNext = [];
     this.#left.clear();
     this.#isBackLate = false;
+    this.#mayGoTwice = false;
     this.#restedOn = pathOf(stack.at(-1) ?? "");
     this.#mayStay = fits.some((world) => world.at > 0 && this.#isBackPage(world));
     if (fits.length) {

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { CsrFrame, Screen } from "./csrFrame.fixture";
-import type { WalkPage } from "./csrWalkPlan.fixture";
+import { pathOf, type WalkPage } from "./csrWalkPlan.fixture";
 
 interface RunEnd {
   at: number;
@@ -50,6 +50,11 @@ export class WalkPages {
   async #waitAs(page: string, ms: number, isSending = false) {
     await waitOf(ms);
     this.#note(page, isSending);
+  }
+
+  /** A timer of the page at `address` moves the visitor. */
+  noteMove(address: string) {
+    this.#note(pathOf(address).slice(1), true);
   }
 
   #note(page: string, isSending: boolean) {

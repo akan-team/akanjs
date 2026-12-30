@@ -1172,4 +1172,99 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 30, does: "shallow", query: "" },
     ],
   },
+  "an address the visitor writes in the moment of a link whose page leads back to a tab": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "c", transition: "none", sends: { by: "guard", how: "replace", to: "/d", ms: 0 } },
+      { name: "d", transition: "none", cache: true },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/e" },
+      { after: "rest", does: "push", to: "/c" },
+      { after: 0, does: "shallow", query: "q=1", by: "button" },
+    ],
+  },
+  "a link to the page on screen, pressed as the browser is about to make a back a navigation guard let through": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "browserBack" },
+      { after: 1, does: "switch" },
+      { after: 0, does: "push", to: "/b" },
+    ],
+    asksMs: 0,
+  },
+  "a link pressed as a page goes back by itself to one that leaves by itself": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "effect", how: "replace", to: "/c", ms: 0 } },
+      { name: "b", transition: "stack", layoutMs: 150, goesBackMs: 0 },
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/b" },
+      { after: 450, does: "link", to: "/d" },
+    ],
+  },
+  "a back over the pages a page that goes back by itself has led to": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "effect", how: "replace", to: "/d", ms: 0 } },
+      { name: "c", transition: "stack", goesBackMs: 43 },
+      { name: "d", transition: "stack", sends: { by: "effect", how: "replace", to: "/e", ms: 0 } },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: 20, does: "launch", to: "/c" },
+      { after: 700, does: "back" },
+    ],
+  },
+  "a page a launch opened that leaves by itself, taken off by the late back of the page before it": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "none", sends: { by: "effect", how: "replace", to: "/c", ms: 153 } },
+      { name: "c", transition: "stack" },
+      { name: "e", transition: "fade", drawMs: 90, goesBackMs: 43 },
+    ],
+    moves: [{ after: 100, does: "launch", to: "/b" }],
+  },
+  "behind a navigation guard, a link whose page would send on to one that goes back by itself": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none" },
+      {
+        name: "c",
+        transition: "none",
+        cache: true,
+        drawMs: 150,
+        sends: { by: "guard", how: "replace", to: "/e", ms: 0 },
+      },
+      { name: "e", transition: "none", goesBackMs: 0 },
+    ],
+    moves: [{ after: "rest", does: "link", to: "/c" }],
+    asksMs: 0,
+  },
+  "a kept page that goes back by itself in the moment it has written its address": {
+    opensOn: "/b",
+    pages: [
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "none" },
+      { name: "d", transition: "none" },
+      { name: "e", transition: "none", cache: true, stackOn: "/d", goesBackMs: 7 },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/c" },
+      { after: "rest", does: "replace", to: "/e" },
+      { after: "rest", does: "link", to: "/e" },
+      { after: 0, does: "shallow", query: "q=1" },
+    ],
+  },
 };
