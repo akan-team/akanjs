@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "
 import { until } from "../../../pkgs/akanjs/test/until";
 import { OpenPage } from "./OpenPage";
 import { Person } from "./Person";
-import type { SideName } from "./Side";
+import { otherSide, type SideName } from "./Side";
+import type { BuildName } from "./SidesWorkspace";
 import { TwoSides } from "./TwoSides";
 
 setDefaultTimeout(60_000);
@@ -93,23 +94,35 @@ describe.if(TwoSides.areBuilt)("a page of one version, and servers of the other"
   });
 });
 
-//* The server that wrote the page is taken away before its scripts were asked for, and nothing has them any more.
-test.if(TwoSides.areBuilt)("a page whose scripts no server has any more loads again, and answers", async () => {
-  const sides = await TwoSides.open("single", { env: { AKAN_CLIENT_FILES_SHARED: "false" } });
-  await using _ = { [Symbol.asyncDispose]: async () => await sides.close() };
-  await sides.startBoth();
-  const { balancer } = sides;
-  const to: SideName = TwoSides.isReleasedAfter("4.0.2") ? "new" : "old";
-  const from: SideName = to === "old" ? "new" : "old";
-  balancer.to = from;
-  balancer.after = { path: /^\/en$/, to };
-  const asked = balancer.answered.length;
-  const page = await OpenPage.open(`${balancer.origin}/en`);
-  try {
-    await page.untilItAnswers();
-    const documents = balancer.answered.slice(asked).filter(({ path }) => isDocument(path));
-    expect(documents.map(({ side }) => side)).toEqual([from, to]);
-  } finally {
-    page.close();
-  }
+//* The server that wrote the page is taken away before its scripts were asked for, and nothing has them any more. Two
+//* versions may share them, as right after a release; two builds of the app never do.
+describe.if(TwoSides.areBuilt)("a page whose server is gone before its scripts were asked for", () => {
+  const isLate = TwoSides.areBuilt && TwoSides.isReleasedAfter("4.0.2");
+  test.each<[string, SideName, Record<SideName, BuildName>]>([
+    ["version", isLate ? "new" : "old", { old: "old", new: "new" }],
+    ["build of the app", "new", { old: "new", new: "next" }],
+  ])("loads again where the other %s does not have them, and answers", async (kind, to, builds) => {
+    const sides = await TwoSides.open("single", { builds, env: { AKAN_CLIENT_FILES_SHARED: "false" } });
+    await using _ = { [Symbol.asyncDispose]: async () => await sides.close() };
+    await sides.startBoth();
+    const { balancer } = sides;
+    const from = otherSide[to];
+    const html = await (await fetch(`${sides[from].origin}/en`)).text();
+    const scripts = [...new Set(html.match(/\/_akan\/[^"'\\\s,]+\.js/g))];
+    expect(scripts).not.toEqual([]);
+    const isThere = await Promise.all(scripts.map(async (script) => (await fetch(sides[to].origin + script)).ok));
+    const isLost = isThere.includes(false);
+    if (kind !== "version") expect(isLost).toBe(true);
+    balancer.to = from;
+    balancer.after = { path: /^\/en$/, to };
+    const asked = balancer.answered.length;
+    const page = await OpenPage.open(`${balancer.origin}/en`);
+    try {
+      await page.untilItAnswers();
+      const documents = balancer.answered.slice(asked).filter(({ path }) => isDocument(path));
+      expect(documents.map(({ side }) => side)).toEqual(isLost ? [from, to] : [from]);
+    } finally {
+      page.close();
+    }
+  });
 });
