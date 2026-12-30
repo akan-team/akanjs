@@ -1,5 +1,4 @@
 import { isPagesOwn, pathOf, type Walk, type WalkAct, type WalkAsk, type WalkPage } from "./csrWalkPlan.fixture";
-import { traversalMs } from "./walkHistory.fixture";
 
 /**
  * Whether a move a page makes by itself may take the place of a press, or be made in the moment of one, as it may today.
@@ -64,7 +63,6 @@ export class WalkModel {
   readonly #thinksMs: number;
   #pressedAt = Number.NEGATIVE_INFINITY;
   #backPressedAt = Number.NEGATIVE_INFINITY;
-  #traversedAt = Number.NEGATIVE_INFINITY;
   /** A page that goes back by itself has met an act, or has gone back before: it may stay, or have called the act off. */
   #mayStay = false;
   /** Behind a guard: such a page was on top since the last rest, and its back may be made after it was left. */
@@ -118,12 +116,9 @@ export class WalkModel {
   }
 
   /** A press on the page already on its way asks for nothing new, nor does a back the guard still thinks about. */
-  #isAsked({ open }: World, act: OpenAct, shown: string): boolean {
+  #isAsked({ open }: World, act: OpenAct): boolean {
     if (act.does === "back") return !open && Date.now() - this.#backPressedAt < this.#thinksMs;
-    if (!("to" in act) || !open) return false;
-    if ("to" in open) return this.chainOf(open.to).includes(act.to);
-    //? Behind a guard the browser's step is undone and made again, and until then its page is still on screen.
-    return act.to === shown && Date.now() - this.#traversedAt < this.#thinksMs + 3 * traversalMs;
+    return "to" in act && !!open && "to" in open && this.chainOf(open.to).includes(act.to);
   }
 
   #underOf(path: string): string[] {
@@ -420,7 +415,6 @@ export class WalkModel {
     if (act.does === "back" || act.does === "browserBack") this.#leave(this.#worlds.map(topOf));
     this.#isTakenAway ||= act.does === "browserBack";
     if (act.does === "browserBack" || act.does === "browserForward") {
-      if (this.#isGuarded) this.#traversedAt = Date.now();
       this.#become(this.#worlds.flatMap((world) => this.#traversed(world, act, isAtRest)));
       return;
     }
@@ -452,7 +446,7 @@ export class WalkModel {
           ...(act.does === "back" && this.#mayLeave(made) ? [made] : []),
         ]),
         ...(world.open ? this.#insteadOf(world, act) : []),
-        ...(this.#isAsked(world, act, shown) ? [world] : []),
+        ...(this.#isAsked(world, act) ? [world] : []),
         ...(this.#mayBeLost(world, act) ? this.#made(world) : []),
       ]),
     );

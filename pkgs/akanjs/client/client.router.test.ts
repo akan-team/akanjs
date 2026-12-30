@@ -1866,6 +1866,25 @@ describe("router navigation guards", () => {
       expect(calls).toEqual([["replace", "/en/admin/doc/1?tab=1", { shallow: true }]]);
     });
 
+    test("a page pressed as the browser's back is made again opens over the page that back leads to", async () => {
+      const { router, session, calls, answers, holdMoves } = await decidingRouter("/en/admin/list");
+      router.push("/doc/1");
+      calls.length = 0;
+      const stop = holdMoves();
+      session.browserBack();
+      await session.settle();
+      stop();
+      router.addNavigationGuard(() => true);
+      answers[0]?.(true);
+      await settleMicrotasks();
+      router.push("/other");
+      expect([session.at(), calls]).toEqual(["/en/admin/doc/1", []]);
+      await router.navigation();
+      expect([session.at(), calls]).toEqual(["/en/admin/other", [["push", "/en/admin/other"]]]);
+      session.browserBack();
+      expect(session.at()).toBe("/en/admin/list");
+    });
+
     test("a page pressed once the browser's back was let through is made in the place of that one", async () => {
       const { router, session, calls, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
       router.push("/doc/1");

@@ -27,7 +27,7 @@ export class RouterHistory {
   //? The popstates this router's own `history.go` and an allowed `back` cause, by the entry index each lands on.
   #expectedPops: { idx: number; isAllowed: boolean; onLand?: () => void }[] = [];
 
-  /** The way back to the entry a pop has left, while a guard thinks about that pop or has refused it. */
+  /** The way back to the entry a pop has left, for a guard to think or as it refused, or on again once let through. */
   undoing: Promise<void> | null = null;
 
   constructor(private readonly owner: RouterHistoryOwner) {}
@@ -36,7 +36,7 @@ export class RouterHistory {
     return this.#idx;
   }
 
-  /** The address of the page on screen, which the browser has left for a moment while it undoes a pop. */
+  /** The address of the page on screen, which the browser has left for a moment while it undoes a pop or makes it again. */
   get shownHref() {
     return this.undoing ? csrLocation.entry().href : csrLocation.href;
   }
@@ -120,18 +120,23 @@ export class RouterHistory {
       return;
     }
     event.stopImmediatePropagation();
-    const reverted = this.#traverse(landed, leftIdx, false);
-    const undone = Promise.race([reverted, new Promise<void>((resolve) => setTimeout(resolve, undoWaitMs))]);
-    this.undoing = undone;
-    void undone.then(() => {
-      if (this.undoing === undone) this.undoing = null;
-    });
+    const reverted = this.#holdFor(this.#traverse(landed, leftIdx, false));
     if (verdict === false) return;
     //? A traversal started before the last one lands may cancel it, so the replay waits for the undo.
     void Promise.all([verdict, reverted]).then(([isAllowed]) => {
       if (isAllowed && this.owner.guards.isNewest(navigation))
-        void this.#traverse(csrLocation.entry().idx ?? leftIdx, landed, true);
+        void this.#holdFor(this.#traverse(csrLocation.entry().idx ?? leftIdx, landed, true));
     });
+  }
+
+  /** A page opened before the traversal lands would be lost to it. */
+  #holdFor(traversal: Promise<void>) {
+    const undone = Promise.race([traversal, new Promise<void>((resolve) => setTimeout(resolve, undoWaitMs))]);
+    this.undoing = undone;
+    void undone.then(() => {
+      if (this.undoing === undone) this.undoing = null;
+    });
+    return traversal;
   }
 
   #traverse(from: number, to: number, isAllowed: boolean) {

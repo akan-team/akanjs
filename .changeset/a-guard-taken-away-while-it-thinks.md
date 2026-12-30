@@ -11,5 +11,8 @@ back as well.
 One that never answers, as when the page goes while its dialog is open, no longer holds up every guarded move of the pages
 after it.
 
+A guard that answers later has the browser's back or forward undone while it thinks, and made again once it lets it through.
+A link pressed in the moment it is made again is no longer lost: its page opens over the one the browser goes to.
+
 In an app, a page with `transition: "none"` that calls `router.back()` by itself, just as the visitor goes back from it, no
 longer takes the page under it away too.

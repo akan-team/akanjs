@@ -1280,4 +1280,19 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 16, does: "back" },
     ],
   },
+  "a page pressed as the browser's step a guard has let through is made again": {
+    opensOn: "/b",
+    asksMs: 0,
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "stack" },
+      { name: "d", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/d" },
+      { after: "rest", does: "back" },
+      { after: "rest", does: "browserForward" },
+      { after: 5, does: "push", to: "/a" },
+    ],
+  },
 };
