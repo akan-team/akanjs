@@ -30,7 +30,7 @@ export interface DraftState {
   /** The edited record's `updatedAt` at open time, or null for a new form. */
   baseUpdatedAt: string | null;
   /** Read from storage, awaiting the user's decision. Drives the restore bar. */
-  pending: { savedAt: Date; form: object; changed?: string[] } | null;
+  pending: { savedAt: Date; form: object; changed?: string[]; baseUpdatedAt?: string | null } | null;
   /** Set while a draft is the thing in the form. Drives the "continuing, saved n minutes ago" chip. */
   appliedAt: Date | null;
 }

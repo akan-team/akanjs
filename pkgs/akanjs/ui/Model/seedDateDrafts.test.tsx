@@ -420,6 +420,31 @@ test("a text another tab kept under the same key outlives this one's save", asyn
   expect([saved.length, form().title]).toEqual([1, "Of another tab"]);
 });
 
+test("a text another tab kept under the same key outlives what happens to the form of this one", async () => {
+  const kept = async (what: (day: Dayjs) => Promise<unknown>) => {
+    localStorage.clear();
+    await show(<Calendar />);
+    await click("plain");
+    const { day } = form();
+    await pick(other);
+    await type("Checkup");
+    const [key] = drafts();
+    const record = JSON.parse(localStorage.getItem(key) as string) as { savedAt: string; form: object };
+    const savedAt = dayjs(record.savedAt).add(1, "second").toISOString();
+    const another = JSON.stringify({ ...record, savedAt, form: { ...record.form, title: "Of another tab" } });
+    localStorage.setItem(key, another);
+    await what(day);
+    await flush();
+    return localStorage.getItem(key) === another;
+  };
+  const save = async () => (await submitSlowly()).resolve();
+  const clear = async (day: Dayjs) => {
+    await run("setTitleOnCalVisit", "");
+    await pick(day);
+  };
+  expect([await kept(save), await kept(() => run("resetCalVisit")), await kept(clear)]).toEqual([true, true, true]);
+});
+
 test("the same text another tab kept behind another button outlives this one's save", async () => {
   tick = 0;
   await show(<Calendar />);

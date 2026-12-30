@@ -1,6 +1,7 @@
 import { type ChangedFields, deepObjectify, isRecord } from "akanjs/common";
 import { type ConstantCls, FieldPlan } from "akanjs/constant";
 import { stableStringify } from "../common/stableHash";
+import { emptiedAsNone } from "./emptiedAsNone";
 import type { DraftState } from "./state";
 
 type Fields = Record<string, unknown>;
@@ -58,6 +59,13 @@ export class OpenedForm {
     return [...new Set([...this.#movedBetween(this.form, form), ...this.#written, ...this.#unanswered])];
   }
 
+  /** `form` with the very value it opened with in each field that says the same, as an optional text cleared again does. */
+  settled(form: object): object {
+    const moved = this.#movedBetween(this.form, form);
+    const same = Object.entries(this.form).filter(([field]) => field in form && !moved.includes(field));
+    return { ...form, ...Object.fromEntries(same) };
+  }
+
   /** The changed fields of a save; with `refuseOverwrite` each with the value it opened with, until one refusal. */
   namedIn(form: object, { refuseOverwrite }: { refuseOverwrite?: boolean }): ChangedFields {
     const changed = this.changedIn(form);
@@ -86,6 +94,6 @@ export class OpenedForm {
       serializable: true,
       convertDate: "string",
     });
-    return stableStringify(plain ?? null);
+    return stableStringify(emptiedAsNone(this.#modelRef, { [field]: plain ?? null }));
   }
 }
