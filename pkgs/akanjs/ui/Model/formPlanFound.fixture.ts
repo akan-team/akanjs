@@ -49,6 +49,15 @@ export const foundPlans: { [person: string]: FormPlan } = {
       { after: 30, does: "visit", page: "b" },
     ],
   },
+  "clears an optional text, and reloads before the save of it is answered": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "memo", to: "empty" },
+      { after: 900, does: "save", ms: 7 },
+      { after: 0, does: "reload" },
+    ],
+  },
   "types a secret again beside a draft on offer, and restores the draft": {
     opensOn: "b",
     signedIn: false,
