@@ -92,11 +92,10 @@ export const modelOpenActionsOf = (ctx: ModelActionContext) => {
 };
 
 export const modelStateActionsOf = (ctx: ModelActionContext) => {
-  const { cnst, modelRef, names, staleAtOfSlices, updatedAtOf, applyLiveUpdate, updatedListPatchOf } = ctx;
+  const { cnst, modelRef, names, staleAtOfSlices, updatedAtOf, updatedListPatchOf } = ctx;
   const { openedForm, armDraft, applyDraft, restoreDraft, forgetDraft, clearDraft } = ctx;
   return {
     [names.setModel]: function (this: SetGet, ...fullOrLightModels: Full[]) {
-      for (const model of fullOrLightModels) applyLiveUpdate.call(this, model);
       const currentState = this.get() as { [key: string]: any };
       if (fullOrLightModels.length === 0) return;
       const firstModel = fullOrLightModels[0];

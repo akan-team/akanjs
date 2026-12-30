@@ -63,11 +63,11 @@ export const isLiveOrderKnown = ({ row, sortKey, allowedSorts, sorts }: LivePlac
   );
 };
 
-/** Whether an updated row may stand elsewhere now, where only the server knows; `held` is the row it replaces. */
+/** Whether an updated row may stand elsewhere now, in an order only the server knows; `held` is the row it replaces. */
 export const mayLiveRowMove = (props: LivePlacementProps, held?: LiveSortableRow): boolean => {
   const { list, row, page } = props;
   const paths = movingPathsOf(props);
-  if (!paths || (page === 1 && isLiveOrderKnown(props))) return false;
+  if (!paths || isLiveOrderKnown(props)) return false;
   if (!held) return page === 1 && list.some((item) => (compareRows(row, item, paths) ?? -1) < 0);
   if (
     paths.some(
@@ -78,13 +78,9 @@ export const mayLiveRowMove = (props: LivePlacementProps, held?: LiveSortableRow
   return !isBetweenNeighbours(list, held, row, paths);
 };
 
-/** Whether a change can bring a row from below the window into it, for an event that tells its id alone. */
-export const mayLiveRowLift = (props: Omit<LivePlacementProps, "row">): boolean =>
-  props.page === 1 && !!movingPathsOf(props);
-
 export interface LiveMove {
   index: number;
-  /** The row may belong past the rows in hand, where only a refetch can tell. */
+  /** The row fell to a place past the rows in hand, among rows only the server knows. */
   isPastTail: boolean;
 }
 
@@ -100,7 +96,8 @@ export const liveMoveOf = (props: LivePlacementProps, held: LiveSortableRow): Li
   if (isBetween && (isSame || !isLast)) return null;
   const rest = list.filter((item) => item !== held);
   const index = livePlacementIndex({ ...props, list: rest, count: count - 1 }) ?? rest.length;
-  return { index, isPastTail: index === rest.length && count > list.length };
+  const hasRisen = isLast && (compareRows(row, held, paths) ?? 1) < 0;
+  return { index, isPastTail: index === rest.length && count > list.length && !hasRisen };
 };
 
 /** Where a row of a later page lands once a change lifted it into the window; null for one that stays outside. */
@@ -124,10 +121,7 @@ const isBetweenNeighbours = (
 };
 
 //? A creation time never changes, so no row of a list sorted by it alone has a new place to go to.
-const movingPathsOf = ({
-  sorts,
-  sortKey,
-}: Pick<LivePlacementProps, "sorts" | "sortKey">): [string, 1 | -1][] | null => {
+const movingPathsOf = ({ sorts, sortKey }: LivePlacementProps): [string, 1 | -1][] | null => {
   const paths = Object.entries(sorts?.[sortKey] ?? {});
   return paths.every(([path]) => path === "createdAt") ? null : paths;
 };

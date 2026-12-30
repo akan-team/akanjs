@@ -262,6 +262,7 @@ export class WsClient {
       this.connected = true;
       this.logger.debug(`WebSocket connected`);
       this.#setState("open");
+      const { heardAt } = this.#heartbeat;
       this.#heartbeat.start(ws);
       // Before the resubscribes: the server applies it synchronously, so every room below is authorized with it.
       if (this.#jwt) this.#sendAuth();
@@ -270,7 +271,8 @@ export class WsClient {
       this.#rooms.all().forEach((option) => {
         const { roomId, epoch, seq } = option.cursor;
         const isCounted = reconnected && epoch !== null && seq !== null && roomId === option.joinedAs;
-        option.since = isCounted ? { epoch, seq } : undefined;
+        const isReadSince = [...option.reads].some((reads) => reads.hasReadSince?.(heardAt));
+        option.since = isCounted && !isReadSince ? { epoch, seq } : undefined;
         this.#sendSubscribe(option, true, { since: option.since, rejoin: option.joined });
         //? Counted afresh: a replay starts right after `since`, and a restarted server numbers from 1 again.
         option.cursor = { roomId: null, epoch: null, seq: null };

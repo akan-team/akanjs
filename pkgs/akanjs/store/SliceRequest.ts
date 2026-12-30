@@ -23,7 +23,8 @@ export class SliceRequest {
   /** Whether the rows on screen were read later than their count, so one of them may be uncounted. */
   isCountBehind = false;
   /** The rows events told of since the request in flight was sent, whose answer may be older than they are. */
-  readonly told = new Set<string>();
+  readonly passed = new Set<string>();
+  #countOwedAfter = -1;
   #open = 0;
 
   constructor(httpOf: () => HttpClient | undefined = () => undefined) {
@@ -35,7 +36,7 @@ export class SliceRequest {
     this.#controller = new AbortController();
     this.#latest += 1;
     this.asked = asked ?? null;
-    this.told.clear();
+    this.passed.clear();
     const ownSignal = this.#controller.signal;
     const joined = AbortSignals.join([ownSignal, callerSignal]);
     const ticket = this.#latest;
@@ -50,6 +51,15 @@ export class SliceRequest {
       //? A caller's timeout fails its load as a query's own deadline does; any other abort ends it with no write.
       endsQuietly: () => ownSignal.aborted || (!!callerSignal?.aborted && !AbortSignals.isTimeout(callerSignal)),
     };
+  }
+
+  /** An event moved the count by what only a read can tell. */
+  oweCount() {
+    this.#countOwedAfter = this.counters.begun;
+  }
+
+  get isCountOwed() {
+    return !this.counters.hasReadSince(this.#countOwedAfter);
   }
 
   get isOpen() {

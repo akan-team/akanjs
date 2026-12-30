@@ -11,6 +11,7 @@ import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
 import { noteGiven } from "./newFormOf";
 import { SliceRequest, type SliceWindow } from "./SliceRequest";
+import { type ShownRows, ToldRows } from "./ToldRows";
 import type { SetGet } from "./types";
 
 type Input = BaseObject;
@@ -40,6 +41,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const requests = new SliceRequest(() => fetch.instance?.http);
   // One room per slice, not per component: a second room would apply every event to the one list twice.
   const room = new LiveRoomWatch();
+  const told = new ToldRows();
   const roomArgsOf = (queryArgs: unknown[]) => expandQueryArgs(normalizeQueryArgs(queryArgs, slice.args), slice.args);
   const namesOfSlice = { ...keys.state, ...keys.action };
   const lastPageFrom = (count: number, limit: number) => ({
@@ -63,6 +65,22 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     (new ctx.cnst.insight().set({ count: modelDataList.length }) as unknown as Insight & BaseInsight);
   const queryArgsIn = (self: SetGet) =>
     (self.get() as { [key: string]: any })[namesOfSlice.queryArgsOfModel] as object[];
+  let signed: { queryArgs: object[]; signature: string } | null = null;
+  /** The live room the rows on screen are of; written once for each arguments, as every event asks. */
+  const signatureIn = (self: SetGet) => {
+    const queryArgs = queryArgsIn(self);
+    if (signed?.queryArgs !== queryArgs) signed = { queryArgs, signature: JSON.stringify(roomArgsOf(queryArgs)) };
+    return signed.signature;
+  };
+  const shownIn = (self: SetGet): ShownRows => {
+    const state = self.get() as { [key: string]: any };
+    const { modelInitList, queryArgsOfModel, pageOfModel, limitOfModel, sortOfModel } = namesOfSlice;
+    return {
+      window: [modelInitList, queryArgsOfModel, pageOfModel, limitOfModel, sortOfModel].map((name) => state[name]),
+      rows: (state[namesOfSlice.modelList] as DataList<Light>).values,
+      count: (state[namesOfSlice.modelInsight] as Insight).count,
+    };
+  };
   // What the store shows, and what was last asked for: an action moves on from the second, as if it had landed.
   const windowsOf = (self: SetGet) => {
     const state = self.get() as { [key: string]: any };
@@ -103,10 +121,11 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
       for (let round = 0; round < 2; round += 1) {
         // Taken before the request: a write stamped while it runs may be missing from the rows it returns.
         const requestedAt = new Date();
-        // Rows read without their count, as for another page or sort, leave a read that events asked for still owed.
-        const isCounted = countsRows || !next.insight;
-        const read = isCounted ? requests.rows.begin() : null;
-        const counting = countsRows && next.insight ? requests.counters.begin() : null;
+        // Rows read for another page or sort bring their count too where an event still waits for one.
+        const counts = countsRows || (next.insight && requests.isCountOwed);
+        const isCounted = counts || !next.insight;
+        const read = requests.rows.begin();
+        const counting = counts && next.insight ? requests.counters.begin() : null;
         const { covering } = room;
         const queryArgs = queryArgsIn(self);
         const loaded = await Promise.all([
@@ -117,7 +136,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         if (!requests.isCurrent(ticket) || queryArgsIn(self) !== queryArgs) return;
         const [rows, counted] = loaded;
         const modelList = new DataList(rows);
-        const modelInsight: Insight = countsRows
+        const modelInsight: Insight = counts
           ? insightOf(counted, rows)
           : (self.get() as { [key: string]: any })[namesOfSlice.modelInsight];
         self.set({
@@ -137,12 +156,14 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         });
         const state = self.get() as { [key: string]: any };
         if (slice.live) {
-          if (read) requests.rows.landed(read);
+          requests.rows.landed(read);
           requests.isCountBehind = !isCounted;
           if (counting) requests.counters.landed(counting);
-          const signature = JSON.stringify(roomArgsOf(queryArgsIn(self)));
+          if (isCounted) told.counted(read);
+          told.show(shownIn(self));
           const seed = state[namesOfSlice.modelInitList] as object;
-          room.loaded(loaded, { covering, signature, seed, isCounted });
+          const begunAt = requestedAt.getTime();
+          room.loaded(loaded, { covering, signature: signatureIn(self), seed, isCounted, begunAt });
         }
         const staleAt = state[namesOfSlice.modelStaleAt] as Date;
         if (staleAt.getTime() <= requestedAt.getTime()) return;
@@ -164,12 +185,15 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     slice,
     requests,
     room,
+    told,
     roomArgsOf,
     namesOfSlice,
     lastPageFrom,
     fetchList,
     fetchInsight,
     queryArgsIn,
+    signatureIn,
+    shownIn,
     windowsOf,
     loadWindow,
   };
@@ -310,7 +334,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
         const current = (this.get() as { [key: string]: any })[namesOfSlice.modelList] as DataList<Light>;
         // An event overtook the answer: a row that left drew the next one up past where it began, or one of its own changed.
         const hasLeft = held.values.some(({ id }) => !current.has(id));
-        const isOld = modelDataList.some(({ id }) => requests.told.has(id) && !current.has(id));
+        const isOld = modelDataList.some(({ id }) => requests.passed.has(id) && !current.has(id));
         held = current;
         if ((hasLeft || isOld) && !round) continue;
         this.set({
@@ -318,6 +342,8 @@ export const slicePageActionsOf = (list: SliceListContext) => {
           [namesOfSlice.isCumulativeOfModel]: true,
           [namesOfSlice.hasMoreOfModel]: modelDataList.length >= servedOf(limit),
         });
+        requests.isCountBehind = true;
+        list.told.show(list.shownIn(this));
         return;
       }
     },

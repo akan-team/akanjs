@@ -41,6 +41,10 @@ export class WsHeartbeat {
     this.#heardAt = Date.now();
   }
 
+  get heardAt() {
+    return this.#heardAt;
+  }
+
   #beat() {
     const ws = this.#ws;
     if (ws?.readyState !== WebSocket.OPEN) return;

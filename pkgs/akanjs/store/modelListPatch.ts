@@ -72,17 +72,7 @@ export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
   function applyLiveRemove(this: SetGet, holding: PatchedSlice[], id: string) {
     for (const target of holding) tellLive(this, target, { op: "leave", id });
   }
-  //? A sorted value that changed is told before the row on screen takes it, or its event finds nothing that moved.
-  function applyLiveUpdate(this: SetGet, model: ModelRow) {
-    const state = this.get() as { [key: string]: unknown };
-    for (const target of slices) {
-      if (!target.slice.live || state[target.keys.state.modelListLoading]) continue;
-      const held = (state[target.keys.state.modelList] as DataList<ModelRow>).get(model.id);
-      if (!held || isLater(held, model)) continue;
-      tellLive(this, target, { op: "update", id: model.id, light: lightOf(model) });
-    }
-  }
-  const updatedListPatchOf = (state: { [key: string]: unknown }, ...updatedModels: ModelRow[]) => {
+  const listPatchOf = (state: { [key: string]: unknown }, updatedModels: ModelRow[], isAnswer: boolean) => {
     const lightModels = withSharedInstances(() => updatedModels.map(lightOf));
     const patch: { [key: string]: DataList<ModelRow> } = {};
     for (const { keys, slice } of slices) {
@@ -93,17 +83,22 @@ export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
       for (const lightModel of lightModels) {
         const held = nextList.get(lightModel.id);
         // The event of somebody's later write can come before the answer to one's own.
-        if (held && !(slice.live && isLater(held, lightModel))) nextList.set(lightModel);
+        if (held && !(isAnswer && slice.live && isLater(held, lightModel))) nextList.set(lightModel);
       }
       patch[namesOfSlice.modelList] = nextList;
     }
     return patch;
   };
+  /** Rows as the app sets them, ahead of the server or back again. */
+  const updatedListPatchOf = (state: { [key: string]: unknown }, ...updatedModels: ModelRow[]) =>
+    listPatchOf(state, updatedModels, false);
+  /** A row as the server answered one's own write of it. */
+  const answeredListPatchOf = (state: { [key: string]: unknown }, model: ModelRow) => listPatchOf(state, [model], true);
   return {
     createdListPatchOf,
     applyLiveCreate,
-    applyLiveUpdate,
     updatedListPatchOf,
+    answeredListPatchOf,
     removedListPatchOf,
     applyLiveRemove,
   };

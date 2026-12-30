@@ -13,7 +13,7 @@ describe("the cursors a live room is asked with", () => {
       return () => undefined;
     };
     const load = (signature: string, rows: object[]) =>
-      watch.loaded([rows], { covering: watch.covering, signature, seed: rows, isCounted: true });
+      watch.loaded([rows], { covering: watch.covering, signature, seed: rows, isCounted: true, begunAt: 0 });
 
     load("bread", readAt("first"));
     watch.open("bread", subscribe);

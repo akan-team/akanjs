@@ -14,7 +14,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
   const { modelRef, names, isUploadingIn, defaultModelOf, purified, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, openModelPatchOf } = ctx;
   const { clearDraft, savingDraft, namingChanges } = ctx;
-  const { createdListPatchOf, applyLiveCreate, applyLiveUpdate, updatedListPatchOf } = ctx;
+  const { createdListPatchOf, applyLiveCreate, answeredListPatchOf } = ctx;
   return {
     [names.createModelInForm]: async function (
       this: SetGet,
@@ -72,7 +72,6 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
             ),
           ),
         land: (updatedModel, ownsFlag) => {
-          applyLiveUpdate.call(this, updatedModel);
           const latest = this.get();
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag, { [names.modelViewAt]: new Date() }),
@@ -82,7 +81,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
             ...(isOvertaken(this, openSeq) ? {} : { [names.modelModal]: modal ?? null }),
             ...staleAtOfSlices(),
             ...(typeof path === "string" && path ? { [path]: updatedModel } : {}),
-            ...updatedListPatchOf(latest, updatedModel),
+            ...answeredListPatchOf(latest, updatedModel),
           });
         },
       });
@@ -119,8 +118,8 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
 export const modelWriteActionsOf = (ctx: ModelActionContext) => {
   const { names, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, withFlag, openModelPatchOf } = ctx;
-  const { createdListPatchOf, applyLiveCreate, applyLiveUpdate } = ctx;
-  const { updatedListPatchOf, removedListPatchOf, applyLiveRemove } = ctx;
+  const { createdListPatchOf, applyLiveCreate } = ctx;
+  const { answeredListPatchOf, removedListPatchOf, applyLiveRemove } = ctx;
   return {
     [names.createModel]: async function (
       this: SetGet,
@@ -164,14 +163,13 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
         onError,
         request: () => servedFetch<Full>(names.updateModel)(id, modelInput),
         land: (updatedModel, ownsFlag) => {
-          applyLiveUpdate.call(this, updatedModel);
           const latest = this.get();
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag, { [names.modelViewAt]: new Date() }),
             ...(isOvertaken(this, openSeq) ? {} : { [names.modelModal]: modal ?? null }),
             ...staleAtOfSlices(),
             ...(typeof path === "string" && path ? { [path]: updatedModel } : {}),
-            ...updatedListPatchOf(latest, updatedModel),
+            ...answeredListPatchOf(latest, updatedModel),
           });
         },
       });
@@ -190,7 +188,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
         land: (model) => {
           const currentState = this.get();
           if (!model.removedAt) {
-            const listPatch = updatedListPatchOf(currentState, model);
+            const listPatch = answeredListPatchOf(currentState, model);
             this.set({
               ...listPatch,
               ...(modal !== undefined && Object.keys(listPatch).length ? { [names.modelModal]: modal } : {}),
@@ -222,12 +220,11 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
         onError,
         request: () => servedFetch<Full>(names.mergeModel)(modelOrId, data, fetchPolicyOptions),
         land: (updatedModel, ownsFlag) => {
-          applyLiveUpdate.call(this, updatedModel);
           const latest = this.get();
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag),
             ...staleAtOfSlices(),
-            ...updatedListPatchOf(latest, updatedModel),
+            ...answeredListPatchOf(latest, updatedModel),
           });
         },
       });

@@ -33,6 +33,7 @@ export const roomHandlersOf = (policy: LiveSubscribePolicy | undefined, detach: 
     handleRefused: onRefused,
     reads: (reads || onJoined) && {
       cursors: () => reads?.cursors(),
+      hasReadSince: (at) => !!reads?.hasReadSince?.(at),
       subscribed: (current) => {
         detach();
         reads?.subscribed(current);
