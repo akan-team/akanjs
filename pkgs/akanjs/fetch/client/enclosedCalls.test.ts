@@ -348,6 +348,16 @@ describe("a page whose visitor signs out", () => {
     EarlyReadsSlot.forget("enclosed");
     expect(JSON.stringify(page.stored)).not.toContain("6651");
   });
+
+  test("keeps none whose answer comes after that either", async () => {
+    const http = await clientThatKnows();
+    server.enclosed = (path) => {
+      EarlyReadsSlot.forget("enclosed");
+      return Response.json(path, { headers: naming(apart) });
+    };
+    await http.get("/patients/6651/photo", { headers });
+    expect(JSON.stringify(page.stored)).not.toContain("6651");
+  });
 });
 
 describe("a write whose answer is lost", () => {
