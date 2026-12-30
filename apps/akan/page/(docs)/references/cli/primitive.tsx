@@ -305,8 +305,8 @@ akan create-ui --app koyo --module icecreamOrder --surface unit --format json`,
             required: "yes",
             enumOrFlag: "-t",
             desc: l.trans({
-              en: "Field type, scalar or model class name; lowercase aliases such as `int` are normalized as in Notes.",
-              ko: "필드 타입이나 스칼라·모델 클래스 이름으로, `int` 같은 소문자 별칭은 아래 참고 표대로 바로잡습니다.",
+              en: "Field type or class name of a scalar or model (`LightUser` for its light fields); for `int` and the like see Notes.",
+              ko: "필드 타입이나 스칼라·모델 클래스 이름(light 필드만이면 `LightUser`)입니다. `int` 같은 별칭은 아래 참고 표대로 바로잡습니다.",
             }),
           },
           {

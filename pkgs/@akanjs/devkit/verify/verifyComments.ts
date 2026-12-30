@@ -20,7 +20,7 @@ export class VerifyComments {
   static readonly #codeFile = /\.[cm]?[jt]sx?$/;
   static readonly #trackedTodo = /^(\/\/|\/\*+)\s*TODO:?\s*https?:\/\/\S[^\n]*$/;
   static readonly #transition =
-    /^\/\/[?*]?\s*[\w*]+(?:\s*[|,/]\s*\w+)*(?:\s*(?:<?->|→|↔)\s*\w+(?:\s*[|,/]\s*\w+)*)+(?::\s[^\n]*)?$/;
+    /^\/\/[?*]?\s*[\w*]+(?:\s*[|,/]\s*\w+)*(?:\s*(?:<?->|→|↔)\s*\w+(?:\s*[|,/]\s*\w+)*)+(?::\s[^\n]*|\.)?$/;
   static #templateCommentsLoad: Promise<Set<string>> | undefined;
 
   static async added(root: string, files: string[]): Promise<VerifyDiagnostic[]> {

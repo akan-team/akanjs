@@ -158,7 +158,13 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
       input.type = normalizedType;
       const defaultCoercion = coerceFieldDefault(input.type, input.defaultValue);
       if (defaultCoercion.diagnostic) diagnostics.push(defaultCoercion.diagnostic);
-      constantContent = await withFieldTypeImport(sys, input.module, input.type, constantContent, diagnostics);
+      constantContent = await withFieldTypeImport(
+        sys,
+        input.module,
+        { type: input.type, optional: input.optional === true },
+        constantContent,
+        diagnostics,
+      );
       if (input.type === "Date" && defaultCoercion.expression)
         constantContent = ensureBaseImport(constantContent, "dayjs");
     }
