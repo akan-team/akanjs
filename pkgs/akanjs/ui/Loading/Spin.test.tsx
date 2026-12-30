@@ -8,6 +8,12 @@ async function renderToText(node: ReactNode): Promise<string> {
 }
 
 describe("Loading.Spin", () => {
+  test("reads no icon file, which would bring every icon an app takes from the same set to a page that only waits", async () => {
+    const source = await Bun.file(new URL("./Spin.tsx", import.meta.url)).text();
+    const imports = new Bun.Transpiler({ loader: "tsx" }).scanImports(source).map(({ path }) => path);
+    expect(imports.filter((path) => path.startsWith("react-icons"))).toEqual([]);
+  });
+
   test("colors the wrapper so the icon inherits it", async () => {
     const html = await renderToText(<Spin />);
     expect(html).toContain("text-primary/70");
