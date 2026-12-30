@@ -16,6 +16,7 @@ import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
 import { keepBody } from "./keptBodies";
 import { LiveReads } from "./liveReads";
+import { PageCall } from "./pageCall";
 import {
   type ErrorConstructor,
   type ErrorResponsePayload,
@@ -103,6 +104,7 @@ export class HttpClient {
     this.baseUrl = baseUrl;
     this.#headers = options.headers ?? {};
     this.#timeout = options.timeout;
+    PageCall.begin(baseUrl);
   }
   /** Abandons every request this client has out, and refuses each one it is asked for after. */
   abort(reason?: unknown) {
@@ -507,7 +509,7 @@ export class HttpClient {
   //* `fetch` rejects only when no response arrived: the server is unreachable, not `TypeError: Failed to fetch`.
   async #fetch(url: string, init: RequestInit, signal?: AbortSignal) {
     try {
-      return await (EarlyReadsSlot.get()?.take(url, init) ?? sendCall(url, init));
+      return await (EarlyReadsSlot.get()?.take(url, init) ?? sendCall(url, init, this.baseUrl));
     } catch (error) {
       if (signal?.aborted) throw this.abortError(signal);
       // A caller's own abort stays an `AbortError`; `AbortSignal.timeout`'s `TimeoutError` is this client giving up.

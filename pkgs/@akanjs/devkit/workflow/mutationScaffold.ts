@@ -194,11 +194,21 @@ export class MutationScaffold {
         message: `${guards.join(" and ")} admits any signed-in caller, so the service receives ${acting.serviceParam} and a TODO where it must refuse a caller who may not act on this ${module}.`,
         action: `Check ${acting.serviceParam} against the ${module} before the chain, or guard the mutation with a Can<Verb><Model> resource guard.`,
       });
+    const admitsAnySignedIn = !acting && GuardCatalog.admitsAnySignedIn(guards);
+    if (admitsAnySignedIn)
+      recommendations.push({
+        code: "add-mutation-ownership",
+        kind: "manual-action",
+        confidence: "high",
+        message: `${guards.join(" and ")} admits any signed-in caller, and nothing yet tells the service who calls: a TODO marks where it must refuse a caller who may not act on this ${module}.`,
+        action: `Hand the caller to the service through .with() and check it against the ${module} before the chain, or guard the mutation with a Can<Verb><Model> resource guard.`,
+      });
     const source = new MutationSource({
       module,
       mutation,
       guards,
       acting,
+      admitsAnySignedIn,
       withCalls: [],
       afterCalls: [],
     });
@@ -210,7 +220,7 @@ export class MutationScaffold {
     const afterCalls = await this.#resolveCalls(source, input.afterCalls ?? [], "after", acting);
     if (this.#hasError()) return this.#result(files, recommendations);
 
-    const shaped = new MutationSource({ module, mutation, guards, acting, withCalls, afterCalls });
+    const shaped = new MutationSource({ module, mutation, guards, acting, admitsAnySignedIn, withCalls, afterCalls });
     const testPath = `lib/${module}/${module}.signal.test.ts`;
     const testExists = await this.#sys.exists(testPath);
     const edits: [string, string | null, string, ScaffoldFile["action"]][] = [

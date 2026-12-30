@@ -234,6 +234,40 @@ export default page()
         }),
       },
       {
+        lead: l.trans({
+          en: "Spare such a page its CORS preflights.",
+          ko: "이런 페이지의 CORS preflight를 없앱니다.",
+        }),
+        body: l.trans({
+          en: "A browser asks before it sends a token to a new URL of another origin. `setCrossSite({ enclosedCalls: true })` saves that round trip: the page sends a call as a `POST` of `text/plain;akan=call` to `/api/_akan/call/<method>/…`, with its headers and body inside. The app's guards, limits and logs see the call itself.",
+          ko: "브라우저는 다른 origin의 새 URL에 토큰을 보내기 전에 먼저 물어봅니다. `setCrossSite({ enclosedCalls: true })`를 켜면 이 왕복이 없어집니다. 페이지가 호출의 헤더와 본문을 `text/plain;akan=call` 본문에 담아 `/api/_akan/call/<method>/…`에 `POST`로 보내고, 앱의 guard, 제한, 로그는 원래 호출을 봅니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Check the edge's path rules first.", ko: "먼저 edge의 경로 규칙을 확인합니다." }),
+        body: l.trans({
+          en: "It is off by default. A proxy's rule for an endpoint's path, such as `location /api/admin`, does not see a call sent to `/api/_akan/call/…`, or to `/apps/<name>/api/_akan/call/<method>/…` for a hosted app. Turn it on only where nothing in front goes by such a path, or where the rule names the new address too.",
+          ko: "기본은 꺼짐입니다. `location /api/admin`처럼 엔드포인트 경로로 거르는 프록시 규칙은 `/api/_akan/call/…`로 오는 호출을 보지 못합니다. 호스팅한 앱의 호출은 `/apps/<name>/api/_akan/call/<method>/…`로 옵니다. 앞단에 이런 경로 규칙이 없거나 규칙에 새 주소도 넣었을 때만 켭니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "The token is in the body.", ko: "토큰은 본문에 있습니다." }),
+        body: l.trans({
+          en: "A limit in front that is keyed on the `Authorization` header does not see it, so it does not hold for these calls.",
+          ko: "`Authorization` 헤더를 기준으로 거는 앞단의 제한은 토큰을 보지 못하므로 이런 호출에는 걸리지 않습니다.",
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "After a rollback one write may fail.",
+          ko: "롤백 뒤에는 쓰기가 한 번 실패할 수 있습니다.",
+        }),
+        body: l.trans({
+          en: "A server without this option has no such address. A page that was answered there less than 45 seconds ago may send one more write there. It fails without having run, and the next one goes the usual way.",
+          ko: "이 옵션이 없는 서버에는 이런 주소가 없습니다. 그 주소에서 답을 받은 지 45초가 안 된 페이지는 쓰기를 한 번 더 그리로 보낼 수 있습니다. 그 쓰기는 실행되지 않은 채 실패하고, 다음 쓰기는 원래 방식으로 갑니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "An agent is a different caller.", ko: "에이전트는 다른 호출자입니다." }),
         body: l.trans({
           en: "An MCP client gets its token from the OAuth flow, never from this header.",

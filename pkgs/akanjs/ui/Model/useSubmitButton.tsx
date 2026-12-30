@@ -1,12 +1,12 @@
 "use client";
 import { cn, router, type usePage } from "akanjs/client";
-import { lowerlize, modelNames } from "akanjs/common";
+import { lowerlize, modelNames, type TextData } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
-import { type CreateOption, st } from "akanjs/store";
+import { type CreateOption, type ErrorReportOption, st } from "akanjs/store";
 import { type ReactNode, useMemo } from "react";
 import { AiOutlinePlus, AiOutlineSave } from "react-icons/ai";
 
-import { UnchosenDates } from "../../store/UnchosenDates";
+import { heldBackOf } from "../../store/heldBack";
 import { agentAttrs } from "../agentAttrs";
 import { Button } from "../Button";
 import { modelStateNow, namedStore, useModelState } from "../namedStore";
@@ -48,13 +48,13 @@ export const useSubmitButton = <Full extends { id: string }>({
               const modelSubmit = useModelState(names, "modelSubmit");
               const isUploading = Object.keys(useModelState(names, "modelFormUploading", { agent: false })).length > 0;
               const isBlocked = modelSubmit.disabled || isUploading || !!disabled;
-              const handleSubmit = async ({ onError }: { onError?: (e: string) => void } = {}) => {
+              const handleSubmit = async ({ onError }: ErrorReportOption = {}) => {
                 await namedStore.do[names.submitModel]({
                   ...submitOption,
                   sliceName,
-                  onError: (e: string) => {
-                    onError?.(e);
-                    submitOption?.onError?.(e);
+                  onError: (error: string, data?: TextData) => {
+                    onError?.(error, data);
+                    submitOption?.onError?.(error, data);
                   },
                   onSuccess: (model: Full) => {
                     if (typeof onSubmit === "function") onSubmit(model);
@@ -68,11 +68,7 @@ export const useSubmitButton = <Full extends { id: string }>({
               };
               const submitModel = st
                 .tool(names.submitModel, {
-                  guard: () => {
-                    if (!isBlocked) return true;
-                    const dates = UnchosenDates.missingIn(names.model, modelStateNow(names, "modelForm"));
-                    return `The ${names.model} form is not ready to submit.${dates.length ? ` No date is chosen yet for ${dates.join(", ")}.` : ""}`;
-                  },
+                  guard: () => !isBlocked || heldBackOf(names.model, modelStateNow(names, "modelForm")),
                 })
                 .desc(`Save the ${names.model} the open form holds.`)
                 .exec(() => handleSubmit());

@@ -17,6 +17,8 @@ export class VerifyComments {
   static readonly code = "akan.comment.added";
   static readonly fix =
     "keep only a fact the code cannot say (vendor quirk, constraint, security, domain meaning, rejected alternative); delete the rest";
+  static readonly todoFix = "do what it says and take it out, or name its issue: // TODO: https://…";
+  static readonly #todo = /^(\/\/|\/\*+)\s*TODO\b/;
   static readonly #codeFile = /\.[cm]?[jt]sx?$/;
   static readonly #trackedTodo = /^(\/\/|\/\*+)\s*TODO:?\s*https?:\/\/\S[^\n]*$/;
   static readonly #transition =
@@ -24,10 +26,17 @@ export class VerifyComments {
   static #templateCommentsLoad: Promise<Set<string>> | undefined;
 
   static async added(root: string, files: string[]): Promise<VerifyDiagnostic[]> {
-    const diagnostics = (await VerifyComments.found(root, files)).map((comment) => comment.diagnostic);
-    const [first] = diagnostics;
-    if (first) first.fix = VerifyComments.fix;
-    return diagnostics;
+    return VerifyComments.advised(await VerifyComments.found(root, files));
+  }
+
+  /** Each kind of comment carries its advice once, on the first of its kind. */
+  static advised(comments: AddedComment[]): VerifyDiagnostic[] {
+    const isTodo = (comment: AddedComment) => VerifyComments.#todo.test(comment.text);
+    const todo = comments.find(isTodo);
+    const other = comments.find((comment) => !isTodo(comment));
+    if (todo) todo.diagnostic.fix = VerifyComments.todoFix;
+    if (other) other.diagnostic.fix = VerifyComments.fix;
+    return comments.map((comment) => comment.diagnostic);
   }
 
   /** With `own`, only a comment that touches one of those lines as well. */

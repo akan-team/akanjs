@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { enclosedCallContract } from "../common/enclosedCall";
 import { liveReadHeader } from "../common/websocketContract";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 
@@ -100,14 +101,59 @@ describe("CrossSiteGuard", () => {
   });
 
   test("lets a page of an allowed origin read the live cursor of an answer that carries one", () => {
+    CrossSiteGuard.configure({ enclosedCalls: true });
     const req = new Request("http://akan-child/api/me", { headers: { origin: "https://app.localhost" } });
     const exposed = (headers: Record<string, string>) =>
       CrossSiteGuard.withCors(req, new Response("{}", { headers })).headers.get("access-control-expose-headers");
-    expect(exposed({ [liveReadHeader]: "cursor" })).toBe(liveReadHeader);
+    expect(exposed({ [liveReadHeader]: "cursor" })).toBe(`${enclosedCallContract.header}, ${liveReadHeader}`);
     expect(exposed({ [liveReadHeader]: "cursor", "access-control-expose-headers": "etag" })).toBe(
-      `etag, ${liveReadHeader}`,
+      `etag, ${enclosedCallContract.header}, ${liveReadHeader}`,
     );
-    expect(exposed({})).toBeNull();
+    expect(exposed({})).toBe(enclosedCallContract.header);
+  });
+
+  test("says nothing of enclosed calls unless it is told to take them", () => {
+    const req = new Request("http://akan-child/api/me", { headers: { origin: "app://localhost" } });
+    for (const option of [{}, { allowedOrigins: ["https://admin.example.com"] }, { enclosedCalls: false }]) {
+      CrossSiteGuard.configure(option);
+      expect(CrossSiteGuard.withCors(req, new Response("{}")).headers.get(enclosedCallContract.header)).toBeNull();
+      const { headers } = CrossSiteGuard.withHostWord(req, CrossSiteGuard.withCors(req, new Response("{}")));
+      expect(headers.get(enclosedCallContract.header)).toBeNull();
+    }
+  });
+
+  test("hands on no word about calls that an endpoint's answer brought from elsewhere", () => {
+    const req = new Request("http://akan-child/api/me", { headers: { origin: "app://localhost" } });
+    const moved = enclosedCallContract.moveTo({ status: 307, location: "https://elsewhere.test/" });
+    for (const enclosedCalls of [false, true]) {
+      CrossSiteGuard.configure({ enclosedCalls });
+      const answer = CrossSiteGuard.withCors(
+        req,
+        new Response("{}", { headers: { [enclosedCallContract.header]: moved } }),
+      );
+      expect(answer.headers.get(enclosedCallContract.header)).not.toBe(moved);
+    }
+  });
+
+  test("says that it takes enclosed calls, and that a page may begin once no older server runs beside it", () => {
+    CrossSiteGuard.configure({ enclosedCalls: true });
+    const uptime = spyOn(process, "uptime");
+    const wordFor = (origin: string, answer: Record<string, string> = {}) => {
+      const req = new Request("http://akan-child/api/me", { headers: { origin } });
+      return CrossSiteGuard.withCors(req, new Response("{}", { headers: answer })).headers.get(
+        enclosedCallContract.header,
+      );
+    };
+    try {
+      uptime.mockReturnValue(30);
+      expect(wordFor("app://localhost")).toBe("soon");
+      uptime.mockReturnValue(601);
+      expect(wordFor("app://localhost")).toBe("taken");
+      expect(wordFor("app://localhost", { [enclosedCallContract.header]: "apart" })).toBe("taken");
+      expect(wordFor("https://evil.example")).toBeNull();
+    } finally {
+      uptime.mockRestore();
+    }
   });
 
   test("leaves an answer for another origin unlabelled", () => {

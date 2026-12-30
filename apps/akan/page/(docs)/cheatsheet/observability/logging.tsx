@@ -1886,7 +1886,7 @@ akan:myapp> .tail off`}
               title="Terminal"
               language="bash"
               code={`curl -X POST -H "x-akan-debug: <secret>" \\
-     https://api.example.com/api/refundPayment/ord_1
+     https://api.example.com/api/order/refundPayment/ord_1
 # ${l.trans({
                 en: "that request alone is logged at trace, its lines marked debug=true",
                 ko: "그 요청만 trace로 찍히고, 그 줄에는 debug=true가 붙습니다",

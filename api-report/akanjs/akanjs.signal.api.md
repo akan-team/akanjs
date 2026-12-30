@@ -321,8 +321,8 @@ export declare class CrossSiteGuard {
         "app://localhost",
         "https://app.localhost"
     ];
-    static configure({ allowedOrigins, enabled }: CrossSiteOption): void;
-    static option(): Required<CrossSiteOption>;
+    static configure({ allowedOrigins, enabled, enclosedCalls }: CrossSiteOption): void;
+    static option(): Required<Omit<CrossSiteOption, "enclosedCalls">>;
     static reset(): void;
     static assertJsonBody(contentType: null | string): void;
     static assertOrigin(req: Request, url: URL, key: string): void;
@@ -331,11 +331,14 @@ export declare class CrossSiteGuard {
     static corsOrigin(req: Request): null | string;
     static preflight(req: Request, methods: string[]): Response;
     static withCors(req: Request, res: Response): Response;
+    static takesEnclosedCalls(): boolean;
+    static withHostWord(req: Request, res: Response): Response;
 }
 
 export interface CrossSiteOption {
     allowedOrigins?: string[];
     enabled?: boolean;
+    enclosedCalls?: boolean;
 }
 
 export declare class DatabaseSignal<IntlCls extends InternalCls = InternalCls, EndpCls extends EndpointCls = EndpointCls, SlceCls extends SliceCls = SliceCls, SrvrCls extends ServerSignalCls = ServerSignalCls> {
@@ -1477,7 +1480,7 @@ export interface ReturnInfo<Returns extends ConstantFieldTypeInput = any, Nullab
 }
 
 export declare class ReturnResolver {
-    static resolveReturn(value: unknown, { signalContext, returnRef, arrDepth, registry, live, cache, path, }: {
+    static resolveReturn(value: unknown, { signalContext, returnRef, arrDepth, registry, live, cache, path, heldBy, }: {
         signalContext?: SignalContext | null;
         returnRef: ConstantFieldTypeInput;
         arrDepth: number;
@@ -1485,6 +1488,7 @@ export declare class ReturnResolver {
         live: LiveRegistry;
         cache?: ResolveCache;
         path?: string;
+        heldBy?: null | string;
     }): Promise<unknown>;
     static loadNested(value: unknown, service: DatabaseService, { arrDepth }: {
         arrDepth: number;

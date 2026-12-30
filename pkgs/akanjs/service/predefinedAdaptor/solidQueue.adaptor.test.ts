@@ -115,6 +115,38 @@ describe("SolidQueue backlog", () => {
   });
 });
 
+describe("SolidQueue lanes", () => {
+  test("start a job that comes in the very step another lane found none left", async () => {
+    const queue = await openQueue(newFilePath());
+    const ran: string[] = [];
+    let isFirstOver = Promise.withResolvers<void>();
+    let steps = 0;
+    queue.registerProcessWorker(
+      "mail",
+      async ({ data }) => {
+        const [name] = data as [string];
+        ran.push(name);
+        if (name !== "first") return;
+        for (let step = 0; step < steps; step++) await null;
+        await queue.registerProcessQueue("mail", ["second"]);
+        await isFirstOver.promise;
+      },
+      { concurrency: 2 },
+    );
+    const late: number[] = [];
+    for (; steps < 20; steps++) {
+      isFirstOver = Promise.withResolvers<void>();
+      await queue.registerProcessQueue("mail", ["first"]);
+      await until(() => ran.includes("second"), 500).catch(() => late.push(steps));
+      isFirstOver.resolve();
+      await until(() => ran.includes("second"));
+      await Bun.sleep(5);
+      ran.length = 0;
+    }
+    expect(late).toEqual([]);
+  });
+});
+
 describe("SolidQueue job retention", () => {
   test("drops a completed job by default", async () => {
     const filePath = newFilePath();
@@ -419,7 +451,9 @@ describe("SolidQueue leases", () => {
       await until(() => claimRowOf(filePath, held.id)?.status === "running");
       work(other, async () => undefined);
       await until(() => seen.length > 1);
-      expect(seen).toEqual(["living runs held", attempts === 1 ? "other fails lost" : "other runs lost"]);
+      expect(seen[0]).toBe("living runs held");
+      //? A server with no free lane looks for the jobs of dead ones too, so either of the two may tell of it.
+      expect(seen[1]).toMatch(attempts === 1 ? /^(living|other) fails lost$/ : /^other runs lost$/);
       await until(() => jumps > 200);
       mayEnd.resolve();
       await worker.close();

@@ -10,7 +10,7 @@ import {
   PrimitiveRegistry,
   type PrimitiveScalar,
 } from "akanjs/base";
-import { Logger } from "akanjs/common";
+import { isRecord, Logger } from "akanjs/common";
 import { ConstantRegistry } from "./constantRegistry";
 import { ConstantValueError } from "./constantValueError";
 import { fieldListExpectation, fieldValueExpectation } from "./fieldConstraint";
@@ -131,3 +131,27 @@ export const makePurify = <I>(modelRef: ConstantModelRef<I>): PurifyFunc<I> =>
       return null;
     }
   }) as PurifyFunc<I>;
+
+/** @internal The fields a save of `self` would be refused for, which `purify` leaves at a `null` of the whole. */
+export const unfitFieldsOf = (modelRef: ConstantModelRef, self: object): string[] => {
+  const held = self as Record<string, unknown>;
+  return FieldPlan.of(modelRef).entries.flatMap((entry) => {
+    const value = held[entry.key];
+    try {
+      purify(entry, value, held);
+      return [];
+    } catch {
+      return entry.kind === "scalar" ? unfitPathsOf(entry, value, entry.key) : [entry.key];
+    }
+  });
+};
+const unfitPathsOf = (entry: FieldPlanEntry, value: unknown, path: string): string[] => {
+  const inside = Array.isArray(value)
+    ? value.flatMap((item, idx) => (isFit(entry, item) ? [] : unfitPathsOf(entry, item, `${path}.${idx}`)))
+    : isRecord(value)
+      ? unfitFieldsOf(entry.field.modelRef, value).map((key) => `${path}.${key}`)
+      : [];
+  return inside.length ? inside : [path];
+};
+const isFit = (entry: FieldPlanEntry, item: unknown) =>
+  isRecord(item) && !unfitFieldsOf(entry.field.modelRef, item).length;

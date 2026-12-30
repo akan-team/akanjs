@@ -293,9 +293,8 @@ for (const surface of surfaces)
       const [origin] = CrossSiteGuard.nativeOrigins;
       const response = await fetch(`http://127.0.0.1:${ports[surface]}/api/file`, { headers: { origin } });
       expect(response.headers.get("access-control-allow-origin")).toBe(origin);
-      expect(response.headers.get("access-control-expose-headers")).toBe(
-        `content-disposition, ${ByteStream.sizeHeader}`,
-      );
+      const exposed = response.headers.get("access-control-expose-headers")?.split(", ");
+      expect(exposed).toEqual(expect.arrayContaining(["content-disposition", ByteStream.sizeHeader]));
       await response.body?.cancel();
     });
 

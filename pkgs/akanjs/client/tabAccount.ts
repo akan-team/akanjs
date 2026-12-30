@@ -1,4 +1,4 @@
-import { isOwnAuthToken, Logger, websocketCredentialContract } from "akanjs/common";
+import { isOwnAuthToken, Logger } from "akanjs/common";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { grown } from "../fetch/client/growingPause";
 import {
@@ -6,6 +6,7 @@ import {
   type FollowingSocket,
   getSessionClaims,
   getStoredAuthToken,
+  hasEnded,
   heldToken,
   isCsrClient,
   readCookieSession,
@@ -14,11 +15,6 @@ import {
 } from "./cookie";
 import { accountOf } from "./sessionIdentity";
 import { fetch } from "./useClient";
-
-const hasEnded = (claims: string | undefined) => {
-  const endsAt = claims ? websocketCredentialContract.expiresAtOf(claims) : 0;
-  return endsAt !== null && endsAt <= Date.now();
-};
 
 /**
  * Takes over the account another tab of the origin moved to; whether it is another one than this tab acted for. While

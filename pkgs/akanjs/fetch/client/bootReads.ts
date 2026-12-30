@@ -1,6 +1,7 @@
 import { appBuildContract } from "../../common/appBuild";
 import { decodeJwtPayload } from "../../common/jwtDecode";
 import { EarlyReadsSlot } from "./earlyReads";
+import { EnclosedCalls } from "./enclosedCalls";
 import { shellAppBuild } from "./shellAppBuild";
 
 export interface BootRead {
@@ -76,6 +77,7 @@ export class BootReads {
   static install() {
     const { take, sent, drop, forget, record, booted } = BootReads;
     EarlyReadsSlot.set({ take, sent, drop, forget, record, booted });
+    EnclosedCalls.ofPage();
   }
 
   //? The claims without the ones a refreshed token changes, hashed: the record names an account and holds none of it.
@@ -115,7 +117,7 @@ export class BootReads {
         : headers;
       const sent = isSigned ? { ...own, Authorization: `Bearer ${jwt}` } : own;
       const controller = new AbortController();
-      const response = fetch(url, { headers: sent, signal: controller.signal });
+      const response = EnclosedCalls.ofPage().send(url, { headers: sent, signal: controller.signal });
       //? Unhandled when no request takes it: the taker reads the failure off the same promise.
       response.catch(() => undefined);
       state.early.set(BootReads.#keyOf(url, sent), { response, controller });

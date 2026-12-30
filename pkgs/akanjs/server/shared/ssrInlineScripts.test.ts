@@ -82,7 +82,13 @@ interface Booted {
 
 //? A window of its own, never the global registration: that swaps in a TransformStream the Flight streams above
 //? cannot pipe through.
-const boot = (data: Partial<SsrBootstrapData> & { themeInit?: 1 }, cookie = "", between = ""): Booted => {
+const boot = (
+  data: Partial<SsrBootstrapData> & { themeInit?: 1 },
+  cookie = "",
+  between = "",
+  { dropsCookies = false }: { dropsCookies?: boolean } = {},
+): Booted => {
+  const jar = { cookie };
   const window = new Window({
     url: "http://localhost/en",
     settings: { disableJavaScriptFileLoading: true, handleDisabledFileLoadingAsSuccess: true },
@@ -100,7 +106,12 @@ const boot = (data: Partial<SsrBootstrapData> & { themeInit?: 1 }, cookie = "", 
     get currentScript() {
       return current;
     },
-    cookie,
+    get cookie() {
+      return jar.cookie;
+    },
+    set cookie(line: string) {
+      if (!dropsCookies) jar.cookie = line;
+    },
     documentElement: document.documentElement,
     head: document.head,
     //? A browser runs a script-created script as it loads until `async` is set false; happy-dom lacks that default.
@@ -171,6 +182,11 @@ describe("the document's bootstrap script", () => {
       closed: false,
     });
     expect(boot({}).self.__AKAN_PREFIX__).toBeUndefined();
+    expect(boot({}).self.__AKAN_HOST_COOKIES__).toBeUndefined();
+    expect(boot({ hostCookies: true }).self.__AKAN_HOST_COOKIES__).toBe(true);
+    expect(boot({ hostCookies: false }).self.__AKAN_HOST_COOKIES__).toBe(false);
+    const dropping = boot({ hostCookies: true }, "", "", { dropsCookies: true });
+    expect(dropping.self.__AKAN_HOST_COOKIES__).toBeUndefined();
     expect(boot({}).self.__AKAN_RSC_INITIAL_NOT_FOUND__).toBeUndefined();
     expect(boot({ notFound: true }).self.__AKAN_RSC_INITIAL_NOT_FOUND__).toBe(true);
   });

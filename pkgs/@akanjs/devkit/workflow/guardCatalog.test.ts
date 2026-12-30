@@ -56,4 +56,13 @@ describe("GuardCatalog", () => {
     expect(catalog.actingUserOf(["Admin"])).toBeNull();
     expect(catalog.actingUserOf(["SignedIn"])).toBeNull();
   });
+
+  test("tells the guards that ask for a sign-in alone from those that ask for a role or the record", () => {
+    const admits = (...guards: string[]) => GuardCatalog.admitsAnySignedIn(guards);
+
+    expect([admits("Every"), admits("Every", "Person"), admits("SignedIn"), admits("User")]).toEqual(
+      Array(4).fill(true),
+    );
+    expect([admits("Admin"), admits("Public"), admits("Every", "CanEditTask"), admits()]).toEqual(Array(4).fill(false));
+  });
 });

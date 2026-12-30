@@ -1,6 +1,12 @@
 import { DataList } from "akanjs/base";
 import { modelNames, sliceNames } from "akanjs/common";
-import { type BaseInsight, type BaseObject, withSharedInstances } from "akanjs/constant";
+import {
+  type BaseInsight,
+  type BaseObject,
+  MAX_PAGE_SIZE,
+  resolvePageLimit,
+  withSharedInstances,
+} from "akanjs/constant";
 
 import { FetchHandle } from "./fetchHandle";
 import { LiveReads } from "./liveReads";
@@ -80,7 +86,7 @@ export class SliceInitHandle {
       [lastPageOfModel]: lastPage,
       [limitOfModel]: limit,
       // Off the batch, not the count: `{ insight: false }` has none, and the store derives it the same way.
-      [hasMoreOfModel]: !!limit && modelObjList.length >= limit,
+      [hasMoreOfModel]: modelObjList.length >= resolvePageLimit(limit, MAX_PAGE_SIZE),
       [queryArgsOfModel]: queryArgs,
       [sortOfModel]: sort,
       [modelInitAt]: new Date(),

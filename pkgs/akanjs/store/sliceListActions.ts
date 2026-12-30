@@ -1,6 +1,6 @@
 import { DataList } from "akanjs/base";
 import { type DynamicRecord, type FetchPolicy, isQueryEqual } from "akanjs/common";
-import { type BaseInsight, type BaseObject, MAX_PAGE_SIZE } from "akanjs/constant";
+import { type BaseInsight, type BaseObject, MAX_PAGE_SIZE, resolvePageLimit } from "akanjs/constant";
 import type { BaseFilterSortKey, FilterInstance } from "akanjs/document";
 import type { FetchInitForm } from "akanjs/fetch";
 import { LiveReads } from "../fetch/client/liveReads";
@@ -31,7 +31,7 @@ interface WindowRead {
 }
 
 const isSameWindow = (a: SliceWindow, b: SliceWindow) => isQueryEqual({ ...a, insight: b.insight }, b);
-const servedOf = (limit: number) => (limit > 0 ? Math.min(limit, MAX_PAGE_SIZE) : MAX_PAGE_SIZE);
+const servedOf = (limit: number) => resolvePageLimit(limit, MAX_PAGE_SIZE);
 
 export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: SliceEntry) => {
   const { fetch } = ctx;

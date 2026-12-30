@@ -92,6 +92,16 @@ describe("MutationSource", () => {
     );
   });
 
+  test("marks where the caller is checked under a guard that asks for a sign-in and hands over no id", () => {
+    const source = sourceOf({ guards: ["Every"], admitsAnySignedIn: true });
+
+    expect(source.serviceMethodBlock).toContain(
+      "    // TODO: Every admits any signed-in caller; take who calls through .with() and refuse one who may not archive this task.",
+    );
+    expect(source.signalEntry).not.toContain(".with(");
+    expect(source.testTitles).toContain("archiveTask refuses a signed-in caller who may not archive the task");
+  });
+
   test("names the model's id in the dictionary with the model's own Korean label", () => {
     expect(sourceOf().dictionaryEntryOf(["en", "ko"], "할 일")).toContain(
       'taskId: t(["Task ID", "할 일 ID"]).desc(["Task ID", "할 일 ID"]),',

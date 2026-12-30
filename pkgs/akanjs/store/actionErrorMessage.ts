@@ -1,13 +1,11 @@
 import { AkanError } from "akanjs/base";
 import { Translator } from "akanjs/client";
-import { isRecord, Logger } from "akanjs/common";
+import { isRecord, Logger, type TextData } from "akanjs/common";
 import { isFailedScript } from "../client/goneChunk";
 import { pageLocale } from "../client/makePageProto";
 import { actionErrorKey } from "./actionErrorKey";
 
-type TranslationParam = Record<string, string | number>;
-
-const actionErrorDataOf = (error: unknown): TranslationParam | undefined => {
+export const actionErrorDataOf = (error: unknown): TextData | undefined => {
   if (!isRecord(error) || !isRecord(error.data)) return undefined;
   const data = Object.fromEntries(
     Object.entries(error.data).filter((entry): entry is [string, string | number] =>
@@ -18,7 +16,7 @@ const actionErrorDataOf = (error: unknown): TranslationParam | undefined => {
 };
 
 //? The server names no key for a failure it hides and for a guard's refusal: both texts are English, for its log.
-const actionErrorTextKey = (error: unknown) => {
+export const actionErrorTextKey = (error: unknown) => {
   if (isFailedScript(error)) return "base.loadFailed";
   const key = actionErrorKey(error);
   if (!isRecord(error) || typeof error.statusCode !== "number") return key;

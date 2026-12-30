@@ -659,8 +659,9 @@ export class AuthorCard extends via((field) => ({
                       <strong>
                         Point a reference at <code>{"Light<Model>"}</code>.
                       </strong>{" "}
-                      <code>field(LightUser)</code> sends only the light fields, while <code>field(User)</code> sends
-                      the full user.
+                      <code>field(LightUser)</code> sends only the light fields, <code>field(User)</code> the full user.
+                      Where the user can be removed and the post stays, make it <code>.optional()</code>: one required
+                      reference to a removed document answers the whole list with a 404.
                     </span>
                   ),
                   ko: (
@@ -668,8 +669,9 @@ export class AuthorCard extends via((field) => ({
                       <strong>
                         참조는 <code>{"Light<Model>"}</code>을 가리키게 합니다.
                       </strong>{" "}
-                      <code>field(LightUser)</code>는 light 필드만 보내고, <code>field(User)</code>는 사용자 전체를
-                      보냅니다.
+                      <code>field(LightUser)</code>는 light 필드만, <code>field(User)</code>는 사용자 전체를 보냅니다.
+                      사용자가 삭제돼도 게시글이 남는다면 <code>.optional()</code>을 붙입니다. 삭제된 도큐먼트를
+                      가리키는 필수 참조가 하나라도 있으면 목록 전체가 404로 응답합니다.
                     </span>
                   ),
                 })}
