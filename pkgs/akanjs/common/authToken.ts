@@ -8,13 +8,22 @@ export interface SessionRead {
   duplicate?: { name: string; count: number };
 }
 
+const page = globalThis as { __AKAN_HOST_COOKIES__?: boolean };
+
+//? A page is built knowing its environment alone, and the server it comes from may run in another mode: a build for
+//? `local` that is run by its main.js is in the mode `cloud`. Such a server says which of the two names it uses.
+const keepsPlainCookies = () => {
+  const told = page.__AKAN_HOST_COOKIES__;
+  return typeof told === "boolean" ? !told : getEnv().operationMode === "local";
+};
+
 const scopedAuthTokenKey = () => `${legacyAuthTokenKey}:${getEnv().appName}`;
 
 //? Scoped per app: cookies carry no port (RFC 6265), so every app on one host shares a jar. Outside local the name
 //? takes `__Host-`, which a browser accepts only from this host over HTTPS at `Path=/`, so neither a sibling subdomain
 //? nor a parent domain can plant a copy beside it; a plain-http local server cannot keep the Secure it needs.
 export const authTokenKey = (): string =>
-  getEnv().operationMode === "local" ? scopedAuthTokenKey() : `__Host-${scopedAuthTokenKey()}`;
+  keepsPlainCookies() ? scopedAuthTokenKey() : `__Host-${scopedAuthTokenKey()}`;
 
 /** The names the session cookie went by before `authTokenKey()`; never read, and `initAuth`, sign-in and sign-out
  * expire them. */

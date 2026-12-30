@@ -171,6 +171,9 @@ describe("the document's bootstrap script", () => {
       closed: false,
     });
     expect(boot({}).self.__AKAN_PREFIX__).toBeUndefined();
+    expect(boot({}).self.__AKAN_HOST_COOKIES__).toBeUndefined();
+    expect(boot({ hostCookies: true }).self.__AKAN_HOST_COOKIES__).toBe(true);
+    expect(boot({ hostCookies: false }).self.__AKAN_HOST_COOKIES__).toBe(false);
     expect(boot({}).self.__AKAN_RSC_INITIAL_NOT_FOUND__).toBeUndefined();
     expect(boot({ notFound: true }).self.__AKAN_RSC_INITIAL_NOT_FOUND__).toBe(true);
   });
