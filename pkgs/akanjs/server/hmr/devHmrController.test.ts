@@ -331,7 +331,7 @@ describe("DevHmrController SSR registry updates", () => {
             serverTouched: false,
           },
         });
-        await settle();
+        await settle(() => renderState.buildId === 8);
         expect(reloads).toEqual([{ pagesBundlePath: "/repo/pages-2.js" }]);
         expect(renderState.buildId).toBe(8);
         expect(types()).toEqual([]);
@@ -459,7 +459,7 @@ describe("DevHmrController SSR registry updates", () => {
           type: "pages-updated",
           data: { bundlePath: "/repo/pages-9.js", buildId: 2, generation: 9, changedFiles: ["/repo/a.ts"] },
         });
-        await settle();
+        await settle(() => renderState.buildId === 2 && sent().length >= 1);
         expect(sent().filter((message) => message.type === "rsc-refresh")).toMatchObject([{ buildId: 2 }]);
         expect(sent().some((message) => message.type === "build-status")).toBe(false);
         expect(renderState.buildId).toBe(2);
@@ -483,7 +483,7 @@ describe("DevHmrController SSR registry updates", () => {
           type: "pages-updated",
           data: { bundlePath: "/repo/pages-9.js", buildId: 2, generation: 9, changedFiles: ["/repo/a.ts"] },
         });
-        await settle();
+        await settle(() => sent().length >= 1);
         expect(sent().filter((message) => message.type === "rsc-refresh")).toMatchObject([{ buildId: 3 }]);
       },
       { reload: async () => ({ pagesBundlePath: "/repo/pages-10.js", buildId: 3 }) },
@@ -499,9 +499,9 @@ describe("DevHmrController SSR registry updates", () => {
             data: { bundlePath, buildId, generation, changedFiles: ["/repo/apps/a/ui/Card.tsx"], serverTouched: false },
           });
         clientOnly("/repo/pages-2.js", 8, 9);
-        await settle();
+        await settle(() => renderState.buildId === 8);
         clientOnly("/repo/pages-2.js", 9, 10);
-        await settle();
+        await settle(() => renderState.buildId === 9);
         expect(reloads.length).toBe(2);
         expect(renderState.buildId).toBe(9);
       },
@@ -553,7 +553,7 @@ describe("DevHmrController SSR registry updates", () => {
       await settle();
       expect(routeBuilds()).toEqual([]);
       emit({ type: "build-status", data: { generation: 8, phase: "pages", ok: true, files: [] } });
-      await settle();
+      await settle(() => routeBuilds().length >= 1);
       expect(routeBuilds()).toMatchObject([{ routeId: "/:lang/a" }]);
     });
   });
@@ -576,13 +576,13 @@ describe("DevHmrController SSR registry updates", () => {
         });
       failure(7);
       emit({ type: "build-status", data: { generation: 8, phase: "pages", ok: true, files: [] } });
-      await settle();
+      await settle(() => routeBuilds().length >= 1);
       expect(routeBuilds()).toHaveLength(1);
       //? The real fix lands while that rebuild still reads the old source, which then fails at the newer generation.
       emit({ type: "build-status", data: { generation: 9, phase: "pages", ok: true, files: [] } });
       failure(9);
       emit({ type: "build-route-res", id: routeBuilds()[0]?.id, ok: false, error: "x" });
-      await settle();
+      await settle(() => routeBuilds().length >= 2);
       expect(routeBuilds()).toHaveLength(2);
     });
   });
