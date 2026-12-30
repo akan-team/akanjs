@@ -10,7 +10,8 @@ again:
 - Your own new row was counted twice when it belonged on another page than the one on screen.
 - The last page stayed as it was after you removed a row, and after you created one in a list that is not live.
 - A row whose sorted value sent it past the last row on screen stayed there as the last one. It leaves the page now, as
-  a removed row does. The list is not read again for it, so the page shows one row fewer until its next read.
+  a removed row does. The list is not read again for it, so each such row leaves the page one shorter until its next
+  read.
 - Another sort, page or limit, chosen just after somebody's write or a dropped connection, brought the rows without
   their count, and the `count` stayed old.
 - The answer to your own change put an old value back over what somebody wrote after it.
