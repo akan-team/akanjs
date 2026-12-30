@@ -110,11 +110,13 @@ export class CrossSiteGuard {
 
   // Never `access-control-allow-credentials`: the auth cookie would let an allowed origin ride a session.
   static withCors(req: Request, res: Response): Response {
+    //? Security: an endpoint may hand on another server's answer, whose word would tell a page where to send its calls.
+    res.headers.delete(enclosedCallContract.header);
     const origin = CrossSiteGuard.corsOrigin(req);
     if (!origin) return res;
     res.headers.set("access-control-allow-origin", origin);
     res.headers.append("vary", "origin");
-    if (CrossSiteGuard.takesEnclosedCalls() && !res.headers.has(enclosedCallContract.header))
+    if (CrossSiteGuard.takesEnclosedCalls())
       res.headers.set(enclosedCallContract.header, CrossSiteGuard.#enclosedWord());
     for (const name of [enclosedCallContract.header, liveReadHeader])
       if (res.headers.has(name)) res.headers.append("access-control-expose-headers", name);

@@ -149,7 +149,7 @@ describe("CrossSiteGuard", () => {
       expect(wordFor("app://localhost")).toBe("soon");
       uptime.mockReturnValue(601);
       expect(wordFor("app://localhost")).toBe("taken");
-      expect(wordFor("app://localhost", { [enclosedCallContract.header]: "apart" })).toBe("apart");
+      expect(wordFor("app://localhost", { [enclosedCallContract.header]: "apart" })).toBe("taken");
       expect(wordFor("https://evil.example")).toBeNull();
     } finally {
       uptime.mockRestore();

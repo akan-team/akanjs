@@ -17,8 +17,7 @@ export class EnclosedCalls {
     for (let moves = 0; moves < MovedCall.limit; moves += 1) {
       const server = EnclosedCalls.#serverOf(call.url, base);
       if (!server) return await fetch(call.url, call.init);
-      const answer = await server.send(call.url, call.init);
-      const next = MovedCall.after(call, answer);
+      const { answer, next } = await server.send(call);
       if (!next) return answer;
       call = next;
     }

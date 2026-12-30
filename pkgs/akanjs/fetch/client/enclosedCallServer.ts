@@ -1,4 +1,5 @@
 import { enclosedCallContract } from "../../common/enclosedCall";
+import { MovedCall, type SentCall } from "./movedCall";
 
 const storageKeyOf = (origin: string) => `akan:enclosed-calls:${origin}`;
 const apartKeyOf = (origin: string) => `akan:reads-apart:${origin}`;
@@ -28,14 +29,17 @@ export class EnclosedCallServer {
     return EnclosedCallServer.#stored(storageKeyOf(origin));
   }
 
-  async send(url: string, init: RequestInit): Promise<Response> {
+  /** What a call was answered, and the call to make next where the server moved it. */
+  async send(call: SentCall): Promise<{ answer: Response; next: SentCall | null }> {
+    const { url, init } = call;
     const text = this.#mayEnclose(url, init) ? EnclosedCallServer.#textOf(init) : null;
-    const answer = text === null ? null : await this.#sendEnclosed(url, init, text);
-    if (answer) return answer;
-    const plain = await fetch(url, init);
+    const enclosed = text === null ? null : await this.#sendEnclosed(url, init, text);
+    if (enclosed) return { answer: enclosed, next: MovedCall.after(call, enclosed) };
+    const answer = await fetch(url, init);
     if (text !== null) this.#misses += 1;
-    this.#hear(plain);
-    return plain;
+    this.#hear(answer);
+    //? Security: an endpoint may hand on another server's answer, and with it a word that names where to go.
+    return { answer, next: null };
   }
 
   #mayEnclose(url: string, init: RequestInit): boolean {
@@ -119,11 +123,13 @@ export class EnclosedCallServer {
   }
 
   #hear(plain: Response) {
-    const word = plain.headers.get(enclosedCallContract.header);
-    if (word === enclosedCallContract.words.soon || (!word && plain.status >= 500)) return;
-    if (this.#isTaking === !!word) return;
-    this.#isTaking = !!word;
-    EnclosedCallServer.#store(storageKeyOf(this.#origin), word ? this.#base : null);
+    const { header, words } = enclosedCallContract;
+    const word = plain.headers.get(header);
+    if (word === words.soon || (!word && plain.status >= 500)) return;
+    const isTaking = word === words.taken;
+    if (this.#isTaking === isTaking) return;
+    this.#isTaking = isTaking;
+    EnclosedCallServer.#store(storageKeyOf(this.#origin), isTaking ? this.#base : null);
   }
 
   static #stored(key: string): string | null {
