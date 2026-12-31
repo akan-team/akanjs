@@ -714,6 +714,136 @@ export default page().render(() => {
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="export" title={l.trans({ en: "Export The Whole Filter", ko: "거른 목록 전체 내보내기" })}>
+          <Docs.Title>{l.trans({ en: "Export The Whole Filter", ko: "거른 목록 전체 내보내기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The menu of <code>Data.ListContainer</code> exports the page it shows. For every match, stream the
+                    same filter from an endpoint. It reads in batches, so a list of any length never sits in memory:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>Data.ListContainer</code>의 메뉴는 보고 있는 페이지만 내보냅니다. 거른 목록 전체는
+                    endpoint에서 같은 filter로 스트리밍합니다. 나눠 읽으므로 목록이 아무리 길어도 메모리에 다 올리지
+                    않습니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.document.ts"
+            code={`export class PostModel extends into(Post, PostFilter, cnst.post, () => ({})) {
+  batchesByStatuses(statuses?: cnst.PostStatus["value"][] | null) {
+    return this.Post.find(this.queryByStatuses(statuses)).batches(500);
+  }
+}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.service.ts"
+            code={`import { csvRow } from "@apps/blog/common";
+import { ByteStream } from "akanjs/base";
+// …
+exportCsv(statuses?: cnst.PostStatus["value"][] | null) {
+  const batches = this.postModel.batchesByStatuses(statuses);
+  const encoder = new TextEncoder();
+  const source = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      controller.enqueue(encoder.encode(\`\\uFEFF\${csvRow(["Title", "Status", "Written"])}\`));
+    },
+    pull: async (controller) => {
+      const { done, value: posts } = await batches.next();
+      if (done) {
+        controller.close();
+        return;
+      }
+      const rows = posts.map((post) => csvRow([post.title, post.status, post.createdAt.format("YYYY-MM-DD")]));
+      controller.enqueue(encoder.encode(rows.join("")));
+    },
+    cancel: async () => {
+      await batches.return(undefined);
+    },
+  });
+  return ByteStream.of(source, { contentType: "text/csv; charset=utf-8", fileName: "posts.csv" });
+}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/common/csvRow.ts"
+            code={`const cellOf = (value: string | number) => {
+  const text = typeof value === "string" && /^[=+\\-@\\t\\r]/.test(value) ? \`'\${value}\` : String(value);
+  return /["\\n\\r,]/.test(text) ? \`"\${text.replaceAll('"', '""')}"\` : text;
+};
+export const csvRow = (values: (string | number)[]) => \`\${values.map(cellOf).join(",")}\\r\\n\`;`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.signal.ts"
+            code={`exportPosts: query(ByteStream, { guards: [Admin] })
+  .search("statuses", [cnst.PostStatus])
+  .exec(function (statuses) {
+    return this.postService.exportCsv(statuses);
+  }),`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.store.ts"
+            code={`async exportPosts() {
+  const [statuses] = this.get().queryArgsOfPostInAdmin;
+  const response = await fetch.exportPosts(statuses);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = ByteStream.infoOf(response).fileName ?? "posts.csv";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Keep the two guards of a cell.</strong> A spreadsheet runs text that starts with{" "}
+                      <code>=</code> as a formula, so <code>csvRow</code> puts a <code>&apos;</code> before it. Without
+                      the leading <code>{"\\uFEFF"}</code>, Excel garbles Korean.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>칸을 지키는 두 가지를 빼지 마세요.</strong> 스프레드시트는 <code>=</code>로 시작하는 글을
+                      수식으로 실행하므로 <code>csvRow</code>가 앞에 <code>&apos;</code>를 붙입니다. 맨 앞의{" "}
+                      <code>{"\\uFEFF"}</code>가 없으면 Excel에서 한글이 깨집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It is the list as it was at the start.</strong> A record written while the file goes out
+                      is not in it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>시작할 때의 목록입니다.</strong> 파일을 받는 동안 새로 쓴 레코드는 들어가지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="create-edit" title={l.trans({ en: "Create And Edit", ko: "생성하고 수정하기" })}>
           <Docs.Title>{l.trans({ en: "Create And Edit", ko: "생성하고 수정하기" })}</Docs.Title>
           <Docs.Description>
