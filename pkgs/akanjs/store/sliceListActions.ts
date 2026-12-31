@@ -189,7 +189,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
           isFull && isRefresh && loadedLength && slice.live && isSameReader
             ? await withPushedOut(answer, { held, grownBy, read: (from, take) => read(from, take, secondRead) })
             : { rows: answer, hasMore: isFull };
-        if (isOver()) return;
+        if (isOver() || endsQuietly()) return;
         if (isOfFormerPerson(asker)) {
           if (!askingToken()) return;
           //? A visitor's token may name them as a person's does: whoever signs in is not left with an empty list.
