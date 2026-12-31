@@ -1219,6 +1219,44 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     expect(dev.builders[0]?.stopped).toBe(1);
   });
 
+  const installPolledFast = () => {
+    const { pollMs } = InstallWait;
+    restores.push(() => {
+      InstallWait.pollMs = pollMs;
+    });
+    InstallWait.pollMs = 10;
+  };
+
+  test("a mistyped path into a package added under a running server leaves the server and its last good pages", async () => {
+    installPolledFast();
+    const dev = await startedHost();
+    dev.builder().toHost(pages(1));
+    dev.builder().toHost({ type: "build-status", data: status(1, true) });
+    await Bun.sleep(20);
+    await writeText(path.join(dev.root, "node_modules/slugify/package.json"), "{}\n");
+
+    const message = 'Bundle failed\n  Could not resolve: "slugify/indx". Maybe you need to "bun install"?';
+    dev.builder().toHost({ type: "build-status", data: { ...status(2, false), message } });
+    await Bun.sleep(300);
+
+    expect([dev.builders.length, dev.backends.length, dev.logged("restarting the dev server")]).toEqual([1, 1, false]);
+  });
+
+  test("a config that mistypes a path into a package added under a running server is not tried for ever", async () => {
+    installPolledFast();
+    const dev = await startedHost();
+    await writeText(path.join(dev.root, "node_modules/slugify/package.json"), "{}\n");
+    const config = path.join(dev.root, "apps/demo/akan.config.ts");
+    await writeText(config, 'import wrong from "slugify/indx";\nexport default { wrong };\n');
+
+    dev.builder().toHost(invalidate(1, ["restart-dev-host"], [config]));
+    expect(await until(() => dev.logged("config restart failed"))).toBe(true);
+    await Bun.sleep(500);
+
+    const failures = dev.logs.filter((line) => line.includes("config restart failed"));
+    expect(failures.length).toBeLessThanOrEqual(2);
+  });
+
   test("a builder that never comes up takes the waiting backend down with the failed start", async () => {
     const { dev, starting, outcome } = await building(["hold", "exit", "exit"]);
     expect(await until(() => dev.backends.length === 1)).toBe(true);

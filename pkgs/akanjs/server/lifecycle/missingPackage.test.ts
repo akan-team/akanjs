@@ -49,6 +49,13 @@ describe("MissingPackage", () => {
     expect(messages.flatMap((message) => MissingPackage.in(message, path.join(root, "shop")))).toEqual([]);
   });
 
+  test("names the package whose stylesheet a page or a stylesheet imports", async () => {
+    const root = await workspaceWith();
+    const message =
+      'Boot build failed: [css] failed to resolve stylesheet import "some-picker/dist/style.css" from /srv/app/apps/shop/page';
+    expect(MissingPackage.in(message, root)).toEqual(["some-picker"]);
+  });
+
   test("names no file, alias or built-in, which no install brings", async () => {
     const root = await workspaceWith();
     const messages = [

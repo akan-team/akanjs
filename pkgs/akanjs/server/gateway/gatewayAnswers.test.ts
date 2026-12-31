@@ -225,4 +225,15 @@ describe("GatewayAnswers", () => {
     answers.noteBuild({ phase: "pages", ok: true });
     expect(await seen(asking("text/html"), bare())).toEqual([404, ""]);
   });
+
+  test("leaves an answer of the app as it is when a build fails after one that was good", async () => {
+    const { answers } = answersOf();
+    answers.noteBuild({ phase: "pages", ok: true });
+    answers.noteBuild({ phase: "pages", ok: false, message: "Bundle failed" });
+    const missing = Response.json({ error: "user.error.notFound" }, { status: 404 });
+
+    const answer = answers.orFailedBuild(asking("text/html"), missing);
+
+    expect([answer.status, await answer.text()]).toEqual([404, '{"error":"user.error.notFound"}']);
+  });
 });
