@@ -141,8 +141,9 @@ export class HttpCall {
     const request = this.#requestOf(argData);
     const { option, argMap, url } = request;
     const to = `${key} ${option?.origin ?? host.target.origin} ${url}`;
+    const isOfPage = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && !!option?.duringRender;
     //? A file says nothing of itself that could be compared.
-    const isKept = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && !this.#args.uploadArgs.length;
+    const isKept = isOfPage && !this.#args.uploadArgs.length;
     const response = await (isKept
       ? PageWrite.send({ to, args: argMap }, () => this.#send(request))
       : this.#send(request));

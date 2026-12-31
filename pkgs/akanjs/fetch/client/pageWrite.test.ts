@@ -18,6 +18,7 @@ const client = new FetchClient(origin, {}, {
 } as never).handler as { [call: string]: (...told: unknown[]) => Promise<{ jwt: string; roles: string[] }> };
 
 const renderEnv = process.env.AKAN_PUBLIC_RENDER_ENV;
+const option = { duringRender: true };
 const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 let requests: SentRequests;
 let isStillTheirs = true;
@@ -49,14 +50,14 @@ const againAfter = async (first: () => Promise<{ jwt: string }>, again = first) 
 };
 
 test("the write that moved the account is answered once more with what it had, and sent after that", async () => {
-  expect(await againAfter(() => client.signInWith("a"))).toBe("first");
-  expect((await client.signInWith("a")).jwt).toBe("second");
+  expect(await againAfter(() => client.signInWith("a", option))).toBe("first");
+  expect((await client.signInWith("a", option)).jwt).toBe("second");
   expect(requests.all).toHaveLength(2);
 });
 
 test("what the page did to the answer is not in the one handed to it again", async () => {
   const again = await againAfter(async () => {
-    const answer = await client.signInWith("a");
+    const answer = await client.signInWith("a", option);
     const roles = answer.roles.join();
     answer.roles.push("changed");
     return { jwt: roles };
@@ -65,12 +66,12 @@ test("what the page did to the answer is not in the one handed to it again", asy
 });
 
 test.each<[string, () => Promise<{ jwt: string }>, () => Promise<{ jwt: string }>]>([
-  ["with other words", () => client.signInWith("a"), () => client.signInWith("b")],
-  ["with other words in its address", () => client.signInAt("a"), () => client.signInAt("b")],
-  ["of another name", () => client.signInWith("a"), () => client.signInAs("a")],
+  ["with other words", () => client.signInWith("a", option), () => client.signInWith("b", option)],
+  ["with other words in its address", () => client.signInAt("a", option), () => client.signInAt("b", option)],
+  ["of another name", () => client.signInWith("a", option), () => client.signInAs("a", option)],
   [
     "to another server",
-    () => client.signInWith("a"),
+    () => client.signInWith("a", option),
     () => client.signInWith("a", { origin: "https://b.example/api" }),
   ],
   ["of a file", () => client.signInByFile(new File(["a"], "a")), () => client.signInByFile(new File(["b"], "b"))],
@@ -80,16 +81,16 @@ test.each<[string, () => Promise<{ jwt: string }>, () => Promise<{ jwt: string }
 });
 
 test("a write is sent where no page is run in place of another", async () => {
-  await client.signInWith("a");
+  await client.signInWith("a", option);
   moved();
   PageWrite.begin(false);
-  expect((await client.signInWith("a")).jwt).toBe("second");
+  expect((await client.signInWith("a", option)).jwt).toBe("second");
   PageWrite.end(false);
 });
 
 test("a write whose answer came in an earlier task than the move is sent", async () => {
   const again = await againAfter(async () => {
-    const answer = await client.signInWith("a");
+    const answer = await client.signInWith("a", option);
     await wait();
     return answer;
   });
@@ -97,45 +98,45 @@ test("a write whose answer came in an earlier task than the move is sent", async
 });
 
 test("a write is sent once somebody else is there", async () => {
-  await client.signInWith("a");
+  await client.signInWith("a", option);
   moved();
   runsAgain();
   isStillTheirs = false;
-  expect((await client.signInWith("a")).jwt).toBe("second");
+  expect((await client.signInWith("a", option)).jwt).toBe("second");
 });
 
 test("a write is sent once the page that was run again is there, and not before the last of its layers is", async () => {
-  await client.signInWith("a");
+  await client.signInWith("a", option);
   moved();
   PageWrite.begin(true);
   PageWrite.end(true);
-  expect((await client.signInWith("a")).jwt).toBe("first");
+  expect((await client.signInWith("a", option)).jwt).toBe("first");
   moved();
 
-  await client.signInWith("b");
+  await client.signInWith("b", option);
   moved();
   PageWrite.begin(true);
   PageWrite.end(false);
   PageWrite.end(true);
   PageWrite.begin(true);
-  expect((await client.signInWith("b")).jwt).toBe("third");
+  expect((await client.signInWith("b", option)).jwt).toBe("third");
 });
 
 test("nothing is kept while no page is on its way", async () => {
   PageWrite.end(true);
-  await client.signInWith("a");
+  await client.signInWith("a", option);
   moved();
   PageWrite.begin(true);
-  expect((await client.signInWith("a")).jwt).toBe("second");
+  expect((await client.signInWith("a", option)).jwt).toBe("second");
 });
 
 test("a page that a server draws sends every write", async () => {
   process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
-  expect(await againAfter(() => client.signInWith("a"))).toBe("second");
+  expect(await againAfter(() => client.signInWith("a", option))).toBe("second");
 });
 
 test("a write that goes through a bridge is answered once more like any other", async () => {
   let asked = 0;
   FetchClient.setBridge({ call: async () => ({ jwt: `bridged ${(asked += 1)}`, roles: [] }) } as never);
-  expect(await againAfter(() => client.signInWith("a"))).toBe("bridged 1");
+  expect(await againAfter(() => client.signInWith("a", option))).toBe("bridged 1");
 });
