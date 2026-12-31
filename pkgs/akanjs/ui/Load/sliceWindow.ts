@@ -1,0 +1,158 @@
+"use client";
+import { DataList } from "akanjs/base";
+import { type DynamicRecord, lowerlize } from "akanjs/common";
+import { type BaseInsight, type BaseObject, ConstantRegistry, withSharedInstances } from "akanjs/constant";
+import type { ServerInit, SliceMeta } from "akanjs/fetch";
+import { lastPageOf } from "../../store/lastPageOf";
+import { RowChanges } from "../../store/rowChanges";
+import { askerOfNow } from "../../webkit/askerOfNow";
+import { modelStateNow } from "../namedStore";
+import { sliceNamesOf } from "../sliceNamesOf";
+
+export interface SliceView {
+  queryArgs: object[];
+  page: number;
+  limit: number;
+  sort: string;
+  insight: boolean;
+}
+
+/** All a slice shows of one list. */
+export interface SliceWindow extends SliceView {
+  list: DataList<BaseObject>;
+  counted: BaseInsight;
+  lastPage: number;
+  hasMore: boolean;
+  isCumulative: boolean;
+  initAt: Date;
+}
+
+/** A window that a page goes on drawing while the slice holds another. */
+export interface KeptWindow extends SliceWindow {
+  /** Whom its rows were read for; `null` outside a page stack, where no page is kept. */
+  asker: string | null;
+  /** The last row change it has. */
+  mark: number;
+}
+
+export const viewOfStore = (slice: Pick<SliceMeta, "refName" | "sliceName">): SliceView => {
+  const { namesOfSlice } = sliceNamesOf(lowerlize(slice.refName), slice.sliceName);
+  return {
+    queryArgs: modelStateNow(namesOfSlice, "queryArgsOfModel") as object[],
+    page: modelStateNow(namesOfSlice, "pageOfModel"),
+    limit: modelStateNow(namesOfSlice, "limitOfModel"),
+    sort: modelStateNow(namesOfSlice, "sortOfModel"),
+    insight: modelStateNow(namesOfSlice, "hasInsightOfModel"),
+  };
+};
+
+export const windowOfStore = (slice: Pick<SliceMeta, "refName" | "sliceName">): SliceWindow => {
+  const { namesOfSlice } = sliceNamesOf(lowerlize(slice.refName), slice.sliceName);
+  return {
+    ...viewOfStore(slice),
+    list: modelStateNow(namesOfSlice, "modelList"),
+    counted: modelStateNow(namesOfSlice, "modelInsight"),
+    lastPage: modelStateNow(namesOfSlice, "lastPageOfModel"),
+    hasMore: modelStateNow(namesOfSlice, "hasMoreOfModel"),
+    isCumulative: modelStateNow(namesOfSlice, "isCumulativeOfModel"),
+    initAt: modelStateNow(namesOfSlice, "modelInitAt"),
+  };
+};
+
+/** What a page was rendered with. */
+export const windowOfInit = <RefName extends string, Light extends { id: string }>(
+  init: ServerInit<RefName, Light>,
+  pageKey: string | undefined,
+): KeptWindow => {
+  const { refName, sliceName } = init;
+  const { names } = sliceNamesOf(lowerlize(refName), sliceName);
+  const given = init as DynamicRecord;
+  const light = ConstantRegistry.getDatabase(refName).light;
+  const models = given[names.modelObjList] as Light[];
+  const insight = given[names.modelObjInsight] as BaseInsight | null;
+  const list = new DataList(withSharedInstances(() => models.map((model) => new light().set(model) as BaseObject)));
+  return {
+    list,
+    // `{ insight: false }` skips the aggregate query, so the rows in hand are the whole count there is to seed.
+    counted: countedAs(init, insight ?? { count: list.length }),
+    insight: insight !== null,
+    initAt: given[names.modelInitAt] as Date,
+    page: given[names.pageOfModel] as number,
+    lastPage: given[names.lastPageOfModel] as number,
+    limit: given[names.limitOfModel] as number,
+    hasMore: given[names.hasMoreOfModel] as boolean,
+    // The route rendered one window, so what the store accumulated under previous args is off screen.
+    isCumulative: false,
+    queryArgs: given[names.queryArgsOfModel] as object[],
+    sort: given[names.sortOfModel] as string,
+    asker: pageKey === undefined ? null : askerOfNow(),
+    mark: pageKey === undefined ? Number.POSITIVE_INFINITY : RowChanges.mark(),
+  };
+};
+
+export const storePatchOf = (names: ReturnType<typeof sliceNamesOf>["namesOfSlice"], window: SliceWindow) => ({
+  [names.modelList]: window.list,
+  [names.modelInitList]: window.list,
+  [names.modelInitAt]: window.initAt,
+  [names.modelListLoading]: false,
+  [names.modelInsight]: window.counted,
+  [names.hasInsightOfModel]: window.insight,
+  [names.pageOfModel]: window.page,
+  [names.lastPageOfModel]: window.lastPage,
+  [names.limitOfModel]: window.limit,
+  [names.hasMoreOfModel]: window.hasMore,
+  [names.isCumulativeOfModel]: window.isCumulative,
+  [names.queryArgsOfModel]: window.queryArgs,
+  [names.sortOfModel]: window.sort,
+});
+
+export const signatureOf = ({ queryArgs, page, limit, sort }: SliceView) =>
+  JSON.stringify([queryArgs, page, limit, sort]);
+
+const countedAs = (slice: Pick<SliceMeta, "refName" | "sliceName">, counted: object) =>
+  new (ConstantRegistry.getDatabase(slice.refName).insight)().set(counted) as unknown as BaseInsight;
+
+//? The same window drawn twice hands its rows the same list, or each draw would take them for new ones.
+const latest = new WeakMap<KeptWindow, KeptWindow>();
+const latestOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window: KeptWindow): KeptWindow => {
+  const held = latest.get(window) ?? window;
+  const list = RowChanges.patched(slice.refName, held.list, held.mark);
+  if (list === held.list) return held;
+  const count = held.counted.count - (held.list.length - list.length);
+  const counted = countedAs(slice, { ...held.counted, count });
+  const next = { ...held, list, counted, lastPage: lastPageOf(count, held.limit), mark: RowChanges.mark() };
+  latest.set(window, next);
+  return next;
+};
+
+const unread = new WeakSet<object>();
+const unreadLists = new WeakMap<object, DataList<BaseObject>>();
+/** An empty list in the place of rows somebody else may not see: nothing is known yet of what it holds. */
+const unreadListFor = (list: DataList<BaseObject>) => {
+  if (unread.has(list)) return list;
+  const empty = unreadLists.get(list) ?? new DataList<BaseObject>();
+  unread.add(empty);
+  unreadLists.set(list, empty);
+  return empty;
+};
+
+export const isUnread = (list: object) => unread.has(list);
+
+export const unreadOf = <Window extends SliceWindow>(
+  slice: Pick<SliceMeta, "refName" | "sliceName">,
+  window: Window,
+): Window => ({
+  ...window,
+  list: unreadListFor(window.list),
+  counted: countedAs(slice, { count: 0 }),
+  lastPage: 1,
+  hasMore: false,
+  isCumulative: false,
+  initAt: new Date(0),
+});
+
+export const isOfAnother = ({ asker }: { asker: string | null }) => asker !== null && asker !== askerOfNow();
+
+/** What a page draws of a window it kept. */
+export const drawnOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window: KeptWindow): KeptWindow =>
+  isOfAnother(window) ? unreadOf(slice, window) : latestOf(slice, window);

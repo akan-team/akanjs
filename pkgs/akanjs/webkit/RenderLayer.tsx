@@ -28,6 +28,7 @@ import {
 import { RedirectCircle } from "../client/redirectCircle";
 import { errorStackOf } from "../common/errorStackOf";
 import { isServerSwitched } from "../fetch/client/serverSwitched";
+import { askerOfNow } from "./askerOfNow";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
@@ -39,7 +40,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { RenderFailure } from "./RenderFailure";
 import { RouteRun } from "./RouteRun";
-import { askerOfNow, staysDrawn } from "./staysDrawn";
+import { staysDrawn } from "./staysDrawn";
 import { useFetch } from "./useFetch";
 import { usePageActivity } from "./usePageActivity";
 import { useShownFailure } from "./useShownFailure";

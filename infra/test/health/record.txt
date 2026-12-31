@@ -917,10 +917,11 @@ pkgs/akanjs/ui/Load/Pagination.tsx
 pkgs/akanjs/ui/Load/Units.tsx
 pkgs/akanjs/ui/Load/View.tsx
 pkgs/akanjs/ui/Load/sliceClaim.ts
-  casts 3 -- came with rc.13, held when the record came in
+pkgs/akanjs/ui/Load/sliceWindow.ts
+  casts 1
 pkgs/akanjs/ui/Load/useSlicePaging.ts
 pkgs/akanjs/ui/Load/useUnitsSlice.ts
-  casts 4
+  casts 2
 pkgs/akanjs/ui/Model/DraftBar.tsx
 pkgs/akanjs/ui/Model/EditModal.tsx
   casts 1

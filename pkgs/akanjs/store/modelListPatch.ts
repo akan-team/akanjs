@@ -4,6 +4,7 @@ import { type BaseObject, type ConstantModel, withSharedInstances } from "akanjs
 import type { LiveEventPayload, SerializedSlice } from "akanjs/signal";
 import { lastPageOf } from "./lastPageOf";
 import { modelStateAt } from "./modelState";
+import { isLater, RowChanges } from "./rowChanges";
 import type { sliceKeysOf } from "./sliceKeys";
 import type { SetGet } from "./types";
 
@@ -17,10 +18,6 @@ interface ListPatchSource {
   cnst: ConstantModel;
   slices: PatchedSlice[];
 }
-
-/** Whether the row held was written later; a copy that lost its dates, as a spread makes one, is taken as it is. */
-const isLater = ({ updatedAt: heldAt }: ModelRow, { updatedAt }: ModelRow) =>
-  Number(updatedAt) > 0 && Number(heldAt) > Number(updatedAt);
 
 export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
   const lightOf = (model: ModelRow) => new cnst.light().set(model) as unknown as ModelRow;
@@ -56,6 +53,7 @@ export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
     tellLive(this, target, { op: "enter", id: model.id, light: lightOf(model) });
   }
   const removedListPatchOf = (state: { [key: string]: unknown }, id: string) => {
+    RowChanges.removed(cnst.refName, id);
     const holding = slices.filter(
       ({ keys }) => !state[keys.state.modelListLoading] && (state[keys.state.modelList] as DataList<ModelRow>).has(id),
     );
@@ -74,6 +72,7 @@ export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
   }
   const listPatchOf = (state: { [key: string]: unknown }, updatedModels: ModelRow[], isAnswer: boolean) => {
     const lightModels = withSharedInstances(() => updatedModels.map(lightOf));
+    RowChanges.saved(cnst.refName, lightModels, isAnswer);
     const patch: { [key: string]: DataList<ModelRow> } = {};
     for (const { keys, slice } of slices) {
       const namesOfSlice = keys.state;

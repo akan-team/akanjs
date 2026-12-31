@@ -14,7 +14,7 @@ import { sliceNamesOf } from "../sliceNamesOf";
 import { UiError } from "../uiError";
 import { LoadingMark } from "./LoadingMark";
 import Stream from "./Stream";
-import type { StreamError } from "./StreamBoundary";
+import { noticeOf, type StreamError } from "./StreamBoundary";
 import type { useSlicePaging } from "./useSlicePaging";
 import { useUnitsSlice } from "./useUnitsSlice";
 
@@ -76,6 +76,7 @@ interface RenderProps<RefName extends string, Light extends { id: string }> {
 
 const useMoreProps = (
   { total, page, limit, hasMore }: ReturnType<typeof useSlicePaging>,
+  isElsewhere: boolean,
   loadMore: () => Promise<void>,
   setPage: (page: number) => Promise<void>,
   reverse: boolean | undefined,
@@ -87,9 +88,10 @@ const useMoreProps = (
       itemsPerPage: limit || total,
       hasMore,
       onLoadMore: async () => {
-        await loadMore();
+        if (!isElsewhere) await loadMore();
       },
       onPageSelect: (page: number, option?: { scrollToTop?: boolean }) => {
+        if (isElsewhere) return;
         void setPage(page);
         if (option?.scrollToTop !== false) {
           router.postPathChange({ page });
@@ -98,7 +100,7 @@ const useMoreProps = (
       },
       reverse,
     }),
-    [total, page, limit, hasMore, reverse, loadMore, setPage],
+    [total, page, limit, hasMore, isElsewhere, reverse, loadMore, setPage],
   );
 
 function Render<RefName extends string, Light extends { id: string }>({ init, props }: RenderProps<RefName, Light>) {
@@ -130,12 +132,13 @@ function Render<RefName extends string, Light extends { id: string }>({ init, pr
   const cnst = ConstantRegistry.getDatabase(refName);
   const { namesOfSlice } = sliceNamesOf(modelName, sliceName);
   const { loadMoreOfModel, setPageOfModel } = namesOfSlice;
-  const { paging, modelList, modelListLoading, isRefreshing, modelInitList } = useUnitsSlice(init, staleTime);
+  const { paging, shownList, isElsewhere, modelListLoading, isRefreshing, unread } = useUnitsSlice(init, staleTime);
   const { loaded, page, total } = paging;
 
-  const moreProps = useMoreProps(paging, namedStore.do[loadMoreOfModel], namedStore.do[setPageOfModel], reverse);
+  const { [loadMoreOfModel]: loadMore, [setPageOfModel]: setPage } = namedStore.do;
+  const moreProps = useMoreProps(paging, isElsewhere, loadMore, setPage, reverse);
   usePageTool({
-    name: pagination && paging.paged ? namesOfSlice.setPageOfModel : null,
+    name: pagination && !isElsewhere && paging.paged ? namesOfSlice.setPageOfModel : null,
     model: modelName,
     page,
     lastPage: paging.lastPage,
@@ -143,7 +146,6 @@ function Render<RefName extends string, Light extends { id: string }>({ init, pr
     onSelect: (page) => moreProps.onPageSelect(page, { scrollToTop: false }),
   });
 
-  const shownList = loaded ? modelList : modelInitList;
   const count = useRowsCount(shownList);
   const modelDataList = useMemo(() => shownList.filter(filter).sort(sort), [shownList, filter, sort]);
   const orderedList = useMemo(() => (reverse ? [...modelDataList].reverse() : modelDataList), [modelDataList, reverse]);
@@ -156,7 +158,10 @@ function Render<RefName extends string, Light extends { id: string }>({ init, pr
         return { id: item.id, ...(label ? { label } : {}) };
       }),
   });
-  const reloadMark = loaded && modelListLoading ? <LoadingMark>{isRefreshing ? null : loading}</LoadingMark> : null;
+  if (unread?.failure) return noticeOf(props.error, unread.failure, unread.retry);
+  if (unread) return isElsewhere ? loading : <LoadingMark>{loading}</LoadingMark>;
+  const reloadMark =
+    loaded && !isElsewhere && modelListLoading ? <LoadingMark>{isRefreshing ? null : loading}</LoadingMark> : null;
   if (renderList)
     return (
       <>
