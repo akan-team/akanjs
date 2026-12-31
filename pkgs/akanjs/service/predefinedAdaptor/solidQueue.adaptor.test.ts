@@ -122,8 +122,9 @@ describe("SolidQueue lanes", () => {
     const request = new AsyncLocalStorage<string>();
     const ran: unknown[] = [];
     queue.registerProcessWorker("mail", async ({ data }) => {
-      if (data[0] === "first") await queue.registerProcessQueue("mail", ["next"]);
-      ran.push([data[0], request.getStore()]);
+      const [name] = data as [string];
+      if (name === "first") await queue.registerProcessQueue("mail", ["next"]);
+      ran.push([name, request.getStore()]);
     });
     await Bun.sleep(20);
     await request.run("of a customer", async () => await queue.registerProcessQueue("mail", ["first"]));

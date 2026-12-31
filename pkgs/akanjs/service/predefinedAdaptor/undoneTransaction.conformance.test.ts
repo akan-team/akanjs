@@ -97,7 +97,7 @@ const describeDriver = (kind: SqlDriverKind) => {
     });
 
     test("the reporter of what failed in it stores its report", async () => {
-      ErrorReporting.use(async ({ message }) => await insert(`report of ${message}`));
+      ErrorReporting.use(async ({ message }) => void (await insert(`report of ${message}`)));
       stops.push(async () => ErrorReporting.use(null));
       const refused = new Error("the card was refused");
       let reported: Promise<void> = Promise.resolve();
@@ -113,7 +113,7 @@ const describeDriver = (kind: SqlDriverKind) => {
     });
 
     test("a turn of an agent that its caller left is billed once its provider has counted it", async () => {
-      AgentMeter.use({ usage: async ({ usage }) => await insert(`${usage.outputTokens} tokens`) });
+      AgentMeter.use({ usage: async ({ usage }) => void (await insert(`${usage.outputTokens} tokens`)) });
       stops.push(async () => AgentMeter.use({ usage: null }));
       const provider = Promise.withResolvers<{ usage: LlmUsage }>();
       const caller = new AbortController();

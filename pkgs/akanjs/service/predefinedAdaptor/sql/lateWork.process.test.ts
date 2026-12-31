@@ -5,7 +5,11 @@ const run = async (...args: string[]) => {
   const script = Bun.spawn([process.execPath, path.join(import.meta.dir, "lateWork.instance.ts"), ...args], {
     stdio: ["ignore", "pipe", "pipe"],
   });
-  const [out, err, code] = await Promise.all([script.stdout.text(), script.stderr.text(), script.exited]);
+  const [out, err, code] = await Promise.all([
+    new Response(script.stdout).text(),
+    new Response(script.stderr).text(),
+    script.exited,
+  ]);
   return { said: `${out}\n${err}`, code };
 };
 
