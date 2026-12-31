@@ -4,6 +4,7 @@ import { leftPageSource } from "./leftPage";
 const partNum = 24;
 const turnNum = 16;
 const told = process.argv.includes("told");
+const isLoading = process.argv.includes("loading");
 const tally = Promise.withResolvers<{ strangers: number; saved: number; errors: string[] }>();
 
 //* The page counts by itself: it reloads while its modules are still being read, and looks at what the reload holds.
@@ -54,9 +55,13 @@ const server = Bun.serve({
       tally.resolve(await request.json());
       return new Response(null, { status: 204 });
     }
+    if (pathname === "/late.png") {
+      await Bun.sleep(3_000);
+      return new Response(null, { status: 404 });
+    }
     if (pathname === "/")
       return new Response(
-        `<!doctype html><script>(function(){${told ? leftPageSource : ""}${counting}})();</script><body>page</body><script type="module" src="/0.js"></script>`,
+        `<!doctype html><script>(function(){${told ? leftPageSource : ""}${counting}})();</script><body>page${isLoading ? '<img src="/late.png">' : ""}</body><script type="module" src="/0.js"></script>`,
         { headers: { "content-type": "text/html" } },
       );
     const at = Number.parseInt(pathname.slice(1), 10);
