@@ -925,7 +925,7 @@ export default page()
   .head(
     <>
       <title>{story.headline}</title>
-      <script type="application/ld+json">{JSON.stringify(story).replaceAll("<", "\\u003c")}</script>
+      <script type="application/ld+json">{JSON.stringify(story).replaceAll("<", "\\\\u003c")}</script>
     </>,
   )
   .render(() => <h1>{story.headline}</h1>);`}
