@@ -552,6 +552,8 @@ const useDrawn = (run: RenderedRoute | null, isOfPage: ((run: RenderedRoute) => 
   const lastRef = useRef<RenderedRoute | null>(null);
   const settled = useFetch(run?.result ?? null, { keepPrevious: true });
   const fulfilled = settled.fulfilled || (!!run?.isHanded && run.isDrawn);
+  //? A settled run that still held the one before it would hold every earlier draw of its page through it.
+  if (fulfilled && run) run.shown = null;
   if (fulfilled) lastRef.current = run;
   else if (run?.isHanded && run.shown) lastRef.current = run.shown;
   else if (run) run.shown = lastRef.current;

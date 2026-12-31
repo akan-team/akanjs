@@ -606,15 +606,17 @@ export default page()
                   en: (
                     <>
                       <strong>Back reads the address again.</strong> The room being left stays on screen meanwhile, for
-                      two seconds at most, and the scroll goes back as the other one is drawn. With the server out of
-                      reach, Back shows a notice; without the option, the room comes back from memory.
+                      two seconds at most, and the scroll goes back as the other one is drawn. A page number or a filter
+                      chosen inside a room is not in its address, so Back loses it. With the server out of reach, Back
+                      shows a notice; without the option, the room comes back from memory.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>뒤로 가면 그 주소를 다시 읽습니다.</strong> 그동안 떠나는 방이 최대 2초까지 화면에 남고,
-                      돌아간 방이 그려질 때 스크롤도 제자리로 돌아갑니다. 서버에 닿지 않으면 뒤로 갔을 때 안내 화면이
-                      나옵니다. 이 옵션이 없으면 방이 메모리에서 그대로 돌아옵니다.
+                      돌아간 방이 그려질 때 스크롤도 제자리로 돌아갑니다. 방 안에서 고른 쪽 번호나 필터는 주소에
+                      없으므로 뒤로 가면 풀립니다. 서버에 닿지 않으면 뒤로 갔을 때 안내 화면이 나옵니다. 이 옵션이
+                      없으면 방이 메모리에서 그대로 돌아옵니다.
                     </>
                   ),
                 })}
@@ -624,15 +626,17 @@ export default page()
                   en: (
                     <>
                       <strong>It counts where the page turns in place.</strong> A room that slides in, or is opened from
-                      another page, is mounted on its own. On the web a page stays mounted anyway, but for one with a{" "}
-                      <code>.loading()</code>, which this keeps as well.
+                      another page, is mounted on its own, and in an app <code>cache: true</code> overrides the option.
+                      On the web a page stays mounted anyway, but for one with a <code>.loading()</code>, which this
+                      keeps as well.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>제자리에서 바뀌는 페이지에만 적용됩니다.</strong> 밀려 들어오거나 다른 페이지에서 연 방은
-                      따로 마운트됩니다. 웹에서는 페이지가 원래 마운트된 채로 남고, <code>.loading()</code>이 있어 새로
-                      마운트되던 페이지도 이 옵션을 주면 남습니다.
+                      따로 마운트되고, 앱에서 <code>cache: true</code>를 함께 주면 이 옵션은 쓰이지 않습니다. 웹에서는
+                      페이지가 원래 마운트된 채로 남고, <code>.loading()</code>이 있어 새로 마운트되던 페이지도 이
+                      옵션을 주면 남습니다.
                     </>
                   ),
                 })}
