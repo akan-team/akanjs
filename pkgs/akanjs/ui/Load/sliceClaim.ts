@@ -61,6 +61,7 @@ interface PutBack {
   /** Whether its live room is to open once it is read; the room of the same arguments stays open. */
   awaitsRoom: boolean;
   isAsking: boolean;
+  asks: number;
   failure: unknown;
   /** How long a refusal waits to be told: a page is mostly on its way out as its person signs out. */
   quietMs: number;
@@ -321,7 +322,7 @@ export class SliceClaim {
 
   #putBack(window: KeptWindow, view: SliceView, wasLeft = true, quietMs = 0) {
     const awaitsRoom = !isQueryEqual(viewOfStore(this.slice).queryArgs, window.queryArgs);
-    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, failure: null, quietMs };
+    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, asks: 0, failure: null, quietMs };
     putBacks.set(window.list, putBack);
     this.#ask(isUnread(window.list) ? undefined : window.asker);
     //? The answer to a read of the other page is dropped where the arguments are another array.
@@ -346,7 +347,7 @@ export class SliceClaim {
     const form = { invalidate: true, untilAnswered: true, queryArgs, page, limit, sort, insight };
     const read = async () => {
       holder.restoring = target;
-      if (putBack) Object.assign(putBack, { isAsking: true, failure: null });
+      if (putBack) Object.assign(putBack, { isAsking: true, asks: putBack.asks + 1, failure: null });
       const asker = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined;
       try {
         await namedStore.do[this.names.refreshModel](form);
@@ -374,15 +375,15 @@ export class SliceClaim {
   }
 
   #answered(putBack: PutBack) {
-    const { failure, quietMs } = putBack;
+    const { asks, quietMs } = putBack;
     const tell = () => {
       //? It may be asked once more meanwhile, as the line returns.
-      if (putBack.failure !== failure) return;
+      if (putBack.asks !== asks) return;
       Object.assign(putBack, { isAsking: false, awaitsRoom: false });
       SliceClaim.#redraw(this.sliceName);
     };
     putBack.quietMs = 0;
-    if (failure && quietMs) setTimeout(tell, quietMs);
+    if (quietMs && putBackOf(this.#listNow) === putBack) setTimeout(tell, quietMs);
     else tell();
   }
 
