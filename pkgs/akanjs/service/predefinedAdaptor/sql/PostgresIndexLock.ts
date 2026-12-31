@@ -124,7 +124,7 @@ export class PostgresIndexLock {
   //? them. If it is busy for long, the lock stays there until a server that wants it finds it unused.
   async #giveBackBeside(pool: PostgresPool, locks: string[], holder: number) {
     const from = performance.now();
-    for (let atOnce = 2, given = false; !given; atOnce *= 2) {
+    for (let atOnce = 2; ; atOnce *= 2) {
       if (atOnce > 16) {
         if (performance.now() - from > PostgresIndexLock.times.givingBack) return;
         //? Each round keeps every connection of the pooler for a moment, which others wait for.
@@ -132,17 +132,17 @@ export class PostgresIndexLock {
         atOnce = 8;
       }
       const pools = Array.from({ length: atOnce }, () => pool.lone());
-      const giving = pools.map(
-        async (one) =>
-          await PostgresTransaction.onOne(one, async (send) => await PostgresWaits.giveBack(send, locks, holder)).catch(
-            () => false,
-          ),
-      );
-      given = await Promise.race([
-        Promise.all(giving).then((all) => all.includes(true)),
-        Bun.sleep(1_000).then(() => false),
-      ]);
+      const round = { isLast: false };
+      const giving = pools.map(async (one) => {
+        const given = PostgresTransaction.onOne(one, async (send) => await PostgresWaits.giveBack(send, locks, holder));
+        //? A pooler that is gone took its connections to Postgres with it.
+        if (await given.catch((error: { cause?: unknown }) => PostgresFailure.isAway(error.cause))) round.isLast = true;
+      });
+      await Promise.race([Promise.all(giving), Bun.sleep(1_000)]);
+      //? One is enough, whatever the others wait for: asked again, that connection may have the lock of another server.
+      const { isLast } = round;
       await Promise.all(pools.map(async (one) => await one.end({ atOnce: true })));
+      if (isLast) return;
     }
   }
 

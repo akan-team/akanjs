@@ -3,6 +3,7 @@ import postgres, { type Sql } from "postgres";
 import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
 import type { PostgresDatabase } from "../database.adaptor";
 import { PostgresIndexLock } from "./PostgresIndexLock";
+import type { PostgresSend } from "./PostgresTransaction";
 import { PostgresWaits } from "./PostgresWaits";
 
 const usualTimes = { ...PostgresIndexLock.times };
@@ -499,6 +500,69 @@ for (const way of ["postgres", "pooler"] as const)
           expect(await locksLeft(name)).toBe(0);
           expect(await Promise.all(busy)).toContain(true);
           await others.end();
+        }, 30_000);
+
+        /** Runs `work` on the pooler's connection to process `pid`: one of its three, all taken for that moment. */
+        const onProcess = async (pid: number, work: (send: PostgresSend) => Promise<unknown>) => {
+          const others = postgres(through, { max: 3, prepare: false });
+          const { promise: allBegan, resolve: haveBegun } = Promise.withResolvers<void>();
+          let begun = 0;
+          await Promise.all(
+            [0, 1, 2].map(
+              async () =>
+                await others.begin(async (session) => {
+                  const [row] = await session.unsafe("SELECT pg_backend_pid() AS pid");
+                  if (++begun === 3) haveBegun();
+                  await allBegan;
+                  if (Number(row?.pid) === pid) await work(async (statement) => [...(await session.unsafe(statement))]);
+                }),
+            ),
+          );
+          await others.end();
+        };
+
+        test("does not look for its lock any longer once the connection that had it is gone", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_step`).build(database));
+          const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+          let goneAt = 0;
+          const giving = spyOn(PostgresWaits, "giveBack").mockImplementation(async (send, keys, pid) => {
+            if (!goneAt) await outside.unsafe(`SELECT pg_terminate_backend(${pid})`);
+            goneAt ||= performance.now();
+            return await giveBack(send, keys, pid);
+          });
+          await building(`${table}_gone`)
+            .build(database)
+            .finally(() => giving.mockRestore());
+          expect(performance.now() - goneAt).toBeLessThan(5_000);
+        }, 30_000);
+
+        test("leaves another server the lock it takes on that connection after this one gave it back", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_step`).build(database));
+          const name = `${table}_theirs`;
+          const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+          let asked = 0;
+          let holder = 0;
+          const giving = spyOn(PostgresWaits, "giveBack").mockImplementation(async (send, keys, pid) => {
+            const nth = ++asked;
+            if (nth === 1) return false;
+            if (nth === 2) {
+              await onProcess(pid, async (over) => await giveBack(over, keys, pid));
+              await onProcess(pid, async (over) => (holder = (await PostgresWaits.takeForSession(over, keys)) ?? 0));
+              return true;
+            }
+            //? The other of the first round, which waits in the pooler past the end of that round.
+            if (nth === 3) await Bun.sleep(1_500);
+            return await giveBack(send, keys, pid);
+          });
+          await building(name)
+            .build(database)
+            .finally(() => giving.mockRestore());
+          expect(holder).toBeGreaterThan(0);
+          expect(await locksLeft(name)).toBe(1);
+          await onProcess(holder, async (over) => await giveBack(over, [lockOf(name)], holder));
+          expect(await locksLeft(name)).toBe(0);
         }, 30_000);
 
         test("does not give way to what somebody else does over the connection that has its lock", async () => {
