@@ -25,7 +25,7 @@ const startEnvOption = {
 type NativeBuilderContext = CommandBuilderContext<[typeof NativeScript]>;
 
 const nativeBuildTargets = ({ public: target }: NativeBuilderContext) => ({
-  buildIos: target({ short: true, desc: "Build the iOS app on the native runtime" })
+  buildIos: target({ needsInstall: true, short: true, desc: "Build the iOS app on the native runtime" })
     .with(App)
     .option("target", String, nativeTargetOption)
     .option("env", String, buildEnvOption)
@@ -41,7 +41,7 @@ const nativeBuildTargets = ({ public: target }: NativeBuilderContext) => ({
         ...(publicEnv ? { publicEnv } : {}),
       });
     }),
-  buildAndroid: target({ short: true, desc: "Build the Android app (apk) on the native runtime" })
+  buildAndroid: target({ needsInstall: true, short: true, desc: "Build the Android app (apk) on the native runtime" })
     .with(App)
     .option("target", String, nativeTargetOption)
     .option("env", String, buildEnvOption)
@@ -57,7 +57,11 @@ const nativeBuildTargets = ({ public: target }: NativeBuilderContext) => ({
         ...(publicEnv ? { publicEnv } : {}),
       });
     }),
-  buildDesktop: target({ short: true, desc: "Build the desktop app for this computer (macOS, Windows or Linux)" })
+  buildDesktop: target({
+    needsInstall: true,
+    short: true,
+    desc: "Build the desktop app for this computer (macOS, Windows or Linux)",
+  })
     .with(App)
     .option("target", String, nativeTargetOption)
     .option("env", String, buildEnvOption)
@@ -97,7 +101,11 @@ const nativeBuildTargets = ({ public: target }: NativeBuilderContext) => ({
 });
 
 const startTargets = ({ public: target }: NativeBuilderContext) => ({
-  startIos: target({ short: true, desc: "Run the iOS app in a simulator or on an iPhone, following `akan start`" })
+  startIos: target({
+    needsInstall: true,
+    short: true,
+    desc: "Run the iOS app in a simulator or on an iPhone, following `akan start`",
+  })
     .with(App)
     .option("target", String, nativeTargetOption)
     .option("env", String, startEnvOption)
@@ -116,6 +124,7 @@ const startTargets = ({ public: target }: NativeBuilderContext) => ({
       });
     }),
   startAndroid: target({
+    needsInstall: true,
     short: true,
     desc: "Run the Android app in an emulator or on a device, following `akan start`",
   })
@@ -135,6 +144,7 @@ const startTargets = ({ public: target }: NativeBuilderContext) => ({
       });
     }),
   startDesktop: target({
+    needsInstall: true,
     short: true,
     desc: "Run the desktop app on this computer (macOS, Windows or Linux), following `akan start`",
   })
@@ -154,7 +164,7 @@ const startTargets = ({ public: target }: NativeBuilderContext) => ({
 });
 
 const releaseTargets = ({ public: target }: NativeBuilderContext) => ({
-  releaseIos: target({ desc: "Build and sign the iOS app for the App Store (.ipa)" })
+  releaseIos: target({ needsInstall: true, desc: "Build and sign the iOS app for the App Store (.ipa)" })
     .with(App)
     .option("target", String, nativeTargetOption)
     .option("env", String, releaseEnvOption)
@@ -174,7 +184,10 @@ const releaseTargets = ({ public: target }: NativeBuilderContext) => ({
         publicEnv: publicEnv ?? undefined,
       });
     }),
-  releaseAndroid: target({ desc: "Build and sign the Android app for the Play Store (aab, or apk)" })
+  releaseAndroid: target({
+    needsInstall: true,
+    desc: "Build and sign the Android app for the Play Store (aab, or apk)",
+  })
     .with(App)
     .option("assembleType", String, { enum: ["aab", "apk"], default: "aab" })
     .option("target", String, nativeTargetOption)

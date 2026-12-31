@@ -33,6 +33,7 @@ import {
   type TargetOption,
 } from "./targetMeta";
 import { WorkspaceVersionCheck } from "./workspaceVersionCheck";
+import { WorkspaceVersions } from "./workspaceVersions";
 
 const loggedCliErrorObjects = new WeakSet<object>();
 const answeredCliErrors = new WeakSet<object>();
@@ -433,6 +434,11 @@ export const runCommands = async (...commands: CommandCls[]) => {
           checkVersion(targetMeta.targetOption, argValuesOf(allArgMetas, cmdArgs, opt));
           const commandArgs = [] as unknown[];
           if (targetMeta.targetOption.runsOnWorkspaceRoot) await enterWorkspaceRoot();
+          if (targetMeta.targetOption.needsInstall && WorkspaceVersions.lacks(process.cwd(), "akanjs"))
+            throw new CliError(
+              "refused",
+              `akanjs is not installed in this workspace, and \`akan ${commandName}\` needs it: run \`bun install\`, then the same command again.`,
+            );
           const workspace = WorkspaceExecutor.fromRoot();
           const commandContext: CommandContext = { values: {} };
           for (const argMeta of allArgMetas) {

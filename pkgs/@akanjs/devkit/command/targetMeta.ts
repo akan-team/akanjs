@@ -51,6 +51,8 @@ export interface TargetOption {
   destructive?: boolean;
   /** Writes nothing akanjs's version shapes, so another major.minor CLI only warns; left out, it is refused. */
   readOnly?: boolean | ((values: { [name: string]: unknown }) => boolean);
+  /** Runs the workspace's code or reads it as the framework does, so it is refused where akanjs is not installed. */
+  needsInstall?: boolean;
   /** Runs after the CLI printed a failure and before it exits, so what it writes ends the output. */
   onFailure?: (error: unknown, failure: TargetFailure) => void | Promise<void>;
 }
