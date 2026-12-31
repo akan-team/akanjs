@@ -523,7 +523,8 @@ describe("AkanAppHost relays the builder to the backend", () => {
 
   test("keeps the failure of a batch replica that gave up while the replicas beside it get ready", async () => {
     const dev = await startedHost();
-    const gaveUp = { generation: -1, phase: "backend" as const, ok: false, files: [], message: "batch gave up" };
+    const failure = { generation: -1, phase: "backend" as const, ok: false, files: [], message: "batch gave up" };
+    const gaveUp = { ...failure, scope: "batch" };
     dev.backend().say({ type: "build-status", data: gaveUp });
     readyBackend(dev);
     expect(backendStatusesOf(dev).at(-1)).toEqual({ ok: false, generation: 1 });

@@ -50,7 +50,9 @@ export const hasBuildFailureForGeneration = (
   if (typeof generation !== "number") return false;
   for (const status of statusByPhase.values()) {
     //? Not a route's: a replacement builder or a restarted dev host boots without building one, so it cannot hit it.
-    if (!status.ok && status.phase !== "route" && status.generation === generation) return true;
+    //? Nor a backend's, whose failures the host numbers itself: the same number is no sign of the same save.
+    if (status.phase === "route" || status.phase === "backend") continue;
+    if (!status.ok && status.generation === generation) return true;
   }
   return false;
 };

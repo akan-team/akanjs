@@ -58,7 +58,7 @@ export interface DevBuildStatus {
   ok: boolean;
   files: string[];
   message?: string;
-  /** The route a route build's status speaks for. */
+  /** The route a route build's status speaks for, or the role of the replica a gateway gave up on. */
   scope?: string;
 }
 

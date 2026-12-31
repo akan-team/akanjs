@@ -481,6 +481,11 @@ describe("hasBuildFailureForGeneration", () => {
     expect(hasBuildFailureForGeneration(statusByPhase, 42)).toBe(false);
   });
 
+  test("leaves a backend's failure out: its number is the host's own count, and no save's", () => {
+    const statusByPhase = new Map<DevBuildStatus["phase"], DevBuildStatus>([["backend", status("backend", 2, false)]]);
+    expect(hasBuildFailureForGeneration(statusByPhase, 2)).toBe(false);
+  });
+
   test("treats unknown generations and green boards as healthy", () => {
     const statusByPhase = new Map<DevBuildStatus["phase"], DevBuildStatus>([["csr", status("csr", 3, false)]]);
     expect(hasBuildFailureForGeneration(statusByPhase, undefined)).toBe(false);
