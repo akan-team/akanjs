@@ -1,6 +1,6 @@
 "use client";
 import { DataList } from "akanjs/base";
-import type { PageActivity } from "akanjs/client";
+import { type PageActivity, router } from "akanjs/client";
 import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
@@ -69,8 +69,14 @@ interface PutBack {
   /** Whether its live room is to open once it is read; the room of the same arguments stays open. */
   awaitsRoom: boolean;
   isAsking: boolean;
+  asks: number;
   failure: unknown;
 }
+
+/** How long nothing is said of a list that stays unread, from another account on: its page is mostly on its way out. */
+const quietMs = 1_000;
+/** How much longer it waits for a move that has begun: one may be held by a guard that asks a person. */
+const movingMs = 4_000;
 
 declare global {
   var __AKAN_SLICE_CLAIMS__: ClaimRegistry | undefined;
@@ -112,6 +118,11 @@ const followAccount = (onChange: () => void) => {
 //* the slice.
 export class SliceClaim {
   static readonly #registry = SliceClaim.#internRegistry();
+  static #accountMovedAt = Number.NEGATIVE_INFINITY;
+  //? A token refreshed is told of in the same way, and costs no more than a refusal told a second late.
+  static readonly #noteAccountMove = () => {
+    SliceClaim.#accountMovedAt = performance.now();
+  };
 
   //? On globalThis: two client bundles can each carry their own copy of this module.
   static #internRegistry() {
@@ -140,6 +151,8 @@ export class SliceClaim {
     this.slice = init;
     this.sliceName = init.sliceName;
     this.names = sliceNamesOf(lowerlize(init.refName), init.sliceName).namesOfSlice;
+    //? Heard for as long as the app runs, once however many lists there are: one on its way in would miss it.
+    if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr") window.addEventListener("akan:auth", SliceClaim.#noteAccountMove);
   }
 
   follow(routed: unknown[]) {
@@ -365,7 +378,7 @@ export class SliceClaim {
 
   #putBack(window: KeptWindow, view: SliceView, wasLeft = true) {
     const awaitsRoom = !isQueryEqual(viewOfStore(this.slice).queryArgs, window.queryArgs);
-    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, failure: null };
+    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, asks: 0, failure: null };
     putBacks.set(window.list, putBack);
     this.#ask(isUnread(window.list) ? undefined : window.asker);
     st.set(storePatchOf(this.slice, window));
@@ -399,7 +412,7 @@ export class SliceClaim {
     const form = { invalidate: true, untilAnswered: true, queryArgs, page, limit, sort, insight };
     const read = async () => {
       holder.restoring = target;
-      if (putBack) Object.assign(putBack, { isAsking: true, failure: null });
+      if (putBack) Object.assign(putBack, { isAsking: true, asks: putBack.asks + 1, failure: null });
       const asker = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined;
       try {
         await namedStore.do[this.names.refreshModel](form);
@@ -413,10 +426,7 @@ export class SliceClaim {
         throw error;
       } finally {
         if (holder.restoring === target) holder.restoring = null;
-        if (putBack) {
-          Object.assign(putBack, { isAsking: false, awaitsRoom: false });
-          SliceClaim.#redraw(this.sliceName);
-        }
+        if (putBack) this.#answered(putBack);
       }
     };
     const isOwed = () =>
@@ -428,6 +438,22 @@ export class SliceClaim {
     this.#owed?.stop();
     this.#owed = owedRead(this.names.modelList, read, isOwed);
     void this.#owed.run();
+  }
+
+  #answered(putBack: PutBack) {
+    const { asks } = putBack;
+    const tell = () => {
+      //? It may be asked once more meanwhile, as the line returns.
+      if (putBack.asks !== asks) return;
+      Object.assign(putBack, { isAsking: false, awaitsRoom: false });
+      SliceClaim.#redraw(this.sliceName);
+    };
+    const leftMs = SliceClaim.#accountMovedAt + quietMs - performance.now();
+    if (leftMs <= 0) return tell();
+    setTimeout(() => {
+      const held = new Promise((resolve) => setTimeout(resolve, movingMs));
+      void Promise.race([router.navigation(), held]).then(tell, tell);
+    }, leftMs);
   }
 
   /**
