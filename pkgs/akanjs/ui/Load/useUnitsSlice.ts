@@ -33,12 +33,11 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const isRefreshing = storeUse[namesOfSlice.isRefreshingOfModel]({ agent: false }) as boolean;
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const paging = useSlicePaging(init);
-  const { loaded } = paging;
+  const { loaded, viewSignature } = paging;
   const initQueryArgs = (init as DynamicRecord)[names.queryArgsOfModel] as object[];
-  const initSignature = JSON.stringify(initQueryArgs);
   const initWindow = useMemo(
     () => (loaded ? null : windowOfInit(init, pageKey === undefined ? undefined : asker)),
-    [initSignature],
+    [viewSignature],
   );
 
   useEffect(() => {
@@ -52,8 +51,8 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
     }
     //? A replayed payload is read again below in any case, and asking about its rows as well could cost a third read.
     if (!isRscNavigationFromCache()) LiveReads.seed(init, initWindow.list);
-    st.set(storePatchOf(namesOfSlice, initWindow));
-  }, [initSignature]);
+    st.set(storePatchOf(init, initWindow));
+  }, [viewSignature]);
 
   // A no-op without `.live()`. Follows the store's args, not `init` (a browser filter changes only the store), read
   // inside the effect because the hydration effect above runs first in the same commit.
@@ -66,7 +65,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
     return () => {
       void storeDo[namesOfSlice.watchLiveModel](null);
     };
-  }, [initSignature, queryArgsSignature, awaitsRoom]);
+  }, [viewSignature, queryArgsSignature, awaitsRoom]);
 
   const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
   const pageOfModel = storeUse[namesOfSlice.pageOfModel]() as number;
@@ -93,7 +92,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
     const stale = owedRead(namesOfSlice.modelList, refresh, isOwed);
     void stale.run();
     return stale.stop;
-  }, [initSignature]);
+  }, [viewSignature]);
 
   const kept = loaded ? claim.keptAt(activity, isLeaving) : initWindow && drawnOf(init, initWindow);
   const shownList = (kept?.list ?? modelList) as DataList<Light>;

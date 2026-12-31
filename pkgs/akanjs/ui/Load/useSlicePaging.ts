@@ -24,24 +24,36 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">)
   const model = lowerlize(source.refName);
   const { names, namesOfSlice } = sliceNamesOf(model, source.sliceName);
   const init = names.modelInitAt in source ? (source as DynamicRecord) : null;
-  const loadedQueryArgs = useRef<object[] | null>(null);
+  const loadedView = useRef<unknown[]>([]);
   const modelListLoading = useModelState(namesOfSlice, "modelListLoading");
   const modelInsight = useModelState(namesOfSlice, "modelInsight");
   const limitOfModel = useModelState(namesOfSlice, "limitOfModel");
   const pageOfModel = useModelState(namesOfSlice, "pageOfModel");
   const hasMoreOfModel = useModelState(namesOfSlice, "hasMoreOfModel");
 
-  const initQueryArgs = init ? (init[names.queryArgsOfModel] as object[]) : null;
-  if (init && initQueryArgs) {
+  const initView = init && [
+    init[names.queryArgsOfModel],
+    init[names.pageOfModel],
+    init[names.limitOfModel],
+    init[names.sortOfModel],
+  ];
+  if (init && initView) {
+    const storeView = [
+      modelStateNow(namesOfSlice, "queryArgsOfModel"),
+      modelStateNow(namesOfSlice, "pageOfModel"),
+      modelStateNow(namesOfSlice, "limitOfModel"),
+      modelStateNow(namesOfSlice, "sortOfModel"),
+    ];
+    // A first `init` takes the page the reader went to; one that moves on within its query has rows of its own to seed.
+    const isMoved = isQueryEqual(loadedView.current[0], initView[0]);
     const inStore =
       !modelListLoading &&
-      isQueryEqual(modelStateNow(namesOfSlice, "queryArgsOfModel"), initQueryArgs) &&
+      (isMoved ? isQueryEqual(storeView, initView) : isQueryEqual(storeView[0], initView[0])) &&
       modelStateNow(namesOfSlice, "modelInitAt").getTime() >= (init[names.modelInitAt] as Date).getTime();
-    if (inStore) loadedQueryArgs.current = initQueryArgs;
+    if (inStore) loadedView.current = initView;
   }
-  // Keyed on the args, not the mount: one slice store serves every route, and a route change swaps `init` in place.
-  const loaded =
-    !init || (!!loadedQueryArgs.current && !!initQueryArgs && isQueryEqual(loadedQueryArgs.current, initQueryArgs));
+  // Keyed on the view, not the mount: one slice store serves every route, and a route change swaps `init` in place.
+  const loaded = !initView || isQueryEqual(loadedView.current, initView);
 
   const from = loaded || !init ? null : init;
   // `{ insight: false }` skips the aggregate query, so the rows in hand are the whole count there is.
@@ -53,8 +65,9 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">)
   return {
     model,
     loaded,
+    viewSignature: JSON.stringify(initView),
     markLoaded: () => {
-      loadedQueryArgs.current = initQueryArgs;
+      if (initView) loadedView.current = initView;
     },
     page: from ? (from[names.pageOfModel] as number) : pageOfModel,
     limit,

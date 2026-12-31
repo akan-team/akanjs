@@ -318,7 +318,7 @@ export class SliceClaim {
     putBacks.set(window.list, putBack);
     this.#ask(isUnread(window.list) ? undefined : window.asker);
     //? The answer to a read of the other page is dropped where the arguments are another array.
-    st.set(storePatchOf(this.names, { ...window, queryArgs: [...window.queryArgs] }));
+    st.set(storePatchOf(this.slice, { ...window, queryArgs: [...window.queryArgs] }));
     this.#read(view, putBack);
   }
 

@@ -8,6 +8,7 @@ import {
   forgetCalls,
   holdRead,
   idOf,
+  jwtOf,
   lab,
   listOf,
   open,
@@ -466,6 +467,61 @@ describe("the way back to a page that was kept", () => {
     expect([on("side"), on("a")]).toEqual([["Shared"], ["Shared"]]);
     await act(async () => await lab.slice.do.setQueryArgsOfKeptItem("p3"));
     expect([on("side"), on("a")]).toEqual([["Three"], ["Three"]]);
+  });
+});
+
+describe("the rows ticked on a page that is left", () => {
+  const ticked = () => [...(lab.slice.get().keptItemSelection as { title: string }[])].map(({ title }) => title);
+  const tick = (titles: string[]) =>
+    act(async () => {
+      const rows = [...(lab.slice.get().keptItemList as { title: string }[])];
+      await lab.slice.do.selectKeptItem(rows.filter(({ title }) => titles.includes(title)));
+    });
+
+  test("are none of the page in front, and are ticked again on the way back, but for one removed there", async () => {
+    const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
+    const { show } = await open([["a", "current", a]]);
+    await tick(["One", "Shared"]);
+    await show([
+      ["a", "prev", a],
+      ["b", "current", b],
+    ]);
+    expect(ticked()).toEqual([]);
+    await tick(["Two"]);
+    await act(async () => await lab.slice.do.removeKeptItem(idOf("Shared")));
+    const land = holdRead();
+    await show([["a", "current", a]]);
+    expect(ticked()).toEqual(["One"]);
+    await land();
+    expect(ticked()).toEqual(["One"]);
+  });
+
+  test("stay as they are where the page in front shows the same list", async () => {
+    const [a, b] = [listOf("a", "p1"), listOf("b", "p1")];
+    const { show } = await open([["a", "current", a]]);
+    await tick(["One", "Shared"]);
+    await show([
+      ["a", "prev", a],
+      ["b", "current", b],
+    ]);
+    expect(ticked()).toEqual(["One", "Shared"]);
+    await tick(["One"]);
+    const chosen = ticked();
+    await show([["a", "current", a]]);
+    expect(ticked()).toEqual(chosen);
+  });
+
+  test("are gone on the way back once somebody else is signed in", async () => {
+    const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
+    const { show } = await open([["a", "current", a]]);
+    await tick(["One"]);
+    await show([
+      ["a", "prev", a],
+      ["b", "current", b],
+    ]);
+    await act(async () => lab.client.setAuth({ jwt: jwtOf("joon") }));
+    await show([["a", "current", a]]);
+    expect(ticked()).toEqual([]);
   });
 });
 

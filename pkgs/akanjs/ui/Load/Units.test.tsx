@@ -77,6 +77,9 @@ interface InitOptions {
   id?: string;
   title?: string;
   initAt?: Date;
+  page?: number;
+  limit?: number;
+  sort?: string;
 }
 
 const serverInit = ({
@@ -85,18 +88,21 @@ const serverInit = ({
   id = "aaaaaaaaaaaaaaaaaaaaaaaa",
   title = "Ada",
   initAt = new Date(),
+  page = 1,
+  limit = 0,
+  sort = "latest",
 }: InitOptions = {}): ServerInit<"loadTestItem", Item> => ({
   refName: "loadTestItem",
   sliceName: "loadTestItem",
   argLength: args.length,
   loadTestItemObjList: [{ id, title }],
   loadTestItemObjInsight: insight ? { count: 1 } : null,
-  pageOfLoadTestItem: 1,
-  lastPageOfLoadTestItem: 1,
-  limitOfLoadTestItem: 0,
+  pageOfLoadTestItem: page,
+  lastPageOfLoadTestItem: page,
+  limitOfLoadTestItem: limit,
   hasMoreOfLoadTestItem: false,
   queryArgsOfLoadTestItem: args,
-  sortOfLoadTestItem: "latest",
+  sortOfLoadTestItem: sort,
   loadTestItemInitAt: initAt,
 });
 
@@ -275,6 +281,49 @@ describe("Load.Units", () => {
     await rerender(<Units<"loadTestItem", Item> init={serverInit({ args: ["a"] })} renderItem={renderItem} />);
     expect(sliceState.get().pageOfLoadTestItem).toBe(3);
     expect(container.textContent).toContain("Ada");
+    await unmount();
+  });
+
+  test.each([
+    ["page", { page: 2 }, "pageOfLoadTestItem", 1, 2],
+    ["limit", { limit: 50 }, "limitOfLoadTestItem", 0, 50],
+    ["sort", { sort: "oldest" }, "sortOfLoadTestItem", "latest", "oldest"],
+  ])(
+    "follows a route that hands another %s of the same query, there and back",
+    async (_, view, name, before, after) => {
+      makeStore();
+      const renderItem = (item: Item) => <span>{item.title}</span>;
+      const first = serverInit({ args: ["a"], initAt: new Date(Date.now() - 1000) });
+      const { container, rerender, unmount } = mount(
+        <Units<"loadTestItem", Item> init={first} renderItem={renderItem} />,
+      );
+      const other = serverInit({ args: ["a"], id: "bbbbbbbbbbbbbbbbbbbbbbbb", title: "Grace", ...view });
+      await rerender(<Units<"loadTestItem", Item> init={other} renderItem={renderItem} />);
+      expect(container.textContent).toBe("Grace");
+      expect(sliceState.get()[name]).toBe(after);
+
+      await rerender(<Units<"loadTestItem", Item> init={first} renderItem={renderItem} />);
+      expect(container.textContent).toBe("Ada");
+      expect(sliceState.get()[name]).toBe(before);
+      await unmount();
+    },
+  );
+
+  test("lets the chosen rows go with their query when a route hands another, and keeps them over another page", async () => {
+    makeStore();
+    const renderItem = (item: Item) => <span>{item.title}</span>;
+    const chosen = () => [...(sliceState.get().loadTestItemSelection as DataList<Item>)].map(({ title }) => title);
+    const { rerender, unmount } = mount(
+      <Units<"loadTestItem", Item> init={serverInit({ args: ["a"] })} renderItem={renderItem} />,
+    );
+    await act(async () => {
+      await sliceState.do.selectLoadTestItem([...(sliceState.get().loadTestItemList as DataList<Item>)]);
+    });
+    await rerender(<Units<"loadTestItem", Item> init={serverInit({ args: ["a"], page: 2 })} renderItem={renderItem} />);
+    expect(chosen()).toEqual(["Ada"]);
+
+    await rerender(<Units<"loadTestItem", Item> init={serverInit({ args: ["b"] })} renderItem={renderItem} />);
+    expect(chosen()).toEqual([]);
     await unmount();
   });
 
