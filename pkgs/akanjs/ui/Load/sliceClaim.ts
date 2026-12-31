@@ -62,7 +62,11 @@ interface PutBack {
   awaitsRoom: boolean;
   isAsking: boolean;
   failure: unknown;
+  /** How long a refusal waits to be told: a page is mostly on its way out as its person signs out. */
+  quietMs: number;
 }
+
+const signOutQuietMs = 1_000;
 
 declare global {
   var __AKAN_SLICE_CLAIMS__: ClaimRegistry | undefined;
@@ -277,7 +281,8 @@ export class SliceClaim {
     if (!this.holds || !this.#shown || !this.#own || !isOfAnother(this.#own)) return;
     const window: KeptWindow = { ...windowOfStore(this.slice), asker: this.#own.asker };
     const { wasLeft } = putBacks.get(window.list) ?? {};
-    if (wasLeft !== undefined) this.#putBack(wasLeft ? unreadOf(this.slice, window) : window, this.#shown, wasLeft);
+    if (wasLeft === undefined) return;
+    this.#putBack(wasLeft ? unreadOf(this.slice, window) : window, this.#shown, wasLeft, signOutQuietMs);
   }
 
   #takeBack(orphaned: boolean) {
@@ -314,9 +319,9 @@ export class SliceClaim {
     return isOfAnother(own);
   }
 
-  #putBack(window: KeptWindow, view: SliceView, wasLeft = true) {
+  #putBack(window: KeptWindow, view: SliceView, wasLeft = true, quietMs = 0) {
     const awaitsRoom = !isQueryEqual(viewOfStore(this.slice).queryArgs, window.queryArgs);
-    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, failure: null };
+    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, failure: null, quietMs };
     putBacks.set(window.list, putBack);
     this.#ask(isUnread(window.list) ? undefined : window.asker);
     //? The answer to a read of the other page is dropped where the arguments are another array.
@@ -354,10 +359,7 @@ export class SliceClaim {
         throw error;
       } finally {
         if (holder.restoring === target) holder.restoring = null;
-        if (putBack) {
-          Object.assign(putBack, { isAsking: false, awaitsRoom: false });
-          SliceClaim.#redraw(this.sliceName);
-        }
+        if (putBack) this.#answered(putBack);
       }
     };
     const isOwed = () =>
@@ -369,6 +371,19 @@ export class SliceClaim {
     this.#owed?.stop();
     this.#owed = owedRead(this.names.modelList, read, isOwed);
     void this.#owed.run();
+  }
+
+  #answered(putBack: PutBack) {
+    const { failure, quietMs } = putBack;
+    const tell = () => {
+      //? It may be asked once more meanwhile, as the line returns.
+      if (putBack.failure !== failure) return;
+      Object.assign(putBack, { isAsking: false, awaitsRoom: false });
+      SliceClaim.#redraw(this.sliceName);
+    };
+    putBack.quietMs = 0;
+    if (failure && quietMs) setTimeout(tell, quietMs);
+    else tell();
   }
 
   /** Whether the slice is taken anew: a list of the same page may hold it with the same arguments. */

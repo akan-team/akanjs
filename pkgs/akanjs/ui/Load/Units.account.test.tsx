@@ -136,6 +136,27 @@ describe("the rows of a page that was left, once another person is signed in", (
     expect(on("a")).toEqual(["One", "Shared"]);
   });
 
+  test("a page that is asking as they sign out does not say so at once, for it is mostly on its way out", async () => {
+    const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
+    const { show, on, press } = await open([["a", "current", a]]);
+    await show([
+      ["a", "hidden", a],
+      ["b", "current", b],
+    ]);
+    const land = holdRead();
+    await show([["a", "current", a]]);
+    failRead(refused());
+    await act(async () => lab.client.resetAuth());
+    await land();
+    await act(async () => await Bun.sleep(50));
+    expect(on("a")).toEqual(["reading"]);
+    await waitFor(() => !on("a").includes("reading"));
+    expect(on("a")[0]).toContain("base.loadFailed");
+    lab.db.p1 = rowsOf("Everybody's");
+    await press("a", "base.retry");
+    expect(on("a")).toEqual(["Everybody's"]);
+  });
+
   test.each([
     ["a renewed token", { iat: 5, exp: 9, self: { id: "1", nickname: "Mina" } }],
     ["another nickname", { self: { id: "1", nickname: "Minah" } }],
