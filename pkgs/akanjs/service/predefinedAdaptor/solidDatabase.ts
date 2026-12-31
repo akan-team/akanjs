@@ -28,9 +28,9 @@ export class SolidDatabase {
   }
 
   static async open(config: Required<SolidConfig>, schema: readonly string[] = []) {
+    DirectoryNotWritableError.assertFileDir(config.filePath);
     // Resolved first: Bun on Windows fails a recursive mkdir of "." (":memory:", a bare file name) with EEXIST.
     await mkdir(path.dirname(path.resolve(config.filePath)), { recursive: true });
-    DirectoryNotWritableError.assertFileDir(config.filePath);
     const db = new Database(config.filePath, { strict: true, create: true });
     const line = new SqliteWriteLine({ patienceMs: config.busyTimeoutMs });
     const patienceMs = config.busyTimeoutMs * SolidDatabase.#openPatience;
