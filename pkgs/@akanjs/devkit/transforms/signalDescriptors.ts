@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import { readModuleSource } from "../util/moduleSource";
+import { noInstall } from "../util/noInstall";
 import { ChildChannel } from "./childChannel";
 import { MacroStandIn } from "./macroStandIn";
 
@@ -190,7 +191,8 @@ process.exit(0);
     const failures = new Map<string, string>();
     const unsentOf = () => sigFiles.filter((file) => !read.has(file) && !failures.has(file));
     const channel = new ChildChannel();
-    const child = Bun.spawn([process.execPath, "--no-env-file", "--eval", SignalDescriptors.#readScript(sigFiles)], {
+    const command = [process.execPath, "--no-env-file", noInstall, "--eval", SignalDescriptors.#readScript(sigFiles)];
+    const child = Bun.spawn(command, {
       cwd: this.#workspaceRoot,
       env: { ...process.env, ...this.#env },
       stdout: "ignore",

@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { Logger, toError } from "akanjs/common";
 import { EnvProfile } from "akanjs/server/lifecycle/envProfile";
+import { noInstall } from "../util/noInstall";
 import { ChildChannel } from "./childChannel";
 import { ServerEnvEvaluationError } from "./serverEnvEvaluationError";
 
@@ -292,7 +293,7 @@ export class ServerEnvProfile {
     let failure: string | undefined;
     let loadError: unknown;
     const channel = new ChildChannel();
-    const child = Bun.spawn([process.execPath, "--eval", script], {
+    const child = Bun.spawn([process.execPath, noInstall, "--eval", script], {
       cwd,
       env: {
         PATH: process.env.PATH ?? "",
