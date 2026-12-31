@@ -259,9 +259,10 @@ export class QueryWriter {
     const [set, id] = [assignments.join(", "), quoteIdent("id")];
     if (this.#dialect.name === "sqlite") return `UPDATE ${table} SET ${set} WHERE ${where}`;
     //? Locked in id order, so that two that hold rows in common wait in line, not for each other. By a collation the
-    //? primary key is not in, or Postgres reads the whole table along that key rather than sort the matches.
-    const locked = `SELECT ${id} AS "lockedId" FROM ${table} WHERE ${where} ORDER BY ${id} COLLATE "C" FOR UPDATE`;
-    return `UPDATE ${table} SET ${set} FROM (${locked}) AS "locked" WHERE ${id} = "lockedId"`;
+    //? primary key is not in, or Postgres reads the whole table along that key rather than sort the matches. With the
+    //? lock an UPDATE takes: a plain FOR UPDATE also stops an insert whose foreign key names one of the rows.
+    const locked = `SELECT ${id} AS "lockedId" FROM ${table} WHERE ${where} ORDER BY ${id} COLLATE "C" FOR NO KEY UPDATE`;
+    return `UPDATE ${table} SET ${set} FROM (${locked}) AS "_locked" WHERE ${id} = "lockedId"`;
   }
 
   async #looksFor(query: DocumentQuery, tested: SqlFrag, options: DocumentScopeOptions, operation: string) {

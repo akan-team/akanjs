@@ -37,7 +37,7 @@ const POSTGRES_FILTER = /^\s*Filter: /;
 //? How `ListRace` asks whether a page fills early on the walk along its sort.
 const WALK_AHEAD = /^SELECT 1 FROM \((SELECT .+) LIMIT \d+\) AS "walk" WHERE /;
 //? How a write of many rows on Postgres locks them first.
-const LOCKED = / FROM \((SELECT .+) FOR UPDATE\) AS "locked" WHERE /;
+const LOCKED = / FROM \((SELECT .+) FOR NO KEY UPDATE\) AS "_locked" WHERE /;
 
 export class FilterWalk {
   readonly #sql: string;
