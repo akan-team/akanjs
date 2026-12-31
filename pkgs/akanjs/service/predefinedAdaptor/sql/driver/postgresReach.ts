@@ -14,15 +14,17 @@ type Convert = ((value: unknown) => unknown) & { array?: boolean };
 export class PostgresReach {
   /** `pooled`: what logged the connection in is not the process that answers on it, so a pooler is in between. */
   static async of(pool: PostgresPool) {
+    let address = "";
     try {
       return await pool.run(async (sql) => {
+        address = `${sql.options.host}:${sql.options.port}`;
         const rows = await sql.unsafe<Answer[]>(`SELECT current_schema() AS "schema", pg_backend_pid() AS "pid"`);
         const [{ schema, pid }] = rows as unknown as [Answer];
         const told = (rows as { state?: PostgresBackend }).state?.pid;
         return { schema, pooled: !!told && told !== pid, arrays: PostgresReach.#arraysOf(sql) };
       });
     } catch (error) {
-      throw PostgresFailure.of(error);
+      throw PostgresFailure.atStart(error, address);
     }
   }
 

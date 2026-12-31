@@ -1420,7 +1420,8 @@ export const option = new AkanOption<ModulesOptions>()
                     <strong>Pages that send nothing.</strong> The id comes in the page's <code>Server-Timing</code>{" "}
                     header, which a script sees only on <code>localhost</code> and over HTTPS. A page a shared cache may
                     reuse (<code>AKAN_HTML_CACHE_CONTROL</code> set to <code>public, max-age=…</code> or{" "}
-                    <code>off</code>) carries no id, and a page that came without one never asks.
+                    <code>off</code>) carries no id and arrives whole behind nginx, and a page that came without an id
+                    never asks.
                   </span>
                 ),
                 ko: (
@@ -1428,7 +1429,8 @@ export const option = new AkanOption<ModulesOptions>()
                     <strong>아무것도 보내지 않는 페이지.</strong> id는 페이지의 <code>Server-Timing</code> 헤더에 실려
                     오는데, 이 헤더는 <code>localhost</code>와 HTTPS에서만 script에 보입니다. 공유 캐시가 다시 쓸 수
                     있는 페이지(<code>AKAN_HTML_CACHE_CONTROL</code>을 <code>public, max-age=…</code>나 <code>off</code>
-                    로 둔 경우)는 id를 싣지 않고, id 없이 온 페이지는 요청하지도 않습니다.
+                    로 둔 경우)는 id를 싣지 않고 nginx 뒤에서는 다 그려진 뒤 한 번에 오며, id 없이 온 페이지는
+                    요청하지도 않습니다.
                   </span>
                 ),
               })}

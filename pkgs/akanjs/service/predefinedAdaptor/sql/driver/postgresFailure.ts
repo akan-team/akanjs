@@ -1,4 +1,5 @@
 import { AkanError } from "akanjs/base";
+import { errorMessageOf } from "../../../../common/errorMessageOf";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { DocumentStoreError } from "../../../documentStoreError";
 import type { DuplicateKey, LongValue } from "../types";
@@ -51,6 +52,10 @@ export class PostgresFailure {
   static readonly #conflicts = new Set([PostgresFailure.#deadlock, "40001"]);
   //* query_canceled.
   static readonly #canceled = "57014";
+
+  //* The class of invalid_password and invalid_authorization_specification, invalid_catalog_name, and
+  //* protocol_violation, by which PgBouncer refuses a login.
+  static readonly #keptOut = /^(28...|3D000|08P01)$/;
 
   //* unique_violation. Security: its `detail` quotes the value.
   static readonly #duplicate = "23505";
@@ -127,7 +132,7 @@ export class PostgresFailure {
   /** `error` as the refusal it stands for, or itself. `mayHaveWritten`: it was sent, outside an open transaction. */
   static of(error: unknown, mayHaveWritten = false): unknown {
     const code = PostgresFailure.#codeOf(error);
-    const text = error instanceof Error ? error.message : String(error);
+    const text = errorMessageOf(error);
     if (code === PostgresFailure.#lockTimeout)
       return new DatabaseUnavailableError("databaseLocked", `The database is locked: ${text}`, { cause: error });
     if (PostgresFailure.#conflicts.has(code))
@@ -154,6 +159,15 @@ export class PostgresFailure {
         cause: error,
       });
     return error;
+  }
+
+  /** `error` of the first connection, which a start waits for. */
+  static atStart(error: unknown, address: string): unknown {
+    const refusal = PostgresFailure.of(error);
+    const isKeptOut = PostgresFailure.#keptOut.test(String(PostgresFailure.#codeOf(error)));
+    if (!isKeptOut && !DatabaseUnavailableError.is(refusal, "databaseUnreachable")) return refusal;
+    const text = `Postgres cannot be reached at ${address}. Check POSTGRES_URL, and that Postgres runs there and lets this server in: ${errorMessageOf(error)}`;
+    return new DatabaseUnavailableError("databaseUnreachable", text, { cause: error });
   }
 
   /** What a unique index or the primary key refused, or `null` for any other error. */

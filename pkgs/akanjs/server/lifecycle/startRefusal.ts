@@ -13,8 +13,8 @@ type ToldFailure = Pick<StartFailure, "message"> & Partial<StartFailure>;
 
 /**
  * @internal
- * A start that ends for what was set or declared, and not for a bug: its message says what to mend, and a stack would
- * lead to the check that found it.
+ * A start that ends for what was set or declared, or for a database that is away, and not for a bug: its message says
+ * what to mend, and a stack would lead to the check that found it.
  */
 export class StartRefusal {
   /** The `Symbol.for` key under which a built env file names itself while it is loaded: a bundle's stack names no file. */
@@ -41,6 +41,7 @@ export class StartRefusal {
     "invalidSchema",
     "duplicateRegistration",
     "circularDependency",
+    "databaseUnreachable",
   ]);
 
   //? Refers to nothing outside itself: a replica runs its source, and may fail before it has loaded any module.
@@ -74,6 +75,11 @@ export class StartRefusal {
         ? "a value it parses is not in the form it expects."
         : StartRefusal.#withoutValues(message, env);
     return `${envFile} threw as it was loaded, so ${app} does not start${where}: ${said}\nWhat the file reads from process.env is set in this server's environment: the deployment's, or that of the shell it is started from.`;
+  }
+
+  /** Whether the next start may do better: a database that was away may be up by then. */
+  static mayPass({ codes }: ToldFailure) {
+    return !!codes?.length && codes.every((code) => code === "databaseUnreachable");
   }
 
   static #withoutValues(text: string, env: NodeJS.ProcessEnv) {

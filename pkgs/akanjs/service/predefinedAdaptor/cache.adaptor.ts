@@ -64,7 +64,7 @@ export class RedisCache
         ...(redis.password ? { password: redis.password } : {}),
       });
       RedisPulse.keep(client);
-      await client.connect();
+      await RedisLink.open(client);
       return client;
     }),
     // Keys and channels sit under app and environment, or two apps sharing a Redis would swap sessions and events.

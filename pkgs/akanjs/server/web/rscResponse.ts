@@ -34,6 +34,7 @@ export function createRscStreamResponse(stream: BodyInit, status = 200): Respons
     headers: {
       "Content-Type": "text/x-component; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Accel-Buffering": "no",
     },
   });
 }

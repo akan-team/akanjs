@@ -474,7 +474,8 @@ export class AkanApp {
       case "error": {
         const refusal = StartRefusal.messageOf(message);
         //? A replica started again reads the same env and the same code, so it would refuse again for as long as it runs.
-        if (refusal !== null && !this.#config.devHosted && !this.#children.anyReady) {
+        const isFinal = refusal !== null && !StartRefusal.mayPass(message);
+        if (isFinal && !this.#config.devHosted && !this.#children.anyReady) {
           void this.#refuse(refusal);
           return;
         }
