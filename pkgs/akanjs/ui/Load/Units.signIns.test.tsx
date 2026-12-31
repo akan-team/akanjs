@@ -33,7 +33,8 @@ const drawnPages = (): DrawnPage[] =>
 const isFilled = ({ texts }: DrawnPage) => texts.length > 0 && !texts.includes("reading");
 
 //* Pages that show the same slice are pushed and left at random while the person takes a new nickname or signs in and
-//* out. Whoever is signed in, a page in sight keeps the rows it has, and one that was left shows nobody else's.
+//* out. Whoever is signed in, a page in sight keeps the rows it has, and one that was left shows nobody else's. In the
+//* end the one in front shows no other person's either, once somebody is signed in.
 test.each(Array.from({ length: 24 }, (_, idx) => idx + 1))("a walk with sign-ins on the way (%d)", async (seed) => {
   const pick = randomOf(seed);
   let [who, nickname] = [pick(people), 0];
@@ -90,5 +91,9 @@ test.each(Array.from({ length: 24 }, (_, idx) => idx + 1))("a walk with sign-ins
     await watch(pick([10, 60, 200, 700]));
   }
   await watch(1500);
+  const former = people.filter((name) => name !== who && name !== "anon" && who !== "anon");
+  for (const { type, texts } of drawnPages())
+    if (type === "current" && texts.some((text) => former.some((name) => text.startsWith(`${name} `))))
+      wrong.push(`the end shows ${who} ${texts}`);
   expect(wrong).toEqual([]);
 });

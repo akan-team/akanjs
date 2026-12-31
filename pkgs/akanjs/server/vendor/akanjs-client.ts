@@ -9,6 +9,7 @@ export * from "../../client/heldMessages";
 export * from "../../client/makePageProto";
 export * from "../../client/nativeShell";
 export * from "../../client/pageNotices";
+export * from "../../client/pagePeople";
 export * from "../../client/pendingNavigation";
 export * from "../../client/resolveServerUrl";
 export * from "../../client/rscRoutePatch";

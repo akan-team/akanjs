@@ -7,7 +7,8 @@ setTestEnv("drawnFor");
 process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
 const { resetEnvCache } = await import("../base/baseEnv");
 const { CookiePage } = await import("./cookiePage.fixture");
-const { lastSignedIn, noteSignedIn, registerClientRuntime } = await import("./clientRuntime");
+const { registerClientRuntime } = await import("./clientRuntime");
+const { lastSignedIn, noteSignedIn, shownFor } = await import("./pagePeople");
 const { clearStoredAuthToken, followTabAccount, getCookie, getStoredAuthToken, initAuth, resetAuth, setAuth } =
   await import("./cookie");
 //* A copy of the module is another tab: what it remembers is its own.
@@ -375,6 +376,30 @@ describe("a page and whom the server drew it for", () => {
     await origin.load(ann);
     await move(origin);
     expect([await origin.load(ann), await origin.load(ann)]).toEqual([1, 1]);
+  });
+
+  test.each<[string, object | null, object | null, object | null]>([
+    ["who asked for it, where somebody else is signed in as it comes", ann, bob, ann],
+    ["who asked for it, where they signed in anew meanwhile", ann, { ...ann, sid: "nine" }, ann],
+    ["whom the server renewed, where the session had lapsed", null, ann, ann],
+    ["nobody, where the server ended the session", ann, null, null],
+  ])("is of %s", async (_, asker, answered, reader) => {
+    using origin = new Origin();
+    await origin.load(ann);
+    origin.redirect(asker);
+    const asked = globalThis.__AKAN_PAGE_ASKED__?.();
+    origin.redirect(answered);
+    globalThis.__AKAN_PAGE_ANSWERED__?.(asked);
+    expect(shownFor()).toBe(reader ? signedInPeople(sessionOf(reader)) : "");
+  });
+
+  test("is of who asked for it, where they signed out meanwhile", async () => {
+    using origin = new Origin();
+    await origin.load(ann);
+    const asked = globalThis.__AKAN_PAGE_ASKED__?.();
+    await origin.signOut();
+    globalThis.__AKAN_PAGE_ANSWERED__?.(asked);
+    expect(shownFor()).toBe(signedInPeople(sessionOf(ann)));
   });
 
   test("is drawn once more by Back where the page that signs out is the first to read the session", async () => {

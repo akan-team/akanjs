@@ -1,0 +1,31 @@
+interface PagePeople {
+  lastSignedIn?: string | null;
+  shownFor?: string | null;
+}
+
+//? On globalThis: the store's bundle and those of the lists hold copies of this module. Apart from `clientRuntime.ts`,
+//? which they would carry whole.
+const pagePeopleKey = Symbol.for("akanjs.client.people");
+const globalWithPeople = globalThis as typeof globalThis & { [pagePeopleKey]?: PagePeople };
+const state = globalWithPeople[pagePeopleKey] ?? {};
+globalWithPeople[pagePeopleKey] = state;
+
+/**
+ * `signedInPeople` of the token the page last acted with: empty once somebody signed out, left as it is by a session that
+ * ends by itself.
+ */
+export const lastSignedIn = () => state.lastSignedIn ?? null;
+
+export const noteSignedIn = (people: string | null) => {
+  state.lastSignedIn = people;
+};
+
+/**
+ * `signedInPeople` of whoever the server drew the page on screen for, not known where no server did. A part of the page
+ * that starts late asks here, as the account may have moved since.
+ */
+export const shownFor = () => state.shownFor ?? null;
+
+export const noteShownFor = (people: string | null | undefined) => {
+  state.shownFor = people;
+};

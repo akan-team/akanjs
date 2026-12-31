@@ -20,7 +20,8 @@ import { pageStorage, readPageCookies, writePageCookie } from "../common/pageSto
 import { havePeopleMoved, signedInPeople } from "../common/signedInPeople";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import type { GrowingPause } from "../fetch/client/growingPause";
-import { isClientRuntimeRegistered, lastSignedIn, noteSignedIn, waitingJwt } from "./clientRuntime";
+import { isClientRuntimeRegistered, waitingJwt } from "./clientRuntime";
+import { lastSignedIn, noteShownFor, noteSignedIn } from "./pagePeople";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
 import { documentsDatabase, signedOutKeyOf, signOutsKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
@@ -201,12 +202,19 @@ export interface AuthEventDetail {
   /** The person signed out. Without it nobody is signed in because the session ended by itself. */
   signedOut?: boolean;
 }
+/** `signedInPeople` of the jar that a page is asked for with, and the `signOutsKeyOf` count by then. */
+export interface PageAsker {
+  people: string | null;
+  signOuts: number;
+}
 declare global {
   interface WindowEventMap {
     "akan:auth": CustomEvent<AuthEventDetail>;
   }
-  /** Called by the RSC client, a bundle of its own, once the server answered for a page: its cookies are in the jar. */
-  var __AKAN_PAGE_ANSWERED__: (() => void) | undefined;
+  /** Called by the RSC client, a bundle of its own, as it asks for a page. */
+  var __AKAN_PAGE_ASKED__: (() => PageAsker) | undefined;
+  /** Called by it once the server answered: its cookies are in the jar. `asker` is of an answer that is to be shown. */
+  var __AKAN_PAGE_ANSWERED__: ((asker?: PageAsker) => void) | undefined;
   /** `signedInPeople` of the session that this document was asked for with, and the `signOutsKeyOf` count sent with it. */
   var __AKAN_DRAWN_FOR__: string | undefined;
   var __AKAN_SIGN_OUTS__: number | undefined;
@@ -467,6 +475,7 @@ export const followTabAccount = (onMoved: () => void): (() => void) => {
   const { __AKAN_DRAWN_FOR__: drawnFor } = globalThis;
   globalThis.__AKAN_DRAWN_FOR__ = undefined;
   let shown: string | null | undefined = drawnFor;
+  noteShownFor(shown);
   let shownSince = globalThis.__AKAN_SIGN_OUTS__ ?? 0;
   let takenOver: string | null = null;
   //? Loaded when a tab first tells: most pages close without one.
@@ -500,14 +509,18 @@ export const followTabAccount = (onMoved: () => void): (() => void) => {
     keepOwn(peopleInJar());
   };
   //? The server may renew the session as it renders a page, by a Set-Cookie that no script is told of.
-  const hearAnswer = () => {
+  const hearAnswer = (asker?: PageAsker) => {
     shown = peopleInJar();
     shownSince = signOuts();
+    //? Somebody else may be signed in since it was asked for. Where nobody was, it is of whomever the server renewed.
+    const isLate = !!asker?.people && isMovedFrom(asker.people, asker.signOuts);
+    noteShownFor(isLate ? asker.people : shown);
     const sent = sentAuthToken();
     //? A tab that sends no token and has no socket acts by the cookies alone, so nothing of its own can have ended.
     if (!sent && !isSocketUp()) return;
     if (hasEnded(sent ?? socket.claims) && !hasEnded(getSessionClaims())) adopt("renewed");
   };
+  globalThis.__AKAN_PAGE_ASKED__ = () => ({ people: peopleInJar(), signOuts: signOuts() });
   globalThis.__AKAN_PAGE_ANSWERED__ = hearAnswer;
   if (isOfFormer()) adopt("drawn");
   tellFound();

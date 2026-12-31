@@ -1,8 +1,8 @@
 import { decodeJwtPayload, isRecord } from "akanjs/common";
 import { havePeopleMoved, signedInPeople } from "../common/signedInPeople";
 import { hash8, stableStringify } from "../common/stableHash";
-import { lastSignedIn } from "./clientRuntime";
 import { heldToken, sentAuthToken } from "./cookie";
+import { lastSignedIn } from "./pagePeople";
 
 //? Rewritten by every silent token refresh, which would make one account look like another.
 const volatileClaims = ["iat", "exp", "nbf", "jti"] as const;
@@ -35,6 +35,14 @@ const pageToken = () => (typeof window === "undefined" ? undefined : heldToken()
 
 /** The token that a request sent now is answered for. */
 export const askingToken = () => (typeof window === "undefined" ? undefined : (sentAuthToken() ?? heldToken()));
+
+/** `signedInPeople` of that token. */
+export const askingPeople = () => signedInPeople(askingToken());
+
+/** Whether what was there for the people `before` is there for others now, or for nobody. */
+export const hasPassedOn = (before: string | null, people: string | null): boolean =>
+  //? A session that ended by itself leaves the page with its person: it is nobody's only once they signed out.
+  !!before && (people === "" ? lastSignedIn() === "" : havePeopleMoved(before, people));
 
 /** Whether what was asked for with `asked` is about somebody this page no longer acts for. */
 export const isOfFormerPerson = (asked: string | undefined): boolean => {

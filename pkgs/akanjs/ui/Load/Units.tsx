@@ -6,7 +6,6 @@ import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { usePageTool, useScreenScope } from "akanjs/webkit";
 import { memo, type ReactNode, type RefObject, useLayoutEffect, useMemo, useState } from "react";
-import { accountOfNow } from "../../webkit/askerOfNow";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { More } from "../More";
@@ -18,6 +17,7 @@ import type { SliceClaim } from "./sliceClaim";
 import Stream from "./Stream";
 import { noticeOf, type StreamError } from "./StreamBoundary";
 import type { useSlicePaging } from "./useSlicePaging";
+import { type Reader, readerOfNow } from "./useTurn";
 import { useUnitsSlice } from "./useUnitsSlice";
 
 interface DefaultProps<L extends { id: string }> {
@@ -73,7 +73,7 @@ interface UnitsProps<RefName extends string, Light extends { id: string }> exten
 
 interface RenderProps<RefName extends string, Light extends { id: string }> {
   init: ServerInit<RefName, Light>;
-  asker: string | undefined;
+  reader: Reader;
   props: DefaultProps<Light>;
 }
 
@@ -108,7 +108,7 @@ const useMoreProps = (
 
 function Render<RefName extends string, Light extends { id: string }>({
   init,
-  asker,
+  reader,
   props,
 }: RenderProps<RefName, Light>) {
   const {
@@ -139,7 +139,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   const cnst = ConstantRegistry.getDatabase(refName);
   const { namesOfSlice } = sliceNamesOf(modelName, sliceName);
   const { loadMoreOfModel, setPageOfModel } = namesOfSlice;
-  const slice = useUnitsSlice(init, asker, staleTime);
+  const slice = useUnitsSlice(init, reader, staleTime);
   const { claim, paging, shownList, isKept, modelListLoading, isRefreshing, unread } = slice;
   const { loaded, page, total } = paging;
 
@@ -241,10 +241,7 @@ export default function Units<RefName extends string, Light extends { id: string
   ...props
 }: UnitsProps<RefName, Light>) {
   //? Taken as the read is handed over: its rows may land once somebody else is signed in.
-  const asker = useMemo(
-    () => (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined),
-    [props.init],
-  );
+  const reader = useMemo(readerOfNow, [props.init]);
   return (
     <Stream
       of={props.init}
@@ -261,7 +258,7 @@ export default function Units<RefName extends string, Light extends { id: string
     >
       {(serverInit) =>
         serverInit ? (
-          <Render init={serverInit} asker={asker} props={{ ...props, noDiv, renderEmpty, pagination }} />
+          <Render init={serverInit} reader={reader} props={{ ...props, noDiv, renderEmpty, pagination }} />
         ) : props.empty !== undefined ? (
           props.empty
         ) : renderEmpty ? (
