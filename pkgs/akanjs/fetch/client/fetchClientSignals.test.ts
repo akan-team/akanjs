@@ -9,6 +9,7 @@ import { ClientHandlers } from "./clientHandlers";
 import { FetchClient } from "./fetchClient";
 import { FetchTarget } from "./fetchTarget";
 import { argOf, SentRequests } from "./sentRequests.fixture";
+import { makeArgSerializer } from "./signalCatalog";
 import { WsClient } from "./wsClient";
 
 const SignalCrateInput = via((f) => ({ label: f(String), weight: f(Int, { default: 0 }) }));
@@ -352,4 +353,16 @@ describe("a signal one client applies", () => {
     expect(uploads({ yard: plain() })).toEqual(["akan:uploadFiles", "uploadFiles"]);
     expect(uploads({ yard: own })).toEqual(["uploadFiles", "akan:uploadFiles"]);
   });
+});
+
+test("names the argument and the field that a wrong or missing value was given in", () => {
+  const serializers = makeArgSerializer([
+    argOf("body", "weight", "Int"),
+    argOf("body", "data", "signalCrate", { modelType: "input" }),
+  ]);
+  const send = (name: string, value: unknown) => () => serializers.get(name)?.(value);
+  expect(send("weight", 1.5)).toThrow('Invalid Int value: 1.5 in "weight"');
+  expect(send("weight", null)).toThrow('Missing value for "weight" (Int)');
+  expect(send("data", { label: "a", weight: 2.5 })).toThrow('Invalid Int value: 2.5 in "data.weight"');
+  expect(send("data", { label: "a", weight: 2 })()).toEqual({ label: "a", weight: 2 } as never);
 });
