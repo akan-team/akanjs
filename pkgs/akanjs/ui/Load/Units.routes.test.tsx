@@ -158,3 +158,28 @@ test("the pager beside the list follows a press made while the rows of a route a
   await answer();
   expect(app.seen()).toEqual({ rows: ["a latest 3"], page: "3" });
 });
+
+const tickAll = () => act(async () => void slice.do.selectRoutedItem([...(slice.get().routedItemList as Item[])]));
+const ticked = () => [...(slice.get().routedItemSelection as Item[])].map(({ title }) => title);
+
+test("the rows ticked in a list are ticked again once a drawer with another list of the slice is closed", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await tickAll();
+  await app.show(first, { beside: <aside>{listOf(initOf({ shop: "b" }))}</aside> });
+  await app.show(first);
+  expect(app.seen().rows).toEqual(["a latest 1"]);
+  expect(ticked()).toEqual(["a latest 1"]);
+});
+
+test("the rows ticked in a drawer are none of the list under it", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await app.show(first, { beside: <aside>{listOf(initOf({ shop: "b" }))}</aside> });
+  await tickAll();
+  await app.show(first);
+  expect(app.seen().rows).toEqual(["a latest 1"]);
+  expect(ticked()).toEqual([]);
+});
