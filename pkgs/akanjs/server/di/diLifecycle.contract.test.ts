@@ -965,7 +965,10 @@ describe("DiLifecycle database mode", () => {
   });
 
   test.each([
-    [undefined, 'which this build does not carry. Declare "cluster"'],
+    [
+      undefined,
+      'which this build does not carry. Declare "cluster" in database.modes of akan.config.ts: akan build bundles the drivers of every declared mode, and akan start with AKAN_DATABASE_MODE=cluster installs them.',
+    ],
     [
       "cluster",
       "not installed here. In the workspace run `akan start` with AKAN_DATABASE_MODE=cluster, which offers to install",
