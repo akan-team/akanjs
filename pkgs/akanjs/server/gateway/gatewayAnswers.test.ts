@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Logger } from "akanjs/common";
+import { DevBuildAnswers } from "./devBuildAnswers";
 import { GatewayAnswers } from "./gatewayAnswers";
 
 const { warnEveryMs } = GatewayAnswers;
@@ -49,10 +50,10 @@ describe("GatewayAnswers", () => {
   });
 
   test("a boot that lacks a package names the install, and any other failed boot the save", async () => {
+    const { answers } = answersOf();
+    answers.dev = new DevBuildAnswers();
     const pageOf = async (crashDetail: string) =>
-      await answersOf()
-        .answers.noReplica(asking("text/html"), { crashLoopDetail: () => crashDetail })
-        .text();
+      await answers.noReplica(asking("text/html"), { crashLoopDetail: () => crashDetail }).text();
 
     const missing = await pageOf("Cannot find package 'pretty-ms' imported from /srv/app/lib/task/task.service.ts");
     expect(missing).toContain("Run `bun install`, or `bun add pretty-ms` if no package.json lists it.");
@@ -201,6 +202,8 @@ describe("GatewayAnswers", () => {
 
   test("shows a browser why the first build failed in place of a replica's empty 404", async () => {
     const { answers } = answersOf();
+    const dev = new DevBuildAnswers();
+    answers.dev = dev;
     const bare = () => new Response(null, { status: 404 });
     const html = () => new Response("<p>No such page</p>", { status: 404, headers: { "content-type": "text/html" } });
     const seen = async (req: Request, response: Response) => {
@@ -209,7 +212,7 @@ describe("GatewayAnswers", () => {
     };
     expect(await seen(asking("text/html"), bare())).toEqual([404, ""]);
 
-    answers.noteBuild({ phase: "pages", ok: false, message: "Boot build failed: Unexpected }" });
+    dev.noteBuild({ phase: "pages", ok: false, message: "Boot build failed: Unexpected }" });
     const [status, page] = await seen(asking("text/html"), bare());
     expect(status).toBe(503);
     expect(page).toContain("The app did not build");
@@ -219,17 +222,19 @@ describe("GatewayAnswers", () => {
     expect(await seen(asking("text/html"), html())).toEqual([404, "<p>No such page</p>"]);
     expect(await seen(asking("text/html"), new Response("ok"))).toEqual([200, "ok"]);
 
-    answers.noteBuild({ phase: "pages", ok: false, message: 'Could not resolve: "@scope/kit/deep"' });
+    dev.noteBuild({ phase: "pages", ok: false, message: 'Could not resolve: "@scope/kit/deep"' });
     expect((await seen(asking("text/html"), bare()))[1]).toContain("bun add @scope/kit");
 
-    answers.noteBuild({ phase: "pages", ok: true });
+    dev.noteBuild({ phase: "pages", ok: true });
     expect(await seen(asking("text/html"), bare())).toEqual([404, ""]);
   });
 
   test("leaves an answer of the app as it is when a build fails after one that was good", async () => {
     const { answers } = answersOf();
-    answers.noteBuild({ phase: "pages", ok: true });
-    answers.noteBuild({ phase: "pages", ok: false, message: "Bundle failed" });
+    const dev = new DevBuildAnswers();
+    answers.dev = dev;
+    dev.noteBuild({ phase: "pages", ok: true });
+    dev.noteBuild({ phase: "pages", ok: false, message: "Bundle failed" });
     const missing = Response.json({ error: "user.error.notFound" }, { status: 404 });
 
     const answer = answers.orFailedBuild(asking("text/html"), missing);

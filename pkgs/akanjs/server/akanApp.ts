@@ -25,7 +25,6 @@ import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { isPortInUseError } from "./lifecycle/portInUse";
 import { ProcessExit } from "./lifecycle/processExit";
 import { SecretEnv } from "./lifecycle/secretEnv";
-import { StaleModuleLists } from "./lifecycle/staleModuleLists";
 import { StartRefusal } from "./lifecycle/startRefusal";
 import { AppInfo } from "./ops/appInfo";
 import type { OpsHost } from "./ops/opsCommand";
@@ -178,6 +177,11 @@ export class AkanApp {
       );
     Logger.role = "gateway";
     OtlpExporter.install();
+    //? By a name a build replaces, so that a production bundle leaves the import out.
+    if (process.env.NODE_ENV !== "production" && this.#config.devHosted) {
+      const { DevBuildAnswers } = await import("./gateway/devBuildAnswers");
+      this.#answers.dev = new DevBuildAnswers();
+    }
     await this.#supervisor.prepareRuntimeDir();
     await this.#logging.start();
     for (const notice of [this.#open.shortfall, this.#open.excess]) if (notice) this.logger.warn(notice);
@@ -475,10 +479,7 @@ export class AkanApp {
           return;
         }
         this.logger.error(refusal ?? (message.stack || message.message));
-        if (child)
-          child.lastErrorMessage = this.#config.devHosted
-            ? StaleModuleLists.explained(message.message, process.cwd())
-            : message.message;
+        if (child) child.lastErrorMessage = this.#answers.dev?.explained(message.message) ?? message.message;
         if (child && proc) void this.#supervisor.scheduleRestart(child, proc, "child-error");
         return;
       }
@@ -499,7 +500,7 @@ export class AkanApp {
         this.#children.fanoutToFederation(message);
         return;
       case "build-status":
-        this.#answers.noteBuild(message.data);
+        this.#answers.dev?.noteBuild(message.data);
         this.#children.fanoutToFederation(message);
         return;
       case "builder-ready":

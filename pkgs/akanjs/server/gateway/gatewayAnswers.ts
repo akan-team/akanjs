@@ -1,10 +1,10 @@
 import type { Logger } from "akanjs/common";
 import type { AkanMetricFamily } from "akanjs/service";
 import { frameworkLanguageOf, frameworkTextIn } from "../../common/frameworkText";
-import { MissingPackage } from "../lifecycle/missingPackage";
 import { VisitorLocale } from "../proxy/visitorLocale";
 import { ServerLimits } from "../routing/serverLimits";
 import type { ChildSupervisor } from "./childSupervisor";
+import type { DevBuildAnswers } from "./devBuildAnswers";
 import { GatewayConfig } from "./gatewayConfig";
 import { type GatewayPageTexts, gatewayPageTexts } from "./gatewayPage.dictionary";
 import { GatewayStatusPage } from "./gatewayStatusPage";
@@ -36,11 +36,11 @@ export class GatewayAnswers {
   static readonly #retryAfterSeconds = 1;
   static warnEveryMs = 60_000;
 
+  dev: DevBuildAnswers | null = null;
   readonly #logger: Logger;
   readonly #counts = new Map<string, { reason: GatewayAnswerReason; statusClass: string; count: number }>();
   readonly #unsaid = new Map<GatewayAnswerReason, number>();
   #quiet: Timer | null = null;
-  #failedBuild: string | null = null;
 
   constructor(logger: Logger) {
     this.#logger = logger;
@@ -98,24 +98,11 @@ export class GatewayAnswers {
     return this.counted("caller_left", new Response(null, { status: 499, headers: { "cache-control": "no-store" } }));
   }
 
-  noteBuild({ phase, ok, message }: { phase: string; ok: boolean; message?: string }) {
-    if (phase === "pages") this.#failedBuild = ok ? null : (message ?? "The build failed");
-  }
-
-  //? A replica that booted while the first build failed mounts no page, and its empty 404 leaves a browser blank.
   orFailedBuild(req: Request, response: Response): Response {
-    if (this.#failedBuild === null || response.status !== 404) return response;
-    if (!req.headers.get("accept")?.includes("text/html")) return response;
-    if (response.headers.get("content-type")?.includes("text/html")) return response;
+    const page = this.dev?.pageInPlaceOf(req, response);
+    if (!page) return response;
     void response.body?.cancel();
-    return GatewayAnswers.#answer(req, 503, {
-      heading: ["The app did not build", "앱을 빌드하지 못했습니다"],
-      detail: [this.#failedBuild, this.#failedBuild],
-      note: GatewayAnswers.#installNote(this.#failedBuild) ?? [
-        "Fix the error and save — this page reloads automatically.",
-        "오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.",
-      ],
-    });
+    return GatewayAnswers.#answer(req, 503, page);
   }
 
   tooLarge(): Response {
@@ -158,31 +145,15 @@ export class GatewayAnswers {
             {
               heading: ["Backend failed to start", "서버를 시작하지 못했습니다"],
               detail: [crashDetail, crashDetail],
-              note: GatewayAnswers.#crashNote(crashDetail, attempts),
+              note: this.dev?.installNote(crashDetail) ?? [
+                `The dev server stopped retrying after ${attempts} failed boots. Fix the error and save — this page reloads automatically.`,
+                `개발 서버가 시작에 ${attempts}번 실패해 재시도를 멈췄습니다. 오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.`,
+              ],
             },
             `Backend failed to start after ${attempts} boot attempts: ${crashDetail}`,
           )
         : GatewayAnswers.#answer(req, 503, gatewayPageTexts.starting),
     );
-  }
-
-  static #installNote(message: string): GatewayPageTexts["note"] | null {
-    const [missing] = MissingPackage.in(message, process.cwd());
-    return missing
-      ? [
-          `Run \`bun install\`, or \`bun add ${missing}\` if no package.json lists it. The dev server then restarts and this page reloads on their own.`,
-          `\`bun install\`을 실행하세요. package.json에 없는 패키지라면 \`bun add ${missing}\`를 실행하세요. 그러면 개발 서버가 다시 시작하고 이 페이지도 저절로 새로고침됩니다.`,
-        ]
-      : null;
-  }
-
-  static #crashNote(crashDetail: string, attempts: number): GatewayPageTexts["note"] {
-    const install = GatewayAnswers.#installNote(crashDetail);
-    if (install) return install;
-    return [
-      `The dev server stopped retrying after ${attempts} failed boots. Fix the error and save — this page reloads automatically.`,
-      `개발 서버가 시작에 ${attempts}번 실패해 재시도를 멈췄습니다. 오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.`,
-    ];
   }
 
   // JSON callers get the payload `HttpClient` restores into an `Err`; bare text would surface as a JSON parse error.
