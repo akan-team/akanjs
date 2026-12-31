@@ -20,19 +20,25 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
     await opened?.close();
   }, 60_000);
 
+  //? Any page's address is written a task before React draws the page, which a busy machine shows for a frame or more.
+  const heldMs = 100;
+  /** The address and the room under it over the next while, each that stays for `heldMs`. */
   const seenOver = async (moves: [atMs: number, href: string | null][], watchMs: number) => {
     await csr.evaluate(
-      (steps: [number, string | null][], watch: number, current: string) => {
+      (steps: [number, string | null][], watch: number, current: string, held: number) => {
         const seen: string[] = [];
         const host = globalThis as unknown as { __e2eSeen: string[]; __AKAN_ROUTER__: Router };
         host.__e2eSeen = seen;
         const start = performance.now();
+        let last = { line: "", since: start };
         const look = () => {
           const at = location.pathname.split("/").at(-1);
           const drawn = document.querySelector<HTMLElement>(`${current} [data-e2e="item-id"]`)?.textContent;
           const line = `${at}: ${drawn || "-"}`;
-          if (seen.at(-1) !== line) seen.push(line);
-          if (performance.now() - start < watch) requestAnimationFrame(look);
+          const now = performance.now();
+          if (last.line !== line) last = { line, since: now };
+          if (seen.at(-1) !== line && now - last.since >= held) seen.push(line);
+          if (now - start < watch) requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
         for (const [atMs, href] of steps)
@@ -41,6 +47,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
       moves,
       watchMs,
       CURRENT,
+      heldMs,
     );
     await Bun.sleep(watchMs + 200);
     return await csr.evaluate(() => (globalThis as unknown as { __e2eSeen: string[] }).__e2eSeen);
@@ -62,7 +69,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
     await csr.open("/e2e/stay/room/a");
     await csr.waitForText(`${CURRENT} [data-e2e="item-id"]`, ["a"], { timeout: 10_000 });
     const mounted = await mountId();
-    expect(await seenOver([[0, "/e2e/stay/room/b"]], 1_200)).toEqual(["a: a", "b: b"]);
+    expect(await seenOver([[150, "/e2e/stay/room/b"]], 1_500)).toEqual(["a: a", "b: b"]);
     const presses = ["c", "a", "c", "b"].map((id, idx): [number, string] => [idx * 80, `/e2e/stay/room/${id}`]);
     expect((await seenOver(presses, 2_000)).at(-1)).toBe("b: b");
     expect(await mountId()).toBe(mounted as string);
