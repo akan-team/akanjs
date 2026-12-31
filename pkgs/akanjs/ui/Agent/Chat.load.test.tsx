@@ -60,6 +60,7 @@ const line = () => {
 const launcher = () => document.querySelector<HTMLButtonElement>('button[aria-label^="base.agent"][aria-haspopup]');
 const panel = () => document.querySelector("aside[role=dialog]");
 const composer = () => document.querySelector("textarea");
+const editor = () => document.querySelector("aside [aria-multiline]");
 const press = () => act(() => launcher()?.click());
 const chord = () => {
   const apple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
@@ -138,6 +139,23 @@ describe("a closed Agent.Chat", () => {
     expect(launcher()).toBeNull();
     await arrive();
     expect(document.activeElement).toBe(composer());
+  });
+
+  test("with sources to refer to, the first opening gives the focus to an editor that comes later", async () => {
+    const { code, arrive } = line();
+    const source = { refName: "memo", label: "Memos", search: async () => [], resolve: async () => null };
+    mount(<DefaultChat code={code} reference={[source]} />);
+    press();
+    await arrive();
+    expect(panel()).toBeTruthy();
+    await waitFor(() => !!editor());
+    expect(document.activeElement).toBe(editor());
+
+    act(() => document.querySelector<HTMLButtonElement>('aside [aria-label="base.cancel"]')?.click());
+    expect(document.activeElement).toBe(launcher());
+    press();
+    await waitFor(() => !!editor());
+    expect(document.activeElement).toBe(editor());
   });
 
   test("a field reached while the code was on its way keeps the focus", async () => {
