@@ -169,6 +169,30 @@ describe("a list on the next page, on a device whose clock is ahead", () => {
   });
 });
 
+test("a list on the next page shows the next person's rows where a drawer with another query was closed before", async () => {
+  const first = initOf("Mina", 5 * minutes);
+  const inDrawer = (
+    <aside>{listOf({ ...initOf("Drawer", 5 * minutes), queryArgsOfFormerItem: ["other"] as never })}</aside>
+  );
+  const pageWith = (drawer: ReactNode) => (
+    <>
+      <section>{listOf(first)}</section>
+      {drawer}
+    </>
+  );
+  {
+    await using page = pageOf(pageWith(null));
+    await page.show(pageWith(inDrawer));
+    await page.show(pageWith(null));
+    await act(async () => await slice.do.refreshFormerItem({ invalidate: true }));
+    void slice.do.selectFormerItem({ id: "0".repeat(24), title: "Mina" });
+    expect(page.text()).toBe("Mina");
+  }
+  await joonSignsIn();
+  await using page = pageOf(listOf(initOf("Next", 5 * minutes)));
+  expect([page.text(), slice.get().formerItemSelection.length]).toEqual(["Next", 0]);
+});
+
 describe("a list on a page that is read again", () => {
   const again = { setAuth: (sub: string, claims?: object) => () => client.setAuth({ jwt: jwtOf(sub, claims) }) };
   const ends = () => client.resetAuth({ sessionEnded: true });
