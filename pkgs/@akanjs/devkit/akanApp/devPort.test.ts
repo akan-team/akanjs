@@ -127,6 +127,18 @@ describe("the port of akan start", () => {
     expect(await refusalOf(freePort(), checkout)).toBeNull();
   });
 
+  test("tells an app that runs elsewhere where, also when another app has the port it would take now", async () => {
+    const checkout = await makeRoot();
+    const { port } = devServer({ appName: "shop", workspaceRoot: checkout });
+    await portOf(port).rememberFor(shopIn(checkout));
+    const blog = devServer({ appName: "blog", workspaceRoot: checkout });
+
+    expect(await refusalOf(blog.port, checkout)).toEqual({
+      exitCode: 4,
+      message: expect.stringContaining(`shop already runs at http://localhost:${port}`),
+    });
+  });
+
   test("waits for a dev server that is stopping to let the port go", async () => {
     const leaving = devServer({ appName: "shop", workspaceRoot: root }, "stopping");
     setTimeout(() => leaving.stop(true), 300);
