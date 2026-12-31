@@ -51,7 +51,7 @@ const workspaceTargets = ({ public: target }: ApplicationBuilderContext) => ({
     .exec(async function (sys) {
       await this.applicationScript.sync(sys);
     }),
-  script: target({ desc: "Run a custom script in the application" })
+  script: target({ desc: "Run a custom script in the application", needsInstall: true })
     .with(App)
     .arg("filename", String, { desc: "name of script", nullable: true })
     .exec(async function (app, filename) {
@@ -61,6 +61,7 @@ const workspaceTargets = ({ public: target }: ApplicationBuilderContext) => ({
 
 const migrationTargets = ({ public: target }: ApplicationBuilderContext) => ({
   migrate: target({
+    needsInstall: true,
     desc: "List, plan, apply, verify or roll back the app's data migrations in script/migration, count rows without a required field, or list and prune the indexes it no longer declares",
     stdio: true,
     usageExitCode: 2,
@@ -103,6 +104,7 @@ const migrationTargets = ({ public: target }: ApplicationBuilderContext) => ({
 
 const previewTargets = ({ public: target }: ApplicationBuilderContext) => ({
   preview: target({
+    needsInstall: true,
     desc: "Open pages of the app's dev server in a headless browser and print what broke, starting a server if none runs",
     stdio: true,
   })
@@ -229,7 +231,7 @@ const inspectTargets = ({ public: target }: ApplicationBuilderContext) => ({
         format: format === "json" ? "json" : "text",
       });
     }),
-  console: target({ desc: "Open an interactive server console for the application" })
+  console: target({ desc: "Open an interactive server console for the application", needsInstall: true })
     .with(App)
     .exec(async function (app) {
       await this.applicationScript.console(app);
@@ -286,7 +288,7 @@ const inspectTargets = ({ public: target }: ApplicationBuilderContext) => ({
 });
 
 const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => ({
-  build: target({ short: true, desc: "Build the application for production (frontend + backend)" })
+  build: target({ short: true, desc: "Build the application for production (frontend + backend)", needsInstall: true })
     .with(App)
     .option("write", Boolean, writeOption)
     .option("fast", Boolean, { desc: "fast build", default: false })
@@ -314,6 +316,7 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
       });
     }),
   typecheck: target({
+    needsInstall: true,
     short: true,
     desc: "Typecheck an app or a library, its tests and specs included",
     readOnly: ({ write }) => write === false,
@@ -326,7 +329,11 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
     .exec(async function (sys, write, clean, incremental, tests) {
       await this.applicationScript.typecheck(sys, { write, clean, incremental, tests });
     }),
-  test: target({ desc: "Prepare and test an app, library, or package", readOnly: ({ write }) => write === false })
+  test: target({
+    desc: "Prepare and test an app, library, or package",
+    needsInstall: true,
+    readOnly: ({ write }) => write === false,
+  })
     .with(Exec)
     .arg("files", String, {
       desc: "the target's test files or folders to run, each written from the target or from the workspace root, space- or comma-separated (default: all)",
@@ -358,7 +365,7 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
 });
 
 const startTargets = ({ public: target }: ApplicationBuilderContext) => ({
-  start: target({ short: true, desc: "Start development server(s) (frontend SSR + backend)" })
+  start: target({ short: true, desc: "Start development server(s) (frontend SSR + backend)", needsInstall: true })
     .with(Apps)
     .option("plain", Boolean, { desc: "print prefixed lines instead of the full-screen view", default: false })
     .option("kill", Boolean, { flag: "k", desc: "free the dev ports first, whoever is holding them", default: false })

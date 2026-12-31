@@ -34,6 +34,16 @@ export class WorkspaceVersions {
     }
   }
 
+  /** Whether the workspace asks for a package that neither it nor a folder around it has. */
+  static lacks(workspaceRoot: string, packageName: string): boolean {
+    const { dependencies, devDependencies } = WorkspaceVersions.manifestAt(workspaceRoot) ?? {};
+    if (!dependencies?.[packageName] && !devDependencies?.[packageName]) return false;
+    for (let dir = path.resolve(workspaceRoot); ; dir = path.dirname(dir)) {
+      if (existsSync(path.join(WorkspaceVersions.dirOf(dir, packageName), "package.json"))) return false;
+      if (dir === path.dirname(dir)) return true;
+    }
+  }
+
   static installedAkan(workspaceRoot: string) {
     const packageDir = WorkspaceVersions.dirOf(workspaceRoot, "akanjs");
     if (WorkspaceVersions.isLinked(packageDir)) return null;

@@ -16,6 +16,22 @@ const makeWorkspace = async ({ akanjs, cli }: { akanjs?: string; cli?: string })
   return root;
 };
 
+test("a workspace lacks a package it lists where neither it nor a folder around it holds one", async () => {
+  const root = await makeRoot();
+  const nested = path.join(root, "nested");
+  expect(WorkspaceVersions.lacks(nested, "akanjs")).toBe(false);
+  await writeJson(path.join(nested, "package.json"), { name: "repo", dependencies: { other: "1.0.0" } });
+  expect(WorkspaceVersions.lacks(nested, "akanjs")).toBe(false);
+  for (const listed of ["dependencies", "devDependencies"]) {
+    await writeJson(path.join(nested, "package.json"), { name: "repo", [listed]: { akanjs: "4.0.0" } });
+    expect(WorkspaceVersions.lacks(nested, "akanjs")).toBe(true);
+  }
+  await mkdir(path.join(nested, "node_modules/akanjs"), { recursive: true });
+  expect(WorkspaceVersions.lacks(nested, "akanjs")).toBe(true);
+  await writeJson(path.join(root, "node_modules/akanjs/package.json"), { name: "akanjs", version: "4.0.0" });
+  expect(WorkspaceVersions.lacks(nested, "akanjs")).toBe(false);
+});
+
 describe("WorkspaceVersionCheck", () => {
   test("stays quiet when the CLI and the workspace's akanjs match, or when akanjs is not installed", async () => {
     expect(

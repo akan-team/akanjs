@@ -9,6 +9,7 @@ const listOf = (value: string | null) =>
 
 export class VerifyCommand extends command("verify", [VerifyScript], ({ public: target }) => ({
   verify: target({
+    needsInstall: true,
     desc: "Sync, lint, typecheck, check the server and build what changed, in one run, and print only what failed",
     stdio: true,
   })
