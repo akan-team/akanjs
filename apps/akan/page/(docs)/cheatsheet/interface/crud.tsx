@@ -1375,6 +1375,84 @@ export const Remove = ({ postId }: RemoveProps) => {
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="undo" title={l.trans({ en: "Bring One Back", ko: "삭제한 것 되돌리기" })}>
+          <Docs.Title>{l.trans({ en: "Bring One Back", ko: "삭제한 것 되돌리기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A removed record stays in the table with its <code>removedAt</code> set. A trash page or an undo
+                    button reads it with <code>{"{ withRemoved: true }"}</code> and clears that date in the document
+                    model:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    삭제한 레코드는 <code>removedAt</code>이 채워진 채 테이블에 남습니다. 휴지통 page나 되돌리기 버튼은{" "}
+                    <code>{"{ withRemoved: true }"}</code>로 읽고, document model에서 그 날짜를 비웁니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.document.ts"
+            code={`import { by, documentQueryHelper as q, from, into } from "akanjs/document";
+// …
+export class PostModel extends into(Post, PostFilter, cnst.post, () => ({})) {
+  async listNewlyRemoved() {
+    return await this.Post.find({ removedAt: q.ne(null) }, undefined, { withRemoved: true })
+      .sort({ removedAt: -1 })
+      .limit(50);
+  }
+  async restore(postId: string) {
+    await this.Post.updateById(postId, { removedAt: null }, { withRemoved: true });
+    return await this.getPost(postId);
+  }
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Not through the document.</strong> <code>post.set(…).save()</code> refuses a removed
+                      record.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>document로는 되돌리지 않습니다.</strong> <code>post.set(…).save()</code>는 삭제된 레코드를
+                      거절합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Open lists do not hear it.</strong> It is a query-level write, so a <code>.live()</code>{" "}
+                      list shows the record after its next read. Refresh your own with{" "}
+                      <code>st.do.refreshPostInAdmin()</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>열려 있는 목록은 알지 못합니다.</strong> query 단위 쓰기이므로 <code>.live()</code> 목록도
+                      다음에 읽을 때 보여 줍니다. 내 목록은 <code>st.do.refreshPostInAdmin()</code>으로 새로 읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="tips" title={l.trans({ en: "Tips", ko: "꿀팁" })}>
           <Docs.Title>{l.trans({ en: "Tips", ko: "꿀팁" })}</Docs.Title>
           <Docs.Description>
