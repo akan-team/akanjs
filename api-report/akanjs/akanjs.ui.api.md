@@ -39,10 +39,8 @@ export interface AgentClientToolDefinition extends PublishedTool {
     readOnly: false;
 }
 
-export declare class AgentClientTools {
+export declare class AgentClientTools extends LentTools {
     constructor(surface?: SurfaceView, host?: ToolRunnerHost);
-    list(): AgentClientToolDefinition[];
-    run(call: ToolCallRequest, signal?: AbortSignal): Promise<ToolCallResult>;
 }
 
 export interface AgentHistoryProps {
@@ -1254,6 +1252,12 @@ interface AgentCall {
     args: Record<string, unknown>;
     at: Date;
     error?: string;
+}
+
+declare class AgentClientTools {
+    constructor(surface?: SurfaceView, host?: ToolRunnerHost);
+    list(): AgentClientToolDefinition[];
+    run(call: ToolCallRequest, signal?: AbortSignal): Promise<ToolCallResult>;
 }
 
 declare class AgentGate {
