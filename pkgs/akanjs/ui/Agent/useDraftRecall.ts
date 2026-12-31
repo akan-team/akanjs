@@ -22,6 +22,11 @@ export const useDraftRecall = (messages: readonly ChatMessage[]) => {
       if (history[history.length - 1] !== text) sent.current = [...history, text].slice(-cap);
       setAt(0);
     },
+    forget: () => {
+      sent.current = [];
+      stashed.current = "";
+      setAt(0);
+    },
     step: (delta: number, draft: string): string | null => {
       const history = sent.current ?? [];
       const next = Math.max(0, Math.min(at + delta, history.length));

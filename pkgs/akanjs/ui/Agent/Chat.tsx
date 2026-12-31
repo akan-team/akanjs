@@ -19,7 +19,6 @@ import {
   SessionContext,
   type SessionHistory,
 } from "use-agentic";
-import { sessionPerson } from "../../client/sessionIdentity";
 import type { LazyCode } from "../../webkit/lazyCode";
 import { overlayZ } from "../overlayLayer";
 import { createOverridable } from "../UiOverride";
@@ -30,6 +29,7 @@ import type { ChatHandle } from "./ChatBody";
 import { type ChatBodyModule, chatCode, useChatCode } from "./chatCode";
 import { ChatReload } from "./ChatReload";
 import { Launcher } from "./Launcher";
+import { usePersonChange } from "./usePersonChange";
 import type { ReferenceSource } from "./useReferenceMenu";
 import type { VoiceEngine } from "./voice";
 
@@ -194,22 +194,9 @@ const useOpeningFocus = (open: boolean, inline: boolean, isReady: boolean) => {
 //? Without a session nothing else keeps one account's transcript from the next; a body that is drawn sees to it itself.
 const useOthersTranscriptsDropped = (persist: ChatProps["persist"], isBodyDrawn: boolean) => {
   useEffect(() => {
-    if (isBodyDrawn) return;
-    if (persist) dropOthersTranscripts(persist);
-    let owner = sessionPerson();
-    const recheck = () => {
-      const signedIn = sessionPerson();
-      if (signedIn === owner) return;
-      owner = signedIn;
-      dropOthersTranscripts(persist);
-    };
-    window.addEventListener("akan:auth", recheck);
-    window.addEventListener("focus", recheck);
-    return () => {
-      window.removeEventListener("akan:auth", recheck);
-      window.removeEventListener("focus", recheck);
-    };
+    if (!isBodyDrawn && persist) dropOthersTranscripts(persist);
   }, [isBodyDrawn]);
+  usePersonChange(() => dropOthersTranscripts(persist), !isBodyDrawn);
 };
 
 interface DefaultChatProps extends ChatProps {
