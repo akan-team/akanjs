@@ -32,7 +32,7 @@ const Pressable = ({ className, children, onPress }: PressableProps) => {
   const pressByKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
     event.preventDefault();
-    if (!event.repeat) onPress();
+    if (!event.repeat) event.currentTarget.click();
   };
   return (
     <div
