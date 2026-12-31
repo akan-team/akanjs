@@ -4,7 +4,7 @@ import { counts, forgetCalls, idOf, lab, listOf, open, rowsOf, setUpKeptUnits } 
 
 setUpKeptUnits();
 
-test("a kept page of an app that is opened at another page of its list shows that one, and reads nothing for it", async () => {
+test("a cached page that slides in at another page of its list shows that one, and reads nothing for it", async () => {
   lab.db.p1 = rowsOf("One", "Two", "Three");
   const at = (page: number) => listOf("tab", "p1", { limit: 1, page });
   const detail = <i>detail</i>;
