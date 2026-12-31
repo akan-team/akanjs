@@ -8,7 +8,7 @@ import type {
   TypecheckOptions,
 } from "@akanjs/devkit/app/applicationBuildRunner";
 import { resolveSignalTestPreloadPath } from "@akanjs/devkit/app/applicationTestPreload";
-import { type App, assertPromptable, type Exec, runner, type Workspace } from "@akanjs/devkit/command";
+import { type App, type Apps, assertPromptable, type Exec, runner, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, CommandExecutionError, LibExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
 import { NewName } from "@akanjs/devkit/workflow/newName";
@@ -295,6 +295,14 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
   ): Promise<BuildResult> {
     return new (await loadBuildRunner())(app, { ...options, profile: envProfile }).build({ spinner });
   }
+  /** Throws what `start` would of an app that runs already; of several, only once there is none left to start. */
+  async assertStartable(apps: Apps) {
+    const [first] = apps;
+    if (!first) return;
+    if (apps.length > 1) for (const app of apps) if (!(await DevPort.runningOf(app))) return;
+    const env = { ...process.env, AKAN_COMMAND_TYPE: "start", PORT: String(await first.getDevPort()) };
+    await new DevPort(env).whenFreeFor(first);
+  }
   async start(
     app: App,
     {
@@ -312,7 +320,8 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     const published = await app.publishCommandEnv("start");
     //? Ahead of prepareCommand, which empties the build folder a server already on this port still reads.
     const port = new DevPort(published.env);
-    if (!port.isFree) await port.whenFreeFor(app);
+    await port.whenFreeFor(app);
+    await port.rememberFor(app);
     const { env } = await app.prepareCommand("start", published);
     const appHost = await new AkanAppHost(app, { env, stdio, onDevEvent }).start();
     onStart?.();

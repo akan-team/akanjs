@@ -197,7 +197,7 @@ describe("plainTextOf", () => {
 describe("DevSessionLog", () => {
   const openIn = async (root: string, apps: string[]) => {
     const log = new DevSessionLog({ workspaceRoot: root, apps, now: () => new Date("2026-09-09T14:03:11") });
-    await log.open();
+    log.open();
     return log;
   };
   const makeRoot = tempDirs("akan-session-log-");
