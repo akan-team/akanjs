@@ -61,6 +61,8 @@ class Mailbox {
   readonly rooms: LiveSubscribePolicy[] = [];
   readonly instance = { jwt: null as string | null };
   moves = 0;
+  /** Letters that came since the list was opened, newest first. */
+  arrived = 0;
   readonly #unfollow: () => void;
   readonly #store: StoreInstance;
 
@@ -78,7 +80,10 @@ class Mailbox {
     const signal = stubSignal("letter", letterConstant, serializedSignal) as ClientSignal<"letter">;
     const letterOf = (id: string, as: string) => new LetterFull({ id, title: as });
     const rowsOf = (as: string, skip: number, limit: number) =>
-      Array.from({ length: Math.min(limit, 2) }, (_, idx) => new LetterLight({ id: idOf(skip + idx + 1), title: as }));
+      Array.from({ length: Math.min(limit, 2) }, (_, idx) => {
+        const row = skip + idx + 1 - this.arrived;
+        return new LetterLight({ id: idOf(row > 0 ? row : 90 - row), title: as });
+      });
     Object.assign(signal.fetch, {
       letterListInBox: (_box: string, skip: number, limit: number) =>
         this.#call("list", (as) => rowsOf(as, skip, limit)),
@@ -456,6 +461,46 @@ describe("an answer that comes once the page acts for somebody else", () => {
     await box.answer();
     await opening;
     expect(box.titles()).toEqual(["nobody", "nobody"]);
+  });
+
+  test.each(leaves)(
+    "a list that is being read again for the rows new ones pushed out holds nobody else's rows, as %s",
+    async (when, move) => {
+      using box = new Mailbox();
+      const opening = box.run("initLetterInBox", "in", { limit: 1 });
+      await box.answer();
+      await opening;
+      const more = box.run("loadMoreOfLetterInBox");
+      await box.answer();
+      await more;
+      box.arrived = 1;
+      const refreshing = box.run("refreshLetterInBox", { invalidate: true });
+      for (const { answer } of box.calls.splice(0)) answer();
+      await Bun.sleep(0);
+      expect(box.calls.map(({ key, as }) => [key, as])).toEqual([["list", "ann"]]);
+      await move(box);
+      await box.answer();
+      await refreshing;
+      const titles = box.titles();
+      expect(new Set(titles).size).toBe(1);
+      if (isSignIn(when)) expect(titles).toEqual(["bob", "bob"]);
+      expect(box.calls).toEqual([]);
+    },
+  );
+
+  test("a list of the same person that is read again holds the rows new ones pushed out", async () => {
+    using box = new Mailbox();
+    const opening = box.run("initLetterInBox", "in", { limit: 1 });
+    await box.answer();
+    await opening;
+    const more = box.run("loadMoreOfLetterInBox");
+    await box.answer();
+    await more;
+    box.arrived = 1;
+    const refreshing = box.run("refreshLetterInBox", { invalidate: true });
+    await box.answer();
+    await refreshing;
+    expect(box.titles()).toEqual(["ann", "ann", "ann"]);
   });
 
   test("the first rows of a list that anybody may read land as the session ends by itself", async () => {
