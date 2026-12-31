@@ -37,11 +37,10 @@ const parseFrame = (frame: string): RunnerEvent | null => {
   return bounded;
 };
 
-const lineLost = (error: unknown): RunnerEvent => ({
-  type: "error",
-  message: error instanceof Error ? error.message : String(error),
-  code: "connectionLost",
-});
+const lineLost = (message: string): RunnerEvent => ({ type: "error", message, code: "connectionLost" });
+
+//? A browser tells of a line that went by a `TypeError`; any other error is the transport's own and says what it is.
+const isLineLost = (error: unknown): error is TypeError => error instanceof TypeError;
 
 /**
  * A manual reader loop rather than for-await: ReadableStream async iteration is still missing from browsers the
@@ -71,7 +70,9 @@ async function* streamedEvents(body: ReadableStream<Uint8Array>, signal: AbortSi
     }
   } catch (error) {
     ended = true;
-    if (!signal.aborted) yield lineLost(error);
+    if (signal.aborted) return;
+    const message = error instanceof Error ? error.message : String(error);
+    yield isLineLost(error) ? lineLost(message) : { type: "error", message };
     return;
   } finally {
     void reader.cancel().catch(() => undefined);
@@ -152,8 +153,8 @@ export const httpRunner = ({ url, headers, fetcher }: HttpRunnerOptions): AgentR
     try {
       response = await (fetcher ?? fetch)(url, init);
     } catch (error) {
-      if (request.signal.aborted) throw error;
-      yield lineLost(error);
+      if (request.signal.aborted || !isLineLost(error)) throw error;
+      yield lineLost(error.message);
       return;
     }
     if (!response.ok) {
