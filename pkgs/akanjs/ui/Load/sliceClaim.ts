@@ -1,4 +1,5 @@
 "use client";
+import { DataList } from "akanjs/base";
 import type { PageActivity } from "akanjs/client";
 import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
@@ -37,6 +38,10 @@ interface SliceHolder {
   over?: KeptWindow;
   /** Whom the rows in the slice were read for; nobody's once somebody else signed in over them. */
   asker?: string;
+  /** The arguments, page, limit and sort a route gave last. */
+  routed?: unknown[];
+  /** What it had as another list took the slice, for the ticks on it. */
+  left?: Pick<SliceWindow, "list" | "chosen">;
 }
 
 //? Closures, as a page drawn by the next release brings a second copy of this module, and no copy can read the
@@ -113,6 +118,7 @@ export class SliceClaim {
 
   #own: SliceHolder | null = null;
   #shown: SliceView | null = null;
+  #routed: unknown[] | undefined;
   #seen = "";
   #hidden: boolean = false;
   #activity: PageActivity = "current";
@@ -131,9 +137,22 @@ export class SliceClaim {
     this.names = sliceNamesOf(lowerlize(init.refName), init.sliceName).namesOfSlice;
   }
 
+  follow(routed: unknown[]) {
+    this.#routed = routed;
+    if (this.#own && this.holds) this.#own.routed = routed;
+  }
+
+  /** The rows of `list` that are ticked in the one it follows here; none under another list or page. */
+  ticksIn(list: SliceWindow["list"]): SliceWindow["chosen"] {
+    if (!this.holds) return undefined;
+    const ticked: SliceWindow["list"] = modelStateNow(this.names, "modelSelection");
+    return new DataList(list.filter(({ id }) => ticked.has(id)));
+  }
+
   /** Before the store is written: what it shows until then is another page's to keep. */
-  seeded(queryArgs: object[], activity: PageActivity = "current") {
-    this.#hold(queryArgs, activity);
+  seeded(view: SliceView, activity: PageActivity = "current") {
+    this.#hold(view.queryArgs, activity);
+    this.#shown = view;
     this.#ask();
   }
 
@@ -300,7 +319,7 @@ export class SliceClaim {
       return;
     }
     if (signatureOf(shown) === signatureOf(viewOfStore(this.slice))) this.retry();
-    else this.#restore(shown);
+    else this.#restore(shown, isOfAnother(own) ? undefined : own.left);
   }
 
   /** Whether somebody else is signed in than its rows were read for. */
@@ -317,19 +336,27 @@ export class SliceClaim {
     const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, failure: null };
     putBacks.set(window.list, putBack);
     this.#ask(isUnread(window.list) ? undefined : window.asker);
-    //? The answer to a read of the other page is dropped where the arguments are another array.
-    st.set(storePatchOf(this.slice, { ...window, queryArgs: [...window.queryArgs] }));
+    st.set(storePatchOf(this.slice, window));
     this.#read(view, putBack);
   }
 
   /** The rows of a list this page has none of any more. */
-  #restore(view: SliceView) {
+  #restore(view: SliceView, left: SliceHolder["left"]) {
     if (signatureOf(view) === this.#holder()?.restoring) return;
+    const isOther = !isQueryEqual(viewOfStore(this.slice).queryArgs, view.queryArgs);
     st.set({ [this.names.isCumulativeOfModel]: false });
-    this.#read(view, null);
+    if (isOther) st.set({ [this.names.modelSelection]: new DataList() });
+    this.#read(view, null, isOther ? left : undefined);
   }
 
-  #read(view: SliceView, putBack: PutBack | null) {
+  /** Ticks again what was ticked, but for a row that is gone from the page it was on. */
+  #tickAgain({ list, chosen }: NonNullable<SliceHolder["left"]>) {
+    const listNow: SliceWindow["list"] = modelStateNow(this.names, "modelList");
+    const still = (chosen ?? new DataList()).filter(({ id }) => !list.has(id) || listNow.has(id));
+    if (still.length) st.set({ [this.names.modelSelection]: new DataList(still) });
+  }
+
+  #read(view: SliceView, putBack: PutBack | null, left?: SliceHolder["left"]) {
     const holder = this.#holder();
     if (!holder) return;
     const target = signatureOf(view);
@@ -343,6 +370,7 @@ export class SliceClaim {
       const asker = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined;
       try {
         await namedStore.do[this.names.refreshModel](form);
+        if (left && this.#own === holder && this.holds) this.#tickAgain(left);
         if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && this.#own === holder && asker === accountOfNow()) {
           const hasLanded = modelStateNow(this.names, "modelInitAt") !== initAt && !putBackOf(this.#listNow);
           if (hasLanded && this.holds) this.#ask();
@@ -375,6 +403,7 @@ export class SliceClaim {
     const isTaken = holder?.pageKey === this.pageKey && isQueryEqual(holder?.queryArgs, queryArgs);
     if (holder && isTaken) this.#own = holder;
     else this.#claim(queryArgs, activity);
+    if (this.#own && this.#routed) this.#own.routed = this.#routed;
     return !isTaken;
   }
 
@@ -388,13 +417,15 @@ export class SliceClaim {
       restoring: null,
       asker: before?.asker,
     };
+    const window = windowOfStore(this.slice);
+    const isShown = isQueryEqual(before?.queryArgs, window.queryArgs);
+    if (before && isShown) before.left = { list: window.list, chosen: window.chosen };
     const isOwnPage = before?.pageKey === this.pageKey;
     const former = isOwnPage ? before : this.#own;
     if (former && this.pageKey !== undefined) former.next = own;
     if (before && isOwnPage) own.over = before.over;
     else if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && before) {
-      const window = windowOfStore(this.slice);
-      if (isQueryEqual(before.queryArgs, window.queryArgs)) before.kept = keptWindowOf(window, before.asker);
+      if (isShown) before.kept = keptWindowOf(window, before.asker);
       if (activity === "pending") own.over = before.kept;
     }
     this.#own = own;

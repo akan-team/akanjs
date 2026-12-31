@@ -44,8 +44,9 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">)
       modelStateNow(namesOfSlice, "limitOfModel"),
       modelStateNow(namesOfSlice, "sortOfModel"),
     ];
-    // A first `init` takes the page the reader went to; one that moves on within its query has rows of its own to seed.
-    const isMoved = isQueryEqual(loadedView.current[0], initView[0]);
+    // The reader's own page stands under the view a route gave last; another view of that query has rows of its own.
+    const routed = globalThis.__AKAN_SLICE_CLAIMS__?.holders.get(source.sliceName)?.routed;
+    const isMoved = !!routed && isQueryEqual(routed[0], initView[0]) && !isQueryEqual(routed, initView);
     const inStore =
       !modelListLoading &&
       (isMoved ? isQueryEqual(storeView, initView) : isQueryEqual(storeView[0], initView[0])) &&
@@ -65,6 +66,7 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">)
   return {
     model,
     loaded,
+    initView,
     viewSignature: JSON.stringify(initView),
     markLoaded: () => {
       if (initView) loadedView.current = initView;

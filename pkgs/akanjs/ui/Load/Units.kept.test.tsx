@@ -511,6 +511,21 @@ describe("the rows ticked on a page that is left", () => {
     expect(ticked()).toEqual(chosen);
   });
 
+  test("are gone with the rows put back for somebody who signs out before they are read", async () => {
+    const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
+    const { show } = await open([["a", "current", a]]);
+    await show([
+      ["a", "prev", a],
+      ["b", "current", b],
+    ]);
+    holdRead();
+    await show([["a", "current", a]]);
+    await tick(["One"]);
+    expect(ticked()).toEqual(["One"]);
+    await act(async () => lab.client.setAuth({ jwt: jwtOf("joon") }));
+    expect(ticked()).toEqual([]);
+  });
+
   test("are gone on the way back once somebody else is signed in", async () => {
     const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
     const { show } = await open([["a", "current", a]]);

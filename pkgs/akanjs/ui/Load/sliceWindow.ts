@@ -124,7 +124,8 @@ const patchOf = (names: ReturnType<typeof sliceNamesOf>["namesOfSlice"], window:
   [names.limitOfModel]: window.limit,
   [names.hasMoreOfModel]: window.hasMore,
   [names.isCumulativeOfModel]: window.isCumulative,
-  [names.queryArgsOfModel]: window.queryArgs,
+  //? The answer to a read of what was shown before is dropped where the arguments are another array.
+  [names.queryArgsOfModel]: [...window.queryArgs],
   [names.sortOfModel]: window.sort,
 });
 

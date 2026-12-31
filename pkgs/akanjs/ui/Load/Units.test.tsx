@@ -309,7 +309,7 @@ describe("Load.Units", () => {
     },
   );
 
-  test("lets the chosen rows go with their query when a route hands another, and keeps them over another page", async () => {
+  test("lets the chosen rows go that a route's other query does not show, and keeps them over another page", async () => {
     makeStore();
     const renderItem = (item: Item) => <span>{item.title}</span>;
     const chosen = () => [...(sliceState.get().loadTestItemSelection as DataList<Item>)].map(({ title }) => title);
@@ -323,6 +323,10 @@ describe("Load.Units", () => {
     expect(chosen()).toEqual(["Ada"]);
 
     await rerender(<Units<"loadTestItem", Item> init={serverInit({ args: ["b"] })} renderItem={renderItem} />);
+    expect(chosen()).toEqual(["Ada"]);
+
+    const other = serverInit({ args: ["c"], id: "bbbbbbbbbbbbbbbbbbbbbbbb", title: "Grace" });
+    await rerender(<Units<"loadTestItem", Item> init={other} renderItem={renderItem} />);
     expect(chosen()).toEqual([]);
     await unmount();
   });
@@ -779,7 +783,7 @@ describe("Load.Units sharing a slice with a list of another release", () => {
     const [title, setTitle] = useState("");
     useEffect(() => {
       sliceState.set({ loadTestItemList: new DataList([projectRows[project]]), queryArgsOfLoadTestItem: [project] });
-      claim.seeded([project] as unknown as object[]);
+      claim.seeded({ queryArgs: [project] as unknown as object[], page: 1, limit: 0, sort: "latest", insight: true });
       claim.sync("current");
       const leave = claim.show();
       const poll = () => {

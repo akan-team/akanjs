@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import { DataList } from "akanjs/base";
 import type { ServerInit } from "akanjs/fetch";
 import { act, type ReactNode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
@@ -21,6 +22,7 @@ let Pagination: typeof import("./Pagination").default;
 let makeStore: () => void;
 let slice: {
   get: () => Record<string, unknown>;
+  set: (state: Record<string, unknown>) => void;
   do: Record<string, (...args: unknown[]) => Promise<void>>;
 };
 let held: (() => void)[] | null = null;
@@ -225,4 +227,37 @@ test("another query writes no selection where nothing is ticked", async () => {
   const { routedItemSelection } = slice.get();
   await app.show(initOf({ shop: "b" }));
   expect(slice.get().routedItemSelection).toBe(routedItemSelection);
+});
+
+test("the rows ticked in a list stay ticked as its route comes again with arguments made of the clock", async () => {
+  const app = open();
+  const since = (at: string) => ({ ...initOf(), queryArgsOfRoutedItem: [at] }) as unknown as Init;
+  await app.show(since("10:00:00"));
+  await tickAll();
+  await app.show(since("10:00:07"));
+  expect(ticked()).toEqual(["a latest 1"]);
+});
+
+test("a ticked row that was removed in a drawer is not ticked again once that is closed", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  const gone = { id: "f".repeat(24), title: "gone" } as Item;
+  await act(async () => slice.set({ routedItemList: new DataList([...(slice.get().routedItemList as Item[]), gone]) }));
+  await tickAll();
+  await app.show(first, { beside: <aside>{listOf(initOf({ shop: "b" }))}</aside> });
+  await app.show(first);
+  expect(ticked()).toEqual(["a latest 1"]);
+});
+
+test("a link to the page the reader had turned to, and one back to the first, each show their own", async () => {
+  const app = open();
+  const [first, second] = [initOf(), initOf({ page: 2 })];
+  await app.show(first);
+  await app.press("2");
+  await app.leave();
+  await app.show(second, { isKept: true });
+  await app.leave();
+  await app.show(first, { isKept: true });
+  expect(app.seen()).toEqual({ rows: ["a latest 1"], page: "1" });
 });
