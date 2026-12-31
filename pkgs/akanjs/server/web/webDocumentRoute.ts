@@ -7,6 +7,7 @@ import { encodedBodyResponse } from "../contentEncoding";
 import { PageCall } from "../metrics/requestMetrics";
 import { MAX_RESPONSE_SCRIPT_HASHES, ScriptPolicy, type ScriptPolicySources } from "../scriptPolicy";
 import { SessionRefresh } from "../sessionRefresh";
+import { isKeptFromSharedCaches } from "../shared/cachePolicy";
 import { SsrInlineScripts } from "../shared/ssrInlineScripts";
 import { UnreadyAnswer } from "../shared/unready";
 import { isCrawlerUserAgent } from "./crawler";
@@ -128,8 +129,9 @@ export class WebDocumentRoute {
       this.#pageHeaders(responseStatus, req, url, scripts),
       responseStatus === UnreadyAnswer.status ? rscResult.unready : null,
     );
-    //? nginx holds a compressed answer back until its buffer is full or the page is whole, the shell included.
-    responseHeaders.set("X-Accel-Buffering", "no");
+    //? nginx holds a compressed answer back until its buffer is full or the page is whole, the shell included. Told not
+    //? to, it stores none either, so a page a shared cache may keep is left to it.
+    if (isKeptFromSharedCaches(responseHeaders.get("Cache-Control"))) responseHeaders.set("X-Accel-Buffering", "no");
     if (req.method === "HEAD") {
       const headers = new Headers(responseHeaders);
       if (htmlCacheEntry && responseStatus === 200) headers.set("X-Akan-Cache", "MISS");

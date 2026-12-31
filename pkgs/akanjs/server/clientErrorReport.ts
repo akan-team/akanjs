@@ -17,6 +17,7 @@ import { AppInfo } from "./ops/appInfo";
 import { FailureLimiter } from "./ops/failureLimiter";
 import type { HttpRoutes } from "./routeTypes";
 import { ServerLimits } from "./routing/serverLimits";
+import { isKeptFromSharedCaches } from "./shared/cachePolicy";
 
 export interface ClientReportSetting {
   /** The share of page views, from 0 to 1, whose browser sends its errors, drawn from the page view's request id. */
@@ -61,8 +62,6 @@ export class ClientErrorReport {
   ]);
   static readonly #routeIdShape = /^\/[\p{L}\p{N}_\-.:*~@+()[\]/]{0,255}$/u;
   static readonly #digestShape = /^[\w-]{1,64}$/;
-  //? Only a page no cache may hand on unasked names its request id: a stored copy would give it to the next visitor.
-  static readonly #uncachedPage = /\b(?:no-store|no-cache|private)\b/i;
   static #setting: Required<ClientReportSetting> | null = null;
   static #perAddress = new FailureLimiter({ limit: 10 });
   static #perServer = new FailureLimiter({ limit: 120 });
@@ -96,7 +95,8 @@ export class ClientErrorReport {
 
   static timingEntry(cacheControl: string | null, traceId = RequestTrace.current()?.traceId): string | null {
     if (!traceId || !ClientErrorReport.#sampled(traceId)) return null;
-    if (!cacheControl || !ClientErrorReport.#uncachedPage.test(cacheControl)) return null;
+    //? Only a page no cache may hand on unasked names its request id: a stored copy would give it to the next visitor.
+    if (!isKeptFromSharedCaches(cacheControl)) return null;
     return `${ClientErrorReport.timingName};desc=${ClientReportId.sign(traceId)}`;
   }
 
