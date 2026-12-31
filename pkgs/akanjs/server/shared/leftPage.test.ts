@@ -31,13 +31,17 @@ describe("a page that is reloaded or left while it is starting", () => {
     expect(Object.keys(self)).toEqual([]);
   });
 
-  test("takes an assignment as the browser's own `globalThis` does, so a module that sets it does not stop there", () => {
-    const { self } = documentOf();
+  test("takes an assignment as the browser's own `globalThis` does, and still hands nothing on", () => {
+    const { self, leave } = documentOf();
+    const own = {};
 
-    expect(() => {
-      self.globalThis = self;
-    }).not.toThrow();
-    expect(self.globalThis).toBe(self);
+    self.globalThis = own;
+    expect(self.globalThis).toBe(own);
+
+    leave();
+    self.globalThis = self;
+    expect(self.globalThis).not.toBe(own);
+    expect(self.globalThis).not.toBe(self);
   });
 
   test("asks before any module, in the first script of a document of either build", () => {

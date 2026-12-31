@@ -4,10 +4,11 @@
 //* keeps them on nothing.
 //? Asked at each read, not told by an event: WebKit sends neither `pagehide` nor `unload` to a page left before its `load`.
 export const leftPageSource = `
-  (function(page, gone) {
+  (function(page, kept, gone) {
     Object.defineProperty(self, "globalThis", {
       configurable: true,
-      get: function() { return page.defaultView ? self : gone; }
+      get: function() { return page.defaultView ? kept : gone; },
+      set: function(value) { if (page.defaultView) kept = value; }
     });
-  })(document, {});
+  })(document, self, {});
 `;
