@@ -20,7 +20,7 @@ const refusedFor = async (client: Redis) => {
 const closed = (host: string) => new Redis(`redis://${host}:1`, { lazyConnect: true });
 
 describe("a Redis that cannot be reached at the start", () => {
-  test("is named by its socket, where it is reached over one", async () => {
+  test.skipIf(process.platform === "win32")("is named by its socket, where it is reached over one", async () => {
     const { dir, remove } = TestFolders.make("akan-redis-link");
     const socket = path.join(dir, "redis.sock");
     const { message } = await refusedFor(new Redis(socket, { lazyConnect: true }));
