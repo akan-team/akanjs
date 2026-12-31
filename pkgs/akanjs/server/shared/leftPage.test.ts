@@ -31,6 +31,15 @@ describe("a page that is reloaded or left while it is starting", () => {
     expect(Object.keys(self)).toEqual([]);
   });
 
+  test("takes an assignment as the browser's own `globalThis` does, so a module that sets it does not stop there", () => {
+    const { self } = documentOf();
+
+    expect(() => {
+      self.globalThis = self;
+    }).not.toThrow();
+    expect(self.globalThis).toBe(self);
+  });
+
   test("asks before any module, in the first script of a document of either build", () => {
     const [ownLine] = leftPageSource.trim().split("\n");
     expect(SsrInlineScripts.bootstrap).toContain(ownLine as string);
