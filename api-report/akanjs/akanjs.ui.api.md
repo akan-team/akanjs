@@ -3373,7 +3373,7 @@ interface UnitsProps<RefName extends string, Light extends {
     init: ClientInit<RefName, Light>;
 }
 
-type Updater<T> = ((prev: T) => T) & (T extends unknown ? never : unknown);
+type Updater<T> = ((prev: T) => T) & NoInfer<T> & (T extends unknown ? never : unknown);
 
 // ui/Load/View
 declare function View<T extends string, Full extends {

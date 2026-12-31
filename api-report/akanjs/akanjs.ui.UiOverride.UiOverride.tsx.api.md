@@ -469,5 +469,5 @@ interface UnauthorizedProps {
     minHeight?: number;
 }
 
-type Updater<T> = ((prev: T) => T) & (T extends unknown ? never : unknown);
+type Updater<T> = ((prev: T) => T) & NoInfer<T> & (T extends unknown ? never : unknown);
 ```

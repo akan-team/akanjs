@@ -17,8 +17,8 @@ export interface LabelOption<T> {
 }
 type Options<T> = T[] | LabelOption<T>[] | EnumInstance<string, T>;
 //? `never` once `T` is known. While TypeScript infers it, the function a `useState` setter also takes goes here, not
-//? into `T`.
-type Updater<T> = ((prev: T) => T) & (T extends unknown ? never : unknown);
+//? into `T`. In a component that is generic itself `T` is never known, and `NoInfer<T>` lets it be handed on as one.
+type Updater<T> = ((prev: T) => T) & NoInfer<T> & (T extends unknown ? never : unknown);
 
 export interface SelectProps<
   T extends string | number | boolean | null | undefined,
