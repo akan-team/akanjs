@@ -1626,6 +1626,40 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.find({})).toHaveLength(0);
     });
 
+    test("work that still runs when one part of a transaction throws is refused with that, and none of it stored", async () => {
+      const refused = new Error("the third is refused");
+      const outcomes = new Map<number, unknown>();
+      const heard: string[] = [];
+      const part = async (idx: number) => {
+        await store.find({ title: `part-${idx}` });
+        if (idx % 2) await Bun.sleep(idx % 5);
+        if (idx === 3) throw refused;
+        await store.create({ title: `part-${idx}` });
+        await driver.database.afterCommit(() => void heard.push(`part-${idx}`));
+      };
+      let parts: Promise<void>[] = [];
+      const undone = driver.database.transaction(async () => {
+        parts = Array.from({ length: 40 }, async (_, idx) => {
+          await part(idx).then(
+            () => outcomes.set(idx, "done"),
+            (error: unknown) => {
+              outcomes.set(idx, error);
+              throw error;
+            },
+          );
+        });
+        await Promise.all(parts);
+      });
+      await expect(undone).rejects.toBe(refused);
+      await Promise.allSettled(parts);
+      expect([...outcomes.values()].filter((outcome) => outcome !== "done" && outcome !== refused)).toEqual([]);
+      expect(outcomes.size).toBe(40);
+      expect(await store.find({})).toHaveLength(0);
+      expect(heard).toEqual([]);
+      await store.create({ title: "after it" });
+      expect(titlesOf(await store.find({}))).toEqual(["after it"]);
+    });
+
     test("a post-commit hook that throws still lets the ones after it run, then reaches the caller", async () => {
       const seen: string[] = [];
       const transaction = driver.database.transaction(async () => {

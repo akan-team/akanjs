@@ -3645,7 +3645,7 @@ interface SqliteWriteLineOptions {
     onLongWait?: (waitedMs: number) => void;
 }
 
-type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>) | undefined;
+type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed" | "undone">>) | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;
@@ -3666,6 +3666,9 @@ interface TransactionContext {
     first?: (() => PromiseOrObject<void>)[];
     closed?: boolean;
     failure?: unknown;
+    undone?: {
+        readonly error: unknown;
+    };
     line?: PostgresLine;
     held?: HeldWrites;
     root?: TransactionContext;

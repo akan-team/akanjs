@@ -11,6 +11,8 @@ export interface TransactionContext {
   closed?: boolean;
   /** Why it ended with its connection, before the work in it was done. */
   failure?: unknown;
+  /** Set once nothing of it will be stored, with what undid it: work of it that still runs is refused with that. */
+  undone?: { readonly error: unknown };
   /** Of Postgres: the connection it runs on. */
   line?: PostgresLine;
   held?: HeldWrites;
@@ -25,6 +27,7 @@ export class TransactionScope {
     const context = storage.getStore();
     //? What is left of the work must not go on outside it: half of it would be stored.
     if (context?.failure) throw context.failure;
+    if (context?.undone) throw context.undone.error;
     return context && !context.closed ? context : undefined;
   }
 

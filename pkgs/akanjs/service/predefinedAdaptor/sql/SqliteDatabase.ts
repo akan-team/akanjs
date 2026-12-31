@@ -311,8 +311,10 @@ export class SqliteDatabase
             StatementProbe.sent(SqliteDatabase.#commit, [], performance.now() - committedFrom, 0, 0);
             return value;
           } catch (err) {
+            const error = SqliteFailure.of(err);
+            context.undone = { error };
             if (this.#db.inTransaction) this.#db.run("ROLLBACK");
-            throw SqliteFailure.of(err);
+            throw error;
           }
         });
       } finally {
