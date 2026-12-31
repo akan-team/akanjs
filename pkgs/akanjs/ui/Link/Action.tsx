@@ -1,6 +1,6 @@
 "use client";
 import { cn, router } from "akanjs/client";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { VisitorMove } from "../../client/visitorMove";
 
 export interface ActionProps {
@@ -24,17 +24,40 @@ export const Back = ({ className, children, fallback }: BackProps) => (
   </button>
 );
 
+interface PressableProps extends ActionProps {
+  onPress: () => void;
+}
+//? Not a `<button>`, which is as wide as its text: an app's own layout rests on the block these have always been.
+const Pressable = ({ className, children, onPress }: PressableProps) => {
+  const pressByKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    if (!event.repeat) onPress();
+  };
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className={cn("cursor-pointer", className)}
+      onClick={() => onPress()}
+      onKeyDown={pressByKey}
+    >
+      {children}
+    </div>
+  );
+};
+
 export const Close = ({ className, children }: ActionProps) => (
-  <div className={cn("cursor-pointer", className)} onClick={() => window.close()}>
+  <Pressable className={className} onPress={() => window.close()}>
     {children}
-  </div>
+  </Pressable>
 );
 
 export interface LangProps extends ActionProps {
   lang: "ko" | "en" | (string & {});
 }
 export const Lang = ({ className, lang, children }: LangProps) => (
-  <div className={cn("cursor-pointer", className)} onClick={() => router.setLang(lang)}>
+  <Pressable className={className} onPress={() => router.setLang(lang)}>
     {children}
-  </div>
+  </Pressable>
 );
