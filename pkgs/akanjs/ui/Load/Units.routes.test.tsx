@@ -146,3 +146,15 @@ test.each([
   await app.show(first, { isKept: true });
   expect(app.seen()).toEqual({ rows: ["a latest 1"], page: "1" });
 });
+
+test("the pager beside the list follows a press made while the rows of a route are read again", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await app.show(initOf({ page: 2 }));
+  const answer = holdReads();
+  await app.show(first, { isKept: true });
+  await app.press("3");
+  await answer();
+  expect(app.seen()).toEqual({ rows: ["a latest 3"], page: "3" });
+});
