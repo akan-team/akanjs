@@ -2,6 +2,7 @@ import type { Changes, Database, Statement } from "bun:sqlite";
 import { LoopTurn } from "../../../loopTurn";
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
+import { TransactionScope } from "../TransactionScope";
 import type { AkanSqlClient, AkanSqlStatement, PrepareOptions, TransactionContext } from "../types";
 import { SchemaStatements } from "./schemaStatements";
 import { SqliteFailure } from "./sqliteFailure";
@@ -76,8 +77,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     if (turn) await turn;
     const askedAt = performance.now();
     const owner = this.#reads ? undefined : this.writerOf();
-    if (owner?.failure) throw owner.failure;
-    if (owner?.undone) throw owner.undone.error;
+    TransactionScope.assertStands(owner);
     let waited = false;
     for (let turn = this.#reads ? null : this.line.turn(owner); turn; turn = this.line.turn(owner)) {
       waited = true;

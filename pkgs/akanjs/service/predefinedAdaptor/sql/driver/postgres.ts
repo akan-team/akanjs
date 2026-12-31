@@ -8,6 +8,7 @@ const bindings = (params: unknown[] | Record<string, unknown>) => {
 
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
+import { TransactionScope } from "../TransactionScope";
 import type { AkanSqlClient, AkanSqlStatement, TransactionContext } from "../types";
 import { toPostgresSql } from "../values";
 import { WriteConflicts } from "../WriteConflicts";
@@ -69,11 +70,14 @@ const sentOnce = async <T extends readonly MaybeRow[]>(
     const turn = waves?.enter();
     if (turn) await turn;
     try {
-      if (transaction.failure) throw transaction.failure;
-      if (transaction.undone) throw transaction.undone.error;
+      TransactionScope.assertStands(transaction);
       line?.sent();
       try {
         return await answered(session, undefined, line);
+      } catch (error) {
+        //? Before the wave is left: postgres.js writes the next one to a socket that is gone, which throws in no promise.
+        if (PostgresFailure.isCut(error)) transaction.failure = PostgresFailure.of(error);
+        throw error;
       } finally {
         line?.heard();
       }
@@ -86,10 +90,7 @@ const sentOnce = async <T extends readonly MaybeRow[]>(
     rows = result.count ?? result.length;
     return result;
   } catch (error) {
-    const inTransaction = "transaction" in link;
-    const failure = PostgresFailure.of(error, !inTransaction && !!takenAt && writes);
-    if (inTransaction && PostgresFailure.isCut(error)) link.transaction.failure = failure;
-    throw failure;
+    throw PostgresFailure.of(error, "pool" in link && !!takenAt && writes);
   } finally {
     const from = takenAt || sentAt;
     StatementProbe.sent(statement, params, performance.now() - from, from - sentAt, rows);

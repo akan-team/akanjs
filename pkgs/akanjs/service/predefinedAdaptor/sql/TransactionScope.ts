@@ -3,6 +3,7 @@ import type { PromiseOrObject } from "akanjs/base";
 import type { PostgresLine } from "./driver/postgresLine";
 import type { PostgresWaves } from "./driver/postgresWaves";
 import type { HeldWrites } from "./HeldWrites";
+import { TransactionUndoneError } from "./TransactionUndoneError";
 import type { AfterCommitOptions } from "./types";
 
 export interface TransactionContext {
@@ -28,10 +29,14 @@ export class TransactionScope {
   //? finished transaction, queue onto callbacks that already ran, or reuse the connection Postgres gave back.
   static live<T extends TransactionContext>(storage: AsyncLocalStorage<T>) {
     const context = storage.getStore();
-    //? What is left of the work must not go on outside it: half of it would be stored.
-    if (context?.failure) throw context.failure;
-    if (context?.undone) throw context.undone.error;
+    TransactionScope.assertStands(context);
     return context && !context.closed ? context : undefined;
+  }
+
+  //? What is left of the work must not go on outside it: half of it would be stored.
+  static assertStands(context: Pick<TransactionContext, "failure" | "undone"> | undefined) {
+    if (context?.failure) throw context.failure;
+    if (context?.undone) throw TransactionUndoneError.by(context.undone.error);
   }
 
   static queue(context: TransactionContext, fn: () => PromiseOrObject<void>, { first = false }: AfterCommitOptions) {
