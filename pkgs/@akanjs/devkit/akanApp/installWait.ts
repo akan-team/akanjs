@@ -48,7 +48,7 @@ export class InstallWait {
     if (this.#stopped) return;
     //? `scan` is a config the running server did not take.
     const isFirst = phase !== "scan" && !this.#served.has(phase === "backend" ? "backend" : "pages");
-    const names = MissingPackage.namesIn(message);
+    const names = MissingPackage.namesIn(message, this.#root);
     const missing = names.filter((name) => !this.#isInstalled(name));
     const awaited = names.filter(
       (name) => (isFirst || phase === "backend") && (missing.includes(name) || (isFirst && this.#cameSince(name))),

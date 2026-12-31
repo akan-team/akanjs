@@ -71,4 +71,22 @@ describe("MissingPackage", () => {
     ];
     expect(messages.flatMap((message) => MissingPackage.in(message, root))).toEqual([]);
   });
+
+  test("names no path alias of a tsconfig, of the workspace or of an app, but a package that only begins like one", async () => {
+    const root = await workspaceWith();
+    const tsconfig = (paths: string) => `{ // paths\n  "compilerOptions": { "paths": { ${paths} }, },\n}\n`;
+    await Bun.write(path.join(root, "tsconfig.json"), tsconfig('"kit": ["./kit.ts"], "*": ["./types/*"]'));
+    await Bun.write(
+      path.join(root, "apps/shop/tsconfig.json"),
+      tsconfig('"@ui/*": ["./ui/*"], "assets/img/*": ["./i/*"]'),
+    );
+    const inside = ['"@ui/Button"', '"@ui/Card/Head"', '"kit"', '"assets/img/logo.png"'];
+    expect(inside.flatMap((path) => MissingPackage.in(`Could not resolve: ${path}`, root))).toEqual([]);
+    const outside = ['"@uikit/Button"', '"kitten"', '"slugify"'];
+    expect(outside.flatMap((path) => MissingPackage.in(`Could not resolve: ${path}`, root))).toEqual([
+      "@uikit/Button",
+      "kitten",
+      "slugify",
+    ]);
+  });
 });
