@@ -16,6 +16,9 @@ export class WorkspaceVersionCheck {
   static readonly #updateTags = new Set(["dev", "canary", "beta", "rc", "alpha"]);
 
   static warning(cliVersion: string | undefined, argv: string[], workspaceRoot: string) {
+    const awaited = WorkspaceVersionCheck.#judges(argv) ? WorkspaceVersions.awaitedAkan(workspaceRoot) : null;
+    if (awaited)
+      return `package.json asks for akanjs ${awaited}, and ${WorkspaceVersions.installedAkan(workspaceRoot)} is installed: run \`bun install\`, then the same command again.`;
     const mismatch = WorkspaceVersionCheck.#mismatchOf(cliVersion, argv, workspaceRoot);
     if (!mismatch) return null;
     const { cliVersion: cli, installed, pinnedCli, rerun, update } = mismatch;
@@ -58,10 +61,16 @@ export class WorkspaceVersionCheck {
     return typeof readOnly === "function" ? readOnly(values) : readOnly;
   }
 
+  static #judges(argv: string[]) {
+    const args = argv.slice(2);
+    return (
+      !WorkspaceVersions.isAnyVersionCommand(args[0]) && !args.some((arg) => WorkspaceVersionCheck.#infoFlags.has(arg))
+    );
+  }
+
   static #mismatchOf(cliVersion: string | undefined, argv: string[], workspaceRoot: string): Mismatch | null {
     const args = argv.slice(2);
-    if (!cliVersion || WorkspaceVersions.isAnyVersionCommand(args[0])) return null;
-    if (args.some((arg) => WorkspaceVersionCheck.#infoFlags.has(arg))) return null;
+    if (!cliVersion || !WorkspaceVersionCheck.#judges(argv)) return null;
     const installed = WorkspaceVersions.installedAkan(workspaceRoot);
     if (!installed || installed === cliVersion) return null;
     const cliDir = WorkspaceVersions.dirOf(workspaceRoot, "@akanjs/cli");
