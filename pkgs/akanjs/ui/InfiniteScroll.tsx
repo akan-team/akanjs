@@ -46,13 +46,14 @@ const useReadsBack = (reverse: boolean, sentinel: RefObject<Element | null>) => 
   const [readsBack, setReadsBack] = useState(false);
   useEffect(() => {
     if (!reverse) return;
-    let last: { scroller: Element; top: number } | null = null;
+    const tops = new WeakMap<Element, number>();
     const onScroll = ({ target }: Event) => {
       const scroller = target === document ? document.scrollingElement : (target as Element);
-      if (!scroller || !sentinel.current || !scroller.contains(sentinel.current)) return;
+      if (!scroller) return;
       const { scrollTop, scrollHeight, clientHeight } = scroller;
-      const isUpward = last?.scroller === scroller && scrollTop < last.top;
-      last = { scroller, top: scrollTop };
+      const isUpward = scrollTop < (tops.get(scroller) ?? 0);
+      tops.set(scroller, scrollTop);
+      if (!sentinel.current || !scroller.contains(sentinel.current)) return;
       if (scrollHeight - clientHeight - scrollTop <= 1) setReadsBack(false);
       else if (isUpward) setReadsBack(true);
     };

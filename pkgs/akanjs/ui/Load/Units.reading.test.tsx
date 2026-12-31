@@ -13,11 +13,23 @@ type Tell = (event: object) => void;
 
 let Units: typeof import("./Units").default;
 let InfiniteScroll: typeof import("../InfiniteScroll").InfiniteScroll;
-let st: { do: Record<string, (...args: unknown[]) => Promise<void>> };
+let st: {
+  use: Record<string, () => boolean>;
+  do: Record<string, (...args: unknown[]) => Promise<void>>;
+};
 let open: () => void;
 let tell: Tell = () => undefined;
 let written: Item[] = [];
 let root: Root | null = null;
+
+const Upward = ({ children }: { children: ReactNode }) => {
+  const hasMore = st.use.hasMoreOfReadItem();
+  return (
+    <InfiniteScroll reverse hasMore={hasMore} onLoadMore={() => st.do.loadMoreOfReadItem()}>
+      {children}
+    </InfiniteScroll>
+  );
+};
 
 const itemOf = (nth: number): Item => ({ id: String(nth).padStart(24, "0"), title: `m${nth}` });
 const say = (nth: number) =>
@@ -94,11 +106,7 @@ const show = async (inside: (list: ReactNode) => ReactNode) => {
   await scrollTo(600);
   return { scrollTo, rows: () => [...container.querySelectorAll("p")].map((row) => row.textContent) };
 };
-const upward = (list: ReactNode) => (
-  <InfiniteScroll reverse hasMore onLoadMore={() => st.do.loadMoreOfReadItem()}>
-    {list}
-  </InfiniteScroll>
-);
+const upward = (list: ReactNode) => <Upward>{list}</Upward>;
 
 test("a list that loads upward keeps the rows above the one being read as new ones come", async () => {
   const { rows, scrollTo } = await show(upward);
