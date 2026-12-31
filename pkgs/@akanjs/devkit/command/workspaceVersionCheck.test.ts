@@ -60,6 +60,24 @@ describe("WorkspaceVersionCheck", () => {
       expect(await warningOf({ dependencies: { akanjs: "4.0.8" } }, ...args)).toBeNull();
   });
 
+  test("compares a version or a range alone, and takes a newer prerelease for what the range asks", async () => {
+    const awaited = async (akanjs: string, installed: string) => {
+      const root = await makeWorkspace({ akanjs: installed });
+      await writeJson(path.join(root, "package.json"), { name: "repo", dependencies: { akanjs } });
+      return WorkspaceVersions.awaitedAkan(root);
+    };
+    const words = ["latest", "rc", "catalog:", "workspace:*", "*", "file:../akanjs", "npm:akanjs@4.0.8", ""];
+    const links = ["link:akanjs", "github:akan-team/akanjs", "https://example.com/akanjs-4.0.8.tgz", "catalog:4x"];
+    for (const listed of [...words, ...links])
+      for (const installed of ["4.0.8", "4.0.9-rc.1"])
+        expect([listed, installed, await awaited(listed, installed)]).toEqual([listed, installed, null]);
+
+    for (const listed of ["^4.0.8", "~4.0.8", ">=4.0.8", ">=4 <5", "4", "4.0.x", "^4.0.9-rc.0", "=4.0.9-rc.1"])
+      expect([listed, await awaited(listed, "4.0.9-rc.1")]).toEqual([listed, null]);
+    for (const listed of ["4.0.8", "4.0.9", "4.0.9-rc.2", "^4.0.9", "^4.0.9-rc.2", "^4.1.0", "~3.5.0", "<4"])
+      expect([listed, await awaited(listed, "4.0.9-rc.1")]).toEqual([listed, listed]);
+  });
+
   test("names both versions and the matching CLI with the same arguments, quoted for the shell it runs in", async () => {
     const root = await makeWorkspace({ akanjs: "3.1.0-rc.6" });
     const platform = Object.getOwnPropertyDescriptor(process, "platform");

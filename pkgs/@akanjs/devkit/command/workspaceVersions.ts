@@ -8,6 +8,9 @@ export class WorkspaceVersions {
   //? The first moves the versions, and the second has no workspace yet.
   static readonly #anyVersionCommands = new Set(["update", "create-workspace"]);
 
+  static readonly #ranged = /^\s*(?:[\^~]|[<>]=?|=)?\s*v?\d/;
+  static readonly #exact = /^\s*=?\s*v?\d+\.\d+\.\d+(?:[-+][\w.+-]+)?\s*$/;
+
   static isAnyVersionCommand(command: string | undefined) {
     return WorkspaceVersions.#anyVersionCommands.has(command ?? "");
   }
@@ -49,7 +52,18 @@ export class WorkspaceVersions {
     const installed = WorkspaceVersions.installedAkan(workspaceRoot);
     const { overrides, resolutions, dependencies, devDependencies } = WorkspaceVersions.manifestAt(workspaceRoot) ?? {};
     const listed = [overrides, resolutions, dependencies, devDependencies].find((packages) => packages?.akanjs)?.akanjs;
-    return installed && listed && !Bun.semver.satisfies(installed, listed) ? listed : null;
+    return installed && listed && WorkspaceVersions.#isBehind(installed, listed) ? listed : null;
+  }
+
+  //? `satisfies` answers yes to a tag, a link or a catalog for a stable version and no for a prerelease, which it also
+  //? finds outside every range that does not name one of the same version: `^4.0.8` has no 4.0.9-rc.1.
+  static #isBehind(installed: string, listed: string) {
+    if (!WorkspaceVersions.#ranged.test(listed) || Bun.semver.satisfies(installed, listed)) return false;
+    const [release = installed] = installed.split("-");
+    if (release === installed || WorkspaceVersions.#exact.test(listed) || !Bun.semver.satisfies(release, listed))
+      return true;
+    const named = listed.match(/\d+\.\d+\.\d+(?:-[\w.-]+)?/g) ?? [];
+    return named.some((version) => version.split("-")[0] === release && Bun.semver.order(installed, version) < 0);
   }
 
   static installedAkan(workspaceRoot: string) {
