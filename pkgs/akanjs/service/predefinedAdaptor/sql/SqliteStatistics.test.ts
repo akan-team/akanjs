@@ -242,7 +242,8 @@ describe("SqliteStatistics", () => {
     fill(99);
     const statistics = await gather();
     const stats = () => db.query<{ stat: string }, []>(`SELECT "stat" FROM "sqlite_stat1"`).all();
-    expect(stats()).toEqual([]);
+    //? Before 3.46 every table is counted at each start, so there it is told of by now.
+    expect(stats().filter(({ stat }) => !stat.endsWith(" assumed"))).toEqual([]);
     statistics.assume(db, statistics.untoldOf(db));
     const told = stats();
     expect(told.map(({ stat }) => stat)).toEqual(Array(4).fill(expect.stringMatching(/^10000 .* assumed$/)));
