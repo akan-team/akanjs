@@ -695,8 +695,8 @@ akan plan-slice myapp --format json`,
           {
             name: l.trans({ en: "port in use", ko: "이미 쓰는 포트" }),
             desc: l.trans({
-              en: "Starts nothing and names the holder: exit code 4 when this app already runs, on this port or another, 2 for anything else.",
-              ko: "아무것도 띄우지 않고 누가 쓰는지 알려 줍니다. 종료 코드는 이 앱이 이 포트든 다른 포트든 이미 떠 있으면 4, 그 밖에는 2입니다.",
+              en: "Starts nothing and names the holder: exit code 4 when this app already runs, on any port, 2 for anything else.",
+              ko: "아무것도 띄우지 않고 누가 쓰는지 알려 줍니다. 종료 코드는 이 앱이 어느 포트에서든 이미 떠 있으면 4, 그 밖에는 2입니다.",
             }),
           },
           {
