@@ -179,7 +179,7 @@ event, `argsError` its `toolCall` event, and `overflow` and `code` the `error` e
 server that never streams keeps answering the single JSON object above unchanged.
 
 A model may think for minutes without a word, so a server does well to send an SSE comment (a line that starts with
-`:`) now and then; the akan server sends one every 15 seconds. **Once a second into the stream or later one has come,
-the client expects them to go on**: with nothing arriving for three times the pace of the first, and for 45 seconds at
-least and 180 at most, it ends the turn as a lost line. A stream that sends no comment, or only one as it opens, is
-waited for without a limit. A page that slept starts to count again as it wakes.
+`:`) now and then; the akan server sends one every 15 seconds. **Once a second into the stream or later one has come by
+itself, the client expects them to go on**, after the answer began as well: with nothing arriving for three times the
+pace of the first, and for 45 seconds at least and 180 at most, it ends the turn as a lost line. A stream that sends no
+comment, or only one as it opens, is waited for without a limit. A page that slept starts to count again as it wakes.

@@ -98,6 +98,31 @@ describe("a turn's stream that goes silent without closing", () => {
     expect(events).toHaveLength(2);
   });
 
+  test("a page that wakes just after its timer was due hears first what the line had sent", async () => {
+    const { events, pass, send } = await turn();
+    await pass(15);
+    await send(comment);
+    setSystemTime(Date.now() + 2_000);
+    await pass(45);
+    await send(comment + hello);
+    await pass(30);
+    await send(ended);
+    expect(events).toEqual([
+      { type: "text", delta: "x" },
+      { type: "done", stop: "end" },
+    ]);
+  });
+
+  test("is waited for where something on the way lets its comments through only with an answer", async () => {
+    const { events, pass, send } = await turn();
+    await pass(16);
+    await send(comment + hello);
+    await pass(100);
+    await send(comment.repeat(6) + hello + ended);
+    expect(events).toHaveLength(3);
+    expect(events.at(-1)).toEqual({ type: "done", stop: "end" });
+  });
+
   test("a page that slept waits once more, as what the line sent may come after its timer", async () => {
     const { events, pass, send } = await turn();
     await pass(15);
