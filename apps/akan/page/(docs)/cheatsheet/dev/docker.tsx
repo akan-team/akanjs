@@ -1151,7 +1151,8 @@ AKAN_LISTEN_HOST=127.0.0.1
 AKAN_SQLITE_DIR=/var/lib/myapp/sqlite
 AKAN_WORKSPACE_ROOT=/var/lib/myapp
 AKAN_RUNTIME_DIR=/var/lib/myapp/runtime
-AKAN_IMAGE_CACHE_DIR=/var/lib/myapp/image-cache`}
+AKAN_IMAGE_CACHE_DIR=/var/lib/myapp/image-cache
+AKAN_BACKUP_RECIPIENT=age1…`}
             />
             <Code.Snippet
               className="w-full"
@@ -1187,8 +1188,12 @@ WantedBy=multi-user.target`}
                     <Link href="#image" className="text-primary underline">
                       without Docker above
                     </Link>
-                    , then start it. The last command runs an <code>ops</code> command, a snapshot here, with the same
-                    settings:
+                    , then start it. The last command runs an <code>ops</code> command with the same settings, here a
+                    snapshot encrypted for{" "}
+                    <Link href="/cheatsheet/dev/backup#key" className="text-primary underline">
+                      your backup key
+                    </Link>
+                    :
                   </span>
                 ),
                 ko: (
@@ -1197,7 +1202,11 @@ WantedBy=multi-user.target`}
                       위의 Docker 없이
                     </Link>
                     처럼 <code>/opt/myapp</code>에서 패키지를 설치하고 시작합니다. 마지막은 같은 설정으로{" "}
-                    <code>ops</code> 명령을 실행하는 방법이며, 여기서는 스냅샷을 뜹니다:
+                    <code>ops</code> 명령을 실행하는 방법이며, 여기서는{" "}
+                    <Link href="/cheatsheet/dev/backup#key" className="text-primary underline">
+                      백업 키
+                    </Link>
+                    로 암호화한 스냅샷을 뜹니다:
                   </span>
                 ),
               })}
