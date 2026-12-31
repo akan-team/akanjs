@@ -1492,6 +1492,13 @@ export default page()
     ];
     const ownMethodRows = [
       {
+        name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
+        desc: l.trans({
+          en: "`akan update` calls them older. The commands it names change only the version noted in their `package.json`.",
+          ko: "`akan update`가 이전 버전이라고 알려 줍니다. 거기 나온 명령은 `package.json`에 적힌 버전만 바꿉니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "Your own remove<Model>Many on a service", ko: "service에 직접 만든 remove<Model>Many" }),
         desc: l.trans({
           en: "It fails the typecheck: `remove<Model>Many(ids)` is generated now. Rename yours; it runs until then.",
@@ -1503,6 +1510,27 @@ export default page()
         desc: l.trans({
           en: "Once the transaction throws, it is refused with `transactionUndone`. Record a failure in the caller's `catch`.",
           ko: "transaction이 에러를 던진 뒤에는 `transactionUndone`으로 거부됩니다. 실패 기록은 호출한 쪽의 `catch`에서 저장하세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Uploaded files and search engines", ko: "업로드한 파일과 검색 엔진" }),
+        desc: l.trans({
+          en: "The default `robots.txt` lets them read these files. To keep them closed, put your own in `public/`.",
+          ko: "기본 `robots.txt`가 이제 이 파일들을 읽게 합니다. 막으려면 `public/`에 직접 만든 `robots.txt`를 넣으세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A second akan start of one app", ko: "같은 앱을 두 번 akan start" }),
+        desc: l.trans({
+          en: "It ends with exit code 4 and names the address the app runs at, on another port too.",
+          ko: "포트가 달라도 종료 코드 4로 끝나고, 앱이 이미 실행 중인 주소를 알려 줍니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A chat component that reads a tool's error", ko: "도구의 error를 읽는 채팅 컴포넌트" }),
+        desc: l.trans({
+          en: "`toolResults[].error` holds the sentence now, not the dictionary key. To tell failures apart, read `code`.",
+          ko: "`toolResults[].error`에 이제 사전 키가 아니라 문장이 들어 있습니다. 실패를 구분하려면 `code`를 읽으세요.",
         }),
       },
     ];
@@ -2512,8 +2540,8 @@ akan verify <app>`}
             />
             <div>
               {l.trans({
-                en: "Nothing in your code has to change, unless a service of yours has its own `remove<Model>Many` (see the table).",
-                ko: "service에 직접 만든 `remove<Model>Many`가 있다면 아래 표를 확인하세요. 그 밖에 고칠 코드는 없습니다.",
+                en: "Nothing in your code has to change, unless a service of yours has its own `remove<Model>Many` (see the table). `libs/util` and `libs/shared` are those of 4.0.8. Servers of both versions can run over one database and one Redis. Installed phone apps take 4.0.9 as a web update.",
+                ko: "service에 직접 만든 `remove<Model>Many`가 있다면 아래 표를 확인하세요. 그 밖에 고칠 코드는 없습니다. `libs/util`과 `libs/shared`는 4.0.8 그대로입니다. 두 버전의 서버가 데이터베이스 하나와 Redis 하나를 함께 써도 됩니다. 이미 설치된 폰 앱은 4.0.9를 웹 업데이트로 받습니다.",
               })}
             </div>
             <div>
