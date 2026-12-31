@@ -44,9 +44,9 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">)
       modelStateNow(namesOfSlice, "limitOfModel"),
       modelStateNow(namesOfSlice, "sortOfModel"),
     ];
-    // The reader's own page stands under the view a route gave last; another view of that query has rows of its own.
+    // The page a reader turned to stands under the view the route gave last; another view has rows of its own.
     const routed = globalThis.__AKAN_SLICE_CLAIMS__?.holders.get(source.sliceName)?.routed;
-    const isMoved = !!routed && isQueryEqual(routed[0], initView[0]) && !isQueryEqual(routed, initView);
+    const isMoved = !!routed && !routed.some((view) => isQueryEqual(view, initView));
     const inStore =
       !modelListLoading &&
       (isMoved ? isQueryEqual(storeView, initView) : isQueryEqual(storeView[0], initView[0])) &&

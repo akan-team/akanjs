@@ -5,6 +5,7 @@ import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { type OwedRead, owedRead } from "../../store/owedRead";
+import { RowChanges } from "../../store/rowChanges";
 import { accountOfNow } from "../../webkit/askerOfNow";
 import { modelStateNow, namedStore } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
@@ -38,10 +39,10 @@ interface SliceHolder {
   over?: KeptWindow;
   /** Whom the rows in the slice were read for; nobody's once somebody else signed in over them. */
   asker?: string;
-  /** The arguments, page, limit and sort a route gave last. */
-  routed?: unknown[];
+  /** The arguments, page, limit and sort that a route gave last to each list of the page. */
+  routed?: unknown[][];
   /** What it had as another list took the slice, for the ticks on it. */
-  left?: Pick<SliceWindow, "list" | "chosen">;
+  left?: Pick<KeptWindow, "list" | "chosen" | "mark">;
 }
 
 //? Closures, as a page drawn by the next release brings a second copy of this module, and no copy can read the
@@ -50,6 +51,7 @@ interface ShownList {
   holds: (epoch: number) => boolean;
   reclaim: () => void;
   redraw?: () => void;
+  routedOn?: (pageKey: string | undefined) => unknown[] | null;
 }
 
 interface ClaimRegistry {
@@ -118,7 +120,7 @@ export class SliceClaim {
 
   #own: SliceHolder | null = null;
   #shown: SliceView | null = null;
-  #routed: unknown[] | undefined;
+  #routed: unknown[] | null = null;
   #seen = "";
   #hidden: boolean = false;
   #activity: PageActivity = "current";
@@ -139,7 +141,13 @@ export class SliceClaim {
 
   follow(routed: unknown[]) {
     this.#routed = routed;
-    if (this.#own && this.holds) this.#own.routed = routed;
+    this.#noteRouted();
+  }
+
+  #noteRouted() {
+    if (!this.#own || !this.#routed) return;
+    const beside = SliceClaim.#listsOf(this.sliceName).map((list) => list.routedOn?.(this.pageKey));
+    this.#own.routed = [this.#routed, ...beside.filter((routed) => !!routed)];
   }
 
   /** The rows of `list` that are ticked in the one it follows here; none under another list or page. */
@@ -151,7 +159,7 @@ export class SliceClaim {
 
   /** Before the store is written: what it shows until then is another page's to keep. */
   seeded(view: SliceView, activity: PageActivity = "current") {
-    this.#hold(view.queryArgs, activity);
+    this.#hold(view.queryArgs, activity, view);
     this.#shown = view;
     this.#ask();
   }
@@ -205,6 +213,7 @@ export class SliceClaim {
         if (this.#activity === "current") this.#takeBack(true);
       },
       redraw,
+      routedOn: (pageKey) => (pageKey === this.pageKey ? this.#routed : null),
     };
     lists.add(list);
     const unfollow =
@@ -349,11 +358,12 @@ export class SliceClaim {
     this.#read(view, null, isOther ? left : undefined);
   }
 
-  /** Ticks again what was ticked, but for a row that is gone from the page it was on. */
-  #tickAgain({ list, chosen }: NonNullable<SliceHolder["left"]>) {
+  /** Ticks again what was ticked, but for a row that was removed or is gone from the page it was on. */
+  #tickAgain({ list, chosen = new DataList(), mark = 0 }: NonNullable<SliceHolder["left"]>) {
     const listNow: SliceWindow["list"] = modelStateNow(this.names, "modelList");
-    const still = (chosen ?? new DataList()).filter(({ id }) => !list.has(id) || listNow.has(id));
-    if (still.length) st.set({ [this.names.modelSelection]: new DataList(still) });
+    const ticked = RowChanges.patched(this.slice.refName, chosen, mark);
+    const still = ticked.filter(({ id }) => !list.has(id) || listNow.has(id));
+    st.set({ [this.names.modelSelection]: new DataList(still.map((row) => listNow.get(row.id) ?? row)) });
   }
 
   #read(view: SliceView, putBack: PutBack | null, left?: SliceHolder["left"]) {
@@ -370,7 +380,7 @@ export class SliceClaim {
       const asker = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined;
       try {
         await namedStore.do[this.names.refreshModel](form);
-        if (left && this.#own === holder && this.holds) this.#tickAgain(left);
+        if (left && this.#holder() === holder && !isOfAnother(holder)) this.#tickAgain(left);
         if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && this.#own === holder && asker === accountOfNow()) {
           const hasLanded = modelStateNow(this.names, "modelInitAt") !== initAt && !putBackOf(this.#listNow);
           if (hasLanded && this.holds) this.#ask();
@@ -397,13 +407,17 @@ export class SliceClaim {
     void this.#owed.run();
   }
 
-  /** Whether the slice is taken anew: a list of the same page may hold it with the same arguments. */
-  #hold(queryArgs: object[], activity: PageActivity): boolean {
+  /**
+   * Whether the slice is taken anew: a list of the same page may hold it with the same arguments. One that is `seeded`
+   * with another page or sort of them takes it, or the list it is drawn over would follow it there.
+   */
+  #hold(queryArgs: object[], activity: PageActivity, seeded?: SliceView): boolean {
     const holder = this.#holder();
-    const isTaken = holder?.pageKey === this.pageKey && isQueryEqual(holder?.queryArgs, queryArgs);
+    const isOfPage = holder?.pageKey === this.pageKey && isQueryEqual(holder?.queryArgs, queryArgs);
+    const isTaken = isOfPage && (!seeded || signatureOf(seeded) === signatureOf(viewOfStore(this.slice)));
     if (holder && isTaken) this.#own = holder;
     else this.#claim(queryArgs, activity);
-    if (this.#own && this.#routed) this.#own.routed = this.#routed;
+    this.#noteRouted();
     return !isTaken;
   }
 
@@ -418,14 +432,13 @@ export class SliceClaim {
       asker: before?.asker,
     };
     const window = windowOfStore(this.slice);
-    const isShown = isQueryEqual(before?.queryArgs, window.queryArgs);
-    if (before && isShown) before.left = { list: window.list, chosen: window.chosen };
+    if (before) before.left = { list: window.list, chosen: window.chosen, mark: RowChanges.mark() };
     const isOwnPage = before?.pageKey === this.pageKey;
     const former = isOwnPage ? before : this.#own;
     if (former && this.pageKey !== undefined) former.next = own;
     if (before && isOwnPage) own.over = before.over;
     else if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && before) {
-      if (isShown) before.kept = keptWindowOf(window, before.asker);
+      if (isQueryEqual(before.queryArgs, window.queryArgs)) before.kept = keptWindowOf(window, before.asker);
       if (activity === "pending") own.over = before.kept;
     }
     this.#own = own;

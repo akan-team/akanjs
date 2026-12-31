@@ -44,7 +44,7 @@ export class RowChanges {
   }
 
   static removed(refName: string, id: string) {
-    if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr") RowChanges.#note(refName, id, { row: null, isAnswer: false });
+    RowChanges.#note(refName, id, { row: null, isAnswer: false });
   }
 
   /** The list with what changed after `mark`, and the very same one where that is nothing of it. */

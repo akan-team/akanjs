@@ -18,21 +18,23 @@ const titles = ["One", "Two"];
 let written = 0;
 
 const rowOf = (page: number): Item => ({ id: String(page).padStart(24, "0"), title: titles[page - 1] ?? "" });
-const initOf = (page: number): ServerInit<"askedItem", Item> => ({
-  refName: "askedItem",
-  sliceName: "askedItem",
-  argLength: 0,
-  askedItemObjList: [rowOf(page)],
-  askedItemObjInsight: { count: 2 },
-  pageOfAskedItem: page,
-  lastPageOfAskedItem: 2,
-  limitOfAskedItem: 1,
-  hasMoreOfAskedItem: page < 2,
-  queryArgsOfAskedItem: [],
-  sortOfAskedItem: "latest",
-  askedItemInitAt: new Date(),
-  liveReads: [String(written)],
-});
+const initOf = (page: number) => {
+  const init: ServerInit<"askedItem", Item> = {
+    refName: "askedItem",
+    sliceName: "askedItem",
+    argLength: 0,
+    askedItemObjList: [rowOf(page)],
+    askedItemObjInsight: { count: 2 },
+    pageOfAskedItem: page,
+    lastPageOfAskedItem: 2,
+    limitOfAskedItem: 1,
+    hasMoreOfAskedItem: page < 2,
+    queryArgsOfAskedItem: [],
+    sortOfAskedItem: "latest",
+    askedItemInitAt: new Date(),
+  };
+  return { ...init, liveReads: [String(written)] };
+};
 
 beforeAll(async () => {
   setTestEnv("askedtest");

@@ -51,7 +51,7 @@ const initOf = (view: View = {}): Init => ({
 
 beforeAll(async () => {
   setTestEnv("routedtest");
-  const { Light, Insight, storeMaker } = await itemFixtureOf("routedItem");
+  const { Full, Light, Insight, storeMaker } = await itemFixtureOf("routedItem");
   const client = await import("akanjs/client");
   const { st } = await import("akanjs/store");
   slice = st as unknown as typeof slice;
@@ -68,6 +68,7 @@ beforeAll(async () => {
       return [new Light(rowOf({ shop, page: skip + 1, sort }))];
     }),
     routedItemInsight: mock(async () => new Insight({ count: 3 })),
+    removeRoutedItem: mock(async (id: string) => Object.assign(new Full({ id, title: "" }), { removedAt: new Date() })),
   };
   const sliceArgs = [{ type: "param", name: "shop", refName: "String" }];
   makeStore = storeMaker({ root: "routedRoot", calls, sliceArgs });
@@ -303,5 +304,56 @@ test("going back to a page of the list shows it, after another query and a filte
   await app.show(initOf({ shop: "b" }));
   await act(async () => await slice.do.setQueryArgsOfRoutedItem("a"));
   await app.show(second, { isKept: true });
+  expect(app.seen()).toEqual({ rows: ["a latest 2"], page: "2" });
+});
+
+test("the ticks changed in a drawer with the same query, sorted another way, stay as they were left there", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await tickAll();
+  await app.show(first, { beside: <aside>{listOf(initOf({ sort: "oldest" }))}</aside> });
+  await act(
+    async () => void slice.do.selectRoutedItem([...(slice.get().routedItemSelection as Item[])], { remove: true }),
+  );
+  await app.show(first);
+  expect(app.seen().rows).toEqual(["a latest 1"]);
+  expect(ticked()).toEqual([]);
+});
+
+test("the ticks of a list are not put on another drawer that opens while its rows are read again", async () => {
+  const app = open();
+  const first = initOf();
+  const drawerOf = (shop: string) => ({ beside: <aside key={shop}>{listOf(initOf({ shop }))}</aside> });
+  await app.show(first);
+  await tickAll();
+  await app.show(first, drawerOf("b"));
+  const answer = holdReads();
+  await app.show(first);
+  await app.show(first, drawerOf("c"));
+  await tickAll();
+  await answer();
+  expect(ticked()).toEqual(["c latest 1"]);
+});
+
+test("a ticked row that was removed in a drawer, and is on another page of the list, is not ticked again", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await tickAll();
+  await app.press("2");
+  await app.show(first, { beside: <aside>{listOf(initOf({ shop: "b" }))}</aside> });
+  await act(async () => await slice.do.removeRoutedItem(rowOf({}).id));
+  await app.show(first);
+  expect(app.seen().rows).toEqual(["a latest 2"]);
+  expect(ticked()).toEqual([]);
+});
+
+test("of two lists drawn from one init, the one that stays keeps the page the reader turned to", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first, { beside: <aside>{listOf(first)}</aside> });
+  await app.press("2");
+  await app.show(first);
   expect(app.seen()).toEqual({ rows: ["a latest 2"], page: "2" });
 });

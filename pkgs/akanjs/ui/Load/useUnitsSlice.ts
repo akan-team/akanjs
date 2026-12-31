@@ -59,7 +59,6 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   // A no-op without `.live()`. Follows the store's args, not `init` (a browser filter changes only the store), read
   // inside the effect because the hydration effect above runs first in the same commit.
   const queryArgsSignature = JSON.stringify(storeUse[namesOfSlice.queryArgsOfModel]());
-  const initSignature = JSON.stringify(initQueryArgs);
   // The server is asked about the rows on screen as the room opens, so those put back are read before.
   const awaitsRoom = !!putBackOf(modelList)?.awaitsRoom;
   useEffect(() => {
@@ -68,7 +67,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
     return () => {
       void storeDo[namesOfSlice.watchLiveModel](null);
     };
-  }, [initSignature, queryArgsSignature, awaitsRoom]);
+  }, [viewSignature, queryArgsSignature, awaitsRoom]);
 
   const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
   const pageOfModel = storeUse[namesOfSlice.pageOfModel]() as number;
