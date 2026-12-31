@@ -81,15 +81,24 @@ const rootWriter = (rootDict: RootDictionary, languages: readonly string[], refN
   };
 };
 
-//? An agent reads an argument's description and nothing else, so the sort keys and their meaning are spelled there.
+// The numbers are `DEFAULT_PAGE_SIZE` and `MAX_PAGE_SIZE` of `akanjs/constant`, which no dictionary imports for its value.
+const pageSizeDesc = (pageKey: string, language: string) => {
+  if (pageKey === "skip") return language === "ko" ? "건너뛸 행 수" : "Rows to pass over";
+  return language === "ko"
+    ? "생략하면 20행, 최대 500행. 그 뒤는 skip으로 이어 읽음"
+    : "20 rows when left out, 500 at most: read on with skip";
+};
+
+//? An agent reads an argument's description and nothing else, so the page size a list answers with, the sort keys and
+//? their meaning are spelled there.
 const pageArgTrans = (
   languages: readonly string[],
   pageKey: string,
   sortDictionary: { [key: string]: Translated },
 ) => ({
   trans: languages.map(() => pageKey),
-  descTrans: languages.map((_, idx) => {
-    if (pageKey !== "sort") return pageKey;
+  descTrans: languages.map((language, idx) => {
+    if (pageKey !== "sort") return pageSizeDesc(pageKey, language);
     const keys = Object.entries(sortDictionary).map(([key, { trans, descTrans }]) => {
       const meaning = (descTrans ?? trans)[idx];
       return meaning ? `${key} (${meaning})` : key;
