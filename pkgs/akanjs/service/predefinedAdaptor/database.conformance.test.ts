@@ -2355,12 +2355,15 @@ const describeDriver = (kind: SqlDriverKind) => {
     });
 
     test("two removals that share rows wait in line: one stores and the other finds them gone", async () => {
-      const ids = (await store.createMany(Array.from({ length: 40 }, () => ({ title: "shared" })))).map(({ id }) => id);
-      const both = await Promise.allSettled([store.removeMany(ids), store.removeMany([...ids].reverse())]);
-      expect(both.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
-      const refused = both.find((one): one is PromiseRejectedResult => one.status === "rejected");
-      expect(refused?.reason).toBeInstanceOf(NoDocumentError);
-      expect(await store.count({})).toBe(0);
+      for (let round = 0; round < 5; round++) {
+        const rows = await store.createMany(Array.from({ length: 1000 }, () => ({ title: "shared" })));
+        const ids = rows.map(({ id }) => id);
+        const both = await Promise.allSettled([store.removeMany(ids), store.removeMany([...ids].reverse())]);
+        expect(both.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+        const refused = both.find((one): one is PromiseRejectedResult => one.status === "rejected");
+        expect(refused?.reason).toBeInstanceOf(NoDocumentError);
+        expect(await store.count({})).toBe(0);
+      }
     });
 
     test("a removedAt window reads the rows removed inside it", async () => {
