@@ -38,9 +38,11 @@ export class ErrorReporting {
   static #failureLogged = false;
   static readonly #reported = new WeakSet<object>();
   static readonly #pending = new Set<Promise<void>>();
-  //? Knows a report raised inside the reporter's own call. Bun runs `unhandledRejection` outside that context, so a
-  //? reporter's detached rejection is not known here, and the caps below are what bounds it.
+  //? Knows a report raised inside the reporter's own call, that of a rejection it left unhandled too: Bun runs the
+  //? handler in the context of what raised it.
   static readonly #inReporter = new AsyncLocalStorage<true>();
+  //? What failed may have run in a transaction, which is undone by now and would refuse what the reporter stores.
+  static readonly #outsideCallers = AsyncLocalStorage.snapshot();
   static readonly #logger = new Logger("ErrorReporter");
   static readonly #caps: Record<"all" | "process", MinuteCap> = {
     all: { limit: ErrorReporting.perMinute, what: "errors", taken: [], dropping: false },
@@ -83,7 +85,7 @@ export class ErrorReporting {
       accountId: input.accountId ?? null,
       digest: input.digest ?? null,
     };
-    setImmediate(() => ErrorReporting.#call(reporter, reported, context));
+    setImmediate(() => ErrorReporting.#outsideCallers(() => ErrorReporting.#call(reporter, reported, context)));
   }
 
   static renderReported(traceId: string | null): boolean {

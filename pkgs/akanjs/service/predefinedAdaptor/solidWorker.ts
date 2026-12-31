@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { AkanJob, AkanWorker } from "../ipcTypes";
 import type { ProcessWorkerOptions } from "./queue.adaptor";
 import type { SolidQueue } from "./solidQueue.adaptor";
@@ -7,6 +8,8 @@ export class SolidWorker implements AkanWorker {
   #timer: Timer | null = null;
   readonly #held = new Set<Promise<void>>();
   readonly #maxLanes: number;
+  //? A job runs in none of the request, or of the transaction, that queued it or another one of its name.
+  readonly #outsideCallers = AsyncLocalStorage.snapshot();
   #laneNum = 0;
   #isRefused = false;
   #closed = false;
@@ -24,7 +27,7 @@ export class SolidWorker implements AkanWorker {
   }
 
   wake() {
-    void this.pump();
+    this.#outsideCallers(() => void this.pump());
   }
 
   async pump() {

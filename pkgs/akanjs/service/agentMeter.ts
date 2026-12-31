@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { PromiseOrObject } from "akanjs/base";
 import { AbortSignals, Logger } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
@@ -54,6 +55,7 @@ export class AgentMeter {
   static quotaTimeoutMs = 30_000;
   static readonly #lanes = new Map<string, Promise<void>>();
   static #logger = new Logger("AgentMeter");
+  static readonly #outsideCallers = AsyncLocalStorage.snapshot();
 
   /** `serial: false` lets one caller's turns run side by side again, each checking the quota on its own. */
   static use({
@@ -141,19 +143,23 @@ export class AgentMeter {
       result = await turn();
     } catch (error) {
       const outcome = signal?.aborted ? "aborted" : "failed";
-      void LlmSpend.settled(error).then((spent) =>
-        AgentMeter.#report(
-          {
-            account,
-            turn: context,
-            model: spent?.model ?? null,
-            usage: spent?.usage ?? AgentMeter.#unspent(),
-            ...(spent?.estimated ? { estimated: true } : {}),
-            outcome,
-          },
-          settled,
-        ),
-      );
+      const report = () =>
+        void LlmSpend.settled(error).then((spent) =>
+          AgentMeter.#report(
+            {
+              account,
+              turn: context,
+              model: spent?.model ?? null,
+              usage: spent?.usage ?? AgentMeter.#unspent(),
+              ...(spent?.estimated ? { estimated: true } : {}),
+              outcome,
+            },
+            settled,
+          ),
+        );
+      //? The provider's counts may come long after its caller left, whose transaction is undone by then.
+      if (outcome === "aborted") AgentMeter.#outsideCallers(report);
+      else report();
       throw error;
     }
     AgentMeter.#report(
