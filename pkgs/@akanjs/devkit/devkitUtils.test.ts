@@ -258,9 +258,10 @@ describe("ApplicationBuildReporter", () => {
     expect(ApplicationBuildReporter.formatError(unresolved, root)).toBe(
       ["Bundle failed", '  Could not resolve: "./not-there" (src/entry.ts:2:22)'].join("\n"),
     );
-    const outside = path.join(await realpath(root), "src/entry.ts");
-    expect(ApplicationBuildReporter.formatError(unresolved, path.join(root, "elsewhere"))).toBe(
-      ["Bundle failed", `  Could not resolve: "./not-there" (${outside}:2:22)`].join("\n"),
+    //? The bundler names a file under macOS's linked temp folder by either path, by what the process has read before.
+    const outside = [root, await realpath(root)].map((folder) => path.join(folder, "src/entry.ts"));
+    expect(outside.map((file) => `Bundle failed\n  Could not resolve: "./not-there" (${file}:2:22)`)).toContain(
+      ApplicationBuildReporter.formatError(unresolved, path.join(root, "elsewhere")),
     );
     expect(
       ApplicationBuildReporter.formatError(
