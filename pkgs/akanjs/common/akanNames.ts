@@ -102,6 +102,7 @@ export const modelNames = (refName: string) => {
     updateModel: `update${Model}`,
     changeModel: `change${Model}`,
     removeModel: `remove${Model}`,
+    removeModelMany: `remove${Model}Many`,
     modelModel: `${refName}Model`,
     modelLoader: `${refName}Loader`,
     modelCache: `${refName}Cache`,

@@ -168,6 +168,70 @@ describe("Select options", () => {
     unmount();
   });
 
+  test("takes the setter of a useState as it is, and refuses one of another type", async () => {
+    type Kind = "a" | "b";
+    const Page = () => {
+      const [kind, setKind] = useState<Kind>("a");
+      const [kinds, setKinds] = useState<Kind[]>([]);
+      const [maybe, setMaybe] = useState<Kind | null>(null);
+      return (
+        <>
+          <Select value={kind} options={["a", "b"]} onChange={setKind} />
+          <Select multiple value={kinds} options={["a", "b"]} onChange={setKinds} />
+          <Select nullable value={maybe} options={["a", "b"]} onChange={setMaybe} />
+          <output>{kind}</output>
+        </>
+      );
+    };
+    const setCount = (value: number) => void value;
+    // @ts-expect-error a setter of another type does not fit
+    const wrong = <Select value={"a" as Kind} options={["a", "b"]} onChange={setCount} />;
+    expect(wrong.props.value).toBe("a");
+
+    const { container, unmount } = await hydrate(<Page />);
+    await click(triggerOf(container));
+    await click(document.body.querySelector(':scope > [data-open="true"] > .group:last-child > *') ?? undefined);
+    expect(container.querySelector("output")?.textContent).toBe("b");
+    unmount();
+  });
+
+  test("takes its type from a typed handler where the value has none, or a narrower one", () => {
+    type Kind = "a" | "b";
+    const options: Kind[] = ["a", "b"];
+    const kind = options[0] as Kind;
+    const given: unknown[] = [];
+    const selects = (
+      <>
+        <Select value={undefined} options={options} onChange={(kind: Kind | undefined) => void given.push(kind)} />
+        <Select value={null} options={options} onChange={(kind: Kind | null) => void given.push(kind)} />
+        <Select value="a" options={options} onChange={(kind: Kind) => void given.push(kind)} />
+        <Select value={1} options={[1, 2]} onChange={(count: number) => void given.push(count)} />
+        <Select multiple value={[]} options={options} onChange={(kinds: Kind[]) => void given.push(kinds)} />
+        <Select value={kind} options={options} onChange={(next, prev) => void given.push(next satisfies Kind, prev)} />
+      </>
+    );
+    expect(selects.props.children).toHaveLength(6);
+    const text = String(kind);
+    // @ts-expect-error a handler of a narrower type does not fit
+    const wrong = <Select value={text} options={["a", "z"]} onChange={(kind: Kind) => void given.push(kind)} />;
+    expect(wrong.props.value).toBe("a");
+  });
+
+  test("takes the handler of a component that is generic itself", () => {
+    interface PickerProps<T extends string> {
+      value: T;
+      options: T[];
+      onPick: (value: T) => void;
+    }
+    const Picker = <T extends string>({ value, options, onPick }: PickerProps<T>) => (
+      <Select value={value} options={options} onChange={(next) => onPick(next)} />
+    );
+    const DirectPicker = <T extends string>({ value, options, onPick }: PickerProps<T>) => (
+      <Select value={value} options={options} onChange={onPick} />
+    );
+    expect([Picker, DirectPicker]).toHaveLength(2);
+  });
+
   test("still reads a bare value list", async () => {
     const { unmount } = await hydrateOpen(field());
     expect(rowsOf().map((el) => el.textContent)).toEqual(["a", "b"]);

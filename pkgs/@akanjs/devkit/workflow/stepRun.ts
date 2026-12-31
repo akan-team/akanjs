@@ -18,6 +18,7 @@ export const primitiveReportToWorkflowStepResult = (report: PrimitiveWriteReport
   diagnostics: report.diagnostics,
   recommendations: [],
   nextActions: report.nextActions,
+  notes: report.notes,
 });
 
 export const workflowStringInput = (value: WorkflowInputValue | undefined) =>

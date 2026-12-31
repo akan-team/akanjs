@@ -1,10 +1,11 @@
-import { dayjs, FIELD_META } from "akanjs/base";
+import { type Dayjs, dayjs, FIELD_META } from "akanjs/base";
 import { plainFieldsOf } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
 import {
   baseDocumentColumns,
   createDocumentId,
   type DocumentQuery,
+  documentQueryHelper,
   type DocumentScopeOptions,
   isDocumentId,
   NoDocumentError,
@@ -43,6 +44,26 @@ export interface DocumentWriterOptions {
   unique: UniqueKeys;
   prepare: (sql: string) => AkanSqlStatement;
   written: (doc: DocumentRecord, previous?: DocumentRecord) => Promise<void>;
+}
+
+interface DraftOptions extends WriteHookOptions {
+  /** The moment of the change, for rows changed as one. */
+  touchedAt?: Dayjs;
+}
+
+/** An update between the hooks before it and its write. */
+interface UpdateDraft {
+  id: string;
+  doc: DocumentRecord;
+  original: DocumentRecord;
+  row: StoredRow;
+  left: ReadonlySet<string>;
+}
+
+interface RowChanges {
+  assignments: string[];
+  params: unknown[];
+  read: StoredRow;
 }
 
 export class DocumentWriter {
@@ -225,6 +246,70 @@ export class DocumentWriter {
     return this.#owner.transaction ? await this.#owner.transaction(write) : await write();
   }
 
+  /** Removes each of `ids` as `remove` does one, all or none, and answers in their order. */
+  async removeMany(ids: string[]) {
+    const remove = async () => await this.#removeAll([...new Set(ids)]);
+    return this.#owner.transaction ? await this.#owner.transaction(remove) : await remove();
+  }
+
+  async #removeAll(ids: string[]) {
+    const read = new Map<string, DocumentRecord>();
+    //? Locked in id order, so that two that hold rows in common wait in line, not for each other.
+    for (const part of DocumentWriter.#batchesOf([...ids].sort()))
+      for (const doc of await this.#findForWrite(DocumentWriter.#idIn(part), { sort: { id: 1 }, isLocked: true }))
+        read.set(String(doc.id), doc);
+    const missing = ids.find((id) => !read.has(id));
+    if (missing !== undefined) throw this.#missed(missing);
+    const removedAt = dayjs();
+    const options = { runSaveHooks: false, crudType: "remove", touchedAt: removedAt } as const;
+    const removals: UpdateDraft[] = [];
+    for (const id of ids) {
+      const current = read.get(id) as DocumentRecord;
+      removals.push(
+        await this.#draftUpdate(id, { ...current, removedAt, id }, current, UnsetFields.of(current), options),
+      );
+    }
+    const stored = await this.#writeAll(removals);
+    const docs: DocumentRecord[] = [];
+    for (const removal of removals)
+      docs.push(await this.#endUpdate(removal, stored.get(removal.id) as StoredRow, options));
+    return docs;
+  }
+
+  /** One statement for the rows whose changes are the same, up to a batch of them. */
+  async #writeAll(drafts: UpdateDraft[]) {
+    const alike = new Map<string, { changes: RowChanges; ids: string[] }>();
+    for (const { id, original, row, left } of drafts) {
+      const changes = this.#changesOf(original, row, left, { touch: true });
+      const key = JSON.stringify([changes.assignments, changes.params]);
+      const group = alike.get(key);
+      if (group) group.ids.push(id);
+      else alike.set(key, { changes, ids: [id] });
+    }
+    const stored = new Map<string, StoredRow>();
+    for (const { changes, ids } of alike.values())
+      for (const part of DocumentWriter.#batchesOf(ids)) {
+        const places = part.map(() => "?").join(", ");
+        const statement = this.#prepare(
+          `UPDATE ${quoteIdent(this.#store.table)} SET ${changes.assignments.join(", ")} WHERE "id" IN (${places}) AND "removedAt" IS NULL RETURNING ${WHOLE_ROW}`,
+        );
+        const rows = await this.#unique.guard(() => statement.all<SqliteDocumentRow>(...changes.params, ...part));
+        for (const row of rows) stored.set(row.id, row);
+      }
+    const missing = drafts.find(({ id }) => !stored.has(id));
+    if (missing) throw this.#missed(missing.id);
+    return stored;
+  }
+
+  static *#batchesOf(ids: string[]) {
+    for (let start = 0; start < ids.length; start += DocumentWriter.#insertBatchRows)
+      yield ids.slice(start, start + DocumentWriter.#insertBatchRows);
+  }
+
+  static #idIn(ids: string[]): DocumentQuery {
+    return { id: documentQueryHelper.oneOf(ids) };
+  }
+
   //? A transaction on SQLite is the only writer; one on Postgres shares a row it only read, so that read locks it.
   async #findForWrite(query?: DocumentQuery, { isLocked, ...options }: FindManyOptions & { isLocked?: boolean } = {}) {
     const { tail, args } = this.#scope.listQuery(query, options);
@@ -255,9 +340,23 @@ export class DocumentWriter {
     data: DocumentRecord,
     originalData: DocumentRecord,
     unset: string[],
-    { runSaveHooks = true, crudType = "update", touch = true, expected }: WriteHookOptions = {},
+    options: WriteHookOptions = {},
   ) {
-    const updatedAt = touch ? dayjs() : originalData.updatedAt;
+    const { touch = true, expected } = options;
+    const draft = await this.#draftUpdate(id, data, originalData, unset, options);
+    const stored = await this.#writeChanges(id, originalData, draft.row, draft.left, { touch, expected });
+    return await this.#endUpdate(draft, stored, options);
+  }
+
+  /** What is to be stored, once the hooks before the write have run. */
+  async #draftUpdate(
+    id: string,
+    data: DocumentRecord,
+    originalData: DocumentRecord,
+    unset: string[],
+    { runSaveHooks = true, crudType = "update", touch = true, touchedAt = dayjs() }: DraftOptions,
+  ): Promise<UpdateDraft> {
+    const updatedAt = touch ? touchedAt : originalData.updatedAt;
     const prepared = this.#codec.prepareDocument({ ...data, id, updatedAt }, originalData);
     this.#assertImmutableUnchanged(prepared, originalData, data);
     const doc = this.#store.hydrate(prepared, originalData);
@@ -270,8 +369,14 @@ export class DocumentWriter {
     //? Stored, a stand-in would pass for a value: a migration that fills the field in where it is empty skips the row,
     //? and one that moves the field moves that instead. One its own field refuses would refuse the next save as well.
     const left = new Set([...UnsetFields.of(doc), ...refused.filter((field) => doc[field] === originalData[field])]);
-    const row = this.#rowOf(doc, originalData);
-    const stored = await this.#writeChanges(id, originalData, row, left, { touch, expected });
+    return { id, doc, original: originalData, row: this.#rowOf(doc, originalData), left };
+  }
+
+  async #endUpdate(
+    { id, doc, original: previous, row, left }: UpdateDraft,
+    stored: StoredRow,
+    { runSaveHooks = true, crudType = "update" }: WriteHookOptions,
+  ) {
     this.#adoptConcurrent(doc, row, { ...stored, id }, left);
     await this.#written(doc, previous);
     await this.#runHooks(crudType, crudType, doc, "post", previous);
@@ -293,15 +398,13 @@ export class DocumentWriter {
    * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by,
    * except the stand-in of a field in `left`: the row goes on without a value there. What nobody assigned is written
    * out only while the row still lacks the key, or still holds what was read where the read filled in a value inside it.
-   * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
-  async #writeChanges(
-    id: string,
+  #changesOf(
     original: DocumentRecord,
     written: StoredRow,
     left: ReadonlySet<string>,
-    { touch, expected }: { touch: boolean; expected?: ReadValues },
-  ) {
+    { touch }: { touch: boolean },
+  ): RowChanges {
     const held = (original as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
     const readAs = this.#codec.toRow(original);
     const read = held && !("columns" in held) ? held : readAs;
@@ -337,6 +440,18 @@ export class DocumentWriter {
       assignments.push(`"_doc" = ${merged.sql}`);
       params.push(...merged.params);
     }
+    return { assignments, params, read };
+  }
+
+  /** Answers the row as it is then stored; one removed since the read is no longer there to write. */
+  async #writeChanges(
+    id: string,
+    original: DocumentRecord,
+    written: StoredRow,
+    left: ReadonlySet<string>,
+    { touch, expected }: { touch: boolean; expected?: ReadValues },
+  ) {
+    const { assignments, params, read } = this.#changesOf(original, written, left, { touch });
     const same = expected ? ` AND "_doc" = ${this.#dialect.docValuePlaceholder()}` : "";
     const statement = this.#owner
       .getConnection()

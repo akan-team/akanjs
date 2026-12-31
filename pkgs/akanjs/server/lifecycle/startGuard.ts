@@ -26,10 +26,6 @@ export class StartGuard {
     };
   }
 
-  static outside<T>(run: () => T): T {
-    return StartGuard.#caller.exit(run);
-  }
-
   get stopHeld() {
     return Boolean(this.#step?.stop);
   }

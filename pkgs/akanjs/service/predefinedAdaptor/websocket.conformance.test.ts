@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Redis } from "ioredis";
 import { ConformanceEnv } from "../../test/conformance";
 import { type LiveChange, WebSocketRedisAdaptor } from "./websocket.adaptor";
@@ -85,6 +86,36 @@ describe.skipIf(!ConformanceEnv.has("pubsub conformance", "redis"))("pubsub conf
     publisher.adaptor.publish(roomId, { label: "hello", count: 7, ratio: 0.5 });
     expect(await deliveredTo(subscriber, roomId)).toEqual([{ label: "hello", count: 7, ratio: 0.5 }]);
     expect(publisher.received.filter((item) => item.roomId === roomId)).toEqual([]);
+  });
+
+  test("events and revocations are heard outside the request that joined the room, or asked for the link again", async () => {
+    const roomId = `${pulse}-outside`;
+    const caller = new AsyncLocalStorage<string>();
+    const listener = await openServer("server-e", "alpha");
+    const heardIn: unknown[] = [];
+    await caller.run("a request", async () => {
+      listener.adaptor.setEventHandler(() => heardIn.push(["event", caller.getStore()]));
+      listener.adaptor.onRevocation(() => heardIn.push(["revocation", caller.getStore()]));
+      await listener.join(roomId);
+    });
+    const told = async (times: number) => {
+      publisher.adaptor.publish(roomId, { label: "hello" });
+      await until(() => heardIn.length === times - 1);
+      publisher.adaptor.publishRevocation({ sid: ["s-1"] });
+      await until(() => heardIn.length === times);
+    };
+    await told(2);
+    const recovered = Promise.withResolvers<void>();
+    listener.adaptor.onRecovered(() => recovered.resolve());
+    caller.run("another request", () => listener.adaptor.subscriber.disconnect(true));
+    await recovered.promise;
+    await told(4);
+    await listener.close();
+    const outside = [
+      ["event", undefined],
+      ["revocation", undefined],
+    ];
+    expect(heardIn).toEqual([...outside, ...outside]);
   });
 
   test("a Binary frame arrives byte for byte", async () => {

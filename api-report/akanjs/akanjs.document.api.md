@@ -91,6 +91,7 @@ export type DatabaseInstanceWithQuerySort<T extends string = string, Input = any
     __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
     __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
+    __removeByIds: (ids: string[]) => Promise<Doc[]>;
     __removeMany: (query: _QueryOfDoc, options?: DocumentBatchOptions) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;

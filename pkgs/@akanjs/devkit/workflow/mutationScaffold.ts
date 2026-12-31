@@ -52,6 +52,7 @@ export class MutationScaffold {
       names.createModel,
       names.updateModel,
       names.removeModel,
+      names.removeModelMany,
       names.viewModel,
       names.editModel,
       names.mergeModel,
@@ -447,6 +448,7 @@ export class MutationScaffold {
         { name: "data", optional: false },
       ],
       [names.removeModel]: [{ name: "id", optional: false }],
+      [names.removeModelMany]: [{ name: "ids", optional: false }],
     };
     return generated[method] ?? null;
   }

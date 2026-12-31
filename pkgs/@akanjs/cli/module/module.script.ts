@@ -4,6 +4,7 @@ import {
   createPassedPrimitiveReport,
   generatedFilesForSync,
   NewName,
+  openReadsNote,
   type PrimitiveWriteReport,
   ScaffoldTarget,
   sourceFile,
@@ -35,11 +36,13 @@ export class ModuleScript extends script("module", [ModuleRunner, PageScript]) {
     const files = await this.moduleRunner.createModuleTemplate(mod);
     if (pages) await this.pageScript.createCrudPage(mod, pages);
     await sys.scan();
+    const note = openReadsNote(name, files.signal.content);
     return createPassedPrimitiveReport({
       command: "create-module",
       changedFiles: moduleChangedFiles(sys, name, files),
       generatedFiles: generatedFilesForSync(sys, "Generated files were refreshed after module creation."),
       target: sys.name,
+      notes: note ? [note] : [],
     });
   }
   async removeModule(mod: Module) {

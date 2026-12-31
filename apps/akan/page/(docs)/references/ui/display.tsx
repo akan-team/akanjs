@@ -365,8 +365,8 @@ export default page()
         type: "DataTool[] | (list) => DataTool[]",
         default: "[]",
         desc: l.trans({
-          en: "Extra entries in the toolbar's more menu, beside CSV and JSON export.",
-          ko: "toolbar 더보기 메뉴에 CSV·JSON 내보내기와 함께 들어갈 항목입니다.",
+          en: "Extra entries in the more menu, beside CSV and JSON export of the loaded page (its dates in UTC).",
+          ko: "더보기 메뉴에 더할 항목입니다. 함께 있는 CSV·JSON 내보내기는 불러온 페이지만, 날짜는 UTC로 씁니다.",
         }),
       },
       {

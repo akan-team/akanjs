@@ -24,6 +24,8 @@ const renderCommand = (entry: { command: string; reason: string }) => `- \`${ent
 const renderFile = (file: { action: string; path: string; reason: string }) =>
   `- \`${file.action}\` ${file.path}: ${file.reason}`;
 
+const notesOf = (notes: readonly string[] = []) => (notes.length ? [...notes, ""] : []);
+
 const renderRecommendation = (recommendation: WorkflowApplyReport["recommendations"][number]) => {
   const target = recommendation.target ? ` ${recommendation.target}` : "";
   const action = recommendation.action ? ` Action: ${recommendation.action}` : "";
@@ -193,6 +195,7 @@ export const renderWorkflowApplyReport = (report: WorkflowApplyReport) => {
     "## Next Actions",
     ...listOr(report.nextActions.slice(0, 3), renderCommand),
     "",
+    ...notesOf(report.notes),
   ].join("\n");
 };
 
@@ -329,6 +332,7 @@ export const renderPrimitiveWriteReport = (report: PrimitiveWriteReport) =>
     "## Next Actions",
     ...listOr(report.nextActions, renderCommand),
     "",
+    ...notesOf(report.notes),
   ].join("\n");
 
 export const renderPrimitiveReport = (report: PrimitiveWriteReport, format: PrimitiveFormat = "markdown") =>
