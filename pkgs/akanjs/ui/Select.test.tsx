@@ -217,6 +217,21 @@ describe("Select options", () => {
     expect(wrong.props.value).toBe("a");
   });
 
+  test("takes the handler of a component that is generic itself", () => {
+    interface PickerProps<T extends string> {
+      value: T;
+      options: T[];
+      onPick: (value: T) => void;
+    }
+    const Picker = <T extends string>({ value, options, onPick }: PickerProps<T>) => (
+      <Select value={value} options={options} onChange={(next) => onPick(next)} />
+    );
+    const DirectPicker = <T extends string>({ value, options, onPick }: PickerProps<T>) => (
+      <Select value={value} options={options} onChange={onPick} />
+    );
+    expect([Picker, DirectPicker]).toHaveLength(2);
+  });
+
   test("still reads a bare value list", async () => {
     const { unmount } = await hydrateOpen(field());
     expect(rowsOf().map((el) => el.textContent)).toEqual(["a", "b"]);
