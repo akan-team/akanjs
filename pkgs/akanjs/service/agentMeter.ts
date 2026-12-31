@@ -1,8 +1,8 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import type { PromiseOrObject } from "akanjs/base";
 import { AbortSignals, Logger } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
 import type { AgentTurnContext } from "./agentRelayPolicy";
+import { OutlivingWork } from "./outlivingWork";
 import type { LlmTurnRequest, LlmUsage } from "./predefinedAdaptor/llm.adaptor";
 import { LlmSpend } from "./predefinedAdaptor/llmSpend";
 
@@ -55,7 +55,6 @@ export class AgentMeter {
   static quotaTimeoutMs = 30_000;
   static readonly #lanes = new Map<string, Promise<void>>();
   static #logger = new Logger("AgentMeter");
-  static readonly #outsideCallers = AsyncLocalStorage.snapshot();
 
   /** `serial: false` lets one caller's turns run side by side again, each checking the quota on its own. */
   static use({
@@ -143,23 +142,19 @@ export class AgentMeter {
       result = await turn();
     } catch (error) {
       const outcome = signal?.aborted ? "aborted" : "failed";
-      const report = () =>
-        void LlmSpend.settled(error).then((spent) =>
-          AgentMeter.#report(
-            {
-              account,
-              turn: context,
-              model: spent?.model ?? null,
-              usage: spent?.usage ?? AgentMeter.#unspent(),
-              ...(spent?.estimated ? { estimated: true } : {}),
-              outcome,
-            },
-            settled,
-          ),
-        );
-      //? The provider's counts may come long after its caller left, whose transaction is undone by then.
-      if (outcome === "aborted") AgentMeter.#outsideCallers(report);
-      else report();
+      void LlmSpend.settled(error).then((spent) =>
+        AgentMeter.#report(
+          {
+            account,
+            turn: context,
+            model: spent?.model ?? null,
+            usage: spent?.usage ?? AgentMeter.#unspent(),
+            ...(spent?.estimated ? { estimated: true } : {}),
+            outcome,
+          },
+          settled,
+        ),
+      );
       throw error;
     }
     AgentMeter.#report(
@@ -188,8 +183,9 @@ export class AgentMeter {
       return;
     }
     //* Never awaited: a slow or failing ledger must not cost the user a turn the provider already billed.
-    const reported = Promise.resolve()
-      .then(() => hook(report))
+    //? And only once the caller has the answer or the error: what that undoes would take a bill stored before it along.
+    const reported = new Promise<void>((resolve) => process.nextTick(resolve))
+      .then(() => OutlivingWork.run(() => hook(report)))
       .catch((error: unknown) =>
         AgentMeter.#logger.error(`agent usage hook failed: ${error instanceof Error ? error.message : String(error)}`),
       );

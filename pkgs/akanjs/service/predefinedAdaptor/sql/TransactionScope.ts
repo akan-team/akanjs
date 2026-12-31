@@ -1,5 +1,6 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
 import type { PromiseOrObject } from "akanjs/base";
+import { OutlivingWork } from "../../outlivingWork";
 import type { PostgresLine } from "./driver/postgresLine";
 import type { PostgresWaves } from "./driver/postgresWaves";
 import type { HeldWrites } from "./HeldWrites";
@@ -28,9 +29,15 @@ export class TransactionScope {
   //? A task the transaction started without awaiting keeps its async context past the commit: it must not join the
   //? finished transaction, queue onto callbacks that already ran, or reuse the connection Postgres gave back.
   static live<T extends TransactionContext>(storage: AsyncLocalStorage<T>) {
-    const context = storage.getStore();
+    const context = TransactionScope.of(storage);
     TransactionScope.assertStands(context);
     return context && !context.closed ? context : undefined;
+  }
+
+  static of<T extends TransactionContext>(storage: AsyncLocalStorage<T>) {
+    const context = storage.getStore();
+    const isOver = !!context && !!(context.closed || context.failure || context.undone);
+    return isOver && OutlivingWork.isRunning ? undefined : context;
   }
 
   //? What is left of the work must not go on outside it: half of it would be stored.

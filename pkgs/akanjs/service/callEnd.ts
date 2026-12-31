@@ -16,6 +16,11 @@ export class CallEnd {
     return als.run(either, fn);
   }
 
+  /** Of work that is still wanted once the call has ended. */
+  static past<T>(fn: () => T): T {
+    return als.getStore() ? als.run(() => undefined, fn) : fn();
+  }
+
   static signal(): AbortSignal | undefined {
     return als.getStore()?.();
   }
