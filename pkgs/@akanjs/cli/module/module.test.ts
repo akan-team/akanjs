@@ -11,6 +11,7 @@ import {
   tempRoots,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
+import { renderPrimitiveReport } from "@akanjs/devkit/workflow";
 import { LibraryRunner } from "../library/library.runner";
 import { ScalarRunner } from "../scalar/scalar.runner";
 import { ModuleRunner } from "./module.runner";
@@ -169,7 +170,9 @@ describe("ModuleScript", () => {
     const sys = fakeSys(recorder);
     script.moduleRunner.createModuleTemplate = async (module) => {
       recorder.record("createModuleTemplate", module.name);
-      return {} as never;
+      return {
+        signal: { filename: "post.signal.ts", content: "{ guards: { root: Admin, get: Admin, cru: Admin } }" },
+      } as never;
     };
     script.pageScript.assertNoCrudPage = async (module) => recorder.record("assertNoCrudPage", module.name);
     script.pageScript.createCrudPage = async (module, options) =>
@@ -185,6 +188,17 @@ describe("ModuleScript", () => {
       status: "passed",
       validationCommands: [{ command: "akan verify demo" }],
     });
+    expect(report.notes).toBeUndefined();
+  });
+
+  test("ends with the guards that let anybody read the new module", async () => {
+    const { app } = track(await createTempApp("demo"));
+    const note = "Anybody can read memo until its guards change: `get` and `inPublic` in lib/memo/memo.signal.ts.";
+    const report = await CommandContainer.get(ModuleScript).createModuleTemplate(app, "memo");
+    expect(report).toMatchObject({ status: "passed", diagnostics: [], notes: [note] });
+    expect(renderPrimitiveReport(report).trimEnd().split("\n").at(-1)).toBe(note);
+    const service = await CommandContainer.get(ModuleScript).createService(app, "mail");
+    expect(service.notes).toBeUndefined();
   });
 
   test("creates service module and scans system", async () => {
