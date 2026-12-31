@@ -25,6 +25,7 @@ import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { isPortInUseError } from "./lifecycle/portInUse";
 import { ProcessExit } from "./lifecycle/processExit";
 import { SecretEnv } from "./lifecycle/secretEnv";
+import { StaleModuleLists } from "./lifecycle/staleModuleLists";
 import { StartRefusal } from "./lifecycle/startRefusal";
 import { AppInfo } from "./ops/appInfo";
 import type { OpsHost } from "./ops/opsCommand";
@@ -472,7 +473,10 @@ export class AkanApp {
           return;
         }
         this.logger.error(refusal ?? (message.stack || message.message));
-        if (child) child.lastErrorMessage = message.message;
+        if (child)
+          child.lastErrorMessage = this.#config.devHosted
+            ? StaleModuleLists.explained(message.message, process.cwd())
+            : message.message;
         if (child && proc) void this.#supervisor.scheduleRestart(child, proc, "child-error");
         return;
       }
