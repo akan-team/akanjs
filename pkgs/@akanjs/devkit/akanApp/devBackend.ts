@@ -16,6 +16,7 @@ import {
   normalizeBackendReportedGeneration,
   shouldQueueBuildStatusReplay,
 } from "./devHostState";
+import { DevMigrations } from "./devMigrations";
 import { type BackendRestartReason, mergeBackendRestartReasons } from "./restartPolicy";
 
 const backendMsgTypeSet = new Set<BuilderMessage["type"]>(["build-route", "build-csr", "build-graph"]);
@@ -45,6 +46,7 @@ export class DevBackend {
   readonly #statuses: DevBuildStatusBoard;
   readonly #graph: BackendImportGraph;
   readonly #links: DevBackendLinks;
+  readonly #migrations: DevMigrations;
   #process: BackendProcess | null = null;
   #ready = false;
   #plannedStops = new WeakSet<Bun.Subprocess<"ignore", "inherit", "inherit">>();
@@ -88,6 +90,7 @@ export class DevBackend {
     this.#statuses = statuses;
     this.#graph = graph;
     this.#links = links;
+    this.#migrations = new DevMigrations(app.cwdPath);
   }
 
   get running(): boolean {
@@ -146,12 +149,14 @@ export class DevBackend {
         ...(this.#links.awaitsArtifact() ? { AKAN_DEV_AWAIT_ARTIFACT: "1" } : {}),
         //? It boots the base artifact's pages, and greets no tab before `replay` has brought it this build.
         ...(this.#statuses.lastGood.pages ? { AKAN_DEV_AWAIT_REPLAY: "1" } : {}),
+        ...this.#migrations.env(),
       },
       ipc: (msg: BuilderMessage) => {
         if (!msg || typeof msg !== "object") return;
         if (msg.type === "backend-ready") {
           this.#ready = true;
           this.#recovery.reset();
+          this.#migrations.tell();
           this.#setLifecycleState("ready", `pid=${msg.pid}`);
           this.#recordReadyStatus();
           this.#logger.verbose(`backend ready pid=${msg.pid}`);

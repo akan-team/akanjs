@@ -1870,6 +1870,7 @@ describe("AkanApp", () => {
       () => new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 }),
     );
     process.env.AKAN_DEV_AWAIT_ARTIFACT = "1";
+    process.env.AKAN_DEV_MIGRATIONS = "{}";
     const running = app.start();
     try {
       const port = await portOf(app);
@@ -1887,8 +1888,10 @@ describe("AkanApp", () => {
 
       expect([own.status, await own.text()]).toEqual([200, "api"]);
       expect(process.env.AKAN_DEV_AWAIT_ARTIFACT).toBeUndefined();
+      expect(process.env.AKAN_DEV_MIGRATIONS).toBeUndefined();
     } finally {
       delete process.env.AKAN_DEV_AWAIT_ARTIFACT;
+      delete process.env.AKAN_DEV_MIGRATIONS;
       await app.stop();
       await Promise.race([running, wait(1_000)]);
       for (const [key, value] of Object.entries(saved)) {

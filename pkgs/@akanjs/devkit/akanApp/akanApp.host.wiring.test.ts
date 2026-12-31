@@ -68,6 +68,7 @@ interface FakeBackend {
   awaitsArtifact: boolean;
   fetchCap: string | undefined;
   awaitsReplay: boolean;
+  migrations: string[];
   sent: BuilderMessage[];
   signals: string[];
   lingers: boolean;
@@ -184,6 +185,7 @@ const fakeBackends = () => {
       awaitsArtifact: options.env?.AKAN_DEV_AWAIT_ARTIFACT === "1",
       fetchCap: options.env?.BUN_CONFIG_MAX_HTTP_REQUESTS,
       awaitsReplay: options.env?.AKAN_DEV_AWAIT_REPLAY === "1",
+      migrations: Object.keys(JSON.parse(options.env?.AKAN_DEV_MIGRATIONS ?? "{}") as Record<string, number>),
       sent: [],
       signals: [],
       lingers: false,
@@ -432,6 +434,30 @@ describe("AkanAppHost relays the builder to the backend", () => {
 
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     expect(dev.backends[0].signals).toEqual(["SIGTERM"]);
+  });
+
+  test("has the first backend that starts name the migrations, and a later one only when another has come", async () => {
+    const dev = await devHost();
+    const [heading, priority] = ["202612250100_ticketHeading", "202612250200_ticketPriority"];
+    const add = async (id: string) =>
+      await writeText(path.join(dev.app.cwdPath, "script", "migration", `${id}.ts`), "export default {};\n");
+    const restarted = async (generation: number) => {
+      dev.builder().toHost(invalidate(generation, ["restart-backend"], [mainFileOf(dev)]));
+      expect(await until(() => dev.backends.length === generation + 1)).toBe(true);
+    };
+    await add(heading);
+    await dev.host.start();
+    await restarted(1);
+    readyBackend(dev);
+    await restarted(2);
+    readyBackend(dev);
+    await add(priority);
+    await restarted(3);
+    readyBackend(dev);
+    await restarted(4);
+
+    const both = [heading, priority];
+    expect(dev.backends.map(({ migrations }) => migrations.sort())).toEqual([[heading], [heading], [], both, []]);
   });
 
   test("tells a backend it starts to wait for a replay only once there is a pages build to replay", async () => {

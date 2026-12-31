@@ -5,6 +5,7 @@ import type { AkanServer } from "../akanServer";
 import { AppInfo } from "../ops/appInfo";
 import { isDevHosted } from "../routing/devBuild";
 import { SelfExec } from "../selfExec";
+import { devMigrationArrivals } from "../serverEnv";
 import type { DatabaseCopy } from "./databaseCopy";
 import {
   type MigrationAction,
@@ -39,14 +40,16 @@ export class Migrations {
     });
   }
 
-  /** One line in the log of a built server that has started. Never throws, and one replica says it for all of them. */
+  /** One line in the log of a server that has started. Never throws, and one replica says it for all of them. */
   async tellPending(server: AkanServer) {
     const speaks = (replicaIdxOf(process.env.AKAN_REPLICA_IDX) ?? 0) === 0;
     //? A desktop app's user has no command line inside it to run the command on.
-    if (!this.entries.length || !speaks || isDevHosted() || SelfExec.carried) return;
+    if (!this.entries.length || !speaks || SelfExec.carried) return;
     const logger = new Logger("Migrations");
     try {
-      const notice = await PendingNotice.of(this.runner(server), server.get(DatabaseAdaptorRole));
+      const arrivals = devMigrationArrivals();
+      if (isDevHosted() && !arrivals) return;
+      const notice = await PendingNotice.of(this.runner(server), server.get(DatabaseAdaptorRole), arrivals);
       if (notice) logger.warn(notice);
     } catch (error) {
       logger.verbose(`Which migrations are applied could not be read: ${MigrationError.messageOf(error)}`);

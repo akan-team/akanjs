@@ -9,6 +9,7 @@
   "AKAN_DEV_AWAIT_ARTIFACT": "akan start alone: set for a server that boots beside its first build",
   "AKAN_DEV_AWAIT_REPLAY": "akan start alone: set for a server that starts after a save's pages were built",
   "AKAN_DEV_CSR_ARMED": "akan start alone: set once a page asked for the CSR bundle",
+  "AKAN_DEV_MIGRATIONS": "akan start alone: the migrations a server is to name if its database has not been through them",
   "AKAN_EXPOSE_RSC_MANIFEST": "for work on the framework: opens /__rsc/manifest on a built server",
   "AKAN_HOST_TOKEN": "set by a server for each app it hosts",
   "AKAN_LINE_LOST": "the name of an error, not a variable",

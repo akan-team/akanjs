@@ -420,8 +420,10 @@ export class AkanApp {
           //? Again: under `akan start` this gateway listens before the first base build has written the hosts.
           if (this.#hostAllowlist?.devDefault) RouteHosts.declare(this.#config.artifactDir);
           this.#routeHostsPending = false;
-          //? A replica respawned from here on must not wait for an artifact that is already there, or never coming.
+          //? A replica respawned from here on must not wait for an artifact that is already there, or never coming, nor
+          //? name the migrations again.
           delete process.env.AKAN_DEV_AWAIT_ARTIFACT;
+          delete process.env.AKAN_DEV_MIGRATIONS;
         }
         this.#supervisor.markReady(idx, message);
         return;
