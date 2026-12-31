@@ -189,7 +189,7 @@ describe("the rows of a page that was left, once another person is signed in", (
     const land = holdRead();
     await lineReturns();
     lab.rooms = [];
-    await act(async () => await Bun.sleep(1_200));
+    await act(async () => await Bun.sleep(1_600));
     expect([on("a"), lab.rooms.length]).toEqual([["reading"], 0]);
     await land();
     expect([on("a"), lab.rooms.length]).toEqual([["One", "Shared"], 1]);

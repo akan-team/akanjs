@@ -70,6 +70,8 @@ interface PutBack {
   awaitsRoom: boolean;
   isAsking: boolean;
   asks: number;
+  /** Whether its failure is told: not at once after another account, as its page is mostly on its way out then. */
+  isTold: boolean;
   failure: unknown;
 }
 
@@ -77,6 +79,8 @@ interface PutBack {
 const quietMs = 1_000;
 /** How much longer it waits for a move that has begun: one may be held by a guard that asks a person. */
 const movingMs = 4_000;
+/** A move is made as its slide begins, and the page left is seen until that ends. */
+const slideMs = 400;
 
 declare global {
   var __AKAN_SLICE_CLAIMS__: ClaimRegistry | undefined;
@@ -378,7 +382,7 @@ export class SliceClaim {
 
   #putBack(window: KeptWindow, view: SliceView, wasLeft = true) {
     const awaitsRoom = !isQueryEqual(viewOfStore(this.slice).queryArgs, window.queryArgs);
-    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, asks: 0, failure: null };
+    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, asks: 0, isTold: false, failure: null };
     putBacks.set(window.list, putBack);
     this.#ask(isUnread(window.list) ? undefined : window.asker);
     st.set(storePatchOf(this.slice, window));
@@ -412,7 +416,7 @@ export class SliceClaim {
     const form = { invalidate: true, untilAnswered: true, queryArgs, page, limit, sort, insight };
     const read = async () => {
       holder.restoring = target;
-      if (putBack) Object.assign(putBack, { isAsking: true, asks: putBack.asks + 1, failure: null });
+      if (putBack) Object.assign(putBack, { isAsking: true, asks: putBack.asks + 1, isTold: false, failure: null });
       const asker = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined;
       try {
         await namedStore.do[this.names.refreshModel](form);
@@ -445,14 +449,16 @@ export class SliceClaim {
     const tell = () => {
       //? It may be asked once more meanwhile, as the line returns.
       if (putBack.asks !== asks) return;
-      Object.assign(putBack, { isAsking: false, awaitsRoom: false });
+      Object.assign(putBack, { isTold: true, awaitsRoom: false });
       SliceClaim.#redraw(this.sliceName);
     };
+    putBack.isAsking = false;
     const leftMs = SliceClaim.#accountMovedAt + quietMs - performance.now();
     if (leftMs <= 0) return tell();
+    const slidOut = () => setTimeout(tell, slideMs);
     setTimeout(() => {
       const held = new Promise((resolve) => setTimeout(resolve, movingMs));
-      void Promise.race([router.navigation(), held]).then(tell, tell);
+      void Promise.race([router.navigation(), held]).then(slidOut, slidOut);
     }, leftMs);
   }
 
