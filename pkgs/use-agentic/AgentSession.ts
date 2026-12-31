@@ -101,6 +101,8 @@ export interface AgentSessionOptions {
   continueAsk?: () => { question: string; keep: string };
   /** What the chat says when the model ends a turn with neither text nor a call. Read per turn, as `continueAsk` is. */
   noAnswer?: () => string;
+  /** What the chat says beside an answer cut at its ceiling, or by the provider's content filter. Read per turn too. */
+  cutAnswer?: (by?: "filter") => string;
   /**
    * Keeps a long conversation inside the model's window: past `at` estimated tokens the history above the last
    * few messages is replaced by one summary of itself, before the turn that would have overflowed is sent.

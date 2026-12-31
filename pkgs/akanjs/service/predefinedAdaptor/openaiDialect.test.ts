@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { Err } from "akanjs/common";
 import type { LlmTurnRequest } from "akanjs/service";
+import { LlmSpend } from "./llmSpend";
 import { OpenaiDialect } from "./openaiDialect";
 
 const request: LlmTurnRequest = {
@@ -324,6 +326,32 @@ describe("OpenaiDialect", () => {
       }).stop;
     expect(["content_filter", "length", undefined].map(answered)).toEqual(["length", "length", "length"]);
     expect(["tool_calls", "stop"].map(answered)).toEqual(["toolUse", "toolUse"]);
+  });
+
+  test("a whole answer that declines is a decline and carries its bill; one a filter ended names the filter", () => {
+    const answered = (message: object, finish_reason: string) =>
+      OpenaiDialect.turnAnswer(
+        { choices: [{ message, finish_reason }], usage: { prompt_tokens: 9, completion_tokens: 4 } },
+        "https://api.openai.com/v1",
+      );
+    let declined: unknown;
+    try {
+      answered({ content: null, refusal: "I can't help with that." }, "stop");
+    } catch (error) {
+      declined = error;
+    }
+    expect(Err.is(declined, "agent.error.llmDeclined")).toBe(true);
+    expect(LlmSpend.of(declined)).toMatchObject({ usage: { inputTokens: 9, outputTokens: 4 } });
+    expect(answered({ content: "5 ml.", refusal: null }, "stop")).toMatchObject({ text: "5 ml.", stop: "end" });
+    for (const [reason, cutBy] of [
+      ["content_filter", "filter"],
+      ["SAFETY", "filter"],
+      ["length", undefined],
+      ["function_call_filter: MALFORMED_FUNCTION_CALL", undefined],
+    ] as const) {
+      const answer = answered({ content: "Half a sen" }, reason);
+      expect([reason, answer.text, answer.stop, answer.cutBy]).toEqual([reason, "Half a sen", "length", cutBy]);
+    }
   });
 
   test("an unparsable arguments string becomes an empty call rather than a crash", () => {

@@ -29,7 +29,12 @@ interface OpenaiUsage {
 }
 export interface OpenaiAnswer {
   choices?: {
-    message?: { content?: string | null; reasoning_content?: string | null; tool_calls?: OpenaiToolCall[] };
+    message?: {
+      content?: string | null;
+      reasoning_content?: string | null;
+      refusal?: string | null;
+      tool_calls?: OpenaiToolCall[];
+    };
     finish_reason?: string;
   }[];
   usage?: OpenaiUsage | null;
@@ -47,6 +52,7 @@ interface OpenaiStreamChunk extends OpenaiStreamError {
     delta?: {
       content?: string | null;
       reasoning_content?: string | null;
+      refusal?: string | null;
       tool_calls?: (OpenaiToolCall & { index?: number })[];
     };
     finish_reason?: string | null;
@@ -90,12 +96,15 @@ export class OpenaiDialect {
   ]);
   //? What they call one that ended early. A reason in neither list is one copy's own word, likelier for an answer that is
   //? done, so it counts as finished and is logged.
+  static readonly #filters = /filter|sensitive|safety|recitation|prohibited|blocklist|spii|guardrail/i; // Z.AI, Gemini's own, Bedrock
+  static readonly #malformed = /malformed|unexpected|too_many/i; // Gemini's own, for a call that never became one
   static readonly #cuts = [
     /length|max_|window|incomplete/i, // `length`, Mistral's `model_length`, Gemini's own `MAX_TOKENS`, Z.AI
-    /filter|sensitive|safety|recitation|prohibited|blocklist|spii|guardrail|refusal/i, // Z.AI, Gemini's own, Bedrock, Claude's
+    OpenaiDialect.#filters,
     /resource|abort|cancel|error|repetition/i, // DeepSeek's `insufficient_system_resource` and `aborted`, vLLM, Z.AI
-    /malformed|unexpected|too_many/i, // Gemini's own, for a call that never became one
+    OpenaiDialect.#malformed,
   ];
+  static readonly #declines = /refusal/i; // Claude's, handed on by a gateway
 
   /** `host` keeps the reasoning another host wrote out of the request; without one, what the history keeps is sent. */
   static requestBody(
@@ -298,6 +307,7 @@ export class OpenaiDialect {
     const calls: OpenaiStreamedCall[] = [];
     let text = "";
     let reasoning: string | null = null;
+    let refusal = "";
     let finish: string | null = null;
     let done = false;
     let failure: Error | null = null;
@@ -320,6 +330,7 @@ export class OpenaiDialect {
       }
       if (typeof choice.delta?.reasoning_content === "string")
         reasoning = (reasoning ?? "") + choice.delta.reasoning_content;
+      if (typeof choice.delta?.refusal === "string") refusal += choice.delta.refusal;
       for (const fragment of choice.delta?.tool_calls ?? []) {
         const index = fragment.index ?? 0;
         let call = open.get(index);
@@ -341,6 +352,8 @@ export class OpenaiDialect {
     //? Thrown here, as `eachSseData` swallows a throw from its callback: an error frame arrives on a 200 response.
     const failed = read.then(() => {
       if (failure) throw failure;
+      const declined = OpenaiDialect.#declinedBy(host, finish, refusal);
+      if (declined) throw declined;
     });
     await failed.catch((error: unknown) => {
       const streamed = (reasoning ?? "") + text + calls.map(({ args }) => args).join("");
@@ -361,6 +374,7 @@ export class OpenaiDialect {
       )
         ? "length"
         : OpenaiDialect.stopOf(finish, toolCalls.length),
+      ...(OpenaiDialect.#isFiltered(finish) ? { cutBy: "filter" as const } : {}),
       ...(usage ? { usage } : {}),
       ...(providerContent ? { providerContent } : {}),
     };
@@ -400,6 +414,20 @@ export class OpenaiDialect {
     return !!finish && OpenaiDialect.#cuts.some((cut) => cut.test(finish));
   }
 
+  static #isFiltered(finish: string | null | undefined): boolean {
+    return !!finish && OpenaiDialect.#filters.test(finish) && !OpenaiDialect.#malformed.test(finish);
+  }
+
+  //? A decline comes on a 200 response, in a field beside the content or as the finish reason.
+  static #declinedBy(
+    host: string | undefined,
+    finish: string | null | undefined,
+    refusal: string | null | undefined,
+  ): Error | null {
+    if (!refusal && !OpenaiDialect.#declines.test(finish ?? "")) return null;
+    return LlmOverflow.declined(host ?? OpenaiDialect.#unnamed, undefined, refusal);
+  }
+
   static #noteEnd(host: string | undefined, finish: string | null | undefined) {
     if (!finish || finish === "length" || OpenaiDialect.#finished.has(finish)) return;
     if (OpenaiDialect.#cutShort(finish)) LlmOverflow.cut(host ?? OpenaiDialect.#unnamed, finish);
@@ -408,6 +436,9 @@ export class OpenaiDialect {
 
   static turnAnswer(answer: OpenaiAnswer, host?: string): LlmTurnAnswer {
     const choice = answer.choices?.[0];
+    const declined = OpenaiDialect.#declinedBy(host, choice?.finish_reason, choice?.message?.refusal);
+    if (declined)
+      throw answer.usage ? LlmSpend.attach(declined, { usage: OpenaiDialect.usageOf(answer.usage) }) : declined;
     const calls = (choice?.message?.tool_calls ?? []).map(({ id, extra_content }) => ({ id, extra: extra_content }));
     const providerContent = OpenaiKept.of(choice?.message?.reasoning_content, calls, host);
     OpenaiDialect.#noteEnd(host, choice?.finish_reason);
@@ -421,6 +452,7 @@ export class OpenaiDialect {
       ...(choice?.message?.content ? { text: choice.message.content } : {}),
       ...(toolCalls.length ? { toolCalls } : {}),
       stop: cut ? "length" : OpenaiDialect.stopOf(choice?.finish_reason, toolCalls.length),
+      ...(OpenaiDialect.#isFiltered(choice?.finish_reason) ? { cutBy: "filter" as const } : {}),
       ...(answer.usage ? { usage: OpenaiDialect.usageOf(answer.usage) } : {}),
       ...(providerContent ? { providerContent } : {}),
     };

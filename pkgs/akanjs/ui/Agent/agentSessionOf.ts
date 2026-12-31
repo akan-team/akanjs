@@ -72,6 +72,7 @@ export const agentSessionOf = ({
     onLeave: PageLeave.on,
     continueAsk: () => ({ question: l("base.agentContinue"), keep: l("base.agentKeepGoing") }),
     noAnswer: () => l("base.agentNoAnswer"),
+    cutAnswer: (by) => l(by === "filter" ? "base.agentAnswerFiltered" : "base.agentAnswerCut"),
     ...(AgentConfirm.policy.afterScreenRead ? {} : { askAfterUntrusted: false }),
     ...(instructions ? { instructions } : {}),
     ...(maxTurns ? { maxTurns } : {}),

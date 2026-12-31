@@ -255,6 +255,7 @@ export declare class AgentService extends AgentService_base {
         model?: string | undefined;
         usage?: LlmUsage | undefined;
         estimate?: LlmUsage | undefined;
+        cutBy?: "filter" | undefined;
         text: string;
         toolCalls: import("./predefinedAdaptor").AgentWireToolCall[];
         stop: import("use-agentic").TurnStop;
@@ -1475,6 +1476,7 @@ export interface LlmTurnAnswer {
     text?: string;
     toolCalls?: AgentWireToolCall[];
     stop: TurnStop;
+    cutBy?: "filter";
     usage?: LlmUsage;
     model?: string;
     providerContent?: AgentWireProviderContent;
@@ -3171,6 +3173,7 @@ interface OpenaiAnswer {
         message?: {
             content?: null | string;
             reasoning_content?: null | string;
+            refusal?: null | string;
             tool_calls?: OpenaiToolCall[];
         };
         finish_reason?: string;

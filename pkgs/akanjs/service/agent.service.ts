@@ -54,6 +54,7 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
       text: answer.text ?? "",
       toolCalls: names.decode(answer.toolCalls ?? []),
       stop: answer.stop,
+      ...(answer.cutBy ? { cutBy: answer.cutBy } : {}),
       //? Apart from `usage`, which the page sizes its context by: an estimate that errs high would compact it early.
       ...(spent.estimated ? { estimate: spent.usage } : {}),
       ...(spent.estimated ? {} : { usage: spent.usage }),

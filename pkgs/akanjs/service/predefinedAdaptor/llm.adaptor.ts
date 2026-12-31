@@ -104,6 +104,8 @@ export interface LlmTurnAnswer {
   toolCalls?: AgentWireToolCall[];
   /** `"length"` is the provider's ceiling; a turn cut off mid tool call must not read as a model that chose to stop. */
   stop: TurnStop;
+  /** What cut a `"length"` answer where it was not the ceiling: the provider's content filter. */
+  cutBy?: "filter";
   /** Absent when the provider reported nothing. */
   usage?: LlmUsage;
   /** The model that answered, as the adaptor named it to the provider. */

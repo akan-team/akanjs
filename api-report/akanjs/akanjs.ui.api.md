@@ -148,6 +148,7 @@ export interface AgentSessionOptions {
         keep: string;
     };
     noAnswer?: () => string;
+    cutAnswer?: (by?: "filter") => string;
     compact?: CompactOptions;
     onCompact?: (replaced: readonly ChatMessage[], summary: ChatMessage) => void;
     onActivity?: (event: ToolActivity) => Promise<void> | void;
@@ -810,6 +811,7 @@ export type RunnerEvent = ({
 } & ToolCallRequest) | {
     type: "done";
     stop: TurnStop;
+    cutBy?: "filter";
     usage?: TurnUsage;
     limits?: TurnLimits;
     kept?: string;
