@@ -11,6 +11,7 @@ import type {
   ToolCard,
   ToolCardEntry,
   ToolEntry,
+  ToolGuard,
 } from "./types";
 import { failureCodeOf, isFailureCode } from "./wire/failureCode";
 import { ToolOutput } from "./wire/ToolOutput";
@@ -185,15 +186,39 @@ export class ToolRunner {
       const approve = this.#host.approve;
       if (!approve)
         return { ...base, error: `${call.name} needs the user's approval, and nothing here can ask them for it.` };
-      const { guard } = entry;
-      //? In the queue, as a fill still running there may be what makes the form ready. The call asks the guard again.
-      const verdict = guard ? await ToolRunner.#serialized(async () => guard(call.args)).catch(String) : true;
-      if (verdict !== true) return { ...base, error: verdict };
+      const refused = entry.guard ? await ToolRunner.#refused(call, entry.guard, signal) : null;
+      if (refused) return { ...base, ...refused };
       const approved = await approve({ callId: call.id, name: call.name, args: call.args, message: asked }, signal);
       if (approved !== true) return { ...base, error: approved };
       this.#untrusted = false;
     }
     return await ToolRunner.#serialized(() => this.#execute(call, entry, message, signal));
+  }
+
+  //? At once, so a card waits for no other agent's call. A guard that turns the call back is asked again in the queue,
+  //? as a fill still running there may be what makes the form ready; an approved call asks it once more.
+  static async #refused(
+    { args }: ToolCallRequest,
+    guard: ToolGuard,
+    signal: AbortSignal,
+  ): Promise<Pick<ToolCallResult, "error" | "code"> | null> {
+    const ask = () => guard(args) ?? true;
+    try {
+      const verdict =
+        ask() === true ||
+        (await ToolRunner.raced(
+          ToolRunner.#serialized(async () => ask()),
+          signal,
+        ));
+      return verdict === true ? null : { error: verdict };
+    } catch (error) {
+      return ToolRunner.#failed(error);
+    }
+  }
+
+  static #failed(error: unknown): { error: string; code?: string } {
+    const code = failureCodeOf(error);
+    return { error: error instanceof Error ? error.message : String(error), ...(code ? { code } : {}) };
   }
 
   #untrustedAsk(name: string, entry: ToolEntry): string | null {
@@ -255,9 +280,9 @@ export class ToolRunner {
       if (entry.settle !== false) await this.#host.settle?.();
       return ToolRunner.#answered(base, returned, this.#surface.diffSince(before));
     } catch (error) {
-      failed = error instanceof Error ? error.message : String(error);
-      const code = failureCodeOf(error);
-      return { ...base, error: failed, ...(code ? { code } : {}) };
+      const told = ToolRunner.#failed(error);
+      failed = told.error;
+      return { ...base, ...told };
     } finally {
       this.#host.progress?.({ callId: call.id, report: null });
       this.#host.activity?.({

@@ -1,4 +1,5 @@
 import { Translator } from "akanjs/client";
+import { failureCodeOf } from "use-agentic/wire";
 import { pageLocale } from "../../client/makePageProto";
 import { actionErrorMessageOf, actionErrorTextKey } from "../actionErrorMessage";
 
@@ -10,5 +11,8 @@ export const wordedFailure = async (error: unknown): Promise<unknown> => {
   if (key === "base.error.requestFailed") return error;
   await Translator.ready(pageLocale(), key);
   const text = actionErrorMessageOf(error);
-  return text === error.message ? error : Object.create(error, { message: { value: text } });
+  if (text === error.message) return error;
+  //? A new one, not one made over `error`: a class that keeps its code in a private field throws when read through that.
+  const code = failureCodeOf(error);
+  return Object.assign(new Error(text, { cause: error }), { error: code, code });
 };
