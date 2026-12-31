@@ -18,6 +18,7 @@ import { RscPagePrompts } from "./rscPagePrompts";
 
 const itemId = "507f1f77bcf86cd799439011";
 const View = (_: { views: Promise<unknown>[] }) => null;
+const Viewed = (_: { view: Promise<unknown>; error?: ReactNode }) => null;
 const originalFetch = globalThis.fetch;
 
 const record = (key: string, args: Record<string, unknown>, value: Promise<unknown>, modelType?: string) =>
@@ -470,7 +471,7 @@ describe("RscPagePrompts apps", () => {
     ]);
   });
 
-  test("answers a screen that caught its one missing read itself, to draw what it says of it", async () => {
+  test("answers a screen that says itself what it draws for its one missing read", async () => {
     const missing = () => {
       const read = Promise.reject<unknown>(
         restoreRemoteError({ error: "base.error.documentNotFound", statusCode: 404 }, 404),
@@ -493,6 +494,16 @@ describe("RscPagePrompts apps", () => {
           .prompt("handed", "Show one item.")
           .render(() => createElement(View, { views: [missing().catch(() => null)] })),
       }),
+      "./worded.tsx": async () => ({
+        default: page()
+          .app("worded", "Show one item.", () => createElement(Viewed, { view: missing(), error: "nothing here" }))
+          .render(() => null),
+      }),
+      "./held.tsx": async () => ({
+        default: page()
+          .app("held", "Show one item.", () => createElement(Viewed, { view: missing(), error: null }))
+          .render(() => null),
+      }),
     }).build();
     const source = new RscPagePrompts({
       routes: () => caught,
@@ -502,7 +513,7 @@ describe("RscPagePrompts apps", () => {
       },
       defaultLocale: () => "en",
     });
-    for (const name of ["awaited", "handed"]) {
+    for (const name of ["awaited", "handed", "worded", "held"]) {
       const run = await source.run({ name, arguments: {}, headers: [] });
       expect([name, run.ok && run.records.map(({ refusal }) => refusal)]).toEqual([name, ["not-found"]]);
     }

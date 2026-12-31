@@ -41,9 +41,15 @@ export class HandedReads {
     if (Array.isArray(value)) return value;
     const prototype = Object.getPrototypeOf(value) as unknown;
     if (prototype !== Object.prototype && prototype !== null) return [];
-    const { $$typeof: isElement, props } = value as { $$typeof?: unknown; props?: unknown };
-    if (isElement) return [props];
-    //? Not by reading each key: React in development answers `props.key` with a warning.
+    const { $$typeof: isElement, props } = value as { $$typeof?: unknown; props?: { error?: unknown } };
+    //? With an `error` of its own, as every `Load.*` takes one, the page says what is drawn where the read beside it fails.
+    if (isElement)
+      return props?.error === undefined ? [props] : HandedReads.#valuesOf(props).filter((prop) => !isThenable(prop));
+    return HandedReads.#valuesOf(value);
+  }
+
+  //? Not by reading each key: React in development answers `props.key` with a warning.
+  static #valuesOf(value: object): unknown[] {
     return Object.values(Object.getOwnPropertyDescriptors(value)).map((descriptor) => descriptor.value as unknown);
   }
 }
