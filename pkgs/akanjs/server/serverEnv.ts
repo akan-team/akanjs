@@ -57,8 +57,10 @@ export const awaitsDevArtifact = (env: Env = process.env) => env.AKAN_DEV_AWAIT_
 //? `akan start` sets the key on a server it starts once a pages build has followed the base build's.
 export const awaitsDevReplay = (env: Env = process.env) => env.AKAN_DEV_AWAIT_REPLAY === "1";
 
-//? `akan start` sets the key on a server that is to name its waiting migrations: each id with when its file came here.
-export const devMigrationArrivals = (env: Env = process.env) =>
-  env.AKAN_DEV_MIGRATIONS
-    ? new Map(Object.entries(JSON.parse(env.AKAN_DEV_MIGRATIONS) as Record<string, number>))
-    : null;
+//? `akan start` sets the key on a server that is to name its waiting migrations: each id with when its file came here,
+//? which a disk tells in parts of a millisecond, and no "createdAt" of Postgres compares with those.
+export const devMigrationArrivals = (env: Env = process.env) => {
+  if (!env.AKAN_DEV_MIGRATIONS) return null;
+  const arrivals = Object.entries(JSON.parse(env.AKAN_DEV_MIGRATIONS) as Record<string, number>);
+  return new Map(arrivals.map(([id, at]) => [id, Math.ceil(at)]));
+};
