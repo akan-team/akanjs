@@ -1136,8 +1136,8 @@ server {
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Without Docker, systemd keeps the server up. The build goes to `/opt/myapp` and the data to `/var/lib/myapp`, so a new version can replace the first folder whole. This file says so, and holds the secrets:",
-                  ko: "Docker가 없으면 systemd가 서버를 띄워 둡니다. 빌드는 `/opt/myapp`, 데이터는 `/var/lib/myapp`에 두므로 새 버전은 앞의 폴더를 통째로 바꾸면 됩니다. 이 파일이 그 위치를 정하고 비밀 값도 담습니다:",
+                  en: "Without Docker, systemd keeps the server up. The build goes to `/opt/myapp` and the data to `/var/lib/myapp`, which only the app can read, so a new version can replace the first folder whole. This file says so, and holds the secrets:",
+                  ko: "Docker가 없으면 systemd가 서버를 띄워 둡니다. 빌드는 `/opt/myapp`, 데이터는 앱만 읽을 수 있는 `/var/lib/myapp`에 두므로 새 버전은 앞의 폴더를 통째로 바꾸면 됩니다. 이 파일이 그 위치를 정하고 비밀 값도 담습니다:",
                 })}
               </Docs.CodeText>
             </div>
@@ -1166,6 +1166,8 @@ After=network-online.target
 [Service]
 User=myapp
 StateDirectory=myapp
+StateDirectoryMode=0700
+UMask=0077
 WorkingDirectory=/opt/myapp
 EnvironmentFile=/etc/myapp.env
 ExecStart=/usr/local/bin/bun main.js
