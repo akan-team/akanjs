@@ -9,6 +9,28 @@ beforeAll(async () => {
 afterEach(async () => await close());
 afterAll(() => void jest.useRealTimers());
 
+/** Tells of the end of the list on page `a` a frame after it is watched, as a browser does of one in sight. */
+class EndInSight {
+  readonly #ends = new Set<Element>();
+  readonly #tell: IntersectionObserverCallback;
+  constructor(tell: IntersectionObserverCallback) {
+    this.#tell = tell;
+  }
+  observe(end: Element) {
+    this.#ends.add(end);
+    setTimeout(() => {
+      if (!this.#ends.has(end) || !end.closest('main[data-page="a"]')) return;
+      this.#tell([{ isIntersecting: true, target: end } as never], this as never);
+    }, 16);
+  }
+  unobserve(end: Element) {
+    this.#ends.delete(end);
+  }
+  disconnect() {
+    this.#ends.clear();
+  }
+}
+
 describe("a page on its way in, whose layout draws the list of the page in front, is given up", () => {
   const push = async (isLive = false) => {
     lab.db = { p1: rowsOf("A1", "A2", "A3", "A4", "A5") };
@@ -50,5 +72,34 @@ describe("a page on its way in, whose layout draws the list of the page in front
     await app.back();
     await elapse(1000);
     expect(app.on("a")).toEqual(before);
+  });
+});
+
+describe("a page drawn anew behind the one in front, on a phone", () => {
+  const { userAgent } = navigator;
+  const Observer = globalThis.IntersectionObserver;
+  beforeAll(() => {
+    Object.defineProperty(navigator, "userAgent", { value: "iPhone", configurable: true });
+    globalThis.IntersectionObserver = EndInSight as unknown as typeof IntersectionObserver;
+  });
+  afterAll(() => {
+    Object.defineProperty(navigator, "userAgent", { value: userAgent, configurable: true });
+    globalThis.IntersectionObserver = Observer;
+  });
+
+  test("the end of its list loads nothing into the one in front", async () => {
+    lab.db = { p1: rowsOf("A1", "A2", "A3", "A4", "A5"), p2: rowsOf("B1", "B2", "B3", "B4", "B5") };
+    const plain = ["c", "d", "e", "f"].map((segment) => screenOf(segment, []));
+    const app = open("/a", [screenOf("a", ["p1"], { limit: 2 }), screenOf("b", ["p2"], { limit: 2 }), ...plain]);
+    await elapse(20);
+    for (const segment of ["b", "c", "d", "e", "f"]) {
+      await app.push(`/${segment}`);
+      await elapse(1500);
+    }
+    for (let left = 4; left > 0; left -= 1) {
+      await app.back();
+      await elapse(1500);
+    }
+    expect(app.front()).toEqual([["b", "B1", "B2"]]);
   });
 });
