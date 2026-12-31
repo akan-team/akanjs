@@ -547,7 +547,22 @@ describe("upload status poll", () => {
       await flush();
       if (reads.length > before) askedAt.push(at);
     }
-    expect(askedAt).toEqual([300, 1300, 4300, 7300, 10_300]);
+    expect(askedAt).toEqual([300, 1300, 3000, 6000, 9000]);
+  });
+
+  test("finds a file ready no later than every three seconds would", async () => {
+    jest.useFakeTimers();
+    const { instance, uploads, fileStatus, state } = makeInstance();
+    fileStatus.set("f1", "uploading");
+    const done = instance.do.uploadImageOnUpPost(picked);
+    uploads[0]?.resolve([fileOf("f1", "uploading")]);
+    await done;
+    for (let at = 100; at <= 3_000; at += 100) {
+      if (at === 2_000) fileStatus.set("f1", "active");
+      jest.advanceTimersByTime(100);
+      await flush();
+    }
+    expect(state().upPostForm.image.status).toBe("active");
   });
 
   test("asks again after a read that failed, and gives up only with its last attempt", async () => {
@@ -576,7 +591,7 @@ describe("upload status poll", () => {
         jest.advanceTimersByTime(3000);
         await flush();
       }
-      expect(reads.filter((id) => id === "f2")).toHaveLength(41);
+      expect(reads.filter((id) => id === "f2")).toHaveLength(42);
       expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       warn.mockRestore();

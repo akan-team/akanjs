@@ -2,9 +2,9 @@ import { type FetchPolicy, Logger } from "akanjs/common";
 import type { ProtoLightFile } from "akanjs/constant";
 
 //* A small file is ready within a moment, a video after minutes.
-const UPLOAD_POLL_WAITS_MS = [300, 1000];
+const UPLOAD_POLL_WAITS_MS = [300, 1000, 1700];
 const UPLOAD_POLL_INTERVAL_MS = 3000;
-const UPLOAD_POLL_ATTEMPTS = 41;
+const UPLOAD_POLL_ATTEMPTS = 42;
 
 export type Uploading = { [field: string]: string[] };
 
