@@ -3645,7 +3645,7 @@ interface SqliteWriteLineOptions {
     onLongWait?: (waitedMs: number) => void;
 }
 
-type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>) | undefined;
+type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed" | "undone">>) | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;
