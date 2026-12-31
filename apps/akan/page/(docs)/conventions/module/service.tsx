@@ -1797,8 +1797,9 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                       <code className="wrap-anywhere">
                         {"await Promise.all(orders.map((order) => order.ship().save()))"}
                       </code>{" "}
-                      saves 5,000 in about a second on Postgres, where one <code>await</code> per save waits for the
-                      network 10,000 times. When one is refused, none of them is stored.
+                      sends them together to a Postgres it asks directly: 5,000 take about a second. Behind a pooler, or
+                      with one <code>await</code> per save, each waits for the network. When one is refused, none of
+                      them is stored.
                     </span>
                   ),
                   ko: (
@@ -1807,8 +1808,9 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                       <code className="wrap-anywhere">
                         {"await Promise.all(orders.map((order) => order.ship().save()))"}
                       </code>
-                      는 Postgres에서 5,000건을 1초쯤에 저장합니다. 하나씩 <code>await</code>하면 네트워크를 10,000번
-                      기다립니다. 하나라도 거부되면 아무것도 저장되지 않습니다.
+                      는 직접 연결한 Postgres에 한꺼번에 보내 5,000건을 1초쯤에 저장합니다. pooler를 거치거나 하나씩{" "}
+                      <code>await</code>하면 저장마다 네트워크를 기다립니다. 하나라도 거부되면 아무것도 저장되지
+                      않습니다.
                     </span>
                   ),
                 })}
@@ -1827,6 +1829,26 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                       <strong>거부된 쓰기는 transaction 밖에서 잡습니다.</strong> Postgres에서는 중복처럼 쓰기 하나가
                       거부되면 그 transaction의 다음 query가 모두 실패합니다. SQLite는 계속되므로, 안에서{" "}
                       <code>catch</code>하면 개발 환경에서는 되고 cluster mode에서는 실패합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Record a failure after the transaction.</strong> Once it throws, nothing started inside it
+                      is stored, a save without <code>await</code> or in a timer included: that one is refused with{" "}
+                      <code>transactionUndone</code>, in the log if nobody awaits it. Save the record in the{" "}
+                      <code>catch</code> around <code>this.transaction()</code>, then throw the error on.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실패 기록은 transaction이 끝난 뒤에 저장합니다.</strong> transaction이 에러를 던지면 그
+                      안에서 시작한 것은 아무것도 저장되지 않습니다. <code>await</code>하지 않았거나 타이머로 미룬
+                      저장도 <code>transactionUndone</code>으로 거부되고, 기다리는 곳이 없으면 로그에 남습니다. 기록은{" "}
+                      <code>this.transaction()</code>을 감싼 <code>catch</code>에서 저장하고, 에러를 다시 던지세요.
                     </span>
                   ),
                 })}

@@ -828,13 +828,14 @@ export const csvRow = (values: (string | number)[]) => \`\${values.map(cellOf).j
                 {l.trans({
                   en: (
                     <span>
-                      <strong>It is the list as it was at the start.</strong> A record written while the file goes out
-                      is not in it.
+                      <strong>The rows are chosen at the start, and each is read as the file reaches it.</strong> A
+                      record written meanwhile is not in it, one removed is left out, and one changed shows the change.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>시작할 때의 목록입니다.</strong> 파일을 받는 동안 새로 쓴 레코드는 들어가지 않습니다.
+                      <strong>담을 행은 시작할 때 정하고, 내용은 차례가 왔을 때 읽습니다.</strong> 받는 동안 새로 쓴
+                      레코드는 들어가지 않고, 지운 레코드는 빠지며, 고친 레코드는 고친 대로 나옵니다.
                     </span>
                   ),
                 })}

@@ -23,5 +23,5 @@ every document, tells the live lists of each, and answers the removed documents 
 
 A service that already has its own `remove<Model>Many` keeps it.
 
-API-breaking: a service whose own `remove<Model>Many` takes other arguments no longer typechecks; give that method
-another name. It runs as before until then.
+API-breaking: a service with a `remove<Model>Many` method of its own no longer typechecks; give that method another
+name. It runs as before until then.
