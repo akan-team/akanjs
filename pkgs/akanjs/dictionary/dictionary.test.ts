@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AkanError, type ENDPOINT_DICT_SHAPE, type FILTER_DICT_SHAPE, type SLICE_DICT_SHAPE } from "akanjs/base";
 import { Err } from "akanjs/common";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "akanjs/constant";
 import type { FilterCls, FilterInfo } from "akanjs/document";
 import type { ServiceModel } from "akanjs/service";
 import type { EndpointCls, EndpointInfo, SliceCls, SliceInfo } from "akanjs/signal";
@@ -393,6 +394,17 @@ describe("makeTrans", () => {
       ["ko", "dictionaryTestItem.signal.createDictionaryTestItem.arg.data", "데이터"],
       ["en", "dictionaryTestItem.signal.dictionaryTestItemListActive", "Slice List - Active Items"],
       ["en", "dictionaryTestItem.signal.dictionaryTestItemListActive.arg.skip", "skip"],
+      ["en", "dictionaryTestItem.signal.dictionaryTestItemListActive.arg.skip.desc", "Rows to pass over"],
+      [
+        "en",
+        "dictionaryTestItem.signal.dictionaryTestItemListActive.arg.limit.desc",
+        `${DEFAULT_PAGE_SIZE} rows when left out, ${MAX_PAGE_SIZE} at most: read on with skip`,
+      ],
+      [
+        "ko",
+        "dictionaryTestItem.signal.dictionaryTestItemListActive.arg.limit.desc",
+        `생략하면 ${DEFAULT_PAGE_SIZE}행, 최대 ${MAX_PAGE_SIZE}행. 그 뒤는 skip으로 이어 읽음`,
+      ],
       [
         "en",
         "dictionaryTestItem.signal.dictionaryTestItemListActive.arg.sort.desc",
