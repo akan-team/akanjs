@@ -1274,6 +1274,7 @@ export interface PagePromptRecord {
     };
     value?: unknown;
     error?: string;
+    refusal?: PagePromptRefusal;
 }
 
 export type PagePromptRefusal = "argument" | "error" | "forbidden" | "not-found" | "redirect" | "unknown";

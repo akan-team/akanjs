@@ -34,7 +34,7 @@ import { None, Public } from "../../signal/guards";
 import { HostContext } from "../../signal/hostContext";
 import { internal } from "../../signal/internal";
 import { MCP_APP_META, McpProgress, type McpTool } from "../../signal/mcp";
-import type { PagePromptEntry, PagePromptRun, PagePromptSource } from "../../signal/mcp/pagePrompt";
+import type { PagePromptEntry, PagePromptRefusal, PagePromptRun, PagePromptSource } from "../../signal/mcp/pagePrompt";
 import { middleware } from "../../signal/middleware";
 import { createOpenApiDocument } from "../../signal/openapi";
 import { FetchSerializer } from "../../signal/serializer";
@@ -1168,6 +1168,34 @@ describe("MCP over a booted container", () => {
     expect(tools).not.toContain("serverResolverTestItemListInCategory");
     expect(tools).not.toContain("echoTitle");
     expect(tools).not.toContain("deniedTitle");
+  });
+
+  test("says of each read that failed why it did, beside those that loaded", async () => {
+    const failed = (key: string, refusal: PagePromptRefusal) => ({
+      key,
+      args: {},
+      returns: { refName: "serverResolverTestItem", modelType: "full" },
+      error: "base.error.internal",
+      refusal,
+    });
+    const run: PagePromptRun = {
+      ok: true,
+      url: `http://127.0.0.1/en/item/${itemId}`,
+      route: okRoute,
+      records: [
+        { key: "echoTitle", args: { id: itemId }, returns: { refName: "String" }, value: itemId },
+        failed("goneItem", "not-found"),
+        failed("deniedItem", "forbidden"),
+        failed("brokenItem", "error"),
+      ],
+    };
+    const { json } = await postWith(promptsGet({ serverResolverTestItemId: itemId }), {
+      pagePrompts: pagePromptsOf(run),
+    });
+    const texts = (json.result.messages as { content: { text?: string } }[]).map(({ content }) => content.text);
+    expect(texts).toContain("`goneItem` was not found for these arguments.");
+    expect(texts).toContain("`deniedItem` did not load for this account.");
+    expect(texts).toContain("`brokenItem` failed to load.");
   });
 
   test("attaches one document once when a layout and its page read it in two shapes", async () => {
