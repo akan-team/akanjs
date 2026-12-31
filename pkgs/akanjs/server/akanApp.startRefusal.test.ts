@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { TestFolders } from "../test/testFolders";
 import { StartRefusal } from "./lifecycle/startRefusal";
@@ -141,6 +141,73 @@ describe("a server whose Redis cannot be reached", () => {
     expect(said).not.toMatch(/^\s+at |Connection is closed/m);
     expect(said).not.toContain(sentinel);
   }, 30_000);
+});
+
+describe.each([
+  ["in one process", true],
+  ["behind its gateway", false],
+])("a server whose password ends the address it is written in, %s", (_, solo) => {
+  //* Answers a login alone: a start asks Redis before Postgres.
+  const redis = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      data: (socket, bytes) => {
+        for (const asked of bytes
+          .toString()
+          .split(/^\*\d+\r\n/m)
+          .slice(1))
+          socket.write(/\binfo\b/i.test(asked) ? "$9\r\nloading:0\r\n" : "+OK\r\n");
+      },
+    },
+  });
+  afterAll(() => redis.stop(true));
+  //* In parts, as what is told may hold one alone.
+  const passwords = [
+    ["quagga", "/", "zorilla"],
+    ["quagga", "#", "zorilla"],
+    ["quagga", "%", "zorilla"],
+  ];
+  //* Read as an address of its own, on a port that nothing here listens on.
+  const cutPasswords = [
+    ["quagga", "@127.0.0.1:", "47119", "/", "zorilla"],
+    ["47119", "/", "zorilla"],
+    ["47119", "#", "zorilla"],
+    ["47119", "?", "zorilla"],
+  ];
+  const shared = { AKAN_PUBLIC_REPO_NAME: "shops", AKAN_PUBLIC_SERVE_DOMAIN: "example.com" };
+  const settings: [string, (password: string) => Record<string, string>][] = [
+    ["REDIS_URI", (password) => ({ AKAN_DATABASE_MODE: "multiple", REDIS_URI: `redis://:${password}@127.0.0.1:1` })],
+    [
+      "POSTGRES_URL",
+      (password) => ({
+        AKAN_DATABASE_MODE: "cluster",
+        POSTGRES_URL: `postgres://localhost:${password}@127.0.0.1:1/shop`,
+        REDIS_URI: `redis://127.0.0.1:${redis.port}`,
+      }),
+    ],
+  ];
+  const kinds = settings.flatMap(([setting, envOf]) =>
+    [...passwords, ...cutPasswords].map((parts) => [setting, parts.join(""), parts, envOf] as const),
+  );
+
+  test.each(kinds)(
+    "is told how %s takes %s, and none of it",
+    async (setting, password, parts, envOf) => {
+      const env = { ...shared, ...envOf(password) };
+      const { code, said } = await start("is declared or set wrong", { solo, until: "restarting in", env });
+
+      for (const part of parts.filter((part) => /^\w{5}/.test(part))) expect(said).not.toContain(part);
+      expect(said).toContain(`${setting} `);
+      expect(said).toContain("percent-encoded");
+      expect(said).not.toMatch(/^\s+at |Invalid URL|URI error/m);
+      if (!passwords.includes(parts)) return;
+      expect(said.match(new RegExp(`${setting} cannot be read as an address`, "g"))).toHaveLength(1);
+      expect(said).not.toContain("restarting in");
+      expect(code).toBe(1);
+    },
+    30_000,
+  );
 });
 
 describe.each([
