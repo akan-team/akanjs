@@ -1,5 +1,6 @@
 import { AkanError } from "akanjs/base";
 import {
+  type Adaptor,
   type CacheAdaptor,
   CacheAdaptorRole,
   type DatabaseAdaptor,
@@ -61,7 +62,7 @@ export class EndpointCache {
   //? A call made in this process may read what a transaction has not stored yet, and may never store.
   static #isInTransaction(context: SignalContext) {
     try {
-      const database = context.getAdaptor(DatabaseAdaptorRole) as unknown as DatabaseAdaptor;
+      const database: Adaptor & Pick<DatabaseAdaptor, "transactionKey"> = context.getAdaptor(DatabaseAdaptorRole);
       return !!database.transactionKey?.();
     } catch (error) {
       return AkanError.is(error, "transactionUndone") || DatabaseUnavailableError.is(error);

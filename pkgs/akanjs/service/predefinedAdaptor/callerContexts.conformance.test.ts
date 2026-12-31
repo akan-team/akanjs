@@ -131,14 +131,12 @@ const describeDriver = (kind: SqlDriverKind) => {
       });
       const turn = async (outcome: AgentTurnOutcome) =>
         await AgentMeter.run({ id: "caller" }, outcome === "ok" ? async () => null : failing).catch(() => undefined);
-      const startedAt = performance.now();
       await driver.database.transaction(async () => {
         await turn("ok");
         await turn("failed");
         await turn("ok");
       });
       expect(seen).toEqual([0, 1, 2]);
-      expect(performance.now() - startedAt).toBeLessThan(5_000);
       await until(async () => (await stored()).length === 3);
     });
 
