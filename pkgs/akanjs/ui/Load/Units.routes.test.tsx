@@ -261,3 +261,14 @@ test("a link to the page the reader had turned to, and one back to the first, ea
   await app.show(first, { isKept: true });
   expect(app.seen()).toEqual({ rows: ["a latest 1"], page: "1" });
 });
+
+test("the last of two lists of one query has its own rows again after a detail page and back", async () => {
+  const app = open();
+  const [first, last] = [initOf({ sort: "oldest" }), initOf()];
+  const beside = <aside>{listOf(last)}</aside>;
+  await app.show(first, { beside });
+  expect(app.seen().rows).toEqual(["a latest 1"]);
+  await app.leave();
+  await app.show(first, { beside, isKept: true });
+  expect(app.seen().rows).toEqual(["a latest 1"]);
+});
