@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { leftPageSource } from "../shared/leftPage";
 import { resolveStaticPath } from "../staticPath";
 import {
   appGenerationOf,
@@ -19,7 +20,7 @@ export interface CsrDevShellRenderOptions {
   lang: string;
   title: string;
   cssHref: string | null;
-  /** The response's script nonce: the three scripts load by URL, which the page's script policy otherwise refuses. */
+  /** The response's script nonce: one script is inline and three load by URL, all of which the page's script policy otherwise refuses. */
   nonce?: string;
 }
 
@@ -84,6 +85,7 @@ export class CsrDevShell {
   <head>
     <meta charset="utf-8" />
     <title>${CsrDevShell.#attr(title)}</title>
+    <script${nonceAttr}>${leftPageSource.replace(/\n\s*/g, "")}</script>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 ${stylesheet}  </head>

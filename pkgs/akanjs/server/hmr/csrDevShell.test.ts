@@ -43,10 +43,12 @@ describe("CsrDevShell", () => {
     });
     const html =
       (await shell.render({ basePath: "", lang: "ko", title: "a<b", cssHref: "/_akan/styles/root-1.css" })) ?? "";
+    const leftPageAt = html.indexOf('defineProperty(self, "globalThis"');
     const runtimeAt = html.indexOf("/_akan/csr-dev/runtime.js?v=");
     const vendorAt = html.indexOf('src="/_akan/csr-dev/vendor-abc.js"');
     const appAt = html.indexOf('src="/_akan/csr-dev/app.js?g=7"');
-    expect(runtimeAt).toBeGreaterThan(0);
+    expect(leftPageAt).toBeGreaterThan(0);
+    expect(runtimeAt).toBeGreaterThan(leftPageAt);
     expect(vendorAt).toBeGreaterThan(runtimeAt);
     expect(appAt).toBeGreaterThan(vendorAt);
     expect(html).toContain('data-akan-csr-entry="apps/a/.akan/generated/csr-dev/index.csr.tsx"');
