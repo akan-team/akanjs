@@ -1,3 +1,5 @@
+import { havePeopleMoved } from "../common/signedInPeople";
+
 interface PagePeople {
   lastSignedIn?: string | null;
   shownFor?: string | null;
@@ -19,6 +21,11 @@ export const lastSignedIn = () => state.lastSignedIn ?? null;
 export const noteSignedIn = (people: string | null) => {
   state.lastSignedIn = people;
 };
+
+/** Whether what was there for the people `before` is there for others now, or for nobody. */
+export const hasPassedOn = (before: string | null, people: string | null): boolean =>
+  //? A session that ended by itself leaves the page with its person: it is nobody's only once they signed out.
+  !!before && (people === "" ? state.lastSignedIn === "" : havePeopleMoved(before, people));
 
 /**
  * `signedInPeople` of whoever the server drew the page on screen for, not known where no server did. A part of the page

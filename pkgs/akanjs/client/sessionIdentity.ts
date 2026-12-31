@@ -39,11 +39,6 @@ export const askingToken = () => (typeof window === "undefined" ? undefined : (s
 /** `signedInPeople` of that token. */
 export const askingPeople = () => signedInPeople(askingToken());
 
-/** Whether what was there for the people `before` is there for others now, or for nobody. */
-export const hasPassedOn = (before: string | null, people: string | null): boolean =>
-  //? A session that ended by itself leaves the page with its person: it is nobody's only once they signed out.
-  !!before && (people === "" ? lastSignedIn() === "" : havePeopleMoved(before, people));
-
 /** Whether what was asked for with `asked` is about somebody this page no longer acts for. */
 export const isOfFormerPerson = (asked: string | undefined): boolean => {
   const now = askingToken();

@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
-import { shownFor } from "../../client/pagePeople";
-import { askingPeople, hasPassedOn } from "../../client/sessionIdentity";
+import { hasPassedOn, shownFor } from "../../client/pagePeople";
+import { askingPeople } from "../../client/sessionIdentity";
 import { accountOfNow } from "../../webkit/askerOfNow";
+import type { LayerDrawn } from "../../webkit/layerDrawingContext";
 
 /** Whom a page asked for its rows for. */
 export interface Reader {
@@ -12,10 +13,18 @@ export interface Reader {
   people: string | null;
 }
 
-export const readerOfNow = (): Reader => ({
-  asker: process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined,
-  people: globalThis.__AKAN_DRAWN_FOR__ ?? shownFor() ?? askingPeople(),
-});
+const listReads = new WeakSet<object>();
+/** Whether `Load.Units` waits for it, which reads the rows of somebody else anew by itself. */
+export const isListRead = (read: object) => listReads.has(read);
+
+export const readerOf = (init: object, drawing: LayerDrawn | null): Reader => {
+  if (process.env.AKAN_PUBLIC_RENDER_ENV !== "csr")
+    return { people: globalThis.__AKAN_DRAWN_FOR__ ?? shownFor() ?? askingPeople() };
+  listReads.add(init);
+  //? A part of the page that opens late has rows of whom the page was drawn for.
+  if (drawing?.isFormers) return { asker: "", people: drawing.people };
+  return { asker: accountOfNow(), people: askingPeople() };
+};
 
 /**
  * Counts how often a list passed to another person: from the page before, whose rows were read for `former`, and with a

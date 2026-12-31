@@ -5,7 +5,8 @@ import { lowerlize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { usePageTool, useScreenScope } from "akanjs/webkit";
-import { memo, type ReactNode, type RefObject, useLayoutEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, type RefObject, useContext, useLayoutEffect, useMemo, useState } from "react";
+import { layerDrawingContext } from "../../webkit/layerDrawingContext";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { More } from "../More";
@@ -17,7 +18,7 @@ import type { SliceClaim } from "./sliceClaim";
 import Stream from "./Stream";
 import { noticeOf, type StreamError } from "./StreamBoundary";
 import type { useSlicePaging } from "./useSlicePaging";
-import { type Reader, readerOfNow } from "./useTurn";
+import { type Reader, readerOf } from "./useTurn";
 import { useUnitsSlice } from "./useUnitsSlice";
 
 interface DefaultProps<L extends { id: string }> {
@@ -241,7 +242,8 @@ export default function Units<RefName extends string, Light extends { id: string
   ...props
 }: UnitsProps<RefName, Light>) {
   //? Taken as the read is handed over: its rows may land once somebody else is signed in.
-  const reader = useMemo(readerOfNow, [props.init]);
+  const drawing = useContext(layerDrawingContext);
+  const reader = useMemo(() => readerOf(props.init, drawing), [props.init]);
   return (
     <Stream
       of={props.init}

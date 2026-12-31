@@ -40,6 +40,7 @@ import { CsrPageErrors } from "./CsrPageErrors";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
+import { isDrawing, LayerDrawing } from "./LayerDrawing";
 import { argsKeyOf, entryPathOf, placeKeyOf } from "./layerArgs";
 import { RenderFailure } from "./RenderFailure";
 import { RouteRun } from "./RouteRun";
@@ -103,6 +104,7 @@ export interface RenderedRoute {
   wasKept: boolean;
   /** The account the run asked as, and the server it asked. */
   asker: string;
+  drawing: LayerDrawing;
   isDrawn: boolean;
   /** Asked after the layer's last run was refused, so it draws nothing until its own answer arrives. */
   afterRefusal: boolean;
@@ -351,6 +353,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   const seat = { isShown: input.isShown, isOnScreen: input.isOnScreen, above: input.above };
   const isOnScreen = () => seat.isOnScreen();
   const redirectsBefore = router.redirectCount();
+  const drawing = new LayerDrawing(input.location);
   const layer = `${routeRender.kind ?? "layout"} ${index} of ${input.path}`;
   let refusedAt: string | null = null;
   let admittedKey: string | null = null;
@@ -432,7 +435,11 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     if (CsrServer.isHeld(entryId, isOnScreen())) return passOver();
     CsrServer.note(entryId);
     if (!isAsyncRender) return true;
-    return input.location ? drawInStack(input.location) : drawRoot();
+    return drawing.of(input.location ? drawInStack(input.location) : drawRoot(), () => {
+      if (hasLeft) return null;
+      if (input.location) CsrGuards.expire(input.location);
+      return passOver();
+    });
   };
   const result = traceRender(
     guarded
@@ -448,7 +455,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       : draw(),
     layer,
   );
-  const run = runOf(input, { result, decided, seat, owned, layer });
+  const run = runOf(input, { result, decided, seat, drawing, owned, layer });
   if (!isThenable(result)) settleDecided();
   else
     (result as Promise<ReactNode>).then(
@@ -473,7 +480,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   return run;
 }
 
-type StartedRun = Pick<RenderedRoute, "result" | "decided" | "seat" | "owned"> & { layer: string };
+type StartedRun = Pick<RenderedRoute, "result" | "decided" | "seat" | "drawing" | "owned"> & { layer: string };
 function runOf(input: LayerRunInput, { layer, ...started }: StartedRun): RenderedRoute {
   const { result } = started;
   return {
@@ -527,7 +534,7 @@ function takePrestart(inherited: Map<number, RenderedRoute> | null, input: Layer
   if (!run || run.render !== input.routeRender.render || !isStartedFor(run, input)) return null;
   inherited?.delete(input.index);
   const isSame = run.argsKey === input.argsKey && run.refreshEpoch === input.refreshEpoch;
-  if (!isSame || run.refusedAt || run.redirected || run.failure || run.passedOver) return null;
+  if (!isSame || run.refusedAt || run.redirected || run.failure || run.passedOver || run.drawing.isFormers) return null;
   run.owned = true;
   run.isTaken = true;
   return run;
@@ -722,9 +729,6 @@ const useDecided = (renderedRef: RefObject<RenderedRoute | null>) => {
   }, [above]);
   return { above, decided };
 };
-
-//? `return router.redirect()` answers `undefined` on the client.
-const isDrawing = (node: ReactNode) => node !== null && node !== undefined;
 
 //? Only a stack entry's page has an entry id: the root layouts, drawn outside any page's wrapper, report for none.
 const useLayerReadiness = (entryId: string | undefined, isLoading: boolean, isNotice: boolean) => {
