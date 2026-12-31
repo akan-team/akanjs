@@ -32,7 +32,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
   const isRefreshing = storeUse[namesOfSlice.isRefreshingOfModel]({ agent: false }) as boolean;
   const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const paging = useSlicePaging(init);
+  const paging = useSlicePaging(init, true);
   const { loaded, initView, viewSignature } = paging;
   const initQueryArgs = (init as DynamicRecord)[names.queryArgsOfModel] as object[];
   const initWindow = useMemo(
