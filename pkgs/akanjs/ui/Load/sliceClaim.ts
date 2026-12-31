@@ -63,11 +63,11 @@ interface PutBack {
   isAsking: boolean;
   asks: number;
   failure: unknown;
-  /** How long a refusal waits to be told: a page is mostly on its way out as its person signs out. */
-  quietMs: number;
 }
 
-const signOutQuietMs = 1_000;
+/** How long nothing is said of a list that stays unread, from another account on: its page is mostly on its way out. */
+const quietMs = 1_000;
+let accountMovedAt = Number.NEGATIVE_INFINITY;
 
 declare global {
   var __AKAN_SLICE_CLAIMS__: ClaimRegistry | undefined;
@@ -99,6 +99,7 @@ const followAccount = (onChange: () => void) => {
   const onAuth = () => {
     if (account === accountOfNow()) return;
     account = accountOfNow();
+    accountMovedAt = performance.now();
     onChange();
   };
   window.addEventListener("akan:auth", onAuth);
@@ -282,8 +283,7 @@ export class SliceClaim {
     if (!this.holds || !this.#shown || !this.#own || !isOfAnother(this.#own)) return;
     const window: KeptWindow = { ...windowOfStore(this.slice), asker: this.#own.asker };
     const { wasLeft } = putBacks.get(window.list) ?? {};
-    if (wasLeft === undefined) return;
-    this.#putBack(wasLeft ? unreadOf(this.slice, window) : window, this.#shown, wasLeft, signOutQuietMs);
+    if (wasLeft !== undefined) this.#putBack(wasLeft ? unreadOf(this.slice, window) : window, this.#shown, wasLeft);
   }
 
   #takeBack(orphaned: boolean) {
@@ -320,9 +320,9 @@ export class SliceClaim {
     return isOfAnother(own);
   }
 
-  #putBack(window: KeptWindow, view: SliceView, wasLeft = true, quietMs = 0) {
+  #putBack(window: KeptWindow, view: SliceView, wasLeft = true) {
     const awaitsRoom = !isQueryEqual(viewOfStore(this.slice).queryArgs, window.queryArgs);
-    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, asks: 0, failure: null, quietMs };
+    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, asks: 0, failure: null };
     putBacks.set(window.list, putBack);
     this.#ask(isUnread(window.list) ? undefined : window.asker);
     //? The answer to a read of the other page is dropped where the arguments are another array.
@@ -375,15 +375,15 @@ export class SliceClaim {
   }
 
   #answered(putBack: PutBack) {
-    const { asks, quietMs } = putBack;
+    const { asks } = putBack;
     const tell = () => {
       //? It may be asked once more meanwhile, as the line returns.
       if (putBack.asks !== asks) return;
       Object.assign(putBack, { isAsking: false, awaitsRoom: false });
       SliceClaim.#redraw(this.sliceName);
     };
-    putBack.quietMs = 0;
-    if (quietMs && putBackOf(this.#listNow) === putBack) setTimeout(tell, quietMs);
+    const leftMs = accountMovedAt + quietMs - performance.now();
+    if (leftMs > 0 && putBackOf(this.#listNow) === putBack) setTimeout(tell, leftMs);
     else tell();
   }
 
