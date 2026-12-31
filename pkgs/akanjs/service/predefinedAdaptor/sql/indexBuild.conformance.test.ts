@@ -460,6 +460,47 @@ for (const way of ["postgres", "pooler"] as const)
           expect(await locksLeft(name)).toBe(0);
         }, 30_000);
 
+        test("gives its lock back though somebody else works for seconds over the connection that has it", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_step`).build(database));
+          const name = `${table}_busy`;
+          const others = postgres(through, { max: 3, prepare: false });
+          await Promise.all([0, 1, 2].map(async () => await others.unsafe("SELECT pg_sleep(0.05)")));
+          const { promise: allBegan, resolve: haveBegun } = Promise.withResolvers<void>();
+          let begun = 0;
+          const heldBy = async (pid: number) =>
+            (
+              await outside.unsafe(
+                `SELECT 1 FROM pg_locks WHERE "locktype" = 'advisory' AND "pid" = $1 AND "objid" = (${lockOf(name)}::bigint & 4294967295)::oid`,
+                [pid],
+              )
+            ).length > 0;
+          const busy: Promise<boolean>[] = [];
+          await database.buildIndexConcurrently({
+            name,
+            next: `${name}_next`,
+            create: (index) => {
+              //? One for each connection of the pooler: the one that has the lock is kept, the others are free at once.
+              for (let n = 0; n < 3; n++)
+                busy.push(
+                  others.begin(async (session) => {
+                    const [row] = await session.unsafe("SELECT pg_backend_pid() AS pid");
+                    if (++begun === 3) haveBegun();
+                    await allBegan;
+                    const isHolder = await heldBy(Number(row?.pid));
+                    if (isHolder) await Bun.sleep(3_000);
+                    return isHolder;
+                  }) as Promise<boolean>,
+                );
+              return `CREATE INDEX CONCURRENTLY "${index}" ON "${table}" ("title")`;
+            },
+            replace: false,
+          });
+          expect(await locksLeft(name)).toBe(0);
+          expect(await Promise.all(busy)).toContain(true);
+          await others.end();
+        }, 30_000);
+
         test("does not give way to what somebody else does over the connection that has its lock", async () => {
           const database = tight[0]?.database as PostgresDatabase;
           await keeping(2, async () => await building(`${table}_narrow`).build(database));

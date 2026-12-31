@@ -52,6 +52,7 @@ export class PostgresIndexLock {
     unseen: 2_000,
     unanswered: 500,
     within: 5_000,
+    givingBack: 10_000,
   };
   readonly #props: PostgresIndexLockProps;
   //? Behind a pooler the work takes two of the connections all servers share, 20 as PgBouncer comes. At 0 the pooler
@@ -122,7 +123,14 @@ export class PostgresIndexLock {
   //? A pooler cannot be asked for the connection that has the lock. The more are taken at once, the sooner it is one of
   //? them. If it is busy for long, the lock stays there until a server that wants it finds it unused.
   async #giveBackBeside(pool: PostgresPool, locks: string[], holder: number) {
-    for (let atOnce = 2, given = false; atOnce <= 16 && !given; atOnce *= 2) {
+    const from = performance.now();
+    for (let atOnce = 2, given = false; !given; atOnce *= 2) {
+      if (atOnce > 16) {
+        if (performance.now() - from > PostgresIndexLock.times.givingBack) return;
+        //? Each round keeps every connection of the pooler for a moment, which others wait for.
+        await Bun.sleep(PostgresIndexLock.#retryMs.most);
+        atOnce = 8;
+      }
       const pools = Array.from({ length: atOnce }, () => pool.lone());
       const giving = pools.map(
         async (one) =>
