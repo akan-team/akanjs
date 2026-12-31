@@ -113,6 +113,36 @@ describe.each([
   );
 });
 
+describe("a server whose Redis cannot be reached", () => {
+  const env = {
+    AKAN_DATABASE_MODE: "multiple",
+    REDIS_URI: `redis://shop:${sentinel}@127.0.0.1:1`,
+    AKAN_PUBLIC_REPO_NAME: "shops",
+    AKAN_PUBLIC_SERVE_DOMAIN: "example.com",
+  };
+  const reason =
+    "Redis cannot be reached at 127.0.0.1:1. Check REDIS_URI, and that Redis runs there and lets this server in: connect ECONNREFUSED 127.0.0.1:1";
+
+  test("ends with where it looked and what to check, in one process", async () => {
+    const { code, said } = await start("is declared or set wrong", { solo: true, env });
+
+    expect(said.match(/Redis cannot be reached/g)).toHaveLength(1);
+    expect(said.trimEnd().split("\n").at(-1)).toContain(reason);
+    expect(said).not.toMatch(/^\s+at |Connection is closed/m);
+    expect(said).not.toContain(sentinel);
+    expect(code).toBe(1);
+  }, 30_000);
+
+  test("is told the same behind its gateway, which starts it again", async () => {
+    const { said } = await start("is declared or set wrong", { solo: false, until: "restarting in", env });
+
+    expect(said).toContain(reason);
+    expect(said).toContain("restarting in");
+    expect(said).not.toMatch(/^\s+at |Connection is closed/m);
+    expect(said).not.toContain(sentinel);
+  }, 30_000);
+});
+
 describe.each([
   ["in one process", true],
   ["behind its gateway", false],

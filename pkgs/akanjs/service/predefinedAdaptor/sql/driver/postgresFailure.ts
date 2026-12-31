@@ -52,6 +52,9 @@ export class PostgresFailure {
   //* query_canceled.
   static readonly #canceled = "57014";
 
+  //* The class of invalid_password and invalid_authorization_specification, and invalid_catalog_name.
+  static readonly #keptOut = /^(28...|3D000)$/;
+
   //* unique_violation. Security: its `detail` quotes the value.
   static readonly #duplicate = "23505";
 
@@ -154,6 +157,16 @@ export class PostgresFailure {
         cause: error,
       });
     return error;
+  }
+
+  /** `error` of the first connection, which a start waits for. */
+  static atStart(error: unknown, address: string): unknown {
+    const refusal = PostgresFailure.of(error);
+    const isKeptOut = PostgresFailure.#keptOut.test(String(PostgresFailure.#codeOf(error)));
+    if (!isKeptOut && !DatabaseUnavailableError.is(refusal, "databaseUnreachable")) return refusal;
+    const why = error instanceof Error ? error.message : String(error);
+    const text = `Postgres cannot be reached at ${address}. Check POSTGRES_URL, and that Postgres runs there and lets this server in: ${why}`;
+    return new DatabaseUnavailableError("databaseUnreachable", text, { cause: error });
   }
 
   /** What a unique index or the primary key refused, or `null` for any other error. */
