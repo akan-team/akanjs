@@ -1,6 +1,7 @@
 import "../../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import { AgenticSurface, AgentProvider } from "use-agentic";
 import { itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
 
@@ -20,6 +21,8 @@ interface FormState {
 }
 
 let Edit: typeof import("./Edit").default;
+let client: typeof import("akanjs/client");
+let path = "/";
 let st: typeof import("akanjs/store").st;
 let makeStore: () => void;
 let unmount: (() => unknown) | null = null;
@@ -27,9 +30,9 @@ let unmount: (() => unknown) | null = null;
 beforeAll(async () => {
   setTestEnv("loadedittest");
   const { Full, storeMaker } = await itemFixtureOf(refName);
-  const { registerClientRuntime } = await import("akanjs/client");
-  registerClientRuntime({
-    usePage: () => ({ path: "/", lang: "en", l }),
+  client = await import("akanjs/client");
+  client.registerClientRuntime({
+    usePage: () => ({ path, lang: "en", l }),
     fetch: { sortKeyMap: new Map([[refName, ["latest"]]]) },
   } as never);
   const reread = mock(async () => new Full().set(savedItem.loadEditTestItemObj as never));
@@ -85,5 +88,70 @@ describe("Load.Edit", () => {
     await waitFor(() => text().includes("item form"));
     expect(text()).not.toContain("reading the item");
     expect(formOf()).toMatchObject({ id: itemId, title: "saved" });
+  });
+
+  describe("on a page that stays mounted from one address to the next (`remount: false`)", () => {
+    const type = (title: string) =>
+      act(async () => (st.do as unknown as Record<string, (title: string) => void>).setTitleOnLoadEditTestItem(title));
+    const at = (pathname: string, edit: unknown, staysMounted = true) => {
+      path = pathname;
+      return (
+        <client.pageAddressContext.Provider value={staysMounted ? pathname : undefined}>
+          <AgentProvider surface={new AgenticSurface()}>
+            <Edit slice={slice} type="form" edit={edit as never}>
+              <p>item form</p>
+            </Edit>
+          </AgentProvider>
+        </client.pageAddressContext.Provider>
+      );
+    };
+    const openAt = async (node: ReactNode) => {
+      const container = document.body.appendChild(document.createElement("div"));
+      const root = createRoot(container);
+      unmount = async () => {
+        await act(async () => root.unmount());
+        container.remove();
+      };
+      const show = (next: ReactNode) =>
+        act(async () => {
+          root.render(next);
+          await Bun.sleep(20);
+        });
+      await show(node);
+      return show;
+    };
+    afterEach(() => {
+      path = "/";
+      localStorage.clear();
+    });
+
+    test("a new form on the same values starts over at the next address, and its words wait at their own", async () => {
+      const show = await openAt(at("/room/a", { title: "" }));
+      await type("words for a");
+      await show(at("/room/a", { title: "" }));
+      expect(formOf().title).toBe("words for a");
+
+      await show(at("/room/b", { title: "" }));
+      expect(formOf().title).toBe("");
+      await type("words for b");
+      await show(at("/room/a", { title: "" }));
+      expect(formOf().title).toBe("words for a");
+      await show(at("/room/b", { title: "" }));
+      expect(formOf().title).toBe("words for b");
+    });
+
+    test("a form of a stored record keeps what is typed, as the record is the same one", async () => {
+      const show = await openAt(at("/room/a", savedItem));
+      await type("still typing");
+      await show(at("/room/b", savedItem));
+      expect(formOf()).toMatchObject({ id: itemId, title: "still typing" });
+    });
+
+    test("any other page keeps a new form as it is, whatever its address", async () => {
+      const show = await openAt(at("/room/a", { title: "" }, false));
+      await type("words for a");
+      await show(at("/room/b", { title: "" }, false));
+      expect(formOf().title).toBe("words for a");
+    });
   });
 });

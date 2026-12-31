@@ -4,6 +4,7 @@ import type { CsrNavigationPhase, History, Location, PathRoute } from "akanjs/cl
 import { ServerOrigin } from "../base/serverOrigin";
 import * as identity from "../client/sessionIdentity";
 import { CsrGuards } from "./CsrGuards";
+import { CsrInstances } from "./CsrInstances";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrServer } from "./CsrServer";
 import { CsrStack } from "./CsrStack";
@@ -113,6 +114,94 @@ describe("CsrStack", () => {
     CsrStack.shown(passed);
     expect(CsrStack.wasShown(passed)).toBe(true);
     expect(CsrStack.wasShown(at(tab, "t-visited"))).toBe(true);
+  });
+
+  describe("a page that stays mounted from one address to the next (`remount: false`)", () => {
+    const roomAt = (entryId: string, pageState: object = { transition: "none" }) => {
+      const room = route("/room/:id");
+      Object.assign(room.pageState, { remount: false, ...pageState });
+      return at(room, entryId);
+    };
+
+    const inPlace = { isInPlace: true, isDrawn: true };
+    /** The stack once the frame has drawn it, as the next move meets it. */
+    const drawnOf = (...asked: Parameters<typeof stackOf>) => {
+      const entries = stackOf(...asked);
+      CsrInstances.drew(asked[0].map((location) => ({ location })));
+      return entries;
+    };
+
+    test("goes on in the instance of the address before, which is mounted for no other then", () => {
+      const [a, b] = [roomAt("a"), roomAt("b")];
+      expect(drawnOf([a])).toEqual([{ key: "a", pageType: "current", zIndex: 0 }]);
+      CsrInstances.land(a, b, inPlace);
+      expect(stackOf([a, b])).toEqual([{ key: "a", pageType: "current", zIndex: 1 }]);
+    });
+
+    test("has the next address made ready out of sight, for the instance on screen and no other", () => {
+      const [a, b] = [roomAt("a1"), roomAt("b1")];
+      drawnOf([a]);
+      expect(stackOf([a], { pending: b, phase: "preparing" })).toEqual([
+        { key: "a1", pageType: "current", zIndex: 0 },
+        { key: "b1 ahead of a1", pageType: "pending", zIndex: 0 },
+      ]);
+    });
+
+    test("shows the address gone back from until the one gone back to is drawn, and holds that one", () => {
+      const [a, b] = [roomAt("a2"), roomAt("b2")];
+      drawnOf([a]);
+      CsrInstances.land(a, b, inPlace);
+      CsrInstances.land(b, a, { isInPlace: true, isDrawn: false });
+      expect(stackOf([a, b], { idx: 0 }).map(({ key, pageType }) => [key.replace(/\+\d+/, "+"), pageType])).toEqual([
+        ["a2", "current"],
+        ["a2+ ahead of a2", "pending"],
+      ]);
+      const history = { locations: [a, b], idx: 0, cachedLocationMap: new Map() } as unknown as History;
+      const state = { history, location: a, prevLocation: null, pendingLocation: null, phase: "idle" as const };
+      expect([a, b].map((location) => CsrStack.holds(state, location))).toEqual([true, true]);
+      CsrInstances.finishTurn();
+      expect(stackOf([a, b], { idx: 0 })).toEqual([{ key: "a2", pageType: "current", zIndex: 0 }]);
+    });
+
+    test("has an instance for each address where it slides in", () => {
+      const [a, b] = ["s1", "s2"].map((id) => roomAt(id, { transition: "stack" })) as [Location, Location];
+      drawnOf([a]);
+      expect(stackOf([a], { pending: b, phase: "preparing" })).toEqual([
+        { key: "s1", pageType: "current", zIndex: 0 },
+        { key: "s2", pageType: "pending", zIndex: 1 },
+      ]);
+      expect(stackOf([a, b])).toEqual([
+        { key: "s1", pageType: "prev", zIndex: 0 },
+        { key: "s2", pageType: "current", zIndex: 1 },
+      ]);
+    });
+
+    test("is mounted anew under the instance it was handed on to, once that one slides off as the window turned narrow", () => {
+      const [a, b] = ["n1", "n2"].map((id) => roomAt(id, { transition: "stack" })) as [Location, Location];
+      drawnOf([a]);
+      CsrInstances.land(a, b, inPlace);
+      expect(stackOf([a, b]).map(({ key, pageType }) => [key.replace(/\+\d+/, "+"), pageType])).toEqual([
+        ["n1", "current"],
+        ["n1+", "prev"],
+      ]);
+    });
+
+    test("has an instance for each address with another page between", () => {
+      const [a, b] = [roomAt("a3"), roomAt("b3")];
+      drawnOf([a, at(item, "i3")]);
+      expect(stackOf([a, at(item, "i3"), b])).toEqual([
+        { key: "a3", pageType: "cached", zIndex: 0 },
+        { key: "b3", pageType: "current", zIndex: 2 },
+        { key: "i3", pageType: "prev", zIndex: 1 },
+      ]);
+    });
+
+    test("is a `cache` page like any other where it is one", () => {
+      const cached = (entryId: string) => roomAt(entryId, { transition: "none", cache: true });
+      expect(stackOf([cached("c1")], { pending: cached("c2"), phase: "preparing" })).toEqual([
+        { key: "/room/:id", pageType: "current", zIndex: 0 },
+      ]);
+    });
   });
 
   test("a location without an entry id falls back to its href", () => {

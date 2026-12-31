@@ -683,6 +683,15 @@ export default page()
         }),
       },
       {
+        key: "remount",
+        type: "boolean",
+        default: "true",
+        desc: l.trans({
+          en: "With `none`: `false` keeps one mounted page across its addresses (chat rooms). Give per-address state a `key`.",
+          ko: "`none`일 때 `false`면 채팅방처럼 주소가 바뀌어도 페이지를 마운트된 채로 둡니다. 주소마다 다른 상태에는 `key`를 줍니다.",
+        }),
+      },
+      {
         key: "safeArea",
         type: 'boolean | "top" | "bottom" | { top, bottom, android }',
         default: l.trans({ en: "on in the app, off on the web", ko: "앱은 켜짐, 웹은 꺼짐" }),

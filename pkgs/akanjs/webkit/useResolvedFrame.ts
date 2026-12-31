@@ -18,7 +18,7 @@ export const useResolvedFrame = ({
   slots: { frameSlots, pendingFrameSlots },
   transitionPageStateSnapshot,
   refs: { pageStateByPathRef, basePageStateMap },
-  nav: { history, location, prevLocation, pendingLocation, phase },
+  nav: { history, landed, location, prevLocation, pendingLocation, phase },
 }: {
   pathRoutes: PathRoute[];
   slots: ReturnType<typeof useFrameSlots>;
@@ -76,7 +76,7 @@ export const useResolvedFrame = ({
   const resolvedPendingLocation = resolveLocationWithFrameState(pendingLocation, resolvedPathRouteMap);
   const stackEntries = CsrStack.entriesOf({
     history: history.current,
-    location,
+    location: landed,
     prevLocation,
     pendingLocation,
     phase,
