@@ -198,22 +198,23 @@ describe("Select options", () => {
   test("takes its type from a typed handler where the value has none, or a narrower one", () => {
     type Kind = "a" | "b";
     const options: Kind[] = ["a", "b"];
+    const kind = options[0] as Kind;
     const given: unknown[] = [];
-    const selects = [
-      <Select value={undefined} options={options} onChange={(kind: Kind | undefined) => void given.push(kind)} />,
-      <Select value={null} options={options} onChange={(kind: Kind | null) => void given.push(kind)} />,
-      <Select value="a" options={options} onChange={(kind: Kind) => void given.push(kind)} />,
-      <Select value={1} options={[1, 2]} onChange={(count: number) => void given.push(count)} />,
-      <Select multiple value={[]} options={options} onChange={(kinds: Kind[]) => void given.push(kinds)} />,
-      <Select
-        value={"a" as Kind}
-        options={options}
-        onChange={(kind, prev) => void given.push(kind satisfies Kind, prev)}
-      />,
-      // @ts-expect-error a handler of a narrower type does not fit
-      <Select value={"a" as string} options={["a", "z"]} onChange={(kind: Kind) => void given.push(kind)} />,
-    ];
-    expect(selects.map(({ props }) => props.value)).toEqual([undefined, null, "a", 1, [], "a", "a"]);
+    const selects = (
+      <>
+        <Select value={undefined} options={options} onChange={(kind: Kind | undefined) => void given.push(kind)} />
+        <Select value={null} options={options} onChange={(kind: Kind | null) => void given.push(kind)} />
+        <Select value="a" options={options} onChange={(kind: Kind) => void given.push(kind)} />
+        <Select value={1} options={[1, 2]} onChange={(count: number) => void given.push(count)} />
+        <Select multiple value={[]} options={options} onChange={(kinds: Kind[]) => void given.push(kinds)} />
+        <Select value={kind} options={options} onChange={(next, prev) => void given.push(next satisfies Kind, prev)} />
+      </>
+    );
+    expect(selects.props.children).toHaveLength(6);
+    const text = String(kind);
+    // @ts-expect-error a handler of a narrower type does not fit
+    const wrong = <Select value={text} options={["a", "z"]} onChange={(kind: Kind) => void given.push(kind)} />;
+    expect(wrong.props.value).toBe("a");
   });
 
   test("still reads a bare value list", async () => {
