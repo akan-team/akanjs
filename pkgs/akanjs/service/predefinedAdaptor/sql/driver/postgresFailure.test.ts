@@ -20,6 +20,14 @@ describe("a start whose Postgres cannot be reached", () => {
     expect(refusal.message).not.toContain(sentinel);
   });
 
+  test("says why, also where the name has an address of each family", async () => {
+    const url = "postgres://shop:shop@localhost:1/shop";
+    const database = Object.assign(new PostgresDatabase(), { config: { url, hangTimeoutMs: 0 }, logger });
+    const refusal = (await database.onInit().catch((error: unknown) => error)) as Error;
+
+    expect(refusal.message).toMatch(/lets this server in: \S/);
+  });
+
   test("says the same of a login or a database Postgres does not know, and leaves other answers as they are", () => {
     const answers = { "28P01": "password authentication failed", "3D000": 'database "shop" does not exist' };
     for (const [code, message] of Object.entries(answers))

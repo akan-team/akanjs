@@ -67,6 +67,14 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
     expectRefused(await refusedFor(() => SolidDatabase.open(config)));
   });
 
+  test("either file, where nothing of its path is there yet: it asks for no folder of the system", async () => {
+    const filePath = "/etc/akan-shop/sqlite/app.db";
+    const database = Object.assign(new SqliteDatabase(), { config: { filePath } });
+    const config = { ...getSolidConfig({ solid: { filePath: "unused.db" } }), filePath };
+    for (const run of [() => database.onInit(), () => SolidDatabase.open(config)])
+      expect(((await refusedFor(run)) as Error).message).not.toMatch(/chown -R \d+:\d+ \/etc[`\s]/);
+  });
+
   test("BlobStorage, at the nearest directory of its roots that exists", async () => {
     const storage = Object.assign(new BlobStorage(), {
       root: path.join(dir, "local/app/backend"),
