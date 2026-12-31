@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import type { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:net";
 import path from "node:path";
 import { Redis } from "ioredis";
 import { TestFolders } from "../../test/testFolders";
+import { until } from "../../test/until";
 import { DatabaseUnavailableError } from "../databaseUnavailableError";
+import { BullQueue } from "./queue.adaptor";
 import { RedisLink } from "./redisLink";
 import { WebSocketRedisAdaptor } from "./websocket.adaptor";
 
@@ -79,6 +82,21 @@ describe("a Redis that cannot be reached at the start", () => {
     publisher.emit("error", new AggregateError(none.map((text) => new Error(text))));
 
     expect(warned.at(-1)).toBe("Publisher error: connect ECONNREFUSED ::1:1, connect ECONNREFUSED 127.0.0.1:1");
+  });
+
+  test("says why in a queue's warning too", async () => {
+    const redis = new Redis("redis://127.0.0.1:1", { lazyConnect: true, retryStrategy: () => null });
+    const warned: string[] = [];
+    const logger = { warn: (text: string) => void warned.push(text) };
+    const queue = Object.assign(new BullQueue(), { redis, prefix: "app", logger });
+    await queue.onInit();
+    const none = ["connect ECONNREFUSED ::1:1", "connect ECONNREFUSED 127.0.0.1:1"].map((text) => new Error(text));
+    const mail = queue.getQueue("mail") as unknown as EventEmitter;
+    await until(() => redis.status === "end");
+    mail.emit("error", new AggregateError(none));
+
+    expect(warned).toContain("Queue mail error: connect ECONNREFUSED ::1:1, connect ECONNREFUSED 127.0.0.1:1");
+    await queue.onDestroy();
   });
 
   test("says why, also where the name has an address of each family", async () => {
