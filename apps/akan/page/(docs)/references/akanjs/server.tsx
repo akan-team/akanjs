@@ -863,6 +863,20 @@ export default page()
         }),
       },
       {
+        name: "setAgentQuota(fn)",
+        desc: l.trans({
+          en: "Asked with `{ account, turn }` before each model call, chat and `agentService.loop` alike; `false` refuses it.",
+          ko: "채팅과 `agentService.loop`가 모델을 부를 때마다 `{ account, turn }`으로 물어봅니다. `false`면 거절합니다.",
+        }),
+      },
+      {
+        name: "setAgentUsage(fn)",
+        desc: l.trans({
+          en: "Told what each of those calls spent: `account`, `model`, `usage`, `outcome`, and `estimated` for a guessed count.",
+          ko: "그 호출마다 쓴 양을 받습니다. `account`, `model`, `usage`, `outcome`, 추정치면 `estimated`가 들어 있습니다.",
+        }),
+      },
+      {
         name: "setLlm(option | fn)",
         desc: l.trans({
           en: "The model the agent relay talks to: `apiKey`, `model`, `host` and more.",
@@ -961,7 +975,7 @@ export default page()
         }),
       },
       {
-        name: "setAgentAccess, setAgentRequestPolicy",
+        name: "setAgentAccess, setAgentRequestPolicy, setAgentQuota, setAgentUsage",
         desc: l.trans({
           en: "The last call wins; `null` clears what a lib set.",
           ko: "마지막 호출이 이깁니다. `null`은 lib이 정한 값을 지웁니다.",

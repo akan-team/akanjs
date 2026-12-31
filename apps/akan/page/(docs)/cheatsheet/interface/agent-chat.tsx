@@ -1322,6 +1322,8 @@ export default page()
                     <strong>Name a guard, or the chat answers no one.</strong> <code>AgentRelayAccess</code> refuses
                     every caller until <code>lib/option.ts</code> calls <code>option.setAgentAccess(SignedIn)</code>{" "}
                     with your own guard. It takes the same guards any endpoint names, ANDed when there are several.
+                    Beside it, <code>setAgentQuota</code> refuses a turn over its limit and <code>setAgentUsage</code>{" "}
+                    is told what each turn spent.
                   </>
                 ),
                 ko: (
@@ -1329,7 +1331,9 @@ export default page()
                     <strong>가드를 지정하지 않으면 채팅은 누구에게도 답하지 않습니다.</strong>{" "}
                     <code>AgentRelayAccess</code>는 <code>lib/option.ts</code>에서 앱의 가드로{" "}
                     <code>option.setAgentAccess(SignedIn)</code>을 호출하기 전까지 모든 호출을 거절합니다. 다른
-                    엔드포인트에 적는 것과 같은 가드를 받고, 여러 개면 모두 통과해야 합니다(AND).
+                    엔드포인트에 적는 것과 같은 가드를 받고, 여러 개면 모두 통과해야 합니다(AND). 함께 쓰는{" "}
+                    <code>setAgentQuota</code>는 한도를 넘은 턴을 거절하고, <code>setAgentUsage</code>는 턴마다 쓴 양을
+                    받습니다.
                   </>
                 ),
               })}
