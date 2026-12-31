@@ -52,18 +52,17 @@ class WalkDrawer {
       ] as const);
       const isLate = dice.isIn(1, 3);
       return Array.from({ length: size }, (): Write => {
-        const does = dice.weighed([
+        const drawn = dice.weighed([
           [4, "save"],
           [3, "update"],
           [1, "remove"],
           [2, "create"],
           [3, "log"],
         ] as const);
-        const row = does === "log" ? "log" : (rows.splice(dice.upTo(rows.length), 1)[0] ?? "log");
+        const row = drawn === "log" ? undefined : rows.splice(dice.upTo(rows.length), 1)[0];
+        if (!row) return { do: "log", row: "log", after: 0 };
         return {
-          do: row === "log" ? "log" : does,
-          row,
-          after: isLate && does !== "log" ? dice.upTo(4) : 0,
+          ...{ do: drawn, row, after: isLate ? dice.upTo(4) : 0 },
           ...(dice.isIn(1, 12) ? { inner: true } : {}),
         };
       });
@@ -191,7 +190,7 @@ class WalkRun {
       (row) => state[row] !== wanted[row],
     );
     if (!parted.length) return null;
-    const said = parted.slice(0, 3).map((row) => `${row} is "${state[row]}", not "${wanted[row]}"`);
+    const said = parted.slice(0, 3).map((row) => `${row} is "${state[row]}", not "${wanted[row]}"`.slice(0, 200));
     return `${parted.length} rows differ after "${end}": ${said.join("; ")}`;
   }
 }
