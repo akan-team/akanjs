@@ -94,7 +94,31 @@ const shownListOf = ({ state: names }: SliceEntry["keys"], roomArgsOf: (queryArg
   return { queryArgsIn, signatureIn, shownIn, askedAs, isFormersIn };
 };
 
-type ListFetch = (queryArgs: unknown[], skip: number, limit: number, sort: Sort, options?: object) => Promise<Light[]>;
+const windowOf = (state: { [key: string]: any }, { state: names }: SliceEntry["keys"]): SliceWindow => ({
+  queryArgs: state[names.queryArgsOfModel],
+  page: state[names.pageOfModel],
+  limit: state[names.limitOfModel],
+  sort: state[names.sortOfModel],
+  insight: state[names.hasInsightOfModel],
+});
+
+/** The two requests of a list: its rows, and what is counted over all of them. */
+const listFetchesOf = (fetch: ModelActionContext["fetch"], { keys, slice }: Pick<SliceEntry, "keys" | "slice">) => {
+  const fetchList = (queryArgs: unknown[], skip: number, limit: number, sort: Sort, options?: object) =>
+    (fetch[keys.endpoint.list] as (...args: any[]) => Promise<Light[]>)(
+      ...expandQueryArgs(queryArgs, slice.args),
+      skip,
+      limit,
+      sort,
+      options,
+    );
+  const fetchInsight = (queryArgs: unknown[], options?: object) =>
+    (fetch[keys.endpoint.insight] as (...args: any[]) => Promise<Insight & BaseInsight>)(
+      ...expandQueryArgs(queryArgs, slice.args),
+      options,
+    );
+  return { fetchList, fetchInsight };
+};
 
 export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: SliceEntry) => {
   const { fetch } = ctx;
@@ -108,19 +132,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const lastPageFrom = (count: number, limit: number) => ({
     [namesOfSlice.lastPageOfModel]: lastPageOf(count, limit),
   });
-  const fetchList: ListFetch = (queryArgs, skip, limit, sort, options) =>
-    (fetch[keys.endpoint.list] as (...args: any[]) => Promise<Light[]>)(
-      ...expandQueryArgs(queryArgs, slice.args),
-      skip,
-      limit,
-      sort,
-      options,
-    );
-  const fetchInsight = (queryArgs: unknown[], options?: object) =>
-    (fetch[keys.endpoint.insight] as (...args: any[]) => Promise<Insight & BaseInsight>)(
-      ...expandQueryArgs(queryArgs, slice.args),
-      options,
-    );
+  const { fetchList, fetchInsight } = listFetchesOf(fetch, { keys, slice });
   const insightOf = (modelObjInsight: (Insight & BaseInsight) | null, modelDataList: Light[]) =>
     modelObjInsight ??
     (new ctx.cnst.insight().set({ count: modelDataList.length }) as unknown as Insight & BaseInsight);
@@ -128,13 +140,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   // What the store shows, and what was last asked for: an action moves on from the second, as if it had landed.
   const windowsOf = (self: SetGet) => {
     const state = self.get() as { [key: string]: any };
-    const shown: SliceWindow = {
-      queryArgs: state[namesOfSlice.queryArgsOfModel],
-      page: state[namesOfSlice.pageOfModel],
-      limit: state[namesOfSlice.limitOfModel],
-      sort: state[namesOfSlice.sortOfModel],
-      insight: state[namesOfSlice.hasInsightOfModel],
-    };
+    const shown = windowOf(state, keys);
     // Arguments a page has seeded since own the slice, so what was asked before them is not built on.
     return { state, shown, asked: requests.asked?.over === shown.queryArgs ? requests.asked.window : shown };
   };
