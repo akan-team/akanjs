@@ -1533,6 +1533,20 @@ export default page()
           ko: "`toolResults[].error`에 이제 사전 키가 아니라 문장이 들어 있습니다. 실패를 구분하려면 `code`를 읽으세요.",
         }),
       },
+      {
+        name: l.trans({ en: "A page that signs somebody in as it is drawn", ko: "그려지면서 로그인하는 페이지" }),
+        desc: l.trans({
+          en: "In an app it runs again if somebody else was signed in, and its other writes with it. Sign in on a press instead.",
+          ko: "앱에서 다른 사람이 로그인해 있었으면 한 번 더 실행되고, 다른 쓰기도 다시 보냅니다. 로그인은 버튼을 누를 때 하세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "An app that lists its cookies", ko: "쿠키 목록을 알리는 앱" }),
+        desc: l.trans({
+          en: "A sign-out writes `akan.sign-outs.<app>`: a number, kept until the browser is closed. Add it to your list.",
+          ko: "로그아웃하면 `akan.sign-outs.<app>`에 숫자를 적고 브라우저를 닫을 때까지 둡니다. 목록에 추가하세요.",
+        }),
+      },
     ];
     const readRows = [
       {
