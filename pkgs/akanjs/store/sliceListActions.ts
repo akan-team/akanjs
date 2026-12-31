@@ -156,7 +156,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
           isFull && isRefresh && loadedLength && slice.live
             ? await withPushedOut(answer, { held, grownBy, read: (from, take) => read(from, take, secondRead) })
             : { rows: answer, hasMore: isFull };
-        if (isOver()) return;
+        if (isOver() || endsQuietly()) return;
         const modelList = new DataList(rows);
         const modelInsight: Insight = counts
           ? insightOf(counted, rows)
