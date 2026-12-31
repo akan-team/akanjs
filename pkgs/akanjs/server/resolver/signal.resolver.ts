@@ -209,6 +209,7 @@ export class SignalResolver {
     const select = Object.fromEntries(Object.keys(sliceCls.srv.db?.doc[FIELD_META] ?? {}).map((key) => [key, true]));
     const read = async (id: string) => await store.findOne({ id }, { withRemoved: true, select });
     const writes = new LiveOrder({ hub: live.syncHub, refName, read });
+    let own: string[] | null = null;
     const send = async (
       row: Record<string, unknown>,
       targets: LiveRoomTarget[],
@@ -231,24 +232,30 @@ export class SignalResolver {
           tellOthers?.(target.roomId, payload);
         }
       };
-      await order.send(
-        id,
-        resolving,
-        (light) => {
-          const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
-          tell(({ invalidate, op, payload }) =>
-            invalidate
-              ? { op: "invalidate", id, ...crowd }
-              : { op, id, light: payload === "light" ? lightData : null, ...crowd },
-          );
-        },
-        () => {
-          SignalResolver.logger.warn(
-            `The light ${refName} ${id} has been resolving for ten seconds with later writes of it waiting, so the lists that show it are read again instead.`,
-          );
-          tell(() => ({ op: "invalidate", id, ...crowd }));
-        },
-      );
+      const tellToRead = (why: string) => {
+        SignalResolver.logger.warn(
+          `The light ${refName} ${id} ${why}, so the lists that show it are read again instead.`,
+        );
+        tell(() => ({ op: "invalidate", id, ...crowd }));
+      };
+      const tellRow = (light: unknown) => {
+        const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
+        own ??= needsLight ? ReturnResolver.ownFieldsOf(cnst.light, live) : null;
+        const told = { light: lightData, ...(own?.length ? { own } : {}) };
+        tell(({ invalidate, op, payload }) =>
+          invalidate
+            ? { op: "invalidate", id, ...crowd }
+            : { op, id, ...(payload === "light" ? told : { light: null }), ...crowd },
+        );
+      };
+      try {
+        await order.send(id, resolving, tellRow, () =>
+          tellToRead("has been resolving for ten seconds with later writes of it waiting"),
+        );
+      } catch (error) {
+        //? Made for nobody: a field that takes somebody for granted throws here, and has an answer for each reader.
+        tellToRead(`cannot be made for a whole room (${String(error)})`);
+      }
     };
     const route: LiveRoute = async (next, previous, tellOthers) =>
       await writes.hear(next, previous, async (row, targets) => await send(row, targets, tellOthers));

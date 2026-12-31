@@ -36,6 +36,8 @@ const POSTGRES_INDEX = /\b(?:using|Index Scan on) "?([^"\s]+)"?/;
 const POSTGRES_FILTER = /^\s*Filter: /;
 //? How `ListRace` asks whether a page fills early on the walk along its sort.
 const WALK_AHEAD = /^SELECT 1 FROM \((SELECT .+) LIMIT \d+\) AS "walk" WHERE /;
+//? How a write of many rows on Postgres locks them first.
+const LOCKED = / FROM \((SELECT .+) FOR NO KEY UPDATE\) AS "_locked" WHERE /;
 
 export class FilterWalk {
   readonly #sql: string;
@@ -49,7 +51,7 @@ export class FilterWalk {
     isIndexed: (path: string) => boolean = () => false,
     isList = declares,
   ) {
-    this.#sql = sql;
+    this.#sql = LOCKED.exec(sql)?.[1] ?? sql;
     this.#declares = declares;
     this.#isIndexed = isIndexed;
     this.#isList = isList;

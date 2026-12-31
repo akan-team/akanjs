@@ -1,9 +1,10 @@
 "use client";
 import { cn } from "akanjs/client";
 import { LineReturn } from "akanjs/common";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { BiLoaderAlt } from "react-icons/bi";
 import { LoadFailed } from "./Load/LoadFailed";
+import { readsBackContext } from "./readsBackContext";
 
 export interface InfiniteScrollProps {
   hasMore: boolean;
@@ -41,6 +42,28 @@ const scrollerOf = (sentinel: Element | null) => {
   return document.scrollingElement;
 };
 
+const useReadsBack = (reverse: boolean, sentinel: RefObject<Element | null>) => {
+  const [readsBack, setReadsBack] = useState(false);
+  useEffect(() => {
+    if (!reverse) return;
+    const tops = new WeakMap<Element, number>();
+    const onScroll = ({ target }: Event) => {
+      const scroller = target === document ? document.scrollingElement : (target as Element);
+      if (!scroller) return;
+      const { scrollTop, scrollHeight, clientHeight } = scroller;
+      const isUpward = scrollTop < (tops.get(scroller) ?? 0);
+      tops.set(scroller, scrollTop);
+      if (!sentinel.current || !scroller.contains(sentinel.current)) return;
+      const padding = Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+      if (scrollHeight - clientHeight - scrollTop <= padding + 1) setReadsBack(false);
+      else if (isUpward) setReadsBack(true);
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", onScroll, { capture: true });
+  }, [reverse]);
+  return readsBack;
+};
+
 export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading }: InfiniteScrollProps) => {
   const [isFetching, setIsFetching] = useState(false);
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
@@ -49,16 +72,18 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   const observerRef = useRef<IntersectionObserver | null>(null);
   const watchedChildren = useRef(children);
   const latestLoadMore = useRef(onLoadMore);
+  const readsBack = useReadsBack(!!reverse, target);
 
   useEffect(() => {
     latestLoadMore.current = onLoadMore;
   }, [onLoadMore]);
 
   useEffect(() => {
+    const sentinel = hasMore ? target.current : null;
     // Rooted at the box that scrolls, or a sentinel atop its own scroll box may sit off the page and never fire.
-    // Resolved at install: the sentinel renders only while `hasMore`, when the container already overflows.
-    warnColumnReverse(target.current);
-    const scroller = scrollerOf(target.current);
+    // Resolved at install: the sentinel is laid out only while `hasMore`, when the container already overflows.
+    warnColumnReverse(sentinel);
+    const scroller = scrollerOf(sentinel);
     const root = scroller && scroller !== document.scrollingElement ? scroller : null;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -67,7 +92,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
       },
       { root },
     );
-    if (target.current) observer.observe(target.current);
+    if (sentinel) observer.observe(sentinel);
     observerRef.current = observer;
     return () => {
       observer.disconnect();
@@ -79,7 +104,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
     // Not after a load that brought no rows, which would ask again and again.
     if (isFetching || watchedChildren.current === children) return;
     watchedChildren.current = children;
-    if (!target.current) return;
+    if (!target.current || !hasMore) return;
     observerRef.current?.unobserve(target.current);
     observerRef.current?.observe(target.current);
   }, [children, isFetching]);
@@ -130,12 +155,12 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
 
   return (
     <>
-      {reverse && hasMore ? (
-        <div ref={target} className="flex w-full items-end justify-center">
+      {reverse ? (
+        <div ref={target} className={hasMore ? "flex w-full items-end justify-center" : "hidden"}>
           {mark}
         </div>
       ) : null}
-      {children}
+      <readsBackContext.Provider value={readsBack}>{children}</readsBackContext.Provider>
       {!reverse && hasMore ? (
         <div ref={target} className="flex min-h-32 w-full justify-center pt-4">
           {mark}
