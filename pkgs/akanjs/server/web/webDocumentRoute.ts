@@ -128,6 +128,8 @@ export class WebDocumentRoute {
       this.#pageHeaders(responseStatus, req, url, scripts),
       responseStatus === UnreadyAnswer.status ? rscResult.unready : null,
     );
+    //? nginx holds a compressed answer back until its buffer is full or the page is whole, the shell included.
+    responseHeaders.set("X-Accel-Buffering", "no");
     if (req.method === "HEAD") {
       const headers = new Headers(responseHeaders);
       if (htmlCacheEntry && responseStatus === 200) headers.set("X-Akan-Cache", "MISS");
