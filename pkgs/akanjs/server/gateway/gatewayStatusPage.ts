@@ -10,7 +10,9 @@ interface GatewayStatusPageProps {
 }
 
 export class GatewayStatusPage {
-  //* An answer that says wait and is no page of this kind is a proxy's in front, which would not reload itself.
+  //* An answer that says wait and is no page of this kind is a proxy's in front, which would not reload itself. The
+  //* address is asked for anew: a reload of what a form's POST got asks whether to send it again. An address with a
+  //* fragment is reloaded, as it is not left for itself.
   static readonly #pollScript = `
   const words = (page) => page.getElementById("akan-status")?.textContent;
   const isOver = async (res) => {
@@ -21,7 +23,7 @@ export class GatewayStatusPage {
   const poll = async () => {
     try {
       const res = await fetch(location.href, { cache: "no-store", headers: { accept: "text/html" } });
-      if (await isOver(res)) { location.reload(); return; }
+      if (await isOver(res)) { location.hash ? location.reload() : location.replace(location.href); return; }
     } catch {}
     setTimeout(poll, 1000);
   };
