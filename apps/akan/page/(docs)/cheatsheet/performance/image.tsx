@@ -437,8 +437,8 @@ export default page()
         type: "number",
         default: "7000",
         desc: l.trans({
-          en: "Timeout for each hop of the remote fetch, in milliseconds.",
-          ko: "외부 fetch의 홉마다 적용하는 타임아웃(ms)입니다.",
+          en: "Milliseconds each hop of a remote fetch may take, and the app's own storage may send nothing.",
+          ko: "외부 fetch의 홉마다 적용하는 제한 시간이자, 앱 저장소의 응답이 멈춰 있어도 되는 시간(ms)입니다.",
         }),
       },
       {

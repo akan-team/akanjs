@@ -472,8 +472,11 @@ export class SignalContext<
   /** A request a proxy rebuilt has no socket behind it, so it keeps the address and the hop trust its original had. */
   static carryClientIp(target: Request, source: Request) {
     if (target === source) return;
-    const carried = { ip: SignalContext.clientIpOf(source), trustedHop: SignalContext.isTrustedHop(source) };
-    carriedClientIps.set(target, carried);
+    carriedClientIps.set(target, {
+      ip: SignalContext.clientIpOf(source),
+      trustedHop: SignalContext.isTrustedHop(source),
+      isCounted: carriedClientIps.get(source)?.isCounted,
+    });
   }
   /** `getClientIp` for a request no context wraps, as the MCP router and the page renderer hold one. */
   static clientIpOf(req: Request, option?: ClientIpOption): string | null {

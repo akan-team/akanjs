@@ -18,6 +18,7 @@ export interface AkanImageConfig {
   localPatterns: Pick<AkanImagePattern, "pathname" | "search">[];
   dangerouslyAllowSVG: boolean;
   maximumRedirects: number;
+  /** For a remote picture; a stored one whose storage brings nothing for as long is left to the browser. */
   fetchTimeoutMs: number;
   maxRemoteBytes: number;
   /** Concurrent encodes; `0` sizes it from the CPUs the serving process sees, which the build machine's count is not. */

@@ -1,4 +1,5 @@
 import { StoredFileUrl } from "akanjs/common";
+import { carriedClientIps } from "../../signal/carriedClientIps";
 import { copyBunRequestFields } from "../proxy";
 import type { HttpRoutes } from "../routeTypes";
 
@@ -28,8 +29,20 @@ export class StoredFiles {
    * elsewhere, or marked private.
    */
   async read(pathname: string, asked: Request): Promise<Response | null> {
-    const request = new Request(new URL(pathname, asked.url), { headers: { accept: "image/*" }, signal: asked.signal });
-    const answer = await this.#route(copyBunRequestFields(request, asked));
+    return await this.#read(pathname, asked, asked.signal);
+  }
+
+  /** `read` once more for a caller counted by the first, which goes on where that caller leaves. */
+  async readAgain(pathname: string, asked: Request): Promise<Response | null> {
+    return await this.#read(pathname, asked, null);
+  }
+
+  async #read(pathname: string, asked: Request, signal: AbortSignal | null) {
+    const request = new Request(new URL(pathname, asked.url), { headers: { accept: "image/*" }, signal });
+    copyBunRequestFields(request, asked);
+    const carried = carriedClientIps.get(request);
+    if (!signal && carried) carriedClientIps.set(request, { ...carried, isCounted: true });
+    const answer = await this.#route(request);
     if (answer?.status === 404) return answer;
     return answer?.ok && !/\b(?:private|no-store)\b/i.test(answer.headers.get("cache-control") ?? "") ? answer : null;
   }

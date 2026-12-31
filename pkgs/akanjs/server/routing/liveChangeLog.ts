@@ -29,7 +29,7 @@ interface ModelLog {
   head: string | null;
   /** This server's own changes that have no place in the order yet. */
   pending: Map<string, LoggedChange>;
-  /** When the newest entry dropped for the byte budget was logged. */
+  /** When the newest entry dropped for the byte budget, or for their number, was logged. */
   cutAt: number;
 }
 
@@ -47,6 +47,8 @@ export class LiveChangeLog implements LiveChangeFeed {
   //? The ages accepted while the budget holds less than the first: in steps, as the exact age would give a write rate.
   static readonly #acceptMs = [5 * 60_000, 60_000, 10_000];
   static readonly #maxProbes = 1_024;
+  /** Of one model: a room asks each of them that came after its page was read. */
+  static readonly maxEntries = 4_096;
   readonly #models = new Map<string, ModelLog>();
   readonly #maxBytes: number;
   #bytes = 0;
@@ -120,9 +122,14 @@ export class LiveChangeLog implements LiveChangeFeed {
   vouches(refName: string, query: unknown, cursors: string[], touches: (rows: ChangedRows) => boolean): boolean {
     const model = this.#models.get(refName);
     if (!model) return false;
-    const starts = cursors.map((cursor) => LiveChangeLog.#startOf(model, refName, query, cursor));
-    if (!starts.length || starts.includes(null)) return false;
-    const since = [...model.entries.slice(Math.min(...(starts as number[]))), ...model.pending.values()];
+    const starts: number[] = [];
+    for (const cursor of cursors) {
+      const start = LiveChangeLog.#startOf(model, refName, query, cursor);
+      if (start === null) return false;
+      starts.push(start);
+    }
+    if (!starts.length) return false;
+    const since = [...model.entries.slice(Math.min(...starts)), ...model.pending.values()];
     return !since.some((entry) => {
       const rows = this.#rowsOf(model, entry);
       return !!rows && touches(rows);
@@ -193,7 +200,13 @@ export class LiveChangeLog implements LiveChangeFeed {
       for (const [id, { at, bytes }] of model.pending)
         if (at < expired && model.pending.delete(id)) this.#count(model, -bytes);
     }
+    if (model.entries.length > LiveChangeLog.maxEntries) this.#cut(model, LiveChangeLog.maxEntries / 8);
     this.#fit();
+  }
+
+  #cut(model: ModelLog, count: number) {
+    model.cutAt = model.entries[count - 1].at;
+    this.#drop(model, count);
   }
 
   #drop(model: ModelLog, count: number) {
@@ -218,8 +231,7 @@ export class LiveChangeLog implements LiveChangeFeed {
       let left = largest.bytes;
       let count = 0;
       while (count < largest.entries.length && left > target) left -= largest.entries[count++].bytes;
-      largest.cutAt = largest.entries[count - 1].at;
-      this.#drop(largest, count);
+      this.#cut(largest, count);
     }
   }
 }

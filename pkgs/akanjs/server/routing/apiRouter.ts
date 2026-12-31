@@ -86,6 +86,7 @@ export interface WebsocketHandlersInputs {
 type WsTaggedData = { kind?: string };
 
 export class ApiRouter {
+  static readonly unknownNamesLogged = 100;
   // Render-env (CSR/SSR) routes merge last so they can catch-all `/*`.
   static buildRoutes({
     prefix,
@@ -187,6 +188,7 @@ export class ApiRouter {
     logger,
     onDrain,
   }: WebsocketHandlersInputs): Bun.WebSocketHandler<WsTaggedData> {
+    const unknownNames = new Set<string>();
     return {
       // The only signal that a backpressured socket has caught up, so a parked frame retries here or on a timer.
       drain: (ws) => (HostedAppSocket.owns(ws) ? HostedAppSocket.drain(ws) : onDrain?.()),
@@ -227,6 +229,8 @@ export class ApiRouter {
             // Must stay synchronous: the next frame (e.g. a subscribe) has to see the new credential.
             AppWsData.applyCredential(AppWsData.of(ws), websocketAuthContract.readJwt(msg.data));
             WsCredentialExpiry.watch(ws);
+            //? Closed rather than refused: it leaves every room, and its client comes back by the credential it has now.
+            if (!SignalResolver.admitsWsSignIn(ws)) return;
             const revokedRooms = await SignalResolver.revalidateWsRooms(ws, registry, live);
             ws.send(JSON.stringify(websocketAuthContract.makeAck(revokedRooms, msg.token)));
             return;
@@ -238,8 +242,13 @@ export class ApiRouter {
           //? Security: an own key only, or a frame keyed `constructor` or `valueOf` finds `Object.prototype`'s member.
           const wsRoute = Object.hasOwn(wsRoutes, msg.key) ? wsRoutes[msg.key] : undefined;
           if (!wsRoute) {
-            //? A client bundle older or newer than the server names routes this one lacks: kept visible in the log.
-            logger.warn(`WebSocket route "${msg.key}" is not registered`);
+            //? A client bundle older or newer than the server names routes this one lacks: kept visible in the log, once
+            //? a name.
+            const name = JSON.stringify(msg.key.slice(0, 100));
+            if (unknownNames.size < ApiRouter.unknownNamesLogged && !unknownNames.has(name)) {
+              unknownNames.add(name);
+              logger.warn(`WebSocket route ${name} is not registered`);
+            }
             throw new AkanError("routeNotFound", `WebSocket route "${msg.key}" is not registered`, {
               statusCode: 404,
             });
@@ -248,9 +257,11 @@ export class ApiRouter {
             throw new AkanError("invalidMessage", "Message data is not an array", { statusCode: 400 });
           const eventType =
             typeof msg.subscribe === "boolean" ? (msg.subscribe ? "subscribe" : "unsubscribe") : "message";
-          const { since, reads, token } = msg;
+          const { since, reads } = msg;
+          const token = typeof msg.token === "number" ? msg.token : undefined;
           const rejoin = msg.rejoin === true || !!since;
-          const call = () => wsRoute(ws, msg.data, eventType, { since, reads, token, rejoin });
+          const frameLength = message.length;
+          const call = () => wsRoute(ws, msg.data, eventType, { since, reads, token, rejoin, frameLength });
           const result = await (trace ? RequestTrace.run(trace, call) : call());
           ws.send(JSON.stringify(result));
         } catch (error) {
@@ -316,7 +327,8 @@ export class ApiRouter {
     }
     if (!frame || typeof frame !== "object")
       throw new AkanError("invalidMessage", "Message is not an object", { statusCode: 400 });
-    if (!(frame as WebsocketReqData).key)
+    const { key } = frame as { key?: unknown };
+    if (!key || typeof key !== "string")
       throw new AkanError("invalidMessage", "Message key is required", { statusCode: 400 });
     return frame as WebsocketReqData;
   }

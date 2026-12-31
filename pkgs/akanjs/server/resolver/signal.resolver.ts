@@ -385,6 +385,10 @@ export class SignalResolver {
     return LiveRooms.revalidate(ws, registry, live, option);
   }
 
+  static admitsWsSignIn(ws: Bun.ServerWebSocket<any>) {
+    return LiveRooms.admitsSignIn(ws);
+  }
+
   static async handleWsOpen(ws: Bun.ServerWebSocket<any>, registry: InjectRegistry) {
     await websocketOf(registry).registerSocket(ws);
   }

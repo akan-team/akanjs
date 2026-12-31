@@ -176,6 +176,39 @@ describe("LiveChangeLog", () => {
     expect(acceptedWith(8)).toEqual([2, 9]);
   });
 
+  test("of a model that is written without a pause it keeps the newest changes only, and a room is asked those", () => {
+    const start = Date.UTC(2026, 0, 1);
+    setSystemTime(new Date(start));
+    const log = newLog();
+    log.placed("article", "mark");
+    const cursors = new Map<number, string>();
+    const perSecond = Math.ceil(LiveChangeLog.maxEntries / 100);
+    for (let second = 0; second < 300; second += 1) {
+      setSystemTime(new Date(start + second * 1_000));
+      if ([240, 250, 295].includes(second)) cursors.set(300 - second, read(log));
+      for (let n = 0; n < perSecond; n += 1) log.heard(change("sports"), `${second}-${n}`);
+    }
+    setSystemTime(new Date(start + 300_000));
+    let asked = 0;
+    const askedFor = (age: number) => {
+      asked = 0;
+      const isVouched = log.vouches("article", news, [cursors.get(age) as string], () => ++asked < 0);
+      return { isVouched, asked };
+    };
+    expect(askedFor(5)).toEqual({ isVouched: true, asked: 5 * perSecond });
+    expect(askedFor(50)).toEqual({ isVouched: true, asked: 50 * perSecond });
+    expect(askedFor(60).asked).toBeLessThanOrEqual(LiveChangeLog.maxEntries);
+
+    const idle = newLog();
+    idle.placed("article", "mark");
+    setSystemTime(new Date(start));
+    const old = read(idle);
+    for (let n = 0; n < LiveChangeLog.maxEntries * 2; n += 1) idle.heard(change("sports"), `at-once-${n}`);
+    setSystemTime(new Date(start + 11_000));
+    expect(isCurrent(idle, [old])).toBe(false);
+    expect(isCurrent(idle, [read(idle)])).toBe(true);
+  });
+
   test("own changes a dead link never places are dropped for the budget too", () => {
     const log = newLog({ maxBytes: 10_000 });
     log.placed("article", "mark");

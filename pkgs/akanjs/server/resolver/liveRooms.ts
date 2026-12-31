@@ -1,5 +1,6 @@
 import { type BackendEnv, Binary } from "akanjs/base";
 import type { InjectRegistry, LiveRegistry, WebsocketAdaptor } from "akanjs/service";
+import { websocketRoomContract } from "../../common/websocketContract";
 import type { Endpoint } from "../../signal/endpoint";
 import type { EndpointInfo } from "../../signal/endpointInfo";
 import { Exception } from "../../signal/exception";
@@ -13,6 +14,7 @@ import type { RoomReplay } from "../routing/roomReplay";
 import { LiveReads } from "./liveReads";
 import { PendingSubscribes } from "./PendingSubscribes";
 import { RoomAdmission } from "./roomAdmission";
+import { RoomLooks } from "./roomLooks";
 import { signalResolverLogger as logger } from "./signalResolverLogger";
 import { websocketOf } from "./websocketOf";
 
@@ -49,7 +51,8 @@ export class LiveRooms {
   static readonly #pending = new PendingSubscribes();
   //? The last subscribes a held room answered, by the number their client gave them; none from a client before 4.0.1.
   static readonly #tokens = new WeakMap<RoomContext, number[]>();
-  static readonly #unacked = new WeakSet<object>();
+  /** Rooms still being joined, by the label their client asked with. */
+  static readonly #unacked = new WeakMap<RoomContext, string>();
   static readonly #held = new WeakMap<Socket, Map<string, RoomContext>>();
   //? The handlers alone, as the rest of a message's context would wait for the close with them.
   static readonly #messageCleanups = new WeakMap<Socket, WsCleanups>();
@@ -76,6 +79,17 @@ export class LiveRooms {
     };
   }
 
+  static admitsSignIn(ws: Socket) {
+    return LiveRooms.#admitsLooks(ws, LiveRooms.#held.get(ws)?.size ?? 0);
+  }
+
+  static #admitsLooks(ws: Socket, rooms: number) {
+    if (RoomLooks.admit(ws, rooms)) return true;
+    LiveRooms.#closed.add(ws);
+    ws.close(1013, "too many sign-in frames");
+    return false;
+  }
+
   static #contextOf(
     ws: Socket,
     { data, eventType }: RoomCall,
@@ -83,7 +97,8 @@ export class LiveRooms {
   ) {
     return new SignalContext<WebSocketExecutionContext>(
       key,
-      { ws, data, eventType },
+      //? An argument the endpoint does not declare is read by nothing, and a room keeps its arguments while it is held.
+      { ws, data: data.slice(0, endpointInfo.args.length), eventType },
       { endpointInfo, adaptor: endpoint, registry, env, live, middleware },
     ).init();
   }
@@ -97,7 +112,7 @@ export class LiveRooms {
     //? Before the room id, which parses the arguments: a subscribe its guards refuse never reaches a parser.
     const query = await context.exec();
     //? The client's own label, which two argument lists can share; rooms and matches use the escaped id.
-    const requestRoomId = context.getRequestRoomId(key);
+    const requestRoomId = websocketRoomContract.idOf(key, call.data);
     const baseRoomId = context.getRoomId(key);
     const isMoved = await LiveRooms.#hasMoved(ws, context, call);
     const isClosed = LiveRooms.#closed.has(ws);
@@ -112,7 +127,8 @@ export class LiveRooms {
     const roomId = liveOption ? context.getLiveRoomId(key, query) : baseRoomId;
     const held = LiveRooms.#held.get(ws) ?? new Map<string, RoomContext>();
     const before = held.get(roomId);
-    RoomAdmission.admit(ws, held, roomId, context, { live, query, rejoin: !!request?.rejoin });
+    const { rejoin = false, frameLength = 0 } = request ?? {};
+    RoomAdmission.admit(ws, held, roomId, context, { live, query, rejoin, frameLength });
     if (request?.token !== undefined) {
       const answered = [...((before && LiveRooms.#tokens.get(before)) ?? []), request.token];
       LiveRooms.#tokens.set(context, answered.slice(-LiveRooms.#tokensKept));
@@ -122,6 +138,7 @@ export class LiveRooms {
     //? A binary frame goes out unnumbered, so a binary room acks no cursor and its resubscribe resyncs.
     const isBinaryRoom = endpointInfo.returns.returnRef === Binary && !endpointInfo.returns.arrDepth;
     const replay = isBinaryRoom ? null : LiveRooms.#replay;
+    LiveRooms.#unacked.set(context, requestRoomId);
     const joined = await LiveRooms.#awaitJoin(ws, roomId, context, websocket, replay, live);
     if (!joined) return unsubscribed;
     ws.subscribe(roomId);
@@ -147,7 +164,7 @@ export class LiveRooms {
     const { key, endpointInfo, live } = room;
     const websocket = websocketOf(room.registry);
     const context = await LiveRooms.#contextOf(ws, call, room);
-    const requestRoomId = context.getRequestRoomId(key);
+    const requestRoomId = websocketRoomContract.idOf(key, call.data);
     const baseRoomId = context.getRoomId(key);
     LiveRooms.#pending.leave(ws, baseRoomId, call.arrival);
     const left = await LiveRooms.#leaveRoomsOf(ws, baseRoomId, websocket, endpointInfo.signalOption.live && live);
@@ -156,8 +173,8 @@ export class LiveRooms {
 
   static async #leaveRoomsOf(ws: Socket, baseRoomId: string, websocket: WebsocketAdaptor, live?: LiveRegistry) {
     //? By the id the subscribe was matched with: a live room's id derived again now can differ (`.with(Ws)`).
-    const heldRooms = [...(LiveRooms.#held.get(ws) ?? [])].filter(
-      ([, roomCtx]) => roomCtx.getRoomId(roomCtx.key) === baseRoomId,
+    const heldRooms = [...(LiveRooms.#held.get(ws) ?? [])].filter(([roomId]) =>
+      websocketRoomContract.isOfBase(roomId, baseRoomId),
     );
     for (const [roomId, roomCtx] of heldRooms) {
       LiveRooms.#leave(ws, roomId, roomCtx, websocket, live);
@@ -175,6 +192,7 @@ export class LiveRooms {
     let isMoved = false;
     for (let checked = rechecks; checked !== LiveRooms.#pending.rechecksOf(ws);) {
       checked = LiveRooms.#pending.rechecksOf(ws);
+      if (!LiveRooms.#admitsLooks(ws, 1)) return true;
       const standing = await context.standing({ rebuild: LiveRooms.#pending.isRebuiltAfter(ws, rechecks) });
       isMoved = standing === "moved";
       //? A client before 4.0.1 numbers no subscribe, so it cannot be told to ask again and is refused.
@@ -197,7 +215,6 @@ export class LiveRooms {
   ) {
     replay?.watch(roomId);
     const cursor = replay?.cursor(roomId);
-    LiveRooms.#unacked.add(context);
     try {
       await websocket.joinRoom(ws, roomId, { live: context.endpointInfo.signalOption.live?.refName });
     } catch (error) {
@@ -254,7 +271,7 @@ export class LiveRooms {
       ws.send(JSON.stringify({ type: "sub", roomId: requestRoomId, requestRoomId, subscribe: false, token }));
     if (tokens.length) return null;
     //? Not acked yet, so the client has no alias for a live room's id and knows the room only by its own label.
-    return LiveRooms.#unacked.has(context) ? requestRoomId : roomId;
+    return LiveRooms.#unacked.get(context) ?? roomId;
   }
 
   static async close(ws: Socket, registry: InjectRegistry, live?: LiveRegistry) {

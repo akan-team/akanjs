@@ -1,7 +1,10 @@
 import { Logger } from "akanjs/common";
 
 export interface LiveRoomLimitSetting {
-  /** Pubsub rooms one websocket may hold at once, live or not, past which a subscribe is refused; `false` lifts it. */
+  /**
+   * Pubsub rooms one websocket may hold at once, live or not, past which a subscribe is refused; `false` lifts it. A
+   * room asked for with more than 65,536 characters counts as one for each 65,536 of them, here and for its caller.
+   */
   roomsPerSocket?: number | false;
   /** Rooms one caller (its account, else its address) may hold across its sockets in this server; `false` lifts it. */
   roomsPerCaller?: number | false;

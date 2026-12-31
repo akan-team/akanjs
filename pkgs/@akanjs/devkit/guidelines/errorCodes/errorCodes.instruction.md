@@ -47,8 +47,10 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `filterShadowsCrud`, `handlerAlreadySet`, `notRegistered`, `nullableLastArg`, `untypedFilterArg` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |
 | `forbidden` | 403 | `Exception.Forbidden` | yes | no | `signal/exception.ts` |
 | `gatewayTimeout` | 504 | `Exception` | yes | no | `signal/exception.ts` |
+| `gatewayTimeout` | 504 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `headerMacMismatch`, `invalidKey`, `malformedHeader`, `malformedPayload`, `noMatchingIdentity`, `notAgeFile` | 500 | `AgeEncryptionError` | no | yes | `server/ops/ageEncryptionError.ts` |
 | `hostedAppNotFound`, `hostedAppStartFailed`, `hostedAppStopped` | 500 | `HostedAppError` | no | yes | `server/hosted/hostedAppError.ts` |
+| `http499` | 499 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `imageAbsent`, `imageTooLarge`, `imageUnviewable`, `navigationKept`, `noRoute`, `noSection`, `nothingNamed`, `resourceFailed`, `stateKeyNotRead`, `targetRequired`, `unknownStateKey`, `unmaskedState` | 500 | `AgentSurfaceError` | no | yes | `store/agent/agentSurfaceError.ts` |
 | `implicitLocaleSegment`, `invalidDynamicSegment`, `invalidPageSource`, `invalidRouteKey`, `routeConflict`, `routeOutsideSubRoutes`, `unsupportedCatchAll`, `unsupportedReservedFile` | 500 | `RouteConventionError` | no | yes | `common/routeConventionError.ts` |
 | `inlineFailed` | 502 | `PromptError` | no | yes | `signal/mcp/promptError.ts` |

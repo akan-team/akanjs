@@ -542,6 +542,7 @@ describe("ApiRouter.buildWebsocketHandlers", () => {
       await handlers.message?.(ws, new Uint8Array([1, 2]) as unknown as string);
       await handlers.message?.(ws, "{");
       await handlers.message?.(ws, "null");
+      await handlers.message?.(ws, JSON.stringify({ key: { toString: 1 }, data: [] }));
       await handlers.message?.(ws, JSON.stringify({ key: "missing", data: [] }));
     } finally {
       process.env.NODE_ENV = previous;
@@ -554,9 +555,33 @@ describe("ApiRouter.buildWebsocketHandlers", () => {
       { error: "Bad Request", statusCode: 400, code: "invalidMessage" },
       { error: "Bad Request", statusCode: 400, code: "invalidMessage" },
       { error: "Bad Request", statusCode: 400, code: "invalidMessage" },
+      { error: "Bad Request", statusCode: 400, code: "invalidMessage" },
       { error: "Not Found", statusCode: 404, code: "routeNotFound" },
     ]);
     expect(loggerErrors).toEqual([]);
+  });
+
+  test("logs a route name it lacks once, on one line and cut short, and only so many names", async () => {
+    const warned: string[] = [];
+    const ws = fakeWs({}, () => undefined);
+    const handlers = await buildWebsocketHandlers({
+      logger: { error: () => undefined, warn: (message: string) => warned.push(message) } as never,
+    });
+    const ask = async (key: string) => await handlers.message?.(ws, JSON.stringify({ key, data: [] }));
+
+    await ask("renamedList");
+    await ask("renamedList");
+    await ask("two\nlines");
+    await ask("x".repeat(100_000));
+    expect(warned).toEqual([
+      'WebSocket route "renamedList" is not registered',
+      'WebSocket route "two\\nlines" is not registered',
+      `WebSocket route "${"x".repeat(100)}" is not registered`,
+    ]);
+
+    const { unknownNamesLogged } = await loadApiRouter();
+    for (let n = 0; n < unknownNamesLogged * 2; n++) await ask(`name ${n}`);
+    expect(warned).toHaveLength(unknownNamesLogged);
   });
 
   test("names a refused subscribe's room and token on its error frame, as the client sent them", async () => {

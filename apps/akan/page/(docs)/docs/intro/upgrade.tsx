@@ -238,7 +238,7 @@ export default page()
         }),
       },
       {
-        name: l.trans({ en: "`.body()` on a slice", ko: "slice의 `.body()`" }),
+        name: l.trans({ en: ".body() on a slice", ko: "slice의 .body()" }),
         desc: l.trans({
           en: "`.search()`. A slice is loaded with no request body, so a `.body()` argument never arrived.",
           ko: "`.search()`를 씁니다. slice는 request body 없이 불러오므로 `.body()` 인자는 원래 도착하지 않았습니다.",
@@ -1453,6 +1453,43 @@ export default page()
       },
     ];
 
+    const newlyRefusedRows = [
+      {
+        name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
+        desc: l.trans({
+          en: "`akan update` calls them older. The commands it names change only the version noted in their `package.json`.",
+          ko: "`akan update`가 이전 버전이라고 알려 줍니다. 거기 나온 명령은 `package.json`에 적힌 버전만 바꿉니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "An onError with a second parameter", ko: "매개변수가 둘인 onError" }),
+        desc: l.trans({
+          en: "It now gets the text's values as a second argument. If yours takes something else there, pass `(key) => notify(key)`.",
+          ko: "이제 두 번째 인자로 문구에 들어갈 값을 받습니다. 직접 만든 함수의 두 번째 매개변수가 다른 뜻이면 `(key) => notify(key)`로 감싸세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Scripts that call scaffold commands", ko: "생성 명령을 부르는 스크립트" }),
+        desc: l.trans({
+          en: "`akan add-field` and the others end with exit code 1 when they refuse. They ended with 0.",
+          ko: "`akan add-field` 같은 명령이 거절하면 이제 종료 코드 1로 끝납니다. 전에는 0이었습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A field called set, save or refresh", ko: "이름이 set, save, refresh인 필드" }),
+        desc: l.trans({
+          en: "Its model could hardly be read or saved. The server now names it as it starts: rename the field.",
+          ko: "이런 필드가 있는 모델은 읽고 저장하는 일이 대부분 실패했습니다. 이제 서버가 시작할 때 알려 주니 이름을 바꾸세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A list that answers 404", ko: "404로 답하는 목록" }),
+        desc: l.trans({
+          en: "The server's log and `details.heldBy` name the row whose required relation lost its target.",
+          ko: "필수 관계의 대상이 지워진 행이 어느 것인지 서버 로그와 `details.heldBy`가 알려 줍니다.",
+        }),
+      },
+    ];
     const readRows = [
       {
         name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
@@ -1627,6 +1664,10 @@ export default page()
               {" · "}
               <Link href="#from-4-0-6" className="text-primary">
                 4.0.6
+              </Link>
+              {" · "}
+              <Link href="#from-4-0-7" className="text-primary">
+                4.0.7
               </Link>
             </div>
             <Docs.IntroTable
@@ -2399,6 +2440,39 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
               items={readRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-7" title={l.trans({ en: "From 4.0.7 To 4.0.8", ko: "4.0.7에서 4.0.8로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.7 To 4.0.8", ko: "4.0.7에서 4.0.8로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.8"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "Nothing in your code has to change, unless an `onError` of yours takes a second parameter (see the table). `libs/util` and `libs/shared` are those of 4.0.7. Servers of both versions can run over one database and one Redis. Installed phone apps take 4.0.8 as a web update.",
+                ko: "매개변수가 둘인 `onError`를 쓴다면 아래 표를 확인하세요. 그 밖에 고칠 코드는 없습니다. `libs/util`과 `libs/shared`는 4.0.7 그대로입니다. 두 버전의 서버가 데이터베이스 하나와 Redis 하나를 함께 써도 됩니다. 이미 설치된 폰 앱은 4.0.8을 웹 업데이트로 받습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "To go back to 4.0.7, `git revert` the commit of the update, run `bun install` and build again.",
+                ko: "4.0.7으로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
+              items={newlyRefusedRows}
             />
           </Docs.Description>
         </Scroll.Slide>

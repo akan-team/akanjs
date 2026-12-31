@@ -483,6 +483,15 @@ export const errorCodes: ErrorCodeData = {
       file: "signal/exception.ts",
     },
     {
+      codes: ["gatewayTimeout"],
+      byStatus: false,
+      statusCode: 504,
+      error: "ImageOptimizerError",
+      forwarded: false,
+      wire: true,
+      file: "server/web/imageOptimizerError.ts",
+    },
+    {
       codes: [
         "headerMacMismatch",
         "invalidKey",
@@ -506,6 +515,15 @@ export const errorCodes: ErrorCodeData = {
       forwarded: false,
       wire: true,
       file: "server/hosted/hostedAppError.ts",
+    },
+    {
+      codes: ["http499"],
+      byStatus: false,
+      statusCode: 499,
+      error: "ImageOptimizerError",
+      forwarded: false,
+      wire: true,
+      file: "server/web/imageOptimizerError.ts",
     },
     {
       codes: [

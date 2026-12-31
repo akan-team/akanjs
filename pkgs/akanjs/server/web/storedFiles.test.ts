@@ -66,7 +66,8 @@ describe("a stored picture through the image optimizer", () => {
         expect(response.headers.get("content-type")).toBe("image/webp");
         expect(response.headers.get("cache-control")).toStartWith("public");
       }
-      expect(asked.map((req) => new URL(req.url).pathname)).toEqual([stored, stored, stored]);
+      const [first, toBeShrunk, ...others] = asked.map((req) => new URL(req.url).pathname);
+      expect([first, toBeShrunk, others]).toEqual([stored, stored, [stored, stored]]);
       expect(network).not.toHaveBeenCalled();
     } finally {
       network.mockRestore();
