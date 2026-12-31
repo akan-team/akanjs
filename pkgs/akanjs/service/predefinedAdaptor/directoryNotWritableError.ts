@@ -2,21 +2,21 @@ import { accessSync, constants, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { errorCodeOf } from "../../common/errorCodeOf";
+import { shellWord } from "../../server/lifecycle/hostPlatform";
 
 export class DirectoryNotWritableError extends AkanError<"directoryNotWritable"> {
   /** `stopped`: the nearest folder that is there. `isClosed`: the server may not pass through it. */
   constructor(dir: string, owner: number, uid: number, gid: number, stopped = dir, isClosed = false) {
-    const own = `chown -R ${uid}:${gid} ${dir}`;
     const isThere = stopped === dir;
+    const target = shellWord(dir);
     const refused = isThere ? `write ${dir}` : `make ${dir} in ${stopped}`;
-    const mend = owner === uid ? `chmod u+rwx ${dir}` : own;
-    const fix = isThere ? mend : `mkdir -p ${dir} && ${own}`;
-    const inside = isThere ? fix : `sh -c '${fix}'`;
+    const mend = owner === uid ? `chmod u+rwx ${target}` : `chown -R ${uid}:${gid} ${target}`;
+    const fix = isThere ? mend : `install -d -o ${uid} -g ${gid} ${target}`;
     const isRoot = path.dirname(dir) === dir;
     const remedy =
       isRoot || isClosed
         ? `Choose a folder ${isRoot ? "inside of it" : `outside of ${stopped}`}.`
-        : `Run \`${fix}\` once as root on the volume that holds it (Docker: \`docker run --rm -u 0 --volumes-from <container> <image> ${inside}\`; Compose: \`docker compose run --rm -u 0 <service> ${inside}\`), or keep \`volumePermissions.enabled\` on in the infra/app Helm chart.`;
+        : `Run \`${fix}\` once as root on the volume that holds it (Docker: \`docker run --rm -u 0 --volumes-from <container> <image> ${fix}\`; Compose: \`docker compose run --rm -u 0 <service> ${fix}\`), or keep \`volumePermissions.enabled\` on in the infra/app Helm chart.`;
     super(
       "directoryNotWritable",
       `The server runs as uid ${uid} and cannot ${refused}, which uid ${owner} owns. ${remedy}`,

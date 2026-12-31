@@ -11,7 +11,9 @@ import { BlobStorage } from "./storage.adaptor";
 
 const uid = process.getuid?.();
 const changedIn = (message: string) => [
-  ...new Set([...message.matchAll(/(?:chown -R \S+|chmod \S+) ([^\s`']+)/g)].map(([, dir]) => dir)),
+  ...new Set(
+    [...message.matchAll(/(?:chown -R \S+|chmod \S+|install -d -o \S+ -g \S+) ([^\s`']+)/g)].map(([, dir]) => dir),
+  ),
 ];
 const refusedFor = async (run: () => unknown) => {
   try {
@@ -37,11 +39,11 @@ test("a folder still to be made is made by the command and given to the server, 
     ["/var/lib/shop", "/var/lib"],
   ] as const) {
     const { message } = new DirectoryNotWritableError(asked, 0, 995, 995, stopped);
-    const command = `mkdir -p ${asked} && chown -R 995:995 ${asked}`;
+    const command = `install -d -o 995 -g 995 ${asked}`;
     expect(message).toContain(`runs as uid 995 and cannot make ${asked} in ${stopped}, which uid 0 owns`);
     expect(message).toContain(`Run \`${command}\` once as root`);
-    expect(message).toContain(`docker run --rm -u 0 --volumes-from <container> <image> sh -c '${command}'`);
-    expect(message).toContain(`docker compose run --rm -u 0 <service> sh -c '${command}'`);
+    expect(message).toContain(`docker run --rm -u 0 --volumes-from <container> <image> ${command}\``);
+    expect(message).toContain(`docker compose run --rm -u 0 <service> ${command}\``);
     expect(changedIn(message)).toEqual([asked]);
   }
 });
@@ -69,7 +71,7 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
     expect(DirectoryNotWritableError.is(error, "directoryNotWritable")).toBe(true);
     const { message } = error as Error;
     expect(message).toContain(`cannot make ${asked} in ${readOnly}, which uid ${uid} owns`);
-    expect(message).toContain(`Run \`mkdir -p ${asked} && chown -R ${uid}:${process.getgid?.()} ${asked}\` once`);
+    expect(message).toContain(`Run \`install -d -o ${uid} -g ${process.getgid?.()} ${asked}\` once`);
     expect(changedIn(message)).toEqual([asked]);
   };
 
@@ -124,6 +126,13 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
       }
     },
   );
+
+  test("a folder that is there is quoted too, where its name needs it", () => {
+    const given = new DirectoryNotWritableError("/srv/my shop/o'neil", 0, 995, 995);
+    expect(given.message).toContain(`Run \`chown -R 995:995 '/srv/my shop/o'\\''neil'\` once as root`);
+    const opened = new DirectoryNotWritableError("/srv/a$HOME", 995, 995, 995);
+    expect(opened.message).toContain("Run `chmod u+rwx '/srv/a$HOME'` once as root");
+  });
 
   test("a folder that is there and closed to the server itself is opened, not given up for another place", async () => {
     chmodSync(readOnly, 0o600);
