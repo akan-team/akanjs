@@ -351,7 +351,7 @@ describe("the events of a live list", () => {
     page.socket.close();
   });
 
-  test("a resolve that fails lets the events behind it go", async () => {
+  test("a resolve that fails has the list read again, and lets the events behind it go", async () => {
     const page = await openSocket();
     await page.say("jobLiveInPublic", [], true);
     const job = await service.createJob({ title: "broken", progress: 0 });
@@ -362,10 +362,11 @@ describe("the events of a live list", () => {
     };
     await service.updateJob(job.id, { title: "broken", progress: 1 });
     await service.updateJob(job.id, { title: "broken", progress: 2 });
-    await settled(() => page.told().length === 2);
+    await settled(() => page.told().length === 3);
     expect(eventsOf(page.told(), job.id)).toEqual([
       ["enter", 0],
       ["update", 2],
+      ["invalidate", null],
     ]);
     page.socket.close();
   });

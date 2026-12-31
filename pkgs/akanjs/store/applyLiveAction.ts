@@ -51,6 +51,12 @@ const windowIn = (
 const isWholeList = ({ list, page, limit, cumulative, hasMore }: Omit<LivePlacementProps, "row">) =>
   page === 1 && !hasMore && (!limit || cumulative || list.length < limit);
 
+/** The row as told, but for the viewer's own fields: of those the event has what a stranger reads. */
+const withOwn = (light: Light, { own }: LiveEventPayload, held: Light | undefined) => {
+  if (own && held) Object.assign(light, Object.fromEntries(own.map((key) => [key, held[key as keyof Light]])));
+  return light;
+};
+
 export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot) => {
   const { cnst, requests, told, namesOfSlice, lastPageFrom } = list;
   return {
@@ -94,7 +100,12 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
         });
         return;
       }
-      const light = event.light ? (new cnst.light().set(event.light) as unknown as Light) : null;
+      const held = modelList.get(event.id);
+      const light = event.light ? withOwn(new cnst.light().set(event.light) as unknown as Light, event, held) : null;
+      if (event.own && (held || event.op === "enter")) {
+        this.set(staleAt);
+        reread.open?.ask({ viewers: event.viewers });
+      }
       const moreIf = (isLeftOut: boolean) => (isLeftOut ? { [namesOfSlice.hasMoreOfModel]: true } : {});
       // A paged window pushes its last row to the next page; a cumulative or `limit: 0` list keeps every row.
       const listWith = (row: Light, index: number, rows: DataList<Light> = modelList) => {
@@ -112,7 +123,6 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
       const sure = told.sureOf(modelList.values).length;
       const cameTo = (index: number) => told.stands(event.id, index < sure || sure === modelList.length);
       if (event.op === "update") {
-        const held = modelList.get(event.id);
         if (!light) {
           if (held) readAgain();
           return;
