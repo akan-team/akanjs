@@ -27,3 +27,13 @@ test("a lent tool the server refused is answered in the dictionary's sentence, a
     code: "repairOrder.error.badDays",
   });
 });
+
+test("a lent tool's answer names what it changed in full, as a run on the server reads no screen block", async () => {
+  const surface = new AgenticSurface();
+  let memo = "nothing yet";
+  surface.registerResource([], { name: "memo", read: () => memo });
+  surface.registerTool([], { name: "note", run: () => void (memo = "Called the customer twice") });
+  expect(await new AgentClientTools(surface).run({ id: "c1", name: "note", args: {} })).toMatchObject({
+    changes: [{ name: "memo", value: "Called the customer twice" }],
+  });
+});

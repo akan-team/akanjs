@@ -8,6 +8,6 @@ import { AgentClientTools as LentTools, AgenticSurface, type SurfaceView, type T
  */
 export class AgentClientTools extends LentTools {
   constructor(surface: SurfaceView = AgenticSurface.shared, host: ToolRunnerHost = {}) {
-    super(AgentContext.reported(surface), host);
+    super(AgentContext.worded(surface), host);
   }
 }
