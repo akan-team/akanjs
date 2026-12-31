@@ -650,6 +650,27 @@ describe("AgentService on a provider that sends no token counts", () => {
     expect((await usageOf({}, { deferred })).inputTokens).toBe((await usageOf({})).inputTokens);
   });
 
+  test("an answer the model declined is metered at an estimate too, streamed or not", async () => {
+    const choice = { message: { content: null, refusal: "I cannot help." }, finish_reason: "stop" };
+    const streamed = [{ delta: { refusal: "I cannot help." } }, { delta: {}, finish_reason: "stop" }];
+    const answers = [JSON.stringify({ choices: [choice] })];
+    const chat = async (_turn: unknown, onDelta?: (delta: string) => void) => {
+      if (!onDelta) return OpenaiDialect.turnAnswer(JSON.parse(answers[0]), "https://api.openai.com/v1");
+      const frames = streamed.map((one) => `data: ${JSON.stringify({ choices: [one] })}\n\n`).join("");
+      const { body } = new Response(`${frames}data: [DONE]\n\n`);
+      if (!body) throw new Error("no body");
+      return await OpenaiDialect.consumeStream(body, onDelta, "https://api.openai.com/v1");
+    };
+    for (const onDelta of [undefined, () => undefined]) {
+      const reports = metered();
+      const service = Object.assign(new AgentService(), { llm: { chat }, agentTools: {} });
+      await AgentMeter.run(null, () => service.runTurn(asked, { onDelta })).catch(() => null);
+      await Bun.sleep(0);
+      expect([!!onDelta, reports[0]?.estimated]).toEqual([!!onDelta, true]);
+      expect(reports[0]?.usage.inputTokens).toBeGreaterThanOrEqual(1_000);
+    }
+  });
+
   test("a provider's own counts are reported as they came", async () => {
     const reports = metered();
     const usage: LlmUsage = { inputTokens: 7, outputTokens: 0, cachedTokens: 3 };
