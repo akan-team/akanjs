@@ -24,6 +24,7 @@ let slice: {
   do: Record<string, (...args: unknown[]) => Promise<void>>;
 };
 let held: (() => void)[] | null = null;
+const reads: string[] = [];
 let isReplayed = false;
 let answeredAt = Date.now() - 60_000;
 
@@ -60,6 +61,7 @@ beforeAll(async () => {
   const calls = {
     sortValueMap: Object.assign(mock(), { get: () => undefined }),
     routedItemList: mock(async (shop: string, skip: number, _limit: number, sort: string) => {
+      reads.push(rowOf({ shop, page: skip + 1, sort }).title);
       if (held) await new Promise<void>((resolve) => held?.push(resolve));
       return [new Light(rowOf({ shop, page: skip + 1, sort }))];
     }),
@@ -194,4 +196,33 @@ test("a page the reader asked for before the route moved on and back is not show
   await app.show(first, { isKept: true });
   await answer();
   expect(app.seen().rows).toEqual(["a latest 1"]);
+});
+
+test("the page a reader turned to by the list's own pager stands after a detail page and back", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await app.press("3");
+  await app.leave();
+  await app.show(first, { isKept: true });
+  expect(app.seen()).toEqual({ rows: ["a latest 3"], page: "3" });
+});
+
+test("another page of the same query that the browser kept is read again once", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await app.show(initOf({ page: 2 }));
+  reads.length = 0;
+  await app.show(first, { isKept: true });
+  await app.show(first, { isKept: true });
+  expect(reads).toEqual(["a latest 1"]);
+});
+
+test("another query writes no selection where nothing is ticked", async () => {
+  const app = open();
+  await app.show(initOf());
+  const { routedItemSelection } = slice.get();
+  await app.show(initOf({ shop: "b" }));
+  expect(slice.get().routedItemSelection).toBe(routedItemSelection);
 });

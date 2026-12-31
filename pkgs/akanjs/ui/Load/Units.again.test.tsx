@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { counts, forgetCalls, lab, listOf, open, rowsOf, setUpKeptUnits } from "./keptUnits.fixture";
+import { act } from "react";
+import { counts, forgetCalls, idOf, lab, listOf, open, rowsOf, setUpKeptUnits } from "./keptUnits.fixture";
 
 setUpKeptUnits();
 
@@ -26,4 +27,20 @@ test("a kept page of an app that is opened at another page of its list shows tha
   ]);
   expect([on("tab"), pagesOn("tab")]).toEqual([["One"], ["[1]", "2", "3"]]);
   expect(counts()).toEqual({ lists: [], insights: 0 });
+});
+
+test("a row ticked on an earlier page of the list and removed meanwhile is not ticked on the way back", async () => {
+  lab.db.p1 = rowsOf("One", "Two", "Three");
+  const [a, b] = [listOf("a", "p1", { limit: 1 }), listOf("b", "p2")];
+  const { show, press } = await open([["a", "current", a]]);
+  const { slice } = lab;
+  await act(async () => void slice.do.selectKeptItem([...(slice.get().keptItemList as object[])]));
+  await press("a", "2");
+  await show([
+    ["a", "prev", a],
+    ["b", "current", b],
+  ]);
+  await act(async () => await slice.do.removeKeptItem(idOf("One")));
+  await show([["a", "current", a]]);
+  expect([...(slice.get().keptItemSelection as object[])]).toEqual([]);
 });
