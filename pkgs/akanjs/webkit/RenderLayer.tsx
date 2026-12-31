@@ -29,7 +29,6 @@ import { RedirectCircle } from "../client/redirectCircle";
 import { errorStackOf } from "../common/errorStackOf";
 import { isServerSwitched } from "../fetch/client/serverSwitched";
 import { AheadRuns } from "./AheadRuns";
-import { askerOfNow } from "./askerOfNow";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
@@ -40,8 +39,8 @@ import { CsrPageErrors } from "./CsrPageErrors";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
-import { isDrawing, LayerDrawing } from "./LayerDrawing";
 import { argsKeyOf, entryPathOf, placeKeyOf } from "./layerArgs";
+import { isDrawing, LayerDrawing } from "./LayerDrawing";
 import { RenderFailure } from "./RenderFailure";
 import { RouteRun } from "./RouteRun";
 import { staysDrawn } from "./staysDrawn";
@@ -189,6 +188,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
         ...{ routeRender, index, params, searchParams, argsKey, isAsyncRender, guardKey, locationId },
         ...{ guarded: isVouchedFor ? null : guarded, renderPath, path, refreshEpoch: refresh.epoch },
         ...{ isShown: () => isShown(locationId), isOnScreen, location: location ?? null, above },
+        before: LayerDrawing.formersOf(rendered, inherited?.get(index), AheadRuns.at(location?.entryId, index)),
       };
       const next = ahead ? AheadRuns.handOver(ahead, input) : (takePrestart(inherited, input) ?? startRun(input, true));
       next.afterRefusal = !!rendered?.refusedAt;
@@ -346,6 +346,8 @@ interface LayerRunInput {
   isShown: () => boolean;
   isOnScreen: () => boolean;
   above: () => Promise<void>;
+  /** Of the run for somebody gone that this one comes in place of. */
+  before?: LayerDrawing;
 }
 
 function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
@@ -353,7 +355,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   const seat = { isShown: input.isShown, isOnScreen: input.isOnScreen, above: input.above };
   const isOnScreen = () => seat.isOnScreen();
   const redirectsBefore = router.redirectCount();
-  const drawing = new LayerDrawing(input.location);
+  const drawing = new LayerDrawing(input.location, input.before);
   const layer = `${routeRender.kind ?? "layout"} ${index} of ${input.path}`;
   let refusedAt: string | null = null;
   let admittedKey: string | null = null;
@@ -364,6 +366,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   const decided = new Promise<void>((resolve) => {
     settleDecided = resolve;
   });
+  void decided.then(() => drawing.end());
   //? Never settles, so the layer keeps what it last drew until it runs again for what it shows.
   const passOver = () => {
     run.passedOver = true;
@@ -372,9 +375,11 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     return new Promise<ReactNode>(() => {});
   };
   const drawAsync = () =>
-    Translator.renderAt(
-      input.renderPath,
-      () => routeRender.render({ children: layerOutlet, params, searchParams } as never) ?? null,
+    drawing.run(() =>
+      Translator.renderAt(
+        input.renderPath,
+        () => routeRender.render({ children: layerOutlet, params, searchParams } as never) ?? null,
+      ),
     );
   const drawInStack = (location: Location) => {
     if (RedirectCircle.ends()) return Promise.reject(CsrGuards.circleAt(input.path));
@@ -431,22 +436,23 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   };
   const entryId = input.location?.entryId;
   CsrServer.note(entryId);
+  const askAgain = () => {
+    if (hasLeft) return null;
+    if (input.location) CsrGuards.expire(input.location);
+    return passOver();
+  };
   const draw = () => {
     if (CsrServer.isHeld(entryId, isOnScreen())) return passOver();
     CsrServer.note(entryId);
     if (!isAsyncRender) return true;
-    return drawing.of(input.location ? drawInStack(input.location) : drawRoot(), () => {
-      if (hasLeft) return null;
-      if (input.location) CsrGuards.expire(input.location);
-      return passOver();
-    });
+    return drawing.of(input.location ? drawInStack(input.location) : drawRoot(), askAgain);
   };
   const result = traceRender(
     guarded
       ? CsrGuards.of(guarded).then((admitted) => {
           if (admitted) {
             admittedKey = guardKey;
-            return draw();
+            return isAsyncRender && drawing.isPassedOnBy("guard") ? askAgain() : draw();
           }
           if (!seat.isShown()) return passOver();
           refusedAt = locationId;
@@ -462,6 +468,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       (node) => {
         run.isDrawn = true;
         run.drawn = node;
+        run.asker = drawing.asker;
         run.refusedAt = refusedAt;
         run.admittedKey = admittedKey;
         run.isEmptied = !!refusedAt || hasLeft;
@@ -502,7 +509,7 @@ function runOf(input: LayerRunInput, { layer, ...started }: StartedRun): Rendere
     isRedraw: false,
     leavesDrawn: false,
     wasKept: false,
-    asker: askerOfNow(),
+    asker: started.drawing.asker,
     standing: null,
     shown: null,
     isDrawn: !isThenable(result),
@@ -580,7 +587,8 @@ function prestartBelow(
     const started = below.get(index);
     if (!routeRender || !CsrPageReadiness.isAsync(routeRender) || (started && isStartedFor(started, input))) continue;
     const argsKey = argsKeyOf(routeRender, input.params, input.searchParams);
-    below.set(index, startRun({ ...input, routeRender, index, argsKey, isAsyncRender: true }, false));
+    const own = { ...input, routeRender, index, argsKey, isAsyncRender: true, before: undefined };
+    below.set(index, startRun(own, false));
   }
   return below.size ? below : inherited;
 }

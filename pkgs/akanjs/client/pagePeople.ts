@@ -3,6 +3,7 @@ import { havePeopleMoved } from "../common/signedInPeople";
 interface PagePeople {
   lastSignedIn?: string | null;
   shownFor?: string | null;
+  onNoted?: (before: string | null) => void;
 }
 
 //? On globalThis: the store's bundle and those of the lists hold copies of this module. Apart from `clientRuntime.ts`,
@@ -19,7 +20,14 @@ globalWithPeople[pagePeopleKey] = state;
 export const lastSignedIn = () => state.lastSignedIn ?? null;
 
 export const noteSignedIn = (people: string | null) => {
+  const before = lastSignedIn();
   state.lastSignedIn = people;
+  state.onNoted?.(before);
+};
+
+/** `onNoted` is told, at each token the page acts with from now on, whose the one before was. */
+export const followNoted = (onNoted: (before: string | null) => void) => {
+  state.onNoted = onNoted;
 };
 
 /** Whether what was there for the people `before` is there for others now, or for nobody. */

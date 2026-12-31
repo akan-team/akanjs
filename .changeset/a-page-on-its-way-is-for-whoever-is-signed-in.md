@@ -14,8 +14,13 @@ before once the answer came. It is asked for again now, and what was asked for b
 - A component that keeps such a read for itself, as with `useState(() => fetch.viewOrder(id))`, shows the notice of a
   read that failed.
 
-A page whose own render signs somebody else in without redirecting, while another person is signed in, runs a second
-time. A new nickname, a renewed token, another session of the same person or a session that ended by itself asks for no
-page again.
+In an app, a page that itself signs somebody in or out as it runs, while another person is signed in, is drawn as it
+ends. Where it reads on after that, it runs a second time for whoever is there then: the mutation that signed them in or
+out is not sent again but gives the answer it had, so a code that works once is used once. Where no mutation of the
+app's signals did it, as with a plain `fetch()`, the page runs three times at most, and a warning in the console names
+it.
+
+A new nickname, a renewed token, another session of the same person or a session that ended by itself asks for no page
+again.
 
 API-compatible: no export changed.
