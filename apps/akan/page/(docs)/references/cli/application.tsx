@@ -652,8 +652,8 @@ akan plan-slice myapp --format json`,
             type: "Boolean",
             defaultValue: "false",
             desc: l.trans({
-              en: "Free the dev ports first. A holder that is not an akan process is reported and left alone.",
-              ko: "개발 포트를 먼저 비웁니다. akan 프로세스가 아닌 점유자는 알리기만 하고 그대로 둡니다.",
+              en: "Free the dev ports and the port the app runs on first. A holder that is not an akan process is reported and left alone.",
+              ko: "개발 포트와 앱이 떠 있는 포트를 먼저 비웁니다. akan 프로세스가 아닌 점유자는 알리기만 하고 그대로 둡니다.",
             }),
           },
           {
@@ -695,8 +695,8 @@ akan plan-slice myapp --format json`,
           {
             name: l.trans({ en: "port in use", ko: "이미 쓰는 포트" }),
             desc: l.trans({
-              en: "Starts nothing and names the holder: exit code 4 when this app already runs there, 2 for anything else.",
-              ko: "아무것도 띄우지 않고 누가 쓰는지 알려 줍니다. 종료 코드는 이 앱이 이미 떠 있으면 4, 그 밖에는 2입니다.",
+              en: "Starts nothing and names the holder: exit code 4 when this app already runs, on this port or another, 2 for anything else.",
+              ko: "아무것도 띄우지 않고 누가 쓰는지 알려 줍니다. 종료 코드는 이 앱이 이 포트든 다른 포트든 이미 떠 있으면 4, 그 밖에는 2입니다.",
             }),
           },
           {

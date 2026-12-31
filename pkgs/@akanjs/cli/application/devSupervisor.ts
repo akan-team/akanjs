@@ -1,4 +1,5 @@
 import type { DevHostEvent, DevHostState, DevHostStateEvent } from "@akanjs/devkit/akanApp";
+import { DevPort } from "@akanjs/devkit/akanApp/devPort";
 import type { App } from "@akanjs/devkit/command";
 import { ListenPort } from "akanjs/server/lifecycle/listenPort";
 import { openBrowser } from "../openBrowser";
@@ -115,8 +116,10 @@ export class DevSupervisor {
 
   async run(view: DevSupervisorView) {
     this.#view = view;
-    await this.#sessionLog.open();
-    const ports = await DevSupervisor.portsOf(this.#options.apps);
+    const { apps } = this.#options;
+    const running = await Promise.all(apps.map(async (app) => ((await DevPort.runningOf(app)) ? app.name : [])));
+    await this.#sessionLog.open({ except: running.flat() });
+    const ports = await DevSupervisor.portsOf(apps);
     for (const app of this.#options.apps) this.#children.set(app.name, this.#makeChild(app, ports.get(app.name) ?? 0));
     this.#options.shares?.tellThrough((text) => {
       for (const { status } of this.#children.values())

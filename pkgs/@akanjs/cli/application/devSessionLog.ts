@@ -49,9 +49,11 @@ export class DevSessionLog {
     return path.relative(this.#workspaceRoot, this.pathOf(app));
   }
 
-  async open() {
+  /** `except` names the apps another session runs: their files are its own, and it goes on writing them. */
+  async open({ except = [] }: { except?: string[] } = {}) {
     const stamp = dayjs(this.#now()).format("YYYY-MM-DD HH:mm:ss");
     for (const app of this.#appNames) {
+      if (except.includes(app)) continue;
       const file = this.pathOf(app);
       await mkdir(path.dirname(file), { recursive: true });
       // `Bun.file().writer()` does not truncate, so moving the old file away is what leaves an empty one.

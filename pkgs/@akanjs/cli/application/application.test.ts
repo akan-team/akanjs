@@ -4,6 +4,7 @@ import { mkdir, symlink, utimes } from "node:fs/promises";
 import path from "node:path";
 import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
 import {
+  type App,
   type ArgMeta,
   CliError,
   CommandContainer,
@@ -33,6 +34,8 @@ import { UpdateCommand } from "../update/update.command";
 import { ApplicationCommand } from "./application.command";
 import { ApplicationRunner } from "./application.runner";
 import { ApplicationScript } from "./application.script";
+import { DevPortReclaimer } from "./devPortReclaimer";
+import { DevSupervisor } from "./devSupervisor";
 import { TestTempDir } from "./testTempDir";
 
 type CallRecorder = ReturnType<typeof createCallRecorder>;
@@ -1029,27 +1032,98 @@ const runsSignalTargetTests = async ({ live }: { live: boolean }) => {
   );
 };
 
+const devServerOf = (app: App) => {
+  const answers: Record<string, object> = {
+    "/_akan/app/health": { status: "running", pid: 4242 },
+    "/_akan/app/info": { appName: app.name, workspaceRoot: app.workspace.workspaceRoot },
+  };
+  return Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: (req) => Response.json(answers[new URL(req.url).pathname] ?? {}),
+  });
+};
+const freePort = async () => {
+  await using server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() });
+  return server.port ?? 0;
+};
+const startedAt = async (app: App, port: number | undefined) =>
+  await writeText(path.join(app.workspace.workspaceRoot, "local/apps", app.name, "runtime/dev.port"), `${port}\n`);
+
 describe("ApplicationRunner.start", () => {
   isolateEnv();
 
   test("refused for the server that already runs, it leaves the files that server reads", async () => {
     const { app } = track(await createTempApp("demo"));
-    const answers: Record<string, object> = {
-      "/_akan/app/health": { status: "running", pid: 4242 },
-      "/_akan/app/info": { appName: "demo", workspaceRoot: app.workspace.workspaceRoot },
-    };
-    using server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch: (req) => Response.json(answers[new URL(req.url).pathname] ?? {}),
-    });
+    using server = devServerOf(app);
     app.getDevPort = async () => server.port ?? 0;
     const served = `${app.cwdPath}/.akan/artifact/client/app.js`;
     await writeText(served, "x");
 
     await expect(new ApplicationRunner().start(app)).rejects.toThrow("demo already runs at");
+    app.getDevPort = freePort;
+    await startedAt(app, server.port);
+    await expect(new ApplicationRunner().start(app)).rejects.toThrow(
+      `demo already runs at http://localhost:${server.port}`,
+    );
 
     expect(existsSync(served)).toBe(true);
+  });
+});
+
+describe("ApplicationScript.start of an app that runs already", () => {
+  isolateEnv();
+  const startWith = async (apps: App[], options: { kill?: boolean } = {}) => {
+    const script = CommandContainer.get(ApplicationScript);
+    const one = spyOn(script, "startOne").mockImplementation(async () => ({}) as never);
+    const several = spyOn(DevSupervisor.prototype, "run").mockImplementation(async () => undefined);
+    const sessions = () => one.mock.calls.length + several.mock.calls.length;
+    try {
+      await script.start(apps, { plain: true, dbup: false, ...options });
+      return { sessions: sessions(), exitCode: 0 };
+    } catch (error) {
+      return { sessions: sessions(), exitCode: error instanceof CliError ? error.exitCode : error };
+    } finally {
+      one.mockRestore();
+      several.mockRestore();
+    }
+  };
+
+  test("ends with exit code 4 before it opens a session, of several once all of them run", async () => {
+    const { app, root, workspace } = track(await createTempApp("demo"));
+    const other = AppExecutor.from(workspace, "other");
+    await writeText(`${root}/apps/other/akan.config.ts`, "export default {};\n");
+    using server = devServerOf(app);
+    using otherServer = devServerOf(other);
+    for (const each of [app, other]) each.getDevPort = freePort;
+    expect(await startWith([app])).toEqual({ sessions: 1, exitCode: 0 });
+
+    await startedAt(app, server.port);
+    expect(await startWith([app])).toEqual({ sessions: 0, exitCode: 4 });
+    expect(await startWith([app, other])).toEqual({ sessions: 1, exitCode: 0 });
+
+    await startedAt(other, otherServer.port);
+    expect(await startWith([app, other])).toEqual({ sessions: 0, exitCode: 4 });
+  });
+
+  test("takes its place with --kill on whatever port it runs", async () => {
+    const { app } = track(await createTempApp("demo"));
+    const server = devServerOf(app);
+    const taken = server.port ?? 0;
+    const own = await freePort();
+    app.getDevPort = async () => own;
+    await startedAt(app, taken);
+    const reclaim = spyOn(DevPortReclaimer.prototype, "reclaim").mockImplementation(async () => {
+      await server.stop(true);
+      return { killed: [], foreign: [] };
+    });
+    try {
+      expect(await startWith([app], { kill: true })).toEqual({ sessions: 1, exitCode: 0 });
+      expect(reclaim.mock.calls).toEqual([[[own, taken]]]);
+    } finally {
+      reclaim.mockRestore();
+      await server.stop(true);
+    }
   });
 });
 

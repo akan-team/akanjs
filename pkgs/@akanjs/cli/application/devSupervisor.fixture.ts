@@ -9,7 +9,8 @@ export type SupervisorScenario =
   | "restartThenQuit"
   | "restartQueued"
   | "restartWedged"
-  | "shareEnds";
+  | "shareEnds"
+  | "oneRunsAlready";
 
 export interface SupervisorOutcome {
   running: { [app: string]: number };
@@ -17,6 +18,7 @@ export interface SupervisorOutcome {
   exitCodes: (number | null)[];
   shareUrls: (string | null)[];
   notes: string[];
+  logs: string[];
 }
 
 const [, , command = "", name = ""] = process.argv;
@@ -64,7 +66,18 @@ const runSession = async (scenario: SupervisorScenario) => {
     Object.defineProperty(DevSupervisor, "shutdownGraceMs", { value: 500 });
   }
   const appOf = (app: string) => ({ name: app, workspace: { workspaceRoot: root }, getDevPort: async () => 9_990 });
-  const apps = (scenario === "restartQueued" ? ["one", "two"] : ["one"]).map((app) => appOf(app) as unknown as App);
+  const names = scenario === "restartQueued" || scenario === "oneRunsAlready" ? ["one", "two"] : ["one"];
+  const runtimeOf = (app: string) => path.join(root, "local/apps", app, "runtime");
+  if (scenario === "oneRunsAlready") {
+    const { port } = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ status: "running", pid: 4242, appName: "one", workspaceRoot: root }),
+    });
+    for (const app of names) await Bun.write(path.join(runtimeOf(app), "dev.log"), `the last session of ${app}`);
+    await Bun.write(path.join(runtimeOf("one"), "dev.port"), String(port));
+  }
+  const apps = names.map((app) => appOf(app) as unknown as App);
   const { promise: quit, resolve: pressQuit } = Promise.withResolvers<void>();
   const { promise: isReady, resolve: ready } = Promise.withResolvers<void>();
   const shares = new DevShares();
@@ -103,6 +116,7 @@ const runSession = async (scenario: SupervisorScenario) => {
     exitCodes: supervisor.statuses.map(({ exitCode }) => exitCode),
     shareUrls,
     notes,
+    logs: names.map((app) => readFileSync(path.join(runtimeOf(app), "dev.log"), "utf8").split("\n")[0] ?? ""),
   };
   for (const [, pid] of left) process.kill(Number(pid), "SIGKILL");
   process.stdout.write(`${JSON.stringify(outcome)}\n`);

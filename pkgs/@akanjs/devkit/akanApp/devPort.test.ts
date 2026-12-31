@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import path from "node:path";
+import { tempDirs, writeText } from "../test/testHelpers";
 import { CliError } from "../util/cliError";
 import { DevPort } from "./devPort";
 
+const makeRoot = tempDirs("akan-dev-port-");
 const stops: (() => unknown)[] = [];
 afterEach(async () => {
   for (const stop of stops.splice(0)) await stop();
@@ -24,9 +27,9 @@ const root = process.cwd();
 const portOf = (port: number | undefined) => new DevPort({ PORT: String(port), AKAN_COMMAND_TYPE: "start" });
 const shopIn = (workspaceRoot: string) => ({ name: "shop", workspace: { workspaceRoot } });
 
-const refusalOf = async (port: number | undefined) => {
+const refusalOf = async (port: number | undefined, workspaceRoot = root) => {
   try {
-    await portOf(port).whenFreeFor(shopIn(root));
+    await portOf(port).whenFreeFor(shopIn(workspaceRoot));
   } catch (error) {
     if (error instanceof CliError) return { exitCode: error.exitCode, message: error.message };
     throw error;
@@ -93,6 +96,35 @@ describe("the port of akan start", () => {
         `^Port ${port} is held by (pid ${child.pid} \\(\\S+\\)|another program), which is no akan dev server\\. Stop it, or give shop another port with AKAN_DEV_PORT\\.$`,
       ),
     );
+  });
+
+  test("is refused to an app that runs on another one, which its start left for the next to read", async () => {
+    const checkout = await makeRoot();
+    const { port } = devServer({ appName: "shop", workspaceRoot: checkout });
+    expect(await refusalOf(freePort(), checkout)).toBeNull();
+    await portOf(port).rememberFor(shopIn(checkout));
+
+    expect(await DevPort.runningOf(shopIn(checkout))).toEqual({ port: Number(port), pid: 4242 });
+    expect(await refusalOf(freePort(), checkout)).toEqual({
+      exitCode: 4,
+      message: `shop already runs at http://localhost:${port} (pid 4242), so nothing was started. Use that server, or replace it with \`akan start shop --kill\`.`,
+    });
+  });
+
+  test("is not refused for a last start that is over, or whose port another app, checkout or program has now", async () => {
+    const checkout = await makeRoot();
+    const lastRunAt = async (port: number | undefined) => {
+      await portOf(port).rememberFor(shopIn(checkout));
+      return await refusalOf(freePort(), checkout);
+    };
+    expect(await lastRunAt(freePort())).toBeNull();
+    expect(await lastRunAt(devServer({ appName: "shop", workspaceRoot: checkout }, "stopping").port)).toBeNull();
+    expect(await lastRunAt(devServer({ appName: "blog", workspaceRoot: checkout }).port)).toBeNull();
+    expect(await lastRunAt(devServer({ appName: "shop", workspaceRoot: root }).port)).toBeNull();
+    expect(await lastRunAt(devServer({ appName: "shop" }).port)).toBeNull();
+    expect(await lastRunAt(serve(() => new Response("hi")).port)).toBeNull();
+    await writeText(path.join(checkout, "local/apps/shop/runtime", DevPort.fileName), "half a wri");
+    expect(await refusalOf(freePort(), checkout)).toBeNull();
   });
 
   test("waits for a dev server that is stopping to let the port go", async () => {
