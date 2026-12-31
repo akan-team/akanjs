@@ -1,4 +1,5 @@
 import type { Redis, RedisOptions } from "ioredis";
+import { errorMessageOf } from "../../common/errorMessageOf";
 import { adapt } from "../adapt";
 import type { AkanJob, AkanJobOptions, AkanWorker } from "../ipcTypes";
 import { ServerHold } from "../serverHold";
@@ -309,7 +310,7 @@ export class BullQueue
   }
   //? Only a failure to connect carries a code, and every queue and worker has one more with each try at a Redis away.
   #warn(source: string, error: NodeJS.ErrnoException) {
-    if (!error.code || this.#logs.allows(source)) this.logger.warn(`${source} error: ${error.message}`);
+    if (!error.code || this.#logs.allows(source)) this.logger.warn(`${source} error: ${errorMessageOf(error)}`);
   }
   //* bullmq runs its builtin strategy for its own types, blind to `maxDelay`, so a cap travels under a type of ours:
   //* `akan:<type>:<delay>:<maxDelay>`.

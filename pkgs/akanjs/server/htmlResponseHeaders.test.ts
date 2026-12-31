@@ -712,6 +712,29 @@ describe("HTML response classes", () => {
     });
   }, 30_000);
 
+  test("a page sent as it is drawn asks nginx to pass each part on, and one sent whole leaves that to nginx", async () => {
+    await withEnv(production, async () => {
+      const { get, navigate, cache } = documentsOf(true);
+      const buffering = async (res: Response) => {
+        await res.text();
+        return [res.headers.get("X-Akan-Cache"), res.headers.get("X-Accel-Buffering")];
+      };
+      expect(await buffering(await get("/en/plain"))).toEqual(["MISS", "no"]);
+      await stored(cache, 1);
+      expect(await buffering(await get("/en/plain"))).toEqual(["HIT", null]);
+      expect(await buffering(await navigate("/en/plain"))).toEqual([null, "no"]);
+    });
+  }, 30_000);
+
+  test("a page a shared cache may keep does not ask nginx for what keeps it out of nginx's cache", async () => {
+    await withEnv({ ...production, AKAN_HTML_CACHE_CONTROL: "public, s-maxage=60" }, async () => {
+      const page = await documentsOf(true).get("/en/plain");
+      await page.text();
+      expect(page.headers.get("Cache-Control")).toBe("public, s-maxage=60");
+      expect(page.headers.get("X-Accel-Buffering")).not.toBe("no");
+    });
+  }, 30_000);
+
   test("a page whose replay would name more hashes than a response does skips the cache, says why, and is warned about once", async () => {
     await withEnv(production, async () => {
       const { get, logger } = documentsOf(true);
@@ -881,6 +904,7 @@ describe("HTML response classes", () => {
     expect(naming).toEqual([
       "devtools/devtoolsAccess.ts",
       "devtools/devtoolsUnlockPage.ts",
+      "gateway/devBuildAnswers.ts",
       "gateway/gatewayAnswers.ts",
       "gateway/gatewayStatusPage.ts",
       "mcp/McpAppFrame.ts",

@@ -60,6 +60,7 @@ import {
   type WorkflowDiagnostic,
   workflowStatus,
 } from "@akanjs/devkit/workflow";
+import { CodegenLock } from "@akanjs/devkit/workspace/codegenLock";
 import { capitalize, lowerlize } from "akanjs/common";
 import { ModuleScript } from "../module/module.script";
 
@@ -108,11 +109,28 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
   ) {
     const command = enumValues ? "add-enum-field" : "add-field";
     const sys = await resolveWorkflowSys(workspace, input.app);
-    const normalizedType = input.type ? normalizeFieldType(input.type) : null;
     const diagnostics = PrimitiveScript.#fieldInputDiagnostics(sys, input, enumValues);
-    if (!sys || !input.module || !input.field || !input.type || workflowStatus(diagnostics) === "failed")
+    const { module, field, type } = input;
+    if (!sys || !module || !field || !type || workflowStatus(diagnostics) === "failed")
       return PrimitiveScript.#refuse(command, diagnostics);
+    const named = { ...input, module, field, type };
+    const edit = async () =>
+      await PrimitiveScript.#editFieldSources(workspace, sys, named, { command, diagnostics, enumValues, dryRun });
+    return dryRun ? await edit() : await PrimitiveScript.#inTurn(workspace, command, edit);
+  }
 
+  static async #editFieldSources(
+    workspace: Workspace,
+    sys: Sys,
+    input: AddFieldInput & { module: string; field: string; type: string },
+    {
+      command,
+      diagnostics,
+      enumValues,
+      dryRun,
+    }: { command: string; diagnostics: WorkflowDiagnostic[]; enumValues: string[] | null; dryRun: boolean },
+  ) {
+    const normalizedType = normalizeFieldType(input.type);
     const moduleClassName = moduleComponentName(input.module);
     const inputClassName = `${moduleClassName}Input`;
     const paths = moduleSourcePaths(input.module);
@@ -413,8 +431,10 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
           !input.mutation && PrimitiveScript.#inputMissing("mutation", "Mutation name is required."),
         ]),
       );
-    const { diagnostics, files } = await MutationScaffold.build(sys, input);
-    return await PrimitiveScript.#writeScaffold("add-mutation", sys, files, diagnostics);
+    return await PrimitiveScript.#inTurn(workspace, "add-mutation", async () => {
+      const { diagnostics, files } = await MutationScaffold.build(sys, input);
+      return await PrimitiveScript.#writeScaffold("add-mutation", sys, files, diagnostics);
+    });
   }
 
   async createInteraction(workspace: Workspace, input: CreateInteractionInput) {
@@ -425,6 +445,11 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
   }
 
   async addSlice(workspace: Workspace, input: AddSliceInput) {
+    const add = async () => await this.#addSliceToSources(workspace, input);
+    return await PrimitiveScript.#inTurn(workspace, "add-slice", add);
+  }
+
+  async #addSliceToSources(workspace: Workspace, input: AddSliceInput) {
     const moduleClassName = input.module ? moduleComponentName(input.module) : "";
     const serviceRef = lowerlize(moduleClassName);
     const name = input.slice;
@@ -477,13 +502,16 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
   }
 
   async renameKey(workspace: Workspace, input: RenameKeyInput) {
-    const { diagnostics, files } = await KeyRename.build(workspace, input);
     const changedFiles: PrimitiveChangedFile[] = [];
-    if (workflowStatus(diagnostics) === "passed")
-      for (const file of files) {
-        await workspace.writeFile(file.path, file.content, { silent: true });
-        changedFiles.push({ path: file.path, action: file.action, reason: file.reason });
-      }
+    const diagnostics = await PrimitiveScript.#inTurn(workspace, "rename-key", async () => {
+      const renamed = await KeyRename.build(workspace, input);
+      if (workflowStatus(renamed.diagnostics) === "passed")
+        for (const file of renamed.files) {
+          await workspace.writeFile(file.path, file.content, { silent: true });
+          changedFiles.push({ path: file.path, action: file.action, reason: file.reason });
+        }
+      return renamed.diagnostics;
+    });
     const targets = KeyRename.targetsOf(changedFiles);
     const names = targets.map((target) => target.slice(target.indexOf("/") + 1));
     return createPrimitiveWriteReport({
@@ -647,6 +675,11 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
       }
     }
     return PrimitiveScript.#report(command, sys, changedFiles, diagnostics);
+  }
+
+  //? An agent sends its calls side by side: each writes a file back whole, so the last one drops the others' edits.
+  static async #inTurn<T>(workspace: Workspace, command: string, write: () => Promise<T>) {
+    return await CodegenLock.run(workspace.workspaceRoot, command, write);
   }
 
   static #refuse(command: string, diagnostics: WorkflowDiagnostic[]) {

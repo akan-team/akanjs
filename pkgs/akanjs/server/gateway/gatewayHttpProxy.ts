@@ -129,7 +129,7 @@ export class GatewayHttpProxy {
     if (typeof admission === "string")
       return this.#answers.busy(req, admission === "address" ? "address_limit" : "limit");
     try {
-      const response = await this.#relay(req, call);
+      const response = this.#answers.orFailedBuild(req, await this.#relay(req, call));
       return this.#untilSent(req, response, { trace, caller, release: admission });
     } catch (error) {
       admission();

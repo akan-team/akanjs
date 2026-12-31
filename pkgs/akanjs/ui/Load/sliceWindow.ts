@@ -1,6 +1,6 @@
 "use client";
 import { DataList } from "akanjs/base";
-import { type DynamicRecord, lowerlize } from "akanjs/common";
+import { type DynamicRecord, isQueryEqual, lowerlize } from "akanjs/common";
 import { type BaseInsight, type BaseObject, ConstantRegistry, withSharedInstances } from "akanjs/constant";
 import type { ServerInit, SliceMeta } from "akanjs/fetch";
 import { lastPageOf } from "../../store/lastPageOf";
@@ -28,6 +28,8 @@ export interface SliceWindow extends SliceView {
   hasMore: boolean;
   isCumulative: boolean;
   initAt: Date;
+  /** The rows a person ticked; not known of a list that was only rendered. */
+  chosen?: DataList<BaseObject>;
 }
 
 /** A window that a page goes on drawing while the slice holds another. */
@@ -59,6 +61,7 @@ export const windowOfStore = (slice: Pick<SliceMeta, "refName" | "sliceName">): 
     hasMore: modelStateNow(namesOfSlice, "hasMoreOfModel"),
     isCumulative: modelStateNow(namesOfSlice, "isCumulativeOfModel"),
     initAt: modelStateNow(namesOfSlice, "modelInitAt"),
+    chosen: modelStateNow(namesOfSlice, "modelSelection"),
   };
 };
 
@@ -98,7 +101,18 @@ export const keptWindowOf = (window: SliceWindow, asker = accountOfNow()): KeptW
   mark: RowChanges.mark(),
 });
 
-export const storePatchOf = (names: ReturnType<typeof sliceNamesOf>["namesOfSlice"], window: SliceWindow) => ({
+//* The ticks go with their query: an action on them would reach rows of a list that is not on the screen.
+const chosenPatchOf = (
+  slice: Pick<SliceMeta, "refName" | "sliceName">,
+  { queryArgs, list, chosen = new DataList() }: SliceWindow,
+) => {
+  const { namesOfSlice } = sliceNamesOf(lowerlize(slice.refName), slice.sliceName);
+  const ticked: DataList<BaseObject> = modelStateNow(namesOfSlice, "modelSelection");
+  const isOther = isUnread(list) || !isQueryEqual(modelStateNow(namesOfSlice, "queryArgsOfModel"), queryArgs);
+  return isOther && ticked.length + chosen.length > 0 ? { [namesOfSlice.modelSelection]: chosen } : {};
+};
+
+const patchOf = (names: ReturnType<typeof sliceNamesOf>["namesOfSlice"], window: SliceWindow) => ({
   [names.modelList]: window.list,
   [names.modelInitList]: window.list,
   [names.modelInitAt]: window.initAt,
@@ -110,8 +124,14 @@ export const storePatchOf = (names: ReturnType<typeof sliceNamesOf>["namesOfSlic
   [names.limitOfModel]: window.limit,
   [names.hasMoreOfModel]: window.hasMore,
   [names.isCumulativeOfModel]: window.isCumulative,
-  [names.queryArgsOfModel]: window.queryArgs,
+  //? The answer to a read of what was shown before is dropped where the arguments are another array.
+  [names.queryArgsOfModel]: [...window.queryArgs],
   [names.sortOfModel]: window.sort,
+});
+
+export const storePatchOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window: SliceWindow) => ({
+  ...patchOf(sliceNamesOf(lowerlize(slice.refName), slice.sliceName).namesOfSlice, window),
+  ...chosenPatchOf(slice, window),
 });
 
 export const signatureOf = ({ queryArgs, page, limit, sort }: SliceView) =>
@@ -126,10 +146,11 @@ export const latestOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window
   const held = latest.get(window) ?? window;
   if (held.mark === undefined) return held;
   const list = RowChanges.patched(slice.refName, held.list, held.mark);
-  if (list === held.list) return held;
+  const chosen = held.chosen && RowChanges.patched(slice.refName, held.chosen, held.mark);
+  if (list === held.list && chosen === held.chosen) return held;
   const count = held.counted.count - (held.list.length - list.length);
   const counted = countedAs(slice, { ...held.counted, count });
-  const next = { ...held, list, counted, lastPage: lastPageOf(count, held.limit), mark: RowChanges.mark() };
+  const next = { ...held, list, chosen, counted, lastPage: lastPageOf(count, held.limit), mark: RowChanges.mark() };
   latest.set(window, next);
   return next;
 };
@@ -158,6 +179,7 @@ export const unreadOf = <Window extends SliceWindow>(
   hasMore: false,
   isCumulative: false,
   initAt: new Date(0),
+  chosen: new DataList(),
 });
 
 export const isOfAnother = ({ asker }: { asker?: string }) =>

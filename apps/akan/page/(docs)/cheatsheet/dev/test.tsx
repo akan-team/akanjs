@@ -4,6 +4,30 @@ import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
 
+const ciWorkflow = `name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      AKAN_PUBLIC_REPO_NAME: myorg
+      AKAN_PUBLIC_SERVE_DOMAIN: mydomain.com
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bunx akan verify myapp
+      - run: bunx akan test myapp
+      - run: bunx akan build myapp --env main`;
+
 export default page()
   .config({ transition: "fade" })
   .head(({ lang }) => {
@@ -1282,6 +1306,104 @@ AKAN_TEST_DATABASE_MODE=cluster \\
                 ),
               })}
             </Docs.Alert>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="ci" title={l.trans({ en: "In CI", ko: "CI에서" })}>
+          <Docs.Title>{l.trans({ en: "In CI", ko: "CI에서" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Check every pull request from a fresh clone. Generated files are written on the way, and no secret
+                    is needed. On GitHub Actions, with your app&apos;s name for <code>myapp</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    풀 리퀘스트마다 새로 받은 저장소에서 확인합니다. 생성 파일은 도중에 만들어지고 시크릿은 필요
+                    없습니다. GitHub Actions에서는 <code>myapp</code>을 앱 이름으로 바꿔 씁니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet className="w-full" title=".github/workflows/ci.yml" language="yaml" code={ciWorkflow} />
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Name the app.</strong> Without a name, <code>akan verify</code> takes what git sees
+                      changed, which is nothing in a fresh clone.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>앱 이름을 씁니다.</strong> 이름이 없으면 <code>akan verify</code>는 git에서 바뀐 것만
+                      보는데, 새로 받은 저장소에는 바뀐 것이 없습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Keep <code>fetch-depth: 0</code>.
+                      </strong>{" "}
+                      <code>akan verify</code> compares a branch with the commit where it left the main branch.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>fetch-depth: 0</code>을 남겨 둡니다.
+                      </strong>{" "}
+                      <code>akan verify</code>는 브랜치를 기본 브랜치에서 갈라진 커밋과 비교합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Copy the two variables from your <code>.env</code>
+                      </strong>
+                      , which git leaves out. The build needs both, and the browser code holds them, so they are no
+                      secret.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        두 변수는 <code>.env</code>에서 옮깁니다.
+                      </strong>{" "}
+                      git에는 <code>.env</code>가 없습니다. 둘 다 빌드에 필요하고 브라우저 코드에 들어가므로 비밀값이
+                      아닙니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Do not deploy this build.</strong> It has none of the values in your env files.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이 빌드는 배포하지 않습니다.</strong> env 파일의 값이 들어 있지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

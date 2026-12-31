@@ -1023,6 +1023,29 @@ describe("AkanApp", () => {
     }
   }, 20_000);
 
+  test("under akan start tells which sync mends a replica that a left list keeps from booting", async () => {
+    const { root, serverPath, runtimeDir } = await makeRoot("left-list");
+    const list = path.join(root, "apps/shop/lib/cnst.ts");
+    await Bun.write(list, 'export * as post from "./post/post.constant";\n');
+    const message = `Cannot find module './post/post.constant' imported from ${list}`;
+    await Bun.write(serverPath, `throw new Error(${JSON.stringify(message)});`);
+    const cwd = spyOn(process, "cwd").mockReturnValue(root);
+    const app = withEnvSet(
+      { AKAN_COMMAND_TYPE: "start" },
+      () => new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 }),
+    );
+    const running = app.start();
+    try {
+      const port = await portOf(app);
+      const said = await waitFor(async () => (await readHealth(port))?.children[0]?.lastErrorMessage ?? null);
+      expect(said).toContain("which is gone: run `akan sync shop`.");
+    } finally {
+      cwd.mockRestore();
+      await app.stop();
+      await Promise.race([running, wait(1_000)]);
+    }
+  }, 20_000);
+
   test("holds a request until a booting replica reports ready", async () => {
     const { serverPath, runtimeDir } = await makeRoot("akan-app-boot-wait-");
 
@@ -1870,6 +1893,7 @@ describe("AkanApp", () => {
       () => new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 }),
     );
     process.env.AKAN_DEV_AWAIT_ARTIFACT = "1";
+    process.env.AKAN_DEV_MIGRATIONS = "{}";
     const running = app.start();
     try {
       const port = await portOf(app);
@@ -1887,14 +1911,50 @@ describe("AkanApp", () => {
 
       expect([own.status, await own.text()]).toEqual([200, "api"]);
       expect(process.env.AKAN_DEV_AWAIT_ARTIFACT).toBeUndefined();
+      expect(process.env.AKAN_DEV_MIGRATIONS).toBeUndefined();
     } finally {
       delete process.env.AKAN_DEV_AWAIT_ARTIFACT;
+      delete process.env.AKAN_DEV_MIGRATIONS;
       await app.stop();
       await Promise.race([running, wait(1_000)]);
       for (const [key, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
+    }
+  }, 20_000);
+
+  test("under akan start shows a browser why the first build failed, once its host has told of it", async () => {
+    const { serverPath, runtimeDir } = await makeRoot("failed-build");
+    await writeOkChild(serverPath, "page");
+    await Bun.write(
+      serverPath,
+      (await Bun.file(serverPath).text()).replace(/new Response\([^)]*\)/, "new Response(null, { status: 404 })"),
+    );
+    const app = withEnvSet(
+      { AKAN_COMMAND_TYPE: "start" },
+      () => new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 }),
+    );
+    const running = app.start();
+    try {
+      const port = await portOf(app);
+      const seen = async () => {
+        const res = await fetch(`http://localhost:${port}/orders`, { headers: { accept: "text/html" } });
+        return [res.status, (await res.text()).includes("Boot build failed: Unexpected }")];
+      };
+      expect(await waitFor(async () => ((await seen())[0] === 404 ? true : null))).toBe(true);
+      process.emit(
+        "message",
+        {
+          type: "build-status",
+          data: { generation: 0, phase: "pages", ok: false, files: [], message: "Boot build failed: Unexpected }" },
+        },
+        undefined,
+      );
+      expect(await seen()).toEqual([503, true]);
+    } finally {
+      await app.stop();
+      await Promise.race([running, wait(1_000)]);
     }
   }, 20_000);
 

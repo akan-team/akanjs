@@ -75,15 +75,24 @@ describe("CommandManifest", () => {
   });
 });
 
-describe("the commands a CLI of another major.minor refuses", () => {
-  const optionsOf = async () => {
-    const byName = new Map<string, TargetOption>();
-    for (const id of commandModuleIds)
-      for (const targetMeta of getTargetMetas(await commandModules[id]()))
-        for (const name of getTargetCommandNames(targetMeta)) byName.set(name, targetMeta.targetOption);
-    return byName;
-  };
+const optionsOf = async () => {
+  const byName = new Map<string, TargetOption>();
+  for (const id of commandModuleIds)
+    for (const targetMeta of getTargetMetas(await commandModules[id]()))
+      for (const name of getTargetCommandNames(targetMeta)) byName.set(name, targetMeta.targetOption);
+  return byName;
+};
 
+test("the commands that run or check an app need the framework installed, and the ones that write files do not", async () => {
+  const byName = await optionsOf();
+  const needing = (names: string[]) => names.filter((name) => byName.get(name)?.needsInstall);
+  const running = ["start", "build", "test", "preview", "console", "script", "migrate", "verify", "typecheck", "lint"];
+  const native = ["start-ios", "start-android", "start-desktop", "build-ios", "build-android", "build-desktop"];
+  expect(needing([...running, ...native])).toEqual([...running, ...native]);
+  expect(needing(["sync", "create-module", "agent", "guideline", "doctor", "update", "logs", "dbup"])).toEqual([]);
+});
+
+describe("the commands a CLI of another major.minor refuses", () => {
   test("are the ones that write, for the arguments and options they run with", async () => {
     const byName = await optionsOf();
     const readsOnly = (name: string, values: { [name: string]: unknown } = {}) => {

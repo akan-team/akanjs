@@ -10,6 +10,7 @@ import type { DevBackend } from "./devBackend";
 import type { BuilderRecoveryReason, DevBuilder } from "./devBuilder";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import type { DevMetadataRestart } from "./devMetadataRestart";
+import type { InstallWait } from "./installWait";
 import {
   backendRestartReasonFromMessage,
   type DevRestartChange,
@@ -32,6 +33,7 @@ export class DevRecycler {
   readonly #gap: BuilderGap;
   readonly #rss: BuilderRssRecycler;
   readonly #metadata: DevMetadataRestart;
+  readonly #installs: InstallWait;
   #pending: {
     change: DevRestartChange;
     failed?: boolean;
@@ -54,6 +56,7 @@ export class DevRecycler {
       gap: BuilderGap;
       rss: BuilderRssRecycler;
       metadata: DevMetadataRestart;
+      installs: InstallWait;
     },
   ) {
     this.#app = app;
@@ -67,6 +70,7 @@ export class DevRecycler {
     this.#gap = parts.gap;
     this.#rss = parts.rss;
     this.#metadata = parts.metadata;
+    this.#installs = parts.installs;
   }
 
   get pending(): boolean {
@@ -228,6 +232,7 @@ export class DevRecycler {
     Object.assign(this.#env, env);
     progress.applied = true;
     await this.#graph.refresh();
+    this.#installs.begin();
     await this.#builder.start();
     this.#backend.start({ generation, files });
   }

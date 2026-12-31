@@ -187,8 +187,8 @@ export default page()
             </div>
             <div>
               {l.trans({
-                en: "You need not remember when one is due. Rename a stored field, change its type or add a required one, and `akan verify` names it until the same change carries a migration.",
-                ko: "언제 필요한지 외울 필요는 없습니다. 저장된 필드의 이름이나 타입을 바꾸거나 필수 필드를 더하면, 같은 변경에 마이그레이션이 들어올 때까지 `akan verify`가 그 필드를 알려 줍니다.",
+                en: "You need not remember when one is due. Rename a stored field, change its type, take a value out of its enum or add a required one, and `akan verify` names it until the same change carries a migration.",
+                ko: "언제 필요한지 외울 필요는 없습니다. 저장된 필드의 이름이나 타입을 바꾸거나, enum에서 값을 빼거나, 필수 필드를 더하면, 같은 변경에 마이그레이션이 들어올 때까지 `akan verify`가 그 필드를 알려 줍니다.",
               })}
             </div>
             <div>
@@ -313,6 +313,22 @@ akan migrate koyo apply 202610211000_orderToppings`}
                   ko: (
                     <span>
                       <strong>작성 중에 다시 돌리려면</strong> 되돌리고, 고치고, 다시 apply합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Apply what a colleague wrote, too.</strong> Your computer&apos;s database has older rows
+                      of its own, so <code>akan start</code> names each migration a pull brought that has not run there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>동료가 쓴 것도 적용합니다.</strong> 내 컴퓨터의 데이터베이스에도 예전 행이 있으므로,{" "}
+                      <code>akan start</code>는 pull로 들어왔지만 아직 실행하지 않은 마이그레이션을 알려 줍니다.
                     </span>
                   ),
                 })}

@@ -4,6 +4,7 @@ import { frameworkLanguageOf, frameworkTextIn } from "../../common/frameworkText
 import { VisitorLocale } from "../proxy/visitorLocale";
 import { ServerLimits } from "../routing/serverLimits";
 import type { ChildSupervisor } from "./childSupervisor";
+import type { DevBuildAnswers } from "./devBuildAnswers";
 import { GatewayConfig } from "./gatewayConfig";
 import { type GatewayPageTexts, gatewayPageTexts } from "./gatewayPage.dictionary";
 import { GatewayStatusPage } from "./gatewayStatusPage";
@@ -35,6 +36,7 @@ export class GatewayAnswers {
   static readonly #retryAfterSeconds = 1;
   static warnEveryMs = 60_000;
 
+  dev: DevBuildAnswers | null = null;
   readonly #logger: Logger;
   readonly #counts = new Map<string, { reason: GatewayAnswerReason; statusClass: string; count: number }>();
   readonly #unsaid = new Map<GatewayAnswerReason, number>();
@@ -96,6 +98,13 @@ export class GatewayAnswers {
     return this.counted("caller_left", new Response(null, { status: 499, headers: { "cache-control": "no-store" } }));
   }
 
+  orFailedBuild(req: Request, response: Response): Response {
+    const page = this.dev?.pageInPlaceOf(req, response);
+    if (!page) return response;
+    void response.body?.cancel();
+    return GatewayAnswers.#answer(req, 503, page);
+  }
+
   tooLarge(): Response {
     return this.counted("too_large", ServerLimits.payloadTooLarge());
   }
@@ -136,7 +145,7 @@ export class GatewayAnswers {
             {
               heading: ["Backend failed to start", "서버를 시작하지 못했습니다"],
               detail: [crashDetail, crashDetail],
-              note: [
+              note: this.dev?.installNote(crashDetail) ?? [
                 `The dev server stopped retrying after ${attempts} failed boots. Fix the error and save — this page reloads automatically.`,
                 `개발 서버가 시작에 ${attempts}번 실패해 재시도를 멈췄습니다. 오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.`,
               ],

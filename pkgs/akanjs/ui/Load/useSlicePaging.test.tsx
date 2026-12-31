@@ -115,6 +115,21 @@ describe("useSlicePaging", () => {
     unmount();
   });
 
+  test("a pager that no Load.Units stands beside draws the page the store is on", async () => {
+    makeStore();
+    const init = serverInit();
+    const first = await mountAll(init);
+    await waitFor(() => seen.slice.page === 2);
+    first.unmount();
+    globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
+    await act(async () => {
+      await storeDo.setPageOfPagingTestItem(3);
+    });
+    const { container, unmount } = await mountSuspense(<LoadPagination init={init} />);
+    expect(pagersOf(container)).toEqual([{ pages: ["1", "2", "3"], current: "3" }]);
+    unmount();
+  });
+
   test("a list that fits one page draws no pager in any of the three", async () => {
     makeStore();
     const { container, unmount } = await mountAll(serverInit({ count: 2, page: 1 }));

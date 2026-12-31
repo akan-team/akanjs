@@ -70,6 +70,8 @@ export interface ConstantClassFact extends NamedFact {
 
 export interface EnumClassFact extends NamedFact {
   values: string[];
+  /** True when the list holds more than the string literals in `values`, as with another enum's spread in. */
+  partial: boolean;
 }
 
 export interface FilterClassFact extends NamedFact {
@@ -637,8 +639,9 @@ const constantReaderOf = (
 
   const enumValuesOf = (call: TS.CallExpression) => {
     const list = call.arguments[1] && unwrap(call.arguments[1]);
-    if (!list || !ts.isArrayLiteralExpression(list)) return [];
-    return list.elements.flatMap((element) => (ts.isStringLiteralLike(element) ? [element.text] : []));
+    if (!list || !ts.isArrayLiteralExpression(list)) return { values: [], partial: true };
+    const values = list.elements.flatMap((element) => (ts.isStringLiteralLike(element) ? [element.text] : []));
+    return { values, partial: values.length < list.elements.length };
   };
 
   return { constantOf, enumValuesOf, filterQueriesOf };
@@ -687,7 +690,7 @@ export const createFactReader = (ts: Ts, ast: AkanAst) => {
       const name: NamedFact = { name: statement.name.text, span: spanOf(source, statement.name) };
       const builder = builderOf(call);
       if (callee === "via") facts.constants.push(constantOf(source, name, call));
-      else if (callee === "enumOf") facts.enums.push({ ...name, values: enumValuesOf(call) });
+      else if (callee === "enumOf") facts.enums.push({ ...name, ...enumValuesOf(call) });
       else if (callee === "from") facts.filters.push({ ...name, queries: filterQueriesOf(source, builder) });
       else if (callee === "into")
         facts.models.push({ ...name, model: name.name.endsWith("Model") ? lowerFirst(name.name.slice(0, -5)) : null });

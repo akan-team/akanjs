@@ -292,6 +292,33 @@ export const dictionary = modelDictionary(["en"]).model<Post>((t) => ({ name: t(
     expect(await module.readFile("post.dictionary.ts")).toContain('mine: fn(["Post Mine", "Post Mine"])');
   });
 
+  test("scaffolds of one module asked for side by side all stay in its files", async () => {
+    const { workspace, module, app } = track(await createTempModule("post"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const script = CommandContainer.get(PrimitiveScript);
+    const target = { app: "demo", module: "post" };
+    await app.writeFile("srvkit/guards.ts", "export class Staff implements Guard {}\n");
+
+    const reports = await Promise.all([
+      script.addField(workspace, { ...target, field: "title", type: "String" }),
+      script.addField(workspace, { ...target, field: "price", type: "Int" }),
+      script.addEnumField(workspace, { ...target, field: "stage", values: "draft,done" }),
+      script.addSlice(workspace, { ...target, slice: "mine" }),
+      script.addSlice(workspace, { ...target, slice: "team" }),
+      script.addMutation(workspace, { ...target, mutation: "publishPost", guards: ["Staff"] }),
+    ]);
+
+    expect(reports.map(({ status }) => status)).toEqual(reports.map(() => "passed"));
+    const constant = await module.readFile("post.constant.ts");
+    for (const field of ["title: field(String)", "price: field(Int)", "stage: field(PostStage"])
+      expect(constant).toContain(field);
+    const dictionary = await module.readFile("post.dictionary.ts");
+    for (const key of ["title: t(", "price: t(", "stage: t(", "mine: fn(", "team: fn("])
+      expect(dictionary).toContain(key);
+    const signal = await module.readFile("post.signal.ts");
+    for (const entry of ["mine: init(", "team: init(", "publishPost: mutation("]) expect(signal).toContain(entry);
+  });
+
   test("refuses a field no stored model can have", async () => {
     const { workspace, module } = track(await createTempModule("post"));
     await new ModuleRunner().createModuleTemplate(module);

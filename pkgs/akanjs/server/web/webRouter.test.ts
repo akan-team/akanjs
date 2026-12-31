@@ -1515,7 +1515,7 @@ describe("WebRouter RSC stream response", () => {
     expect(response.headers.get("X-Akan-Rsc-State")).toBeTruthy();
   });
 
-  test("sends a production client only the headers it reads: a patch's, and the route state", async () => {
+  test("sends a production client only the headers it reads: a patch's, the route state, and nginx's", async () => {
     const answer = async (trace: RscTraceMetadata) =>
       (
         await createRscNavigationStreamResponse({
@@ -1537,7 +1537,12 @@ describe("WebRouter RSC stream response", () => {
       partialReason: "missing-route",
       partialCommonPrefixLength: 0,
     });
-    expect([...missing.keys()].sort()).toEqual(["cache-control", "content-type", "x-akan-rsc-not-found"]);
+    expect([...missing.keys()].sort()).toEqual([
+      "cache-control",
+      "content-type",
+      "x-accel-buffering",
+      "x-akan-rsc-not-found",
+    ]);
 
     const patched = await answer({
       pathname: "/en/docs",

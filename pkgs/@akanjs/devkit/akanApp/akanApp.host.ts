@@ -28,6 +28,7 @@ import { DevMetadataRestart } from "./devMetadataRestart";
 import { DevPort } from "./devPort";
 import { DevRecycler } from "./devRecycler";
 import { DevStartTimeline } from "./devStartTimeline";
+import { InstallWait } from "./installWait";
 import { ProcessRss } from "./processRss";
 
 export class AkanAppHost {
@@ -52,6 +53,7 @@ export class AkanAppHost {
   readonly #recycler: DevRecycler;
   readonly #metadata: DevMetadataRestart;
   readonly #timeline: DevStartTimeline;
+  readonly #installs: InstallWait;
   constructor(
     private readonly app: App,
     {
@@ -67,7 +69,10 @@ export class AkanAppHost {
     const { logger } = this;
     const graph = this.#backendGraph;
     const isStopping = () => this.#stopping;
-    const statuses = new DevBuildStatusBoard(logger);
+    this.#installs = new InstallWait(app.workspace.workspaceRoot, logger, (names, { hasPages }) =>
+      this.#restartOnInstalled(names, hasPages),
+    );
+    const statuses = new DevBuildStatusBoard(logger, (status) => this.#installs.note(status));
     this.#statuses = statuses;
     this.#timeline = new DevStartTimeline(logger);
     this.#backend = new DevBackend(
@@ -76,7 +81,10 @@ export class AkanAppHost {
       {
         isStopping,
         emit: (state, detail) => {
-          if (state === "ready") this.#timeline.mark("backendReady");
+          if (state === "ready") {
+            this.#timeline.mark("backendReady");
+            this.#installs.serves("backend");
+          }
           this.#emitDevEvent(state, detail);
         },
         beforeSpawn: () => {
@@ -123,6 +131,7 @@ export class AkanAppHost {
         },
         onBaseBuilt: (phaseMs) => {
           this.#timeline.baseBuilt(phaseMs);
+          this.#installs.serves("pages");
           //? A builder retried inside one start wrote the artifact again, under a backend that booted on the first.
           //? The same for the save that fixed a failed first build: the backend booted without pages, and mounts them at boot.
           if (this.#firstArtifact === "built" || this.#firstArtifact === "missing")
@@ -174,6 +183,7 @@ export class AkanAppHost {
       gap: this.#gap,
       rss: this.#rss,
       metadata: this.#metadata,
+      installs: this.#installs,
     });
   }
   #emitDevEvent(state: DevHostState, detail?: string) {
@@ -188,6 +198,7 @@ export class AkanAppHost {
     const port = new DevPort(this.env);
     if (!port.isFree) await port.whenFreeFor(this.app);
     this.#timeline.begin();
+    this.#installs.begin();
     const artifactFile = path.join(BuildTarget.artifactDirOf(this.app.cwdPath), "base-artifact.json");
     //? Beside the build only when nothing is on disk: the backend would boot on an artifact an earlier start left.
     this.#firstArtifact = fs.existsSync(artifactFile) ? "settled" : "pending";
@@ -234,6 +245,7 @@ export class AkanAppHost {
   async stop() {
     //? Nothing reapplies once it stops: a pages ok received meanwhile would bring children back after it.
     this.#stopping = true;
+    this.#installs.stop();
     this.#recycler.drop();
     this.#metadata.drop();
     this.#idle.stop();
@@ -273,6 +285,17 @@ export class AkanAppHost {
       .catch((err) => {
         this.logger.warn(`failed to handle builder message: ${err instanceof Error ? err.message : String(err)}`);
       });
+  }
+  #restartOnInstalled(names: string[], hasPages: boolean) {
+    this.logger.info(`${names.join(", ")} can be found now; restarting the ${hasPages ? "backend" : "dev server"}`);
+    if (hasPages) {
+      this.#backend.scheduleRestart({ files: [], roles: [] });
+      return;
+    }
+    const files = [path.join(this.app.workspace.workspaceRoot, "package.json")];
+    this.#builderMessageQueue = this.#builderMessageQueue.then(() =>
+      this.#recycler.apply({ kinds: ["config"], files }),
+    );
   }
   async #handleBuilderMessage(message: BuilderMessage) {
     if (this.#stopping) return;

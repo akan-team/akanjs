@@ -72,7 +72,7 @@ describe("the port of akan start", () => {
     });
     const elsewhere = devServer({ appName: "shop", workspaceRoot: "/elsewhere/shop" });
     expect((await refusalOf(elsewhere.port))?.message).toBe(
-      `Port ${elsewhere.port} is held by the dev server of shop in /elsewhere/shop (pid 4242). ${takeOver}`,
+      `Port ${elsewhere.port} is held by the dev server of shop in /elsewhere/shop (pid 4242). Give shop another port here with AKAN_DEV_PORT, or stop that one, which someone may be using (\`akan start shop --kill\` does).`,
     );
     const older = devServer(null);
     expect((await refusalOf(older.port))?.message).toBe(

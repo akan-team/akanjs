@@ -21,29 +21,45 @@ export const pagingOf = ({
 
 const lastPageOf = (total: number, limit: number) => (limit > 0 ? Math.max(Math.ceil(total / limit), 1) : 1);
 
-export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">) => {
+/** `isSeeding` is for the list, which takes no rows for its own while they are read again. A pager only follows them. */
+export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">, isSeeding = false) => {
   const model = lowerlize(source.refName);
   const { names, namesOfSlice } = sliceNamesOf(model, source.sliceName);
   const init = names.modelInitAt in source ? (source as DynamicRecord) : null;
   const address = useAddressOf(init);
-  const loadedInit = useRef<{ queryArgs: object[] | null; address?: string }>({ queryArgs: null });
+  const loadedInit = useRef<{ view: unknown[]; address?: string }>({ view: [] });
   const modelListLoading = useModelState(namesOfSlice, "modelListLoading");
   const modelInsight = useModelState(namesOfSlice, "modelInsight");
   const limitOfModel = useModelState(namesOfSlice, "limitOfModel");
   const pageOfModel = useModelState(namesOfSlice, "pageOfModel");
   const hasMoreOfModel = useModelState(namesOfSlice, "hasMoreOfModel");
 
-  const initQueryArgs = init ? (init[names.queryArgsOfModel] as object[]) : null;
-  if (init && initQueryArgs) {
+  const initView = init && [
+    init[names.queryArgsOfModel],
+    init[names.pageOfModel],
+    init[names.limitOfModel],
+    init[names.sortOfModel],
+  ];
+  if (init && initView) {
+    const storeView = [
+      modelStateNow(namesOfSlice, "queryArgsOfModel"),
+      modelStateNow(namesOfSlice, "pageOfModel"),
+      modelStateNow(namesOfSlice, "limitOfModel"),
+      modelStateNow(namesOfSlice, "sortOfModel"),
+    ];
+    // The page a reader turned to stands under the view the route gave last; another view has rows of its own.
+    const routed = globalThis.__AKAN_SLICE_CLAIMS__?.holders.get(source.sliceName)?.routed;
+    const isMoved = !!routed && !routed.some((view) => isQueryEqual(view, initView));
     const inStore =
-      !modelListLoading &&
-      isQueryEqual(modelStateNow(namesOfSlice, "queryArgsOfModel"), initQueryArgs) &&
+      !(isSeeding && modelListLoading) &&
+      (isMoved ? isQueryEqual(storeView, initView) : isQueryEqual(storeView[0], initView[0])) &&
       modelStateNow(namesOfSlice, "modelInitAt").getTime() >= (init[names.modelInitAt] as Date).getTime();
-    if (inStore) loadedInit.current = { queryArgs: initQueryArgs, address };
+    if (inStore) loadedInit.current = { view: initView, address };
   }
-  // Keyed on the args, not the mount: one slice store serves every route, and a route change swaps `init` in place.
-  const loadedQueryArgs = loadedInit.current.address === address ? loadedInit.current.queryArgs : null;
-  const loaded = !init || (!!loadedQueryArgs && !!initQueryArgs && isQueryEqual(loadedQueryArgs, initQueryArgs));
+  // Keyed on the view, not the mount: one slice store serves every route, and a route change swaps `init` in place. On a
+  // page that stays mounted the same list read at the next address is another one.
+  const loadedView = loadedInit.current.address === address ? loadedInit.current.view : [];
+  const loaded = !initView || isQueryEqual(loadedView, initView);
 
   const from = loaded || !init ? null : init;
   // `{ insight: false }` skips the aggregate query, so the rows in hand are the whole count there is.
@@ -55,10 +71,10 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">)
   return {
     model,
     loaded,
-    /** Where `source` was read, on a page that stays mounted: the same list read at the next address is another one. */
-    address,
+    initView,
+    viewSignature: JSON.stringify([initView, address]),
     markLoaded: () => {
-      loadedInit.current = { queryArgs: initQueryArgs, address };
+      if (initView) loadedInit.current = { view: initView, address };
     },
     page: from ? (from[names.pageOfModel] as number) : pageOfModel,
     limit,

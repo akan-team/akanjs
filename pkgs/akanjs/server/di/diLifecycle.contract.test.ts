@@ -965,8 +965,14 @@ describe("DiLifecycle database mode", () => {
   });
 
   test.each([
-    [undefined, 'which this build does not carry. Declare "cluster"'],
-    ["cluster", "not installed here. In the workspace run `akan start`, which offers to install the versions"],
+    [
+      undefined,
+      'which this build does not carry. Declare "cluster" in database.modes of akan.config.ts: akan build bundles the drivers of every declared mode, and akan start with AKAN_DATABASE_MODE=cluster installs them.',
+    ],
+    [
+      "cluster",
+      "not installed here. In the workspace run `akan start` with AKAN_DATABASE_MODE=cluster, which offers to install",
+    ],
   ])(
     "[CFG-2] refuses a mode whose drivers are missing, naming them and the way out (declared: %p)",
     async (declared, wayOut) => {

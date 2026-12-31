@@ -708,15 +708,15 @@ akan dbup --mode cluster   # Redis and Postgres 18`}
                 en: (
                   <span>
                     <code>multiple</code> is not a chart mode; it runs on one host with docker compose. Every replica
-                    opens the same SQLite file on a host volume and shares one Redis, and a reverse proxy in front
-                    balances them:
+                    opens the same SQLite file on a host volume and shares one Redis and one <code>JWT_SECRET</code>,
+                    and a reverse proxy in front balances them:
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>multiple</code>은 차트 모드가 아니며, 호스트 한 대에서 docker compose로 실행합니다. 모든
-                    replica가 호스트 볼륨의 같은 SQLite 파일을 열고 Redis 하나를 함께 쓰며, 앞단의 리버스 프록시가
-                    replica들에 요청을 나눕니다:
+                    replica가 호스트 볼륨의 같은 SQLite 파일을 열고 Redis 하나와 <code>JWT_SECRET</code> 하나를 함께
+                    쓰며, 앞단의 리버스 프록시가 replica들에 요청을 나눕니다:
                   </span>
                 ),
               })}
@@ -728,21 +728,29 @@ akan dbup --mode cluster   # Redis and Postgres 18`}
               code={`services:
   redis:
     image: redis:8
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes:
+      - redis-data:/data
   app:
     image: <registry>/<repo>/<app>:<tag>
     deploy:
       replicas: 3
+    restart: unless-stopped
+    stop_grace_period: 40s
     environment:
       AKAN_DATABASE_MODE: multiple
       REDIS_URI: redis://redis:6379
       SQLITE_DATABASE_PATH: /workspace/sqlite/app.db
       AKAN_STORAGE_SHARED: "true"
+      JWT_SECRET: \${JWT_SECRET}
     volumes:
       - app-data:/workspace/sqlite
       - app-files:/workspace/local
 volumes:
   app-data:
-  app-files:`}
+  app-files:
+  redis-data:`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
@@ -1124,14 +1132,14 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Let Redis keep its data.</strong> Waiting jobs live only there: run it with{" "}
+                      <strong>Let Redis keep its data.</strong> Sign-ins and waiting jobs live only there: run it with{" "}
                       <code>--appendonly yes</code> on a volume and <code>--maxmemory-policy noeviction</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>Redis가 데이터를 지키게 합니다.</strong> 대기 중인 job은 Redis에만 있습니다. 볼륨 위에서{" "}
-                      <code>--appendonly yes</code>와 <code>--maxmemory-policy noeviction</code>으로 실행합니다.
+                      <strong>Redis가 데이터를 지키게 합니다.</strong> 로그인과 대기 중인 job은 Redis에만 있습니다. 볼륨
+                      위에서 <code>--appendonly yes</code>와 <code>--maxmemory-policy noeviction</code>으로 실행합니다.
                     </span>
                   ),
                 })}

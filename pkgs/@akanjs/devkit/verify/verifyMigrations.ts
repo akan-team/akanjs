@@ -3,7 +3,7 @@ import type { ChangedSources, VerifiedApp } from "./changedSources";
 import { type StoredFieldChange, StoredFields } from "./storedFields";
 import type { VerifyDiagnostic } from "./verifyDiagnostics";
 
-/** Names the stored fields a change renames, retypes or newly requires while it carries no migration for an app. */
+/** Names the stored fields a change renames, retypes, takes values from or newly requires with no migration for an app. */
 export class VerifyMigrations {
   static readonly code = "akan.migration.missing";
 
@@ -63,6 +63,12 @@ export class VerifyMigrations {
     if (first.kind === "retyped")
       return {
         message: `${holder}.${field} was ${was} and is ${type}${at}: stored rows hold the old type`,
+        name: `convert${holder}${capitalize(field)}`,
+        orElse: "",
+      };
+    if (first.kind === "narrowed")
+      return {
+        message: `${holder}.${field} no longer takes ${was}${at}: a stored row that holds it cannot be saved again`,
         name: `convert${holder}${capitalize(field)}`,
         orElse: "",
       };
