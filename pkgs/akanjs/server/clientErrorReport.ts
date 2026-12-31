@@ -17,7 +17,7 @@ import { AppInfo } from "./ops/appInfo";
 import { FailureLimiter } from "./ops/failureLimiter";
 import type { HttpRoutes } from "./routeTypes";
 import { ServerLimits } from "./routing/serverLimits";
-import { isKeptFromSharedCaches } from "./shared/cachePolicy";
+import { isKeptFromSharedCaches } from "./shared/isKeptFromSharedCaches";
 
 export interface ClientReportSetting {
   /** The share of page views, from 0 to 1, whose browser sends its errors, drawn from the page view's request id. */

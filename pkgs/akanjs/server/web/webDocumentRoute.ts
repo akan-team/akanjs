@@ -7,7 +7,7 @@ import { encodedBodyResponse } from "../contentEncoding";
 import { PageCall } from "../metrics/requestMetrics";
 import { MAX_RESPONSE_SCRIPT_HASHES, ScriptPolicy, type ScriptPolicySources } from "../scriptPolicy";
 import { SessionRefresh } from "../sessionRefresh";
-import { isKeptFromSharedCaches } from "../shared/cachePolicy";
+import { isKeptFromSharedCaches } from "../shared/isKeptFromSharedCaches";
 import { SsrInlineScripts } from "../shared/ssrInlineScripts";
 import { UnreadyAnswer } from "../shared/unready";
 import { isCrawlerUserAgent } from "./crawler";

@@ -119,10 +119,6 @@ export function resolveHtmlCacheControl(
   return raw && !/[\r\n]/.test(raw) ? raw : "no-cache";
 }
 
-/** Whether no cache between the server and its visitor may hand the answer on unasked. */
-export const isKeptFromSharedCaches = (cacheControl: string | null): boolean =>
-  /\b(?:no-store|no-cache|private)\b/i.test(cacheControl ?? "");
-
 const isAtOrUnder = (value: string, prefix: string) =>
   value === prefix || value.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`);
 

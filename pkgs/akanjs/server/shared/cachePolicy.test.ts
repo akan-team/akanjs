@@ -3,7 +3,6 @@ import {
   createRouteCacheEntry,
   createRouteCacheKey,
   getClientFacingOrigin,
-  isKeptFromSharedCaches,
   isPublicRouteCacheableRequest,
   isRouteCachePathAllowed,
   LruTtlCache,
@@ -15,6 +14,7 @@ import {
   resolveRouteCacheStoreTtl,
   shouldStoreRouteCache,
 } from "./cachePolicy";
+import { isKeptFromSharedCaches } from "./isKeptFromSharedCaches";
 
 describe("route cache policy helpers", () => {
   test("normalizes positive integers and route cache TTLs", () => {
