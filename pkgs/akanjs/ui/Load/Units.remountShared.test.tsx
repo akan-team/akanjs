@@ -1,8 +1,9 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
 import type { PageConfig } from "akanjs/client";
-import { act, type ReactNode, useState } from "react";
+import { act, type ReactNode, useContext, useState } from "react";
 import { type CsrFrame, csrFrameOf } from "../../webkit/csrFrame.fixture";
+import { pageLeavingContext } from "../pageLeavingContext";
 import { l } from "../testHelpers.fixture";
 import { lab, listOf, rowsOf, setUpKeptUnits, tooSlow } from "./keptUnits.fixture";
 
@@ -225,6 +226,31 @@ test("a list in a part of the page that goes on with what it was given keeps its
 
 test("a list keeps its page in a layout that keeps, from a room to a page that does not stay mounted and back", async () => {
   await expectSecondPage(staysMounted, {}, [listLayoutOf()], "/lobby");
+});
+
+describe("whether a page counts as leaving", () => {
+  const told = new Set<boolean>();
+  const Told = () => {
+    told.add(useContext(pageLeavingContext));
+    return null;
+  };
+  const openTold = async (config: PageConfig) => {
+    told.clear();
+    return await openRoom(config, {}, [layoutOf(() => <Told />, {})]);
+  };
+
+  test("one that turns in place to its next address, and back, never does", async () => {
+    const { go } = await openTold(staysMounted);
+    await go(() => client.router.push("/room/b"));
+    await go(() => client.router.back());
+    expect([...told]).toEqual([false]);
+  });
+
+  test("one that slides away to its next address, as on a phone, does", async () => {
+    const { go } = await openTold({ transition: "stack", remount: false });
+    await go(() => client.router.push("/room/b"));
+    expect(told.has(true)).toBe(true);
+  });
 });
 
 test("a list follows the room in a layout that reads which one is open", async () => {

@@ -6,7 +6,7 @@ import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { usePageTool, useScreenScope } from "akanjs/webkit";
 import { memo, type ReactNode, type RefObject, useLayoutEffect, useMemo, useState } from "react";
-import { askerOfNow } from "../../webkit/askerOfNow";
+import { accountOfNow } from "../../webkit/askerOfNow";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { More } from "../More";
@@ -241,7 +241,10 @@ export default function Units<RefName extends string, Light extends { id: string
   ...props
 }: UnitsProps<RefName, Light>) {
   //? Taken as the read is handed over: its rows may land once somebody else is signed in.
-  const asker = useMemo(() => (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? askerOfNow() : undefined), [props.init]);
+  const asker = useMemo(
+    () => (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined),
+    [props.init],
+  );
   return (
     <Stream
       of={props.init}

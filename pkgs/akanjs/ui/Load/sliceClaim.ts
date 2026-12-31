@@ -4,14 +4,16 @@ import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { type OwedRead, owedRead } from "../../store/owedRead";
-import { askerOfNow } from "../../webkit/askerOfNow";
+import { accountOfNow } from "../../webkit/askerOfNow";
 import { modelStateNow, namedStore } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 import {
   drawnOf,
   isOfAnother,
+  isUnread,
   type KeptWindow,
   keptWindowOf,
+  latestOf,
   signatureOf,
   type SliceView,
   type SliceWindow,
@@ -54,6 +56,10 @@ interface ClaimRegistry {
 
 /** The one read owed to rows that a page put back in the slice. */
 interface PutBack {
+  /** Whether the page had been left: one that was in front all along keeps its rows, whoever signs in. */
+  wasLeft: boolean;
+  /** Whether its live room is to open once it is read; the room of the same arguments stays open. */
+  awaitsRoom: boolean;
   isAsking: boolean;
   failure: unknown;
 }
@@ -76,9 +82,23 @@ const lastOf = (own: SliceHolder): SliceHolder => {
   return last;
 };
 
-/** Whether the slice shows the list of `kept` as it is, read for who is signed in. */
-const stands = (slice: SliceClaim["slice"], kept: KeptWindow, holder: SliceHolder) =>
-  !isOfAnother(holder) && signatureOf(kept) === signatureOf(viewOfStore(slice));
+/** Whether the slice shows the list of `kept`, read for who is signed in and no sooner. */
+const stands = (slice: SliceClaim["slice"], kept: KeptWindow, holder: SliceHolder) => {
+  const shown = windowOfStore(slice);
+  return !isOfAnother(holder) && signatureOf(kept) === signatureOf(shown) && shown.initAt >= kept.initAt;
+};
+
+/** Tells of another account alone: a new nickname, or a token refreshed, is the same person. */
+const followAccount = (onChange: () => void) => {
+  let account = accountOfNow();
+  const onAuth = () => {
+    if (account === accountOfNow()) return;
+    account = accountOfNow();
+    onChange();
+  };
+  window.addEventListener("akan:auth", onAuth);
+  return () => window.removeEventListener("akan:auth", onAuth);
+};
 
 //* A slice has one list for all its `Load.Units`, so each keeps the window it showed and puts it back when it regains
 //* the slice.
@@ -141,17 +161,21 @@ export class SliceClaim {
     return isBehind(this.#activity) || !!holder.over;
   }
 
-  /** What this list draws in place of the slice, which holds another page's; `null` where the slice is its own. */
-  keptAt(activity: PageActivity): SliceWindow | null {
+  /**
+   * What this list draws in place of the slice, which holds another page's; `null` where the slice is its own. The page
+   * in front, and one that `isLeaving` it, draw on as they stood, whoever signed in over them.
+   */
+  keptAt(activity: PageActivity, isLeaving: boolean): SliceWindow | null {
     if (process.env.AKAN_PUBLIC_RENDER_ENV !== "csr") return null;
     const [own, holder] = [this.#own, this.#holder()];
     if (!own || !holder) return null;
     const isInFront = activity === "current" && this.#activity === "current" && !this.#hidden;
-    if (isInFront) return holder !== own && holder.over ? drawnOf(this.slice, holder.over) : null;
+    if (isInFront) return holder !== own && holder.over ? latestOf(this.slice, holder.over) : null;
     if (holder.pageKey === this.pageKey)
-      return isOfAnother(holder) ? unreadOf(this.slice, windowOfStore(this.slice)) : null;
+      return isOfAnother(holder) && !isLeaving ? unreadOf(this.slice, windowOfStore(this.slice)) : null;
     const { kept } = lastOf(own);
-    return !kept || stands(this.slice, kept, holder) ? null : drawnOf(this.slice, kept);
+    if (!kept || stands(this.slice, kept, holder)) return null;
+    return isLeaving ? latestOf(this.slice, kept) : drawnOf(this.slice, kept);
   }
 
   show(redraw?: () => void) {
@@ -166,14 +190,16 @@ export class SliceClaim {
       redraw,
     };
     lists.add(list);
-    const onAuth = () => {
-      if (this.#own && isOfAnother(this.#own)) this.#own.asker = "";
-      if (isBehind(this.#activity)) redraw?.();
-      else this.#letGo();
-    };
-    window.addEventListener("akan:auth", onAuth);
+    const unfollow =
+      process.env.AKAN_PUBLIC_RENDER_ENV === "csr"
+        ? followAccount(() => {
+            if (this.#own && isOfAnother(this.#own)) this.#own.asker = "";
+            if (isBehind(this.#activity)) redraw?.();
+            else this.#letGo();
+          })
+        : null;
     return () => {
-      window.removeEventListener("akan:auth", onAuth);
+      unfollow?.();
       this.#hidden = true;
       this.#owed?.stop();
       lists.delete(list);
@@ -216,8 +242,7 @@ export class SliceClaim {
 
   /** Reads once more what is put back and was not read. */
   retry() {
-    const list = modelStateNow(this.names, "modelList");
-    const putBack = putBacks.get(list);
+    const putBack = putBacks.get(this.#listNow);
     if (this.#shown && putBack && !putBack.isAsking) this.#read(this.#shown, putBack);
   }
 
@@ -241,16 +266,18 @@ export class SliceClaim {
     for (const list of SliceClaim.#listsOf(sliceName)) list.redraw?.();
   }
 
-  #ask() {
+  #ask(asker?: string) {
     if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && this.#own && this.pageKey !== undefined)
-      this.#own.asker = askerOfNow();
+      this.#own.asker = asker ?? accountOfNow();
   }
 
-  /** Rows put back for the person who was signed in until now go at once. */
+  /** Rows put back for the person who was signed in until now go at once, and are read again. */
   #letGo() {
+    if (process.env.AKAN_PUBLIC_RENDER_ENV !== "csr") return;
     if (!this.holds || !this.#shown || !this.#own || !isOfAnother(this.#own)) return;
-    const window = windowOfStore(this.slice);
-    if (putBacks.has(window.list)) this.#putBack(unreadOf(this.slice, window), this.#shown);
+    const window: KeptWindow = { ...windowOfStore(this.slice), asker: this.#own.asker };
+    const { wasLeft } = putBacks.get(window.list) ?? {};
+    if (wasLeft !== undefined) this.#putBack(wasLeft ? unreadOf(this.slice, window) : window, this.#shown, wasLeft);
   }
 
   #takeBack(orphaned: boolean) {
@@ -265,8 +292,9 @@ export class SliceClaim {
       const last = lastOf(own);
       if (orphaned && last !== own && SliceClaim.#isHeld(this.sliceName, last)) return;
       const { kept } = last;
-      if (this.#hold(shown.queryArgs, "current") && kept && !stands(this.slice, kept, holder)) {
-        this.#putBack(drawnOf(this.slice, kept), shown);
+      const isTaken = this.#hold(shown.queryArgs, "current");
+      if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && isTaken && kept && !stands(this.slice, kept, holder)) {
+        this.#putBack(orphaned ? latestOf(this.slice, kept) : drawnOf(this.slice, kept), shown, !orphaned);
         return;
       }
     } else if (this.#arrive(own)) {
@@ -286,10 +314,11 @@ export class SliceClaim {
     return isOfAnother(own);
   }
 
-  #putBack(window: SliceWindow, view: SliceView) {
-    const putBack: PutBack = { isAsking: false, failure: null };
+  #putBack(window: KeptWindow, view: SliceView, wasLeft = true) {
+    const awaitsRoom = !isQueryEqual(viewOfStore(this.slice).queryArgs, window.queryArgs);
+    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, failure: null };
     putBacks.set(window.list, putBack);
-    this.#ask();
+    this.#ask(isUnread(window.list) ? undefined : window.asker);
     //? The answer to a read of the other page is dropped where the arguments are another array.
     st.set(storePatchOf(this.names, { ...window, queryArgs: [...window.queryArgs] }));
     this.#read(view, putBack);
@@ -313,15 +342,20 @@ export class SliceClaim {
     const read = async () => {
       holder.restoring = target;
       if (putBack) Object.assign(putBack, { isAsking: true, failure: null });
+      const asker = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined;
       try {
         await namedStore.do[this.names.refreshModel](form);
+        if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && this.#own === holder && asker === accountOfNow()) {
+          const hasLanded = modelStateNow(this.names, "modelInitAt") !== initAt && !putBackOf(this.#listNow);
+          if (hasLanded && this.holds) this.#ask();
+        }
       } catch (error) {
         if (putBack) putBack.failure = error;
         throw error;
       } finally {
         if (holder.restoring === target) holder.restoring = null;
         if (putBack) {
-          putBack.isAsking = false;
+          Object.assign(putBack, { isAsking: false, awaitsRoom: false });
           SliceClaim.#redraw(this.sliceName);
         }
       }
@@ -368,6 +402,10 @@ export class SliceClaim {
     this.#own = own;
     if (own.asker === undefined) this.#ask();
     SliceClaim.#registry.holders.set(this.sliceName, own);
+  }
+
+  get #listNow(): object {
+    return modelStateNow(this.names, "modelList");
   }
 
   #holder() {
