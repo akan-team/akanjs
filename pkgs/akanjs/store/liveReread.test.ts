@@ -100,11 +100,12 @@ const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } =
     }
     return answer;
   });
+  const countOf = mock(async () => new RereadInsight({ count: server.rows.length }));
   const signals = () => listOf.mock.calls.map((call) => (call.at(-1) as { signal: AbortSignal }).signal);
   const calls: { [key: string]: unknown } = {
     sortValueMap: new Map([["rereadItem", sorts]]),
     rereadItemListInGroup: listOf,
-    rereadItemInsightInGroup: async () => new RereadInsight({ count: server.rows.length }),
+    rereadItemInsightInGroup: countOf,
     updateRereadItem: async (id: string, data: Row) => {
       const row = Object.assign(server.rows.find((held) => held.id === id) as Row, data, { id });
       return new RereadFull(row as never);
@@ -136,6 +137,7 @@ const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } =
   if (watch) await act.watchLiveRereadItemInGroup(["a"]);
   await pass(2);
   listOf.mockClear();
+  countOf.mockClear();
   const names = () =>
     [...((instance.get() as { [key: string]: unknown }).rereadItemListInGroup as DataList<Row>)].map(
       ({ name }) => name,
@@ -156,6 +158,7 @@ const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } =
   };
   return {
     act,
+    countOf,
     draw,
     enter,
     instance,
@@ -232,6 +235,33 @@ describe("a live list whose rows the page cannot place", () => {
     expect(names()).toEqual(["For nobody", "Apples"]);
     await pass(10_000);
     expect(names()).toEqual(["Cheese", "Apples"]);
+  });
+
+  test("counts nothing anew for the viewer's own fields of a changed row, and does for a row that came or was missed", async () => {
+    const { countOf, enter, instance, listOf, names, resync, server, tell } = await arrange("latest", [rowOf("Bread")]);
+    const count = () =>
+      (instance.get() as unknown as { rereadItemInsightInGroup: { count: number } }).rereadItemInsightInGroup.count;
+    for (const name of ["Rye bread", "Brown bread", "White bread"]) {
+      server.rows[0].name = name;
+      tell({ op: "update", id: server.rows[0].id, light: { ...server.rows[0], name: "For nobody" }, own: ["name"] });
+      await pass(10_000);
+      expect(names()).toEqual([name]);
+    }
+    expect(listOf).toHaveBeenCalledTimes(3);
+    expect(countOf).not.toHaveBeenCalled();
+    const eggs = rowOf("Eggs", 0, 2);
+    server.rows.push(eggs);
+    tell({ op: "enter", id: eggs.id, light: { ...eggs, name: "For nobody" }, own: ["name"] });
+    expect(count()).toBe(2);
+    await pass(10_000);
+    expect(names()).toEqual(["Eggs", "White bread"]);
+    expect([count(), countOf.mock.calls.length]).toEqual([2, 1]);
+    server.rows.push(rowOf("Dates", 0, 3));
+    resync();
+    await pass(10_000);
+    expect([count(), countOf.mock.calls.length]).toEqual([3, 2]);
+    enter(rowOf("Cheese", 0, 4));
+    expect([count(), countOf.mock.calls.length]).toEqual([4, 2]);
   });
 
   test("keeps a row that fell past the last one shown as the last one, without a read", async () => {

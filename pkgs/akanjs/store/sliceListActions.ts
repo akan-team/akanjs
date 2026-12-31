@@ -227,6 +227,8 @@ const moveSlice = async <Key extends keyof SliceWindow>(
 };
 
 const freshLoad = Symbol("freshLoad");
+/** Asks a refresh for the rows alone, where nothing that happened since the count was read can have changed it. */
+export const rowsAlone = Symbol("rowsAlone");
 
 export const sliceLoadActionsOf = (list: SliceListContext) => {
   const { cnst, names, slice, namesOfSlice, windowsOf, loadWindow } = list;
@@ -252,7 +254,8 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
     },
     [namesOfSlice.refreshModel]: async function (
       this: SetGet,
-      initForm: FetchInitForm<Input, Filter> & FetchPolicy & { queryArgs?: any[]; [freshLoad]?: boolean } = {},
+      initForm: FetchInitForm<Input, Filter> &
+        FetchPolicy & { queryArgs?: any[]; [freshLoad]?: boolean; [rowsAlone]?: boolean } = {},
     ) {
       const args = initForm.queryArgs ?? [];
       const { state, shown, asked } = windowsOf(this);
@@ -266,6 +269,7 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
         invalidate = true,
         queryArgs: queryArgsFromInitForm,
         [freshLoad]: fresh = false,
+        [rowsAlone]: isUncounted = false,
         ...fetchPolicy
       } = initForm;
       const next = { queryArgs, page, limit, sort, insight: insight !== false };
@@ -281,7 +285,7 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
           : 0,
         isRefresh: isShown && (state[namesOfSlice.modelInitAt] as Date).getTime() > 0,
         clearsSelection: !isQueryEqual(asked.queryArgs, shown.queryArgs),
-        countsRows: true,
+        countsRows: !isUncounted || !next.insight,
         patch: (modelList, requestedAt) => ({
           [namesOfSlice.modelInitList]: modelList,
           [namesOfSlice.modelInitAt]: requestedAt,

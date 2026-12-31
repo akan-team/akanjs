@@ -102,10 +102,7 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
       }
       const held = modelList.get(event.id);
       const light = event.light ? withOwn(new cnst.light().set(event.light) as unknown as Light, event, held) : null;
-      if (event.own && (held || event.op === "enter")) {
-        this.set(staleAt);
-        reread.open?.ask({ viewers: event.viewers });
-      }
+      if (event.own && (held || event.op === "enter")) readAgain();
       const moreIf = (isLeftOut: boolean) => (isLeftOut ? { [namesOfSlice.hasMoreOfModel]: true } : {});
       // A paged window pushes its last row to the next page; a cumulative or `limit: 0` list keeps every row.
       const listWith = (row: Light, index: number, rows: DataList<Light> = modelList) => {
@@ -136,6 +133,7 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
           }
           this.set({ ...listWith(light, lifted), ...staleAt });
           cameTo(lifted);
+          if (event.own) readAgain();
           return;
         }
         const [places, at] = [placesFor(light), modelList.indexOf(event.id)];
