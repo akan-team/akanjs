@@ -2,7 +2,6 @@ import path from "node:path";
 import type { AkanRouteConfig, NativeEnv } from "akanjs";
 import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
-import { DevPort } from "../akanApp/devPort";
 import type { App } from "../command";
 import { Executor } from "../executors";
 import { type AndroidSigning, AndroidUploadKey } from "./androidUploadKey";
@@ -71,6 +70,7 @@ export class NativeApp {
   readonly web: NativeWebDir;
   //? A dev boot holds its steps and the app's first lines back: one line says it is up, all of it when it failed.
   #boot: NativeDevBoot | null = null;
+  #upstreamPort: number | null = null;
 
   constructor(
     readonly app: App,
@@ -242,7 +242,7 @@ export class NativeApp {
       routes,
       inlined,
       appName: this.app.name,
-      devPort: env === "local" ? await DevPort.currentOf(this.app) : 0,
+      devPort: env === "local" ? (this.#upstreamPort ?? (await this.app.getDevPort())) : 0,
       carried: !!server,
     });
   }
@@ -333,6 +333,7 @@ export class NativeApp {
     const startedAt = performance.now();
     const boot = new NativeDevBoot((message) => this.app.logger.info(message));
     this.#boot = boot;
+    this.#upstreamPort = Number(new URL(upstream).port);
     try {
       //? The runtime bundles an index.html it finds here as the dev build's page, and a release build leaves one.
       await this.web.clear();
@@ -343,7 +344,7 @@ export class NativeApp {
         hmrPath: "/_akan/hmr",
         //? A dev page calls its own origin (akanjs baseEnv), so the gateway relays the socket it opens for the API too.
         wsPaths: [`${routes.prefix}${routes.websocketPrefix}`],
-        reversePorts: [Number(new URL(upstream).port)],
+        reversePorts: [this.#upstreamPort],
         onLine: this.#appLine,
         startPath: this.startPath(lang, platform),
         ...(device ? { device } : {}),

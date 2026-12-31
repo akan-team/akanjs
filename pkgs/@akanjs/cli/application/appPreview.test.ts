@@ -655,7 +655,7 @@ describe("AppPreview.run", () => {
     const probe = spyOn(PreviewView, "probe").mockRejectedValue(new Error("not opened"));
     const start = spyOn(PreviewServer, "start").mockRejectedValue(new Error("started a second server"));
     try {
-      await Bun.write(path.join(root, "local/apps/demo/runtime/dev.port"), `${server.port}\n`);
+      await Bun.write(path.join(root, "local/apps/demo/runtime/dev.port"), `${server.port} *\n`);
       const app = {
         name: "demo",
         cwdPath: root,
