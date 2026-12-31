@@ -5,6 +5,7 @@ import { RedisCache } from "./cache.adaptor";
 import { OnceAMinute } from "./onceAMinute";
 import { RedisBroadcasts } from "./redisBroadcasts";
 import { RedisEnvelope } from "./redisEnvelope";
+import { RedisLink } from "./redisLink";
 import { RedisOutbox } from "./redisOutbox";
 import { RedisPulse } from "./redisPulse";
 
@@ -237,7 +238,7 @@ export class WebSocketRedisAdaptor
 
     for (const client of [this.publisher, this.subscriber]) {
       RedisPulse.keep(client);
-      await client.connect();
+      await RedisLink.open(client);
     }
     this.subscriber.on("messageBuffer", (channel: Buffer, message: Buffer) =>
       this.#receive(message, channel.toString("utf-8")),

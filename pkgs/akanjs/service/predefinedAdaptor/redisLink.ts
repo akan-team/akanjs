@@ -33,6 +33,24 @@ export class RedisLink {
     });
   }
 
+  /** The connection a start waits for. ioredis refuses it with "Connection is closed." and tells the reason apart. */
+  static async open(client: Redis) {
+    let reason: Error | undefined;
+    const hear = (error: Error) => void (reason ??= error);
+    client.on("error", hear);
+    try {
+      await client.connect();
+    } catch (error) {
+      client.disconnect();
+      const { path, host, port } = client.options;
+      const cause = reason ?? (error as Error);
+      const text = `Redis cannot be reached at ${path ?? `${host}:${port}`}. Check REDIS_URI, and that Redis runs there and lets this server in: ${cause.message}`;
+      throw new DatabaseUnavailableError("databaseUnreachable", text, { cause });
+    } finally {
+      client.off("error", hear);
+    }
+  }
+
   /** What was asked may be asked again, whatever became of it. */
   async read<T>(command: () => Promise<T>): Promise<T> {
     return await this.#ask(command, RedisLink.#unreachable);

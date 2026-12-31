@@ -3402,6 +3402,7 @@ interface RedisEnv extends BaseEnv {
 declare class RedisLink {
     static patienceMs: number;
     constructor(client: Redis, logger: Logger);
+    static open(client: Redis): Promise<void>;
     read<T>(command: () => Promise<T>): Promise<T>;
     write<T>(command: () => Promise<T>): Promise<T>;
 }

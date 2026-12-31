@@ -1,0 +1,7 @@
+---
+"akanjs": patch
+---
+
+A server that cannot reach its Redis or its Postgres at the start ends with one line: the address it tried, to check `REDIS_URI` or `POSTGRES_URL`, and what came back. For Redis it said "Connection is closed." under a stack of minified code, and a password Postgres refuses came with such a stack too. A server with several replicas goes on trying, as before. The line holds no password.
+
+API-compatible: two internal classes gain a static method each; nothing is removed or renamed.
