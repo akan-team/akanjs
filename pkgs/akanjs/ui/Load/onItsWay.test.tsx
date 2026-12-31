@@ -326,6 +326,84 @@ test("a page that signs somebody in and leads on runs no more often where they a
   expect(await runsAs(tokenOf("joon"))).toBe(await runsAs(tokenOf("mina", { nickname: "min" })));
 });
 
+describe("a page that signs somebody in with a code that works once", () => {
+  let used: string[] = [];
+  const signInOnce = async () => {
+    used.push(whoNow());
+    await wait(100);
+    if (used.length > 1) throw refused();
+    setAuth({ jwt: tokenOf("joon") });
+  };
+  const welcome = async () => <Main>{<Count of={await insightOf()} />}</Main>;
+
+  test.each<[string, () => Screen]>([
+    [
+      "in its render",
+      () =>
+        pageOf(async () => {
+          await signInOnce();
+          return <Main>{<p>joon's count</p>}</Main>;
+        }),
+    ],
+    ["in its guard", () => pageOf(welcome, { guard: signInOnce })],
+    ["in its layout", () => pageOf(welcome, { layout: signInOnce })],
+  ])("%s uses it once where somebody else was signed in", async (_, page) => {
+    used = [];
+    const app = await openAs(page());
+    const shown = await shownFor(app, 2500);
+
+    expect(shown.join()).not.toContain("mina's");
+    expect([shown.at(-1), used]).toEqual(["joon's count", ["mina"]]);
+  });
+});
+
+test("a page that signs out as it is drawn does so once", async () => {
+  const askers: string[] = [];
+  const app = await openAs(
+    pageOf(async () => {
+      askers.push(whoNow());
+      await wait(100);
+      if (askers.at(-1) === "visitor") throw refused();
+      resetAuth();
+      return <Main>{<p>signed out</p>}</Main>;
+    }),
+  );
+  expect([(await shownFor(app, 2500)).at(-1), askers]).toEqual(["signed out", ["mina"]]);
+});
+
+test("a page that signs a new guest in each time it is drawn is not drawn for ever", async () => {
+  let guests = 0;
+  const app = await openAs(
+    pageOf(async () => {
+      await wait(100);
+      setAuth({ jwt: tokenOf(`guest${++guests}`) });
+      return <Main>{<Count of={await insightOf(20)} />}</Main>;
+    }),
+  );
+  await shownFor(app, 6000);
+  expect(guests).toBeLessThan(25);
+});
+
+test.each<[string, (told: Promise<string>) => ReactNode | Promise<ReactNode>]>([
+  ["awaits", async (told) => <Count of={await told} />],
+  ["hands over", (told) => <Count of={told} />],
+])("a visitor's page that %s what it read for the first of two who sign in is asked for the second", async (_, of) => {
+  session.jwt = "";
+  const app = await openAs(
+    pageOf(async () => {
+      await insightOf(200);
+      return <Main>{await of(insightOf(400))}</Main>;
+    }),
+  );
+  await signIn("mina");
+  await elapse(300);
+  await signIn("joon");
+  const shown = await shownFor(app, 2500);
+
+  expect(shown.join()).not.toContain("mina's");
+  expect(shown.at(-1)).toBe("joon's count");
+});
+
 test("a page drawn beside its layout goes with the layout", async () => {
   let layoutMs = 900;
   const layout = async () => {
