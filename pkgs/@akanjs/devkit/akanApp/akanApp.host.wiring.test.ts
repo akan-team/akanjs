@@ -548,6 +548,18 @@ describe("AkanAppHost relays the builder to the backend", () => {
     expect(backendStatusesOf(dev).at(-1)).toEqual({ ok: true, generation: 1 });
   });
 
+  test("applies the first config save of a session whose batch replica gave up before the others were ready", async () => {
+    const dev = await devHost();
+    await dev.host.start();
+    const gaveUp = { generation: -1, phase: "backend" as const, ok: false, files: [], message: "batch gave up" };
+    dev.backend().say({ type: "build-status", data: gaveUp });
+    readyBackend(dev);
+
+    const configPath = path.join(dev.root, "apps/demo/akan.config.ts");
+    dev.builder().toHost(invalidate(1, ["restart-dev-host"], [configPath]));
+    expect(await until(() => dev.backends.length === 2, 1_500)).toBe(true);
+  });
+
   test("reports the app booted once its backend is ready and the builder's boot builds settled", async () => {
     const dev = await startedHost();
 
