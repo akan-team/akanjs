@@ -8,4 +8,4 @@ A turn that failed inside the server, as where the model's provider cut the answ
 
 A component that reads `toolResults[].error` or an assistant message's `error` to tell failures apart reads `code` and `errorCode` instead.
 
-API-compatible: `AgentClientTools` of `akanjs/ui` keeps its constructor, `list()` and `run()`.
+API-compatible: `AgentClientTools` of `akanjs/ui` keeps its constructor, `list()` and `run()`, and a class kept for the framework itself has gained a member.
