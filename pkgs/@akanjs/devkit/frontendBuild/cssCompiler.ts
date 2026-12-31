@@ -250,7 +250,7 @@ export class CssCompiler {
     const parts: string[] = [];
     const imported: ImportedStylesheet[] = [];
     for (const entry of compilers) {
-      const part = entry.compiler ? entry.compiler.build(candidates) : entry.plainCss;
+      const part = entry.compiler ? askClassBeforeLastChild(entry.compiler.build(candidates)) : entry.plainCss;
       parts.push(part);
       for (const [cssPath, content] of entry.imported) {
         const declaredNames = declaredCustomProperties(content);
@@ -422,6 +422,25 @@ export function declaredCustomProperties(css: string): string[] {
     return null;
   });
   return [...names];
+}
+
+const LAST_CHILD_RULE = /^( *):where\((.+) > :not\(:last-child\)\) \{$/gm;
+
+/** WebKit asks `:last-child` of every element for Tailwind's `divide-*` and `space-*`, so an append restyled what stood before it. */
+export function askClassBeforeLastChild(css: string): string {
+  return css.replace(LAST_CHILD_RULE, (rule: string, indent: string, parent: string) =>
+    isOneSelector(parent) ? `${indent}:where(${parent} > *):where(:not(:last-child)) {` : rule,
+  );
+}
+
+/** A comma between selectors would end the `> *` that is put behind the last of them alone. */
+function isOneSelector(selector: string): boolean {
+  let outer = selector.replace(/\\./g, "");
+  for (let inner = ""; inner !== outer;) {
+    inner = outer;
+    outer = outer.replace(/\([^()]*\)/g, "");
+  }
+  return !outer.includes(",");
 }
 
 export function getPageKeyBasePath(pageKey: string, basePaths: string[]): string | null {

@@ -98,6 +98,28 @@ describe("CssCompiler on a stylesheet that uses no Tailwind", () => {
     expect(compiled).toContain(".flex {");
   });
 
+  test("asks for the class before the place among siblings in every `divide-*` and `space-*`", async () => {
+    const root = await makeTempRoot();
+    const own = ':where(.row, .cell > :not(:last-child)) {\n  content: ":where(.a > :not(:last-child)) {";\n}\n';
+    await write(path.join(root, "styles.css"), `@import "tailwindcss";\n${own}`);
+    const names = [
+      "divide-y divide-x-2 divide-x-reverse divide-dashed divide-red-500/50 divide-(--line)",
+      "-space-x-2 space-y-[3px] space-y-reverse md:hover:space-y-4 [&>ul,&>ol]:divide-y *:space-x-1 !space-x-3",
+    ].join(" ");
+    await write(path.join(root, "Page.tsx"), `export const Page = () => <ul className="${names}" />;\n`);
+
+    const compiled = await cssCompilerFor(root, root).compileCss(
+      [path.join(root, "styles.css")],
+      [path.join(root, "Page.tsx")],
+    );
+    const built = StyleAssets.prepare(compiled, { basePath: "", minify: true });
+
+    expect(compiled).toContain(own);
+    expect(compiled.match(/ > \*\):where\(:not\(:last-child\)\) \{$/gm)).toHaveLength(names.split(" ").length);
+    expect(built).toContain(".divide-y>*):where(:not(:last-child))");
+    expect(built.split(">:not(:last-child)")).toHaveLength(2);
+  });
+
   test("compiles a utility marked important, leading or trailing, as `!important`", async () => {
     const root = await makeTempRoot();
     await write(path.join(root, "styles.css"), '@import "tailwindcss";\n');
