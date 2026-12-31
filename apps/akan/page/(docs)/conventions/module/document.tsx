@@ -354,8 +354,8 @@ export default page()
         key: "load<Model>Many(ids)",
         type: "Promise<Doc[]>",
         desc: l.trans({
-          en: "Loads several ids in one batched query for every 500 distinct ids.",
-          ko: "여러 id를 서로 다른 id 500개마다 쿼리 한 번에 묶어 불러옵니다.",
+          en: "Loads several ids, 500 distinct ones a query. A missing or removed id gives `null`, which the type does not show.",
+          ko: "여러 id를 서로 다른 id 500개마다 쿼리 한 번에 묶어 불러옵니다. 없거나 삭제된 id의 자리에는 `null`이 오며, 타입에는 드러나지 않습니다.",
         }),
       },
       {

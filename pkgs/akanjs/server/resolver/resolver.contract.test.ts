@@ -416,6 +416,24 @@ describe("DatabaseResolver declaration contracts", () => {
     });
   });
 
+  test("loading many by id fails with the read's own error, as loading one does", async () => {
+    await withSqliteModel(async (instance) => {
+      const { id } = await instance.__create({ ...sqliteRow, title: "Draft" });
+      const refused = new Error("the database is away");
+      const find = spyOn(instance.__store, "find").mockRejectedValue(refused);
+      try {
+        expect(await instance.__get(id).catch((error: unknown) => error)).toBe(refused);
+        expect(await instance.loadServerResolverTestItemMany([id]).catch((error: unknown) => error)).toBe(refused);
+      } finally {
+        find.mockRestore();
+      }
+      expect(await instance.loadServerResolverTestItemMany([id, "ffffffffffffffffffffffff"])).toMatchObject([
+        { id },
+        null,
+      ]);
+    });
+  });
+
   test.each([
     ["in memory", { memory: true }],
     ["in a WAL file", {}],
