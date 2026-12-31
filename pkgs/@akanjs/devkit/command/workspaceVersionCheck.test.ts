@@ -40,6 +40,26 @@ describe("WorkspaceVersionCheck", () => {
     expect(WorkspaceVersionCheck.warning("3.1.1-rc.5", argv("sync", "demo"), await makeWorkspace({}))).toBeNull();
   });
 
+  test("names the install a pulled upgrade waits for, before the CLI that would match the old one", async () => {
+    const root = await makeWorkspace({ akanjs: "4.0.1", cli: "4.0.1" });
+    const warningOf = async (packages: object, ...args: string[]) => {
+      await writeJson(path.join(root, "package.json"), { name: "repo", ...packages });
+      return WorkspaceVersionCheck.warning("4.0.1", argv(...args), root);
+    };
+
+    expect(await warningOf({ dependencies: { akanjs: "4.0.8" } }, "verify", "shop")).toBe(
+      "package.json asks for akanjs 4.0.8, and 4.0.1 is installed: run `bun install`, then the same command again.",
+    );
+    expect(await warningOf({ dependencies: { akanjs: "^4.0.2" } }, "start", "shop")).toContain("run `bun install`");
+    for (const akanjs of ["4.0.1", "^4.0.0", "latest", "workspace:*"])
+      expect(await warningOf({ dependencies: { akanjs } }, "verify", "shop")).toBeNull();
+    expect(
+      await warningOf({ dependencies: { akanjs: "4.0.8" }, overrides: { akanjs: "4.0.1" } }, "verify", "shop"),
+    ).toBeNull();
+    for (const args of [["update"], ["verify", "--help"]])
+      expect(await warningOf({ dependencies: { akanjs: "4.0.8" } }, ...args)).toBeNull();
+  });
+
   test("names both versions and the matching CLI with the same arguments, quoted for the shell it runs in", async () => {
     const root = await makeWorkspace({ akanjs: "3.1.0-rc.6" });
     const platform = Object.getOwnPropertyDescriptor(process, "platform");

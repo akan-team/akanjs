@@ -44,6 +44,14 @@ export class WorkspaceVersions {
     }
   }
 
+  /** The `akanjs` package.json asks for, where the installed one is another: a pull moved it and nobody installed since. */
+  static awaitedAkan(workspaceRoot: string): string | null {
+    const installed = WorkspaceVersions.installedAkan(workspaceRoot);
+    const { overrides, resolutions, dependencies, devDependencies } = WorkspaceVersions.manifestAt(workspaceRoot) ?? {};
+    const listed = [overrides, resolutions, dependencies, devDependencies].find((packages) => packages?.akanjs)?.akanjs;
+    return installed && listed && !Bun.semver.satisfies(installed, listed) ? listed : null;
+  }
+
   static installedAkan(workspaceRoot: string) {
     const packageDir = WorkspaceVersions.dirOf(workspaceRoot, "akanjs");
     if (WorkspaceVersions.isLinked(packageDir)) return null;
