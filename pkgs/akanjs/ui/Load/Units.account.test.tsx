@@ -136,17 +136,23 @@ describe("the rows of a page that was left, once another person is signed in", (
     expect(on("a")).toEqual(["One", "Shared"]);
   });
 
-  test("a renewed token of the same person changes nothing", async () => {
+  test.each([
+    ["a renewed token", { iat: 5, exp: 9, self: { id: "1", nickname: "Mina" } }],
+    ["another nickname", { self: { id: "1", nickname: "Minah" } }],
+  ])("%s of the same person changes nothing", async (_, claims) => {
+    lab.session.jwt = jwtOf("mina", { self: { id: "1", nickname: "Mina" } });
     const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
     const { show, on } = await open([["a", "current", a]]);
     await show([
       ["a", "prev", a],
       ["b", "current", b],
     ]);
-    await act(async () => lab.client.setAuth({ jwt: jwtOf("mina", { iat: 5, exp: 9 }) }));
+    await act(async () => lab.client.setAuth({ jwt: jwtOf("mina", claims) }));
     expect(on("a")).toEqual(["One", "Shared"]);
     holdRead();
     await show([["a", "current", a]]);
+    expect(on("a")).toEqual(["One", "Shared"]);
+    await act(async () => lab.client.setAuth({ jwt: jwtOf("mina", { ...claims, iat: 7 }) }));
     expect(on("a")).toEqual(["One", "Shared"]);
   });
 

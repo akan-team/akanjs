@@ -5,9 +5,10 @@ import { type DynamicRecord, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { usePageActivity } from "akanjs/webkit";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useContext, useEffect, useMemo, useReducer, useState } from "react";
 import { LiveReads } from "../../fetch/client/liveReads";
 import { owedRead } from "../../store/owedRead";
+import { pageLeavingContext } from "../pageLeavingContext";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { putBackOf, SliceClaim } from "./sliceClaim";
 import { drawnOf, isOfAnother, isUnread, storePatchOf, windowOfInit } from "./sliceWindow";
@@ -25,6 +26,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const { names, namesOfSlice } = sliceNamesOf(lowerlize(refName), sliceName);
   const { pageKey } = usePathCtx();
   const activity = usePageActivity();
+  const isLeaving = useContext(pageLeavingContext) && activity === "prev";
   const [claim] = useState(() => new SliceClaim(init, pageKey));
   const modelList = storeUse[namesOfSlice.modelList]() as DataList<Light>;
   const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
@@ -57,14 +59,14 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   // inside the effect because the hydration effect above runs first in the same commit.
   const queryArgsSignature = JSON.stringify(storeUse[namesOfSlice.queryArgsOfModel]());
   // The server is asked about the rows on screen as the room opens, so those put back are read before.
-  const isAsking = !!putBackOf(modelList)?.isAsking;
+  const awaitsRoom = !!putBackOf(modelList)?.awaitsRoom;
   useEffect(() => {
-    if (isAsking) return;
+    if (awaitsRoom) return;
     void storeDo[namesOfSlice.watchLiveModel](storeGet<object[]>()[namesOfSlice.queryArgsOfModel] ?? initQueryArgs);
     return () => {
       void storeDo[namesOfSlice.watchLiveModel](null);
     };
-  }, [initSignature, queryArgsSignature, isAsking]);
+  }, [initSignature, queryArgsSignature, awaitsRoom]);
 
   const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
   const pageOfModel = storeUse[namesOfSlice.pageOfModel]() as number;
@@ -93,7 +95,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
     return stale.stop;
   }, [initSignature]);
 
-  const kept = loaded ? claim.keptAt(activity) : initWindow && drawnOf(init, initWindow);
+  const kept = loaded ? claim.keptAt(activity, isLeaving) : initWindow && drawnOf(init, initWindow);
   const shownList = (kept?.list ?? modelList) as DataList<Light>;
   const putBack = putBackOf(shownList);
   const isFailed = !!putBack && !putBack.isAsking && !modelListLoading;

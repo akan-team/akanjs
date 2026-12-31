@@ -43,6 +43,7 @@ import { animated } from "../animated";
 import { FontFace } from "../FontFace";
 import { frameSlotStyles } from "../Layout/frameSlot";
 import LoadPage from "../Load/Page";
+import { pageLeavingContext } from "../pageLeavingContext";
 import { Client, ClientPathWrapper } from "./Client";
 import { getFrameCssVars, ManifestLink, type ProviderProps } from "./Common";
 
@@ -550,15 +551,17 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
           >
             <AgentActivity active={activity === "current"}>
               <CsrPageBoundary location={location} isWanted={activity === "current" || activity === "pending"}>
-                <RenderLayer
-                  renders={renders}
-                  index={0}
-                  params={location.params}
-                  searchParams={location.searchParams}
-                  {...(node.kind === "kept"
-                    ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> }
-                    : {})}
-                />
+                <pageLeavingContext.Provider value={pageType === "prev" && csr.phase === "transitioning"}>
+                  <RenderLayer
+                    renders={renders}
+                    index={0}
+                    params={location.params}
+                    searchParams={location.searchParams}
+                    {...(node.kind === "kept"
+                      ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> }
+                      : {})}
+                  />
+                </pageLeavingContext.Provider>
               </CsrPageBoundary>
             </AgentActivity>
           </ClientPathWrapper>

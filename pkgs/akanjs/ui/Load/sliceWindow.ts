@@ -5,7 +5,7 @@ import { type BaseInsight, type BaseObject, ConstantRegistry, withSharedInstance
 import type { ServerInit, SliceMeta } from "akanjs/fetch";
 import { lastPageOf } from "../../store/lastPageOf";
 import { RowChanges } from "../../store/rowChanges";
-import { askerOfNow } from "../../webkit/askerOfNow";
+import { accountOfNow } from "../../webkit/askerOfNow";
 import { modelStateNow } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 
@@ -92,7 +92,7 @@ export const windowOfInit = <RefName extends string, Light extends { id: string 
   };
 };
 
-export const keptWindowOf = (window: SliceWindow, asker = askerOfNow()): KeptWindow => ({
+export const keptWindowOf = (window: SliceWindow, asker = accountOfNow()): KeptWindow => ({
   ...window,
   asker,
   mark: RowChanges.mark(),
@@ -122,7 +122,7 @@ const countedAs = (slice: Pick<SliceMeta, "refName" | "sliceName">, counted: obj
 
 //? The same window drawn twice hands its rows the same list, or each draw would take them for new ones.
 const latest = new WeakMap<KeptWindow, KeptWindow>();
-const latestOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window: KeptWindow): KeptWindow => {
+export const latestOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window: KeptWindow): KeptWindow => {
   const held = latest.get(window) ?? window;
   if (held.mark === undefined) return held;
   const list = RowChanges.patched(slice.refName, held.list, held.mark);
@@ -161,7 +161,7 @@ export const unreadOf = <Window extends SliceWindow>(
 });
 
 export const isOfAnother = ({ asker }: { asker?: string }) =>
-  process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && asker !== undefined && asker !== askerOfNow();
+  process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && asker !== undefined && asker !== accountOfNow();
 
 /** What a page draws of a window it kept. */
 export const drawnOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window: KeptWindow): KeptWindow => {
