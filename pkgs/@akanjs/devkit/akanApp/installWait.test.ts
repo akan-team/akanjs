@@ -32,12 +32,12 @@ const waiting = async () => {
   waits.push(wait);
   const install = async (name: string, dir = ".") =>
     await writeText(path.join(root, dir, "node_modules", name, "package.json"), "{}\n");
-  const list = async (...names: string[]) =>
-    await writeText(
-      path.join(root, "package.json"),
-      JSON.stringify({ name: "repo", dependencies: Object.fromEntries(names.map((name) => [name, "1.0.0"])) }),
-    );
-  return { wait, installed, lines, list, install };
+  const begin = () => {
+    //? The file system's clock is the real one, whose steps are finer than a millisecond.
+    jest.setSystemTime(performance.timeOrigin + performance.now() + 5);
+    wait.begin();
+  };
+  return { wait, installed, lines, install, begin };
 };
 
 const poll = () => jest.advanceTimersByTime(InstallWait.pollMs * 3);
@@ -72,11 +72,10 @@ describe("InstallWait", () => {
   });
 
   test("says nothing of a wrong path into a package that was there all along, and restarts nothing", async () => {
-    const { wait, installed, lines, list, install } = await waiting();
-    await list("akanjs", "react-icons");
+    const { wait, installed, lines, install, begin } = await waiting();
     await install("akanjs");
     await install("react-icons");
-    wait.begin();
+    begin();
 
     wait.note(failed('Could not resolve: "akanjs/uii"'));
     wait.note(failed("Cannot find module 'react-icons/zz' imported from /srv/a.ts", "backend"));
@@ -84,17 +83,14 @@ describe("InstallWait", () => {
     expect([installed, lines]).toEqual([[], []]);
   });
 
-  test("takes in a package that came while the build that lacked it ran, once", async () => {
-    const { wait, installed, lines, list, install } = await waiting();
-    await list("slugify");
-    wait.begin();
+  test("takes in a package that came before the build that lacked it had failed, once", async () => {
+    const { wait, installed, lines, install, begin } = await waiting();
     await install("slugify");
-
     wait.note(unresolved("slugify"));
     poll();
     expect([installed, lines]).toEqual([[["slugify"]], []]);
 
-    wait.begin();
+    begin();
     wait.note(unresolved("slugify"));
     poll();
     expect(installed).toHaveLength(1);

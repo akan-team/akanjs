@@ -20,10 +20,11 @@ export class MissingPackage {
 
   /** Those of them that no install has brought yet. */
   static in(message: string, workspaceRoot: string): string[] {
-    return MissingPackage.namesIn(message).filter((name) => !MissingPackage.isInstalled(name, workspaceRoot));
+    return MissingPackage.namesIn(message).filter((name) => !MissingPackage.folderOf(name, workspaceRoot));
   }
 
-  static isInstalled(name: string, workspaceRoot: string): boolean {
+  /** Where the package lies for the workspace, one of its apps or one of its libraries, or null. */
+  static folderOf(name: string, workspaceRoot: string): string | null {
     const root = path.resolve(workspaceRoot);
     const scopes = ["apps", "libs"].flatMap((folder) => {
       const dir = path.join(root, folder);
@@ -32,6 +33,7 @@ export class MissingPackage {
     const around = [root];
     for (let dir = path.dirname(root); dir !== around.at(-1); dir = path.dirname(dir)) around.push(dir);
     const places = [...[...around, ...scopes].map((dir) => path.join(dir, "node_modules")), path.join(root, "pkgs")];
-    return places.some((place) => fs.existsSync(path.join(place, name, "package.json")));
+    const folders = places.map((place) => path.join(place, name));
+    return folders.find((folder) => fs.existsSync(path.join(folder, "package.json"))) ?? null;
   }
 }

@@ -1,7 +1,7 @@
+import fs from "node:fs";
 import type { Logger } from "akanjs/common";
 import type { BuildPhase, DevBuildStatus } from "akanjs/server/buildContract";
 import { MissingPackage } from "akanjs/server/lifecycle/missingPackage";
-import { WorkspaceVersions } from "../command/workspaceVersions";
 
 /** Holds a build or a boot that failed on a package nobody installed until `bun install` brings it. */
 export class InstallWait {
@@ -10,9 +10,7 @@ export class InstallWait {
   readonly #logger: Logger;
   readonly #onInstalled: (names: string[]) => void;
   readonly #missing = new Map<BuildPhase, string[]>();
-  //? Listed and not there when the last start of the build and the backend began. One of these that failed it and is
-  //? there now came meanwhile, unlike a package that was there all along and is only imported by a wrong path.
-  #lacking = new Set<string>();
+  #begunAt = 0;
   #timer: Timer | null = null;
   #wasInstalled = false;
   #stopped = false;
@@ -26,9 +24,7 @@ export class InstallWait {
   /** Before anything is built or booted. */
   begin(): void {
     this.#rest();
-    const { dependencies, devDependencies } = WorkspaceVersions.manifestAt(this.#root) ?? {};
-    const listed = Object.keys({ ...dependencies, ...devDependencies });
-    this.#lacking = new Set(listed.filter((name) => !this.#isInstalled(name)));
+    this.#begunAt = Date.now();
   }
 
   note(status: DevBuildStatus): void {
@@ -37,7 +33,7 @@ export class InstallWait {
       return;
     }
     const names = MissingPackage.namesIn(status.message ?? "").filter(
-      (name) => this.#lacking.has(name) || !this.#isInstalled(name),
+      (name) => !this.#isInstalled(name) || this.#cameSince(name),
     );
     if (this.#stopped || names.length === 0) return;
     const known = new Set(this.#names);
@@ -83,6 +79,17 @@ export class InstallWait {
   }
 
   #isInstalled(name: string): boolean {
-    return MissingPackage.isInstalled(name, this.#root);
+    return this.#folderOf(name) !== null;
+  }
+
+  //? `git pull && bun install`: the package is there before the build that lacked it has failed. One that was there when
+  //? the dev server began is only imported by a wrong path.
+  #cameSince(name: string): boolean {
+    const folder = this.#folderOf(name);
+    return folder !== null && fs.statSync(folder).ctimeMs > this.#begunAt;
+  }
+
+  #folderOf(name: string): string | null {
+    return MissingPackage.folderOf(name, this.#root);
   }
 }
