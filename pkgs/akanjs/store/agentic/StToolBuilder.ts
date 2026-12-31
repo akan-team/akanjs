@@ -118,9 +118,6 @@ export class StToolBuilder<Args extends unknown[] = []> {
     const scope = useScopePath();
     const live = useRef({ run, meta: this.#meta });
     live.current = { run, meta: this.#meta };
-    const declared = useRef<{ name: string | null; desc: string; meta: StToolMeta; args: StToolArg[] } | null>(null);
-    if (declared.current?.name !== this.#name)
-      declared.current = { name: this.#name, desc: this.#desc, meta: this.#meta, args: this.#args };
     const callable = useRef<{ name: string | null; fn: (...args: Args) => Promise<void> } | null>(null);
     if (callable.current?.name !== this.#name) {
       const call = async (...args: Args) => {
@@ -133,18 +130,17 @@ export class StToolBuilder<Args extends unknown[] = []> {
     }
     const scopeKey = scope.join(".");
     useEffect(() => {
-      const spec = declared.current;
-      const name = spec?.name;
-      if (!spec || !name) return;
+      const name = this.#name;
+      if (!name) return;
       return surface.registerTool(scope, {
         name,
-        description: spec.desc,
-        settle: spec.meta.settle,
-        parameters: StToolBuilder.parametersOf(spec.args),
+        description: this.#desc,
+        settle: this.#meta.settle,
+        parameters: StToolBuilder.parametersOf(this.#args),
         label: () => live.current.meta.label,
-        ...(spec.meta.taint ? { taint: spec.meta.taint } : {}),
+        ...(this.#meta.taint ? { taint: this.#meta.taint } : {}),
         // A write confirms unless it declares otherwise — the verb read off the key, as MCP hints are.
-        ...(spec.meta.confirm === false || (spec.meta.confirm === undefined && !AgentConfirm.policy.byName(name))
+        ...(this.#meta.confirm === false || (this.#meta.confirm === undefined && !AgentConfirm.policy.byName(name))
           ? {}
           : {
               confirm: (args: Record<string, unknown>) => {
@@ -152,10 +148,10 @@ export class StToolBuilder<Args extends unknown[] = []> {
                 return typeof confirm === "function" ? confirm(args) : confirm;
               },
             }),
-        ...(spec.meta.guard === undefined
+        ...(this.#meta.guard === undefined
           ? {}
           : { guard: (args: Record<string, unknown>) => live.current.meta.guard?.(args) ?? true }),
-        run: (named) => live.current.run(...(StToolBuilder.positionalOf(name, spec.args, named) as Args)),
+        run: (named) => live.current.run(...(StToolBuilder.positionalOf(name, this.#args, named) as Args)),
       });
     }, [surface, scopeKey, this.#name]);
     return callable.current.fn;
@@ -167,29 +163,25 @@ export class StToolBuilder<Args extends unknown[] = []> {
     const scope = useScopePath();
     const live = useRef({ render, meta: this.#meta });
     live.current = { render, meta: this.#meta };
-    const declared = useRef<{ name: string | null; desc: string; meta: StToolMeta; args: StToolArg[] } | null>(null);
-    if (declared.current?.name !== this.#name)
-      declared.current = { name: this.#name, desc: this.#desc, meta: this.#meta, args: this.#args };
     const scopeKey = scope.join(".");
     useEffect(() => {
-      const spec = declared.current;
-      const name = spec?.name;
-      if (!spec || !name) return;
+      const name = this.#name;
+      if (!name) return;
       return surface.registerTool(scope, {
         name,
-        description: spec.desc,
-        settle: spec.meta.settle,
-        parameters: StToolBuilder.parametersOf(spec.args),
+        description: this.#desc,
+        settle: this.#meta.settle,
+        parameters: StToolBuilder.parametersOf(this.#args),
         guard: (args) => {
           try {
-            StToolBuilder.positionalOf(name, spec.args, args);
+            StToolBuilder.positionalOf(name, this.#args, args);
           } catch (error) {
             return error instanceof Error ? error.message : String(error);
           }
           return live.current.meta.guard?.(args) ?? true;
         },
         card: ({ args, submit, cancel }) =>
-          live.current.render({ submit, cancel }, ...(StToolBuilder.positionalOf(name, spec.args, args) as Args)),
+          live.current.render({ submit, cancel }, ...(StToolBuilder.positionalOf(name, this.#args, args) as Args)),
       });
     }, [surface, scopeKey, this.#name]);
   }

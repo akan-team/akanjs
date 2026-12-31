@@ -135,7 +135,46 @@ describe("httpRunner streaming", () => {
   test("a stream that ends without done is reported, not swallowed", async () => {
     const fetcher = sse(['data: {"type":"text","delta":"x"}\n\n']);
     const events = await collect(httpRunner({ url: "/x", fetcher }).run(request()));
-    expect(events[events.length - 1]).toMatchObject({ type: "error" });
+    expect(events[events.length - 1]).toMatchObject({ type: "error", code: "connectionLost" });
+  });
+
+  test("what a transport of the app's own refuses with, and a frame that cannot be read, is no lost line", async () => {
+    const refusing = (async () => Promise.reject(new Error("No seat is left."))) as unknown as typeof fetch;
+    await expect(collect(httpRunner({ url: "/x", fetcher: refusing }).run(request()))).rejects.toThrow(
+      "No seat is left.",
+    );
+    const garbled = (async () =>
+      new Response("data: {oops\n\n", { headers: { "content-type": "text/event-stream" } })) as unknown as typeof fetch;
+    const events = await collect(httpRunner({ url: "/x", fetcher: garbled }).run(request()));
+    expect(events).toEqual([{ type: "error", message: expect.stringContaining("JSON") }]);
+  });
+
+  test("a line lost before the answer or in the middle of it is one error event that says so", async () => {
+    const gone = new TypeError("Load failed");
+    const lost: RunnerEvent = { type: "error", message: "Load failed", code: "connectionLost" };
+    const unanswered = (async () => Promise.reject(gone)) as unknown as typeof fetch;
+    expect(await collect(httpRunner({ url: "/x", fetcher: unanswered }).run(request()))).toEqual([lost]);
+
+    const pieces = ['data: {"type":"text","delta":"x"}\n\n'];
+    const broken = (async () =>
+      new Response(
+        new ReadableStream({
+          pull: (controller) => {
+            const piece = pieces.shift();
+            if (piece) controller.enqueue(new TextEncoder().encode(piece));
+            else controller.error(gone);
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      )) as unknown as typeof fetch;
+    expect(await collect(httpRunner({ url: "/x", fetcher: broken }).run(request()))).toEqual([
+      { type: "text", delta: "x" },
+      lost,
+    ]);
+
+    const stopped = AbortSignal.abort();
+    const run = collect(httpRunner({ url: "/x", fetcher: unanswered }).run({ ...request(), signal: stopped }));
+    await expect(run).rejects.toThrow("Load failed");
   });
 
   test("a non-2xx JSON body's message is the error event, verbatim and with what it interpolates", async () => {

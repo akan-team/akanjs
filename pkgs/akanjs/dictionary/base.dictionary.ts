@@ -247,6 +247,11 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
       "The model provider's content filter ended this answer early, so it is incomplete. Try asking in other words.",
       "모델 제공자의 콘텐츠 필터가 답을 중간에 끊어 답이 완성되지 않았습니다. 다른 표현으로 다시 물어보세요.",
     ],
+    agentAsk: ["Run {name}?", "{name} 작업을 실행할까요?"],
+    agentAskAfterRead: [
+      "This comes right after the agent read the page. Run {name}?",
+      "에이전트가 페이지를 읽은 직후에 요청한 작업입니다. {name} 작업을 실행할까요?",
+    ],
     agentCmdNew: ["Start a new conversation", "새 대화 시작"],
     agentCmdRetry: ["Send the last message again", "마지막 메시지 다시 보내기"],
     agentCmdCompact: ["Summarize the conversation so far", "지금까지의 대화 요약하기"],
