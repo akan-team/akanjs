@@ -44,3 +44,25 @@ test("a row ticked on an earlier page of the list and removed meanwhile is not t
   await show([["a", "current", a]]);
   expect([...(slice.get().keptItemSelection as object[])]).toEqual([]);
 });
+
+test("a row ticked on an earlier page and removed in a drawer that shows it too is not ticked again", async () => {
+  Object.assign(lab.db, { p1: rowsOf("One", "Two", "Three"), p2: rowsOf("One", "Four") });
+  const [list, inDrawer] = [listOf("a", "p1", { limit: 1 }), listOf("a", "p2")];
+  const { show, press } = await open([["a", "current", <div key="list">{list}</div>]]);
+  const { slice } = lab;
+  await act(async () => void slice.do.selectKeptItem([...(slice.get().keptItemList as object[])]));
+  await press("a", "2");
+  await show([
+    [
+      "a",
+      "current",
+      <>
+        <div key="list">{list}</div>
+        <aside key="drawer">{inDrawer}</aside>
+      </>,
+    ],
+  ]);
+  await act(async () => await slice.do.removeKeptItem(idOf("One")));
+  await show([["a", "current", <div key="list">{list}</div>]]);
+  expect([...(slice.get().keptItemSelection as object[])]).toEqual([]);
+});
