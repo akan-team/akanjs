@@ -356,7 +356,7 @@ export class OpenaiDialect {
       if (declined) throw declined;
     });
     await failed.catch((error: unknown) => {
-      const streamed = (reasoning ?? "") + text + calls.map(({ args }) => args).join("");
+      const streamed = (reasoning ?? "") + text + refusal + calls.map(({ args }) => args).join("");
       throw LlmSpend.attach(error, usage ? { usage } : LlmSpend.estimate(undefined, { streamed }));
     });
     const toolCalls = [...calls]
@@ -436,9 +436,15 @@ export class OpenaiDialect {
 
   static turnAnswer(answer: OpenaiAnswer, host?: string): LlmTurnAnswer {
     const choice = answer.choices?.[0];
-    const declined = OpenaiDialect.#declinedBy(host, choice?.finish_reason, choice?.message?.refusal);
+    const refusal = choice?.message?.refusal;
+    const declined = OpenaiDialect.#declinedBy(host, choice?.finish_reason, refusal);
     if (declined)
-      throw answer.usage ? LlmSpend.attach(declined, { usage: OpenaiDialect.usageOf(answer.usage) }) : declined;
+      throw LlmSpend.attach(
+        declined,
+        answer.usage
+          ? { usage: OpenaiDialect.usageOf(answer.usage) }
+          : LlmSpend.estimate(undefined, { streamed: refusal ?? "" }),
+      );
     const calls = (choice?.message?.tool_calls ?? []).map(({ id, extra_content }) => ({ id, extra: extra_content }));
     const providerContent = OpenaiKept.of(choice?.message?.reasoning_content, calls, host);
     OpenaiDialect.#noteEnd(host, choice?.finish_reason);

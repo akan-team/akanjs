@@ -16,7 +16,12 @@ beforeAll(async () => {
         requestFailed: { t: "That did not work. Please try again." },
       },
     },
-    repairOrder: { error: { badDays: { t: "An order can be postponed by 1 to 60 days, not {days}" } } },
+    repairOrder: {
+      error: {
+        badDays: { t: "An order can be postponed by 1 to 60 days, not {days}" },
+        closed: { t: "The order is closed" },
+      },
+    },
   });
   Translator.setActiveLocale("en");
   ({ AgentContext } = await import("./AgentContext"));
@@ -34,6 +39,19 @@ describe("a tool the server refused", () => {
     expect(await refused(new Err("repairOrder.error.badDays", { days: 900 }))).toMatchObject({
       error: "An order can be postponed by 1 to 60 days, not 900",
       code: "repairOrder.error.badDays",
+    });
+  });
+
+  test("is told of an error whose class keeps its code in a private field", async () => {
+    class OrderError extends Error {
+      readonly #code = "orderClosed";
+      get code() {
+        return this.#code;
+      }
+    }
+    expect(await refused(new OrderError("repairOrder.error.closed"))).toMatchObject({
+      error: "The order is closed",
+      code: "orderClosed",
     });
   });
 

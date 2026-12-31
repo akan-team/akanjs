@@ -76,6 +76,38 @@ describe("AgentSession", () => {
     expect(seen).toEqual([]);
   });
 
+  test("a turn stopped before its approval was asked for ends, though another agent's call held it up", async () => {
+    const long = Promise.withResolvers<void>();
+    const surface = new AgenticSurface();
+    surface.registerTool([], { name: "buildReport", run: () => long.promise });
+    surface.registerTool([], { name: "submitTask", confirm: true, guard: () => true, run: () => "sent" });
+    const calling = (name: string) =>
+      scripted(
+        [
+          { type: "toolCall", id: name, name, args: {} },
+          { type: "done", stop: "toolUse" },
+        ],
+        [
+          { type: "text", delta: "done" },
+          { type: "done", stop: "end" },
+        ],
+      ).runner;
+    const zone = new AgentSession(surface, calling("buildReport"));
+    const chat = new AgentSession(surface, calling("submitTask"));
+    const building = zone.send("build it");
+    await tick();
+    void chat.send("send it");
+    await tick();
+    chat.abort();
+    long.resolve();
+    await building;
+    await tick();
+    expect({ isRunning: chat.isRunning, asked: chat.pendingApproval?.name ?? null }).toEqual({
+      isRunning: false,
+      asked: null,
+    });
+  });
+
   test("a text-only turn lands as one streamed assistant message", async () => {
     const surface = new AgenticSurface();
     const { runner, requests } = scripted([
