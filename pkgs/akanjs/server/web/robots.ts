@@ -1,5 +1,5 @@
 import { getApiPrefix } from "akanjs/base";
-import { type AkanI18nConfig, LocalePath } from "akanjs/common";
+import { type AkanI18nConfig, LocalePath, StoredFileUrl } from "akanjs/common";
 
 const CLOSED_PAGES = ["/admin", "/manager", "/private"] as const;
 //? What a page is drawn with: closed, a search engine sees it without style and its images are in no image search.
@@ -20,7 +20,8 @@ export function createDefaultRobotsTxt({ i18n, sitemapUrl }: DefaultRobotsOption
   const lines = [
     "User-agent: *",
     "Allow: /",
-    ...PAGE_FILES.map((path) => `Allow: ${path}`),
+    //? An `og:image` that is an uploaded picture names this address, and a link preview obeys the file.
+    ...[...PAGE_FILES, `${StoredFileUrl.prefix}/`].map((path) => `Allow: ${path}`),
     ...[getApiPrefix(), "/_akan"].map((path) => `Disallow: ${path}/`),
     ...pages.flatMap((path) => [`Disallow: ${path}$`, `Disallow: ${path}/`]),
     ...(sitemapUrl ? ["", `Sitemap: ${sitemapUrl}`] : []),

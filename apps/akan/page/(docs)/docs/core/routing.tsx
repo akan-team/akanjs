@@ -844,6 +844,12 @@ export default rootLayout()
                 ko: "모든 페이지는 서버에서 렌더링되고, 검색엔진·AI 크롤러·링크 미리보기 같은 크롤러는 모든 섹션이 제자리에 들어간 완성된 페이지를 받습니다. 크롤러가 찾는 파일 두 개도 함께 제공됩니다.",
               })}
             </div>
+            <div>
+              {l.trans({
+                en: "The default `robots.txt` also opens the files uploaded to the app, not pictures alone: a document linked from a public page may turn up in a search.",
+                ko: "기본 `robots.txt`는 이미지뿐 아니라 앱에 업로드한 파일도 모두 열어 둡니다. 공개 페이지에 링크한 문서는 검색 결과에 나올 수 있습니다.",
+              })}
+            </div>
           </Docs.Description>
           <Docs.IntroTable
             type={l.trans({ en: "Path", ko: "경로" })}
@@ -856,7 +862,7 @@ export default rootLayout()
             code={`User-agent: *
 Allow: /
 Allow: /_akan/client/
-# … styles, fonts and images the same way
+# … styles, fonts, images and uploaded files the same way
 Disallow: /api/
 Disallow: /_akan/
 Disallow: /en/admin$
