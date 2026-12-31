@@ -49,8 +49,8 @@ describe("filter walk advice", () => {
 
   test("reads the filter of a write of many rows on Postgres out of the rows it locks", () => {
     const where = `(("removedAt" IS NULL) AND ((("_doc" #>> '{ownerId}') COLLATE "C") = ?))`;
-    const locked = `SELECT "id" AS "lockedId" FROM "memo" WHERE ${where} ORDER BY "id" COLLATE "C" FOR UPDATE`;
-    expect(adviceOf(`UPDATE "memo" SET "updatedAt" = ? FROM (${locked}) AS "locked" WHERE "id" = "lockedId"`)).toBe(
+    const locked = `SELECT "id" AS "lockedId" FROM "memo" WHERE ${where} ORDER BY "id" COLLATE "C" FOR NO KEY UPDATE`;
+    expect(adviceOf(`UPDATE "memo" SET "updatedAt" = ? FROM (${locked}) AS "_locked" WHERE "id" = "lockedId"`)).toBe(
       "schema.index({ removedAt: 1, ownerId: 1 });",
     );
   });

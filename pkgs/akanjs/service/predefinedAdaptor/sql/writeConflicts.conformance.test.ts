@@ -21,27 +21,32 @@ class CrossedObject extends via(CrossedInput, () => ({})) {}
 class CrossedLight extends via(CrossedObject, ["title"] as const, () => ({})) {}
 class CrossedFull extends via(CrossedObject, CrossedLight, () => ({})) {}
 class CrossedInsight extends via(CrossedFull, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) })) {}
-const crossedConstant = ConstantRegistry.buildModel(
-  "crossedConf",
-  CrossedInput,
-  CrossedObject,
-  CrossedFull,
-  CrossedLight,
-  CrossedInsight,
-  { CrossedInput, CrossedObject, CrossedFull, CrossedLight, CrossedInsight },
-);
-class CrossedFilter extends from(CrossedFull, () => ({ query: {}, sort: {} })) {}
-class CrossedDoc extends by(CrossedFull) {}
-class CrossedModel extends into(CrossedDoc, CrossedFilter, crossedConstant, () => ({})) {}
-const crossedDatabase = DatabaseRegistry.buildModel(
-  "crossedConf",
-  CrossedInput as unknown as DatabaseCls<InstanceType<typeof CrossedInput>>,
-  CrossedDoc,
-  CrossedModel,
-  CrossedObject,
-  CrossedInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
-  CrossedFilter,
-);
+const modelOf = (name: string) => {
+  const constant = ConstantRegistry.buildModel(
+    name,
+    CrossedInput,
+    CrossedObject,
+    CrossedFull,
+    CrossedLight,
+    CrossedInsight,
+    { CrossedInput, CrossedObject, CrossedFull, CrossedLight, CrossedInsight },
+  );
+  class CrossedFilter extends from(CrossedFull, () => ({ query: {}, sort: {} })) {}
+  class CrossedDoc extends by(CrossedFull) {}
+  class CrossedModel extends into(CrossedDoc, CrossedFilter, constant, () => ({})) {}
+  const database = DatabaseRegistry.buildModel(
+    name,
+    CrossedInput as unknown as DatabaseCls<InstanceType<typeof CrossedInput>>,
+    CrossedDoc,
+    CrossedModel,
+    CrossedObject,
+    CrossedInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
+    CrossedFilter,
+  );
+  return { constant, database };
+};
+const crossedModel = modelOf("crossedConf");
+const lockedModel = modelOf("locked");
 
 interface Server {
   database: SqlDriver["database"];
@@ -81,7 +86,13 @@ describe.if(ConformanceEnv.has("write conflicts", "postgres"))("two writes that 
     const schema = new DocumentSchema().index({ title: 1 }, { unique: true });
     schema.pre("create", () => void ran.push("pre"));
     schema.post("create", () => void ran.push("post"));
-    const store = new SqlDocumentStore(driver.database, crossedConstant, crossedDatabase, schema, driver.dialect);
+    const store = new SqlDocumentStore(
+      driver.database,
+      crossedModel.constant,
+      crossedModel.database,
+      schema,
+      driver.dialect,
+    );
     await store.ensure();
     return { driver, database: driver.database, store };
   };
@@ -189,6 +200,39 @@ describe.if(ConformanceEnv.has("write conflicts", "postgres"))("two writes that 
       expect(again()).toEqual([]);
     },
   );
+
+  test("an update of many rows lets a row be stored that a foreign key ties to one of them", async () => {
+    const connection = direct.database.getConnection();
+    await connection.execute(`CREATE TABLE "crossedLine" ("crossed" text REFERENCES ${table} ("id"))`);
+    const line = async ({ database }: Server) =>
+      await database.getConnection().prepare(`INSERT INTO "crossedLine" VALUES (?)`).run(ids.a);
+    try {
+      let counted: Promise<unknown> = Promise.resolve();
+      await patient.database.transaction(async () => {
+        await line(patient);
+        counted = hasty.database.transaction(async () => {
+          await line(hasty);
+          await hasty.store.updateManyByQuery({}, { stock: u.inc(1) });
+        });
+        void counted.catch(() => undefined);
+        await Promise.race([counted, waiting()]);
+        await patient.store.updateManyByQuery({}, { stock: u.inc(1) });
+      });
+      expect(await failureOf(counted)).toBeNull();
+      expect(await stocks()).toEqual({ a: 3, b: 3 });
+    } finally {
+      await connection.execute(`DROP TABLE "crossedLine"`);
+    }
+  });
+
+  test("an update of many rows reaches a model named like the rows it locks", async () => {
+    const { constant, database } = lockedModel;
+    const store = new SqlDocumentStore(direct.database, constant, database, new DocumentSchema(), direct.dialect);
+    await store.ensure();
+    await store.create({ title: "a", stock: 1 });
+    expect(await store.updateManyByQuery({ title: "a" }, { stock: u.inc(1) })).toMatchObject({ modifiedCount: 1 });
+    await store.close();
+  });
 
   test("a bulkWrite goes through whole", async () => {
     const operations = [ids.a, ids.b].map((id) => ({ updateOne: { filter: { id }, update: { stock: u.mul(2) } } }));

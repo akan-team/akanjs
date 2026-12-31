@@ -266,7 +266,7 @@ describe("dev query-plan check", () => {
 
   test("tells how a write of many rows on Postgres finds them, and not how it takes them", () => {
     const writes = ['Update on "memo"', "  ->  Hash Join", '        ->  Seq Scan on "memo"', "        ->  Hash"];
-    const locks = ["              ->  Subquery Scan on locked", "                    ->  LockRows"];
+    const locks = ["              ->  Subquery Scan on _locked", "                    ->  LockRows"];
     const finds = (scan: string) => [
       "                          ->  Sort",
       `                                ->  ${scan}`,
