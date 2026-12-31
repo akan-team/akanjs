@@ -16,6 +16,9 @@ export interface LabelOption<T> {
   value: T;
 }
 type Options<T> = T[] | LabelOption<T>[] | EnumInstance<string, T>;
+//? `never` once `T` is known. While TypeScript infers it, the function a `useState` setter also takes goes here, not
+//? into `T`.
+type Updater<T> = ((prev: T) => T) & (T extends unknown ? never : unknown);
 
 export interface SelectProps<
   T extends string | number | boolean | null | undefined,
@@ -41,9 +44,7 @@ export interface SelectProps<
   /** Shows a spinner in place of the empty placeholder. */
   loading?: boolean;
   onOpen?: () => void;
-  onChange: Multiple extends true
-    ? (value: NoInfer<T>[], prev: NoInfer<T>[]) => void
-    : (value: NoInfer<T>, prev: NoInfer<T>) => void;
+  onChange: Multiple extends true ? (value: T[], prev: T[]) => void : (value: T | Updater<T>, prev: T) => void;
   /** Replaces local filtering; debounced 300ms and never called with empty text. */
   onSearch?: (text: string) => void;
   empty?: ReactNode;
