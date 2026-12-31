@@ -1,13 +1,15 @@
+import { AkanError } from "akanjs/base";
 import type { Logger } from "akanjs/common";
+import { outsideCallers } from "../../service/outsideCallers";
 import { ErrorReporting } from "../../signal/errorReporting";
 import { reportedTraceOf } from "../../signal/trace";
 import { ProcessExit } from "./processExit";
-import { StartGuard } from "./startGuard";
 
 export class ShutdownManager {
   static register(logger: Logger, onShutdown: (signal?: NodeJS.Signals) => Promise<void>): void {
-    //? Bun runs a handler in the async context of what raised it, a start step's too, where a stop would not wait.
-    const shutdown = (signal?: NodeJS.Signals) => StartGuard.outside(() => onShutdown(signal));
+    //? Bun runs a handler in the async context of what raised it: a start step's, where a stop would not wait, or that of
+    //? a transaction, which is undone by then and would refuse what an `onDestroy` stores.
+    const shutdown = (signal?: NodeJS.Signals) => outsideCallers(() => onShutdown(signal));
     const signals: NodeJS.Signals[] = ["SIGTERM", "SIGINT"];
 
     for (const signal of signals) {
@@ -34,7 +36,7 @@ export class ShutdownManager {
     process.on("unhandledRejection", async (reason) => {
       logger.error(`Unhandled rejection: ${ShutdownManager.#formatError(reason)}`);
       ErrorReporting.report(reason, { source: "process", ...reportedTraceOf() });
-      if (!ShutdownManager.#isFatalUnhandledRejection()) return;
+      if (!ShutdownManager.#isFatal(reason)) return;
       await shutdown().catch(() => undefined);
       await ErrorReporting.flush();
       ProcessExit.with(1);
@@ -42,7 +44,9 @@ export class ShutdownManager {
   }
 
   // Not fatal by default: React SSR rejects an unheld `stream.allReady` post-shell, and exiting drops every request.
-  static #isFatalUnhandledRejection(): boolean {
+  static #isFatal(reason: unknown): boolean {
+    //? Work that a transaction left behind when it was undone, which stored nothing and holds nothing.
+    if (AkanError.is(reason, "transactionUndone")) return false;
     const flag = process.env.AKAN_FATAL_UNHANDLED_REJECTION;
     return flag === "1" || flag === "true";
   }

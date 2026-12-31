@@ -416,6 +416,24 @@ describe("DatabaseResolver declaration contracts", () => {
     });
   });
 
+  test("loading many by id fails with the read's own error, as loading one does", async () => {
+    await withSqliteModel(async (instance) => {
+      const { id } = await instance.__create({ ...sqliteRow, title: "Draft" });
+      const refused = new Error("the database is away");
+      const find = spyOn(instance.__store, "find").mockRejectedValue(refused);
+      try {
+        expect(await instance.__get(id).catch((error: unknown) => error)).toBe(refused);
+        expect(await instance.loadServerResolverTestItemMany([id]).catch((error: unknown) => error)).toBe(refused);
+      } finally {
+        find.mockRestore();
+      }
+      expect(await instance.loadServerResolverTestItemMany([id, "ffffffffffffffffffffffff"])).toMatchObject([
+        { id },
+        null,
+      ]);
+    });
+  });
+
   test.each([
     ["in memory", { memory: true }],
     ["in a WAL file", {}],
@@ -1771,6 +1789,47 @@ describe("ServiceResolver declaration contracts", () => {
         }
       }
       expect(await resolved<OwnChangeService>(OwnChangeService).changeServerResolverTestItem("one")).toBe("own one");
+    } finally {
+      await driver.close();
+    }
+  });
+
+  test("removes several documents through the service by id, and a service's own remove<Model>Many stays", async () => {
+    const driver = await ConformanceEnv.openSqlDriver("sqlite", { memory: true });
+    const resolved = <Service>(srvRef: Parameters<typeof ServiceResolver.resolveDatabaseService>[1]) => {
+      const cascade = new CascadeRunner();
+      cascade.register(serverResolverTestConstant, new DocumentSchema(), srvRef);
+      cascade.seal(() => null as never);
+      const ServiceRef = ServiceResolver.resolveDatabaseService(serverResolverTestDatabase, srvRef, cascade);
+      return new ServiceRef() as unknown as Service;
+    };
+    try {
+      const { instance } = await bootModel(driver.database as unknown as FakeSqliteDatabase);
+      class RemovingService extends serve(serverResolverTestDatabase, () => ({})) {
+        async clear(ids: string[]) {
+          return (await this.removeServerResolverTestItemMany(ids)).map(({ title }) => title);
+        }
+      }
+      const service = Object.assign(resolved<RemovingService>(RemovingService), { __databaseModel: instance });
+      Object.defineProperty(service, "__database", { value: driver.database });
+      const row = { ownerId: validId, category: "news", nested: { label: "n" }, secret: "s", resolvedLabel: "r" };
+      const ids: string[] = [];
+      for (const title of ["Alpha", "Beta", "Gamma"])
+        ids.push(((await service.__databaseModel.__create({ ...row, title } as never)) as { id: string }).id);
+      const [alpha = "", beta = "", gamma = ""] = ids;
+      expect(await service.clear([gamma, alpha, gamma])).toEqual(["Gamma", "Alpha"]);
+      await expect(service.clear([beta, alpha])).rejects.toBeInstanceOf(NoDocumentError);
+      expect(await instance.__count({})).toBe(1);
+
+      class OwnRemoveService extends serve(serverResolverTestDatabase, () => ({})) {
+        // @ts-expect-error A service written before the generated method takes its own arguments, and typechecks no more.
+        async removeServerResolverTestItemMany(title: string) {
+          return `own ${title}`;
+        }
+      }
+      expect(await resolved<OwnRemoveService>(OwnRemoveService).removeServerResolverTestItemMany("one")).toBe(
+        "own one",
+      );
     } finally {
       await driver.close();
     }

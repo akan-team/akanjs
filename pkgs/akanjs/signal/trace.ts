@@ -522,7 +522,7 @@ export const runTraced = async <T>(trace: SignalTrace | null, fn: () => Promise<
 
 registerLogContextReader(() => {
   const trace = als.getStore();
-  if (!trace) return RequestTrace.current()?.logContext;
+  if (!trace) return RequestTrace.current()?.logContext ?? ErrorReporting.logContext;
   return {
     traceId: trace.traceId,
     endpoint: trace.endpoint,

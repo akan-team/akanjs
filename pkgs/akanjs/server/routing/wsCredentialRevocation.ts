@@ -1,5 +1,6 @@
 import { decodeJwtPayload, isRecord, Logger, websocketAuthContract, websocketCredentialContract } from "akanjs/common";
 import type { WebsocketAdaptor, WsCredentialClaims } from "akanjs/service";
+import { OutlivingWork } from "../../service/outlivingWork";
 import type { RoomLook } from "../../signal/signalContext";
 import { AppWsData } from "./appWsData";
 
@@ -76,7 +77,10 @@ export class WsCredentialRevocation {
     const lookInTurn = async () => {
       for (const ws of sockets) await WsCredentialRevocation.recheckSocket(ws, { rebuild: true });
     };
-    for (let lane = 0; lane < WsCredentialRevocation.#socketsAtOnce; lane++) void lookInTurn();
+    //? A look refused with the caller's transaction, once that is undone, would take the room for one no longer allowed.
+    OutlivingWork.run(() => {
+      for (let lane = 0; lane < WsCredentialRevocation.#socketsAtOnce; lane++) void lookInTurn();
+    });
   }
 
   //? Read unverified: a forged token's claims can only close, or check again, the socket that presents it.

@@ -2,6 +2,7 @@ import type { PromiseOrObject } from "akanjs/base";
 import { AbortSignals, Logger } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
 import type { AgentTurnContext } from "./agentRelayPolicy";
+import { OutlivingWork } from "./outlivingWork";
 import type { LlmTurnRequest, LlmUsage } from "./predefinedAdaptor/llm.adaptor";
 import { LlmSpend } from "./predefinedAdaptor/llmSpend";
 
@@ -182,8 +183,9 @@ export class AgentMeter {
       return;
     }
     //* Never awaited: a slow or failing ledger must not cost the user a turn the provider already billed.
-    const reported = Promise.resolve()
-      .then(() => hook(report))
+    //? And only once the caller has the answer or the error: what that undoes would take a bill stored before it along.
+    const reported = new Promise<void>((resolve) => process.nextTick(resolve))
+      .then(() => OutlivingWork.run(() => hook(report), { isWhole: true }))
       .catch((error: unknown) =>
         AgentMeter.#logger.error(`agent usage hook failed: ${error instanceof Error ? error.message : String(error)}`),
       );

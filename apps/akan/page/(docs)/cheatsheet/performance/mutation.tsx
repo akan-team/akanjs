@@ -96,6 +96,14 @@ export default page()
             marks: { schema: true, service: true, cascade: true },
           },
           {
+            name: "remove<Model>Many(ids)",
+            desc: l.trans({
+              en: "The same for a list of ids, in one transaction. An id that is missing or already removed refuses them all.",
+              ko: "id 목록을 한 트랜잭션으로 같은 방식으로 지웁니다. 없거나 이미 지운 id가 하나라도 있으면 모두 거절합니다.",
+            }),
+            marks: { schema: true, service: true, cascade: true },
+          },
+          {
             name: "pickAndWrite(id, data)",
             desc: l.trans({
               en: "On the model: pick, set, save. `pickOneAndWrite(query, data)` picks by query.",

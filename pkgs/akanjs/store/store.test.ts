@@ -2355,6 +2355,23 @@ describe("live sync store action", () => {
     expect(liveState(instance).count).toBe(1);
   });
 
+  test("a leave takes the row out of the chosen ones, from another page and while the list is read too", async () => {
+    const { instance } = await arrange();
+    const onAnotherPage = "cccccccccccccccccccccccc";
+    const rows = [...(instance.get().storeTestItemListByTitle as DataList<{ id: string }>)];
+    const chosen = () =>
+      [...(instance.get().storeTestItemSelectionByTitle as DataList<{ id: string }>)].map(({ id }) => id);
+    await instance.do.selectStoreTestItemByTitle([...rows, { id: onAnotherPage }]);
+    await instance.do.applyLiveStoreTestItemByTitle({ op: "leave", id: "aaaaaaaaaaaaaaaaaaaaaaaa" });
+    expect(chosen()).toEqual(["bbbbbbbbbbbbbbbbbbbbbbbb", onAnotherPage]);
+    await instance.do.applyLiveStoreTestItemByTitle({ op: "leave", id: onAnotherPage });
+    expect(chosen()).toEqual(["bbbbbbbbbbbbbbbbbbbbbbbb"]);
+
+    instance.set({ storeTestItemListLoadingByTitle: true });
+    await instance.do.applyLiveStoreTestItemByTitle({ op: "leave", id: "bbbbbbbbbbbbbbbbbbbbbbbb" });
+    expect(chosen()).toEqual([]);
+  });
+
   test("an enter places the row by the declared sort and raises the count", async () => {
     const { instance } = await arrange();
     await instance.do.applyLiveStoreTestItemByTitle({

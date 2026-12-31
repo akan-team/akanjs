@@ -6,6 +6,7 @@ import { baseDocumentColumns } from "akanjs/document";
 import type { Sql, TransactionSql } from "postgres";
 import { adapt } from "../../adapt";
 import { InsightQueryError } from "../../insightQueryError";
+import { OutlivingWork } from "../../outlivingWork";
 import { DatabaseAway } from "../databaseAway";
 import { ScheduleAdaptorRole } from "../role.adaptor";
 import { PostgresSearchEngine, SearchIndex } from "../searchIndex";
@@ -284,11 +285,12 @@ export class PostgresDatabase
 
   // `BEGIN` through the pool stays open on whichever connection ran it; `begin()` reserves one for the transaction.
   async transaction<T>(fn: () => PromiseOrObject<T>): Promise<T> {
-    if (TransactionScope.live(this.#transaction)) return await fn();
+    if (TransactionScope.live(this.#transaction)) return await OutlivingWork.whole(fn);
     const context: TransactionContext = { afterCommit: [] };
     const result = await PostgresTransaction.run(this.#pool, context, async (session) => {
       const client = new PostgresAkanClient({ session, transaction: context }, this.#plans);
-      return await this.#transaction.run(Object.assign(context, { client }), async () => await fn());
+      const work = async () => await OutlivingWork.whole(fn);
+      return await this.#transaction.run(Object.assign(context, { client }), work);
     });
     await TransactionScope.runAfterCommit(context);
     return result;

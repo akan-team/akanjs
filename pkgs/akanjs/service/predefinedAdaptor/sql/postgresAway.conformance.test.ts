@@ -3,6 +3,7 @@ import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
 import { TcpProxy } from "../../../test/tcpProxy";
 import { DatabaseUnavailableError } from "../../databaseUnavailableError";
 import type { PostgresDatabase } from "../database.adaptor";
+import { PostgresWaves } from "./driver/postgresWaves";
 
 const failureOf = async (work: Promise<unknown>) =>
   await work.then(
@@ -163,6 +164,32 @@ describe.if(ConformanceEnv.has("postgres away", "postgres"))("a Postgres that go
     await Bun.sleep(50);
     expect(await stored()).toEqual([]);
     //? Postgres sees the cut only once the sleep is over, and an index build waits for the transaction until then.
+    await direct.database
+      .getConnection()
+      .execute(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND query LIKE '%pg_sleep(5)%'`,
+      );
+  });
+
+  test("does not end the process when the cut leaves one of many statements unanswered and others waiting for it", async () => {
+    const outcomes: unknown[] = [];
+    const failure = failureOf(
+      database.transaction(async () => {
+        await insert("warmed");
+        const asked = [
+          ...Array.from({ length: PostgresWaves.size - 1 }, async (_, idx) => insert(`sent ${idx}`)),
+          (async () => await database.getConnection().execute(`SELECT pg_sleep(5)`))(),
+          ...Array.from({ length: 20 }, async (_, idx) => insert(`waits ${idx}`)),
+        ];
+        outcomes.push(...(await Promise.all(asked.map(failureOf))));
+      }),
+    );
+    await Bun.sleep(300);
+    proxy.cut();
+    expect(DatabaseUnavailableError.is(await failure, "databaseUnreachable")).toBe(true);
+    await Bun.sleep(100);
+    expect(uncaught).toEqual([]);
+    expect(await stored()).toEqual([]);
     await direct.database
       .getConnection()
       .execute(
