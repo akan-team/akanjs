@@ -2939,7 +2939,7 @@ interface SelectProps<T extends boolean | null | number | string | undefined, Mu
     disabled?: boolean;
     loading?: boolean;
     onOpen?: () => void;
-    onChange: Multiple extends true ? (value: T[], prev: T[]) => void : (value: T, prev: T) => void;
+    onChange: Multiple extends true ? (value: NoInfer<T>[], prev: NoInfer<T>[]) => void : (value: NoInfer<T>, prev: NoInfer<T>) => void;
     onSearch?: (text: string) => void;
     empty?: ReactNode;
     renderOption?: (value: T) => ReactNode;

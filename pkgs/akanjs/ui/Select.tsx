@@ -41,7 +41,9 @@ export interface SelectProps<
   /** Shows a spinner in place of the empty placeholder. */
   loading?: boolean;
   onOpen?: () => void;
-  onChange: Multiple extends true ? (value: T[], prev: T[]) => void : (value: T, prev: T) => void;
+  onChange: Multiple extends true
+    ? (value: NoInfer<T>[], prev: NoInfer<T>[]) => void
+    : (value: NoInfer<T>, prev: NoInfer<T>) => void;
   /** Replaces local filtering; debounced 300ms and never called with empty text. */
   onSearch?: (text: string) => void;
   empty?: ReactNode;
