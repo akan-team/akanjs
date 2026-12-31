@@ -73,7 +73,10 @@ const server = Bun.serve({
 
 const view = openBrowser({ width: 400, height: 300 });
 try {
-  await view.navigate(server.url.href);
+  //? The page reloads itself, at times before Chrome has said that it is open, and `navigate` then fails with this.
+  view.navigate(server.url.href).catch((error: unknown) => {
+    if (!String(error).includes("Inspected target navigated or closed")) tally.reject(error);
+  });
   const { strangers, saved, errors } = await tally.promise;
   console.info(JSON.stringify({ strangers, saved, turnNum, errors: [...new Set(errors)] }));
 } finally {
