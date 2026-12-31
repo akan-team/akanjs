@@ -237,6 +237,40 @@ describe("SqliteStatistics", () => {
     db.run(`UPDATE "sqlite_stat1" SET "stat" = replace("stat", 'share=', 'live=')`);
     expect(statistics.dueOf(db)).toEqual(["line"]);
   });
+
+  test("a table of few rows is told of as an empty one, also where an earlier release counted it", async () => {
+    fill(99);
+    const statistics = await gather();
+    const stats = () => db.query<{ stat: string }, []>(`SELECT "stat" FROM "sqlite_stat1"`).all();
+    expect(stats()).toEqual([]);
+    statistics.assume(db, statistics.untoldOf(db));
+    const told = stats();
+    expect(told.map(({ stat }) => stat)).toEqual(Array(4).fill(expect.stringMatching(/^10000 .* assumed$/)));
+    expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
+    expect(statistics.isMissing(db, "line")).toBe(false);
+
+    db.run("ANALYZE");
+    expect(statistics.dueOf(db)).toEqual(["line"]);
+    await gather();
+    expect(stats()).toEqual(told);
+  });
+
+  test("a table counted while few rows were left in it is counted again once it is filled", async () => {
+    fill(5000);
+    const statistics = await gather();
+    db.run(`DELETE FROM "line" WHERE "createdAt" > 50`);
+    const count = async () => statistics.write(db, await statistics.gather(["line"], async (read) => read(db)));
+    await count();
+    expect(statOf("line_created")).toEndWith(" assumed");
+    expect(statistics.filledOf(db)).toEqual([]);
+    db.run(
+      `INSERT INTO "line" WITH RECURSIVE n(i) AS (SELECT 51 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+       SELECT printf('%024x', i), i, NULL, '{}' FROM n`,
+    );
+    expect(statistics.filledOf(db)).toEqual(["line"]);
+    await count();
+    expect(statOf("line_created")).toStartWith("1000 ");
+  });
 });
 
 describe("SqliteRunLengths", () => {
