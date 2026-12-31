@@ -6,6 +6,7 @@ import { StoreRegistry } from "../storeRegistry";
 import { AgentBridge } from "./AgentBridge";
 import { AgentInline } from "./AgentInline";
 import { ensureStoreSurface } from "./StoreSurfaceSource";
+import { wordedFailure } from "./wordedFailure";
 
 /** A turn's default context: route, on-screen scopes, and live keys (one-token values inline, the rest by name). */
 export class AgentContext {
@@ -29,7 +30,13 @@ export class AgentContext {
     return {
       snapshot: () => view.snapshot(),
       tool: (name) => view.tool(name),
-      call: (name, args) => view.call(name, args),
+      call: async (name, args) => {
+        try {
+          return await view.call(name, args);
+        } catch (error) {
+          throw await wordedFailure(error);
+        }
+      },
       read: (name) => view.read(name),
       diffSince: (before) => AgentContext.#changes(view.diffSince(before), view.snapshot().scopes),
       subscribe: (listener) => view.subscribe(listener),

@@ -121,6 +121,33 @@ describe("fetchRunner", () => {
     expect(await collect(request(), fetcher)).toEqual([{ type: "error", message: "Refused.", code: "forbidden" }]);
   });
 
+  test("an answer the provider cut, or a guard refused, is told as a page's own message tells it", async () => {
+    Translator.seed("ko", {
+      base: { error: { requestFailed: { t: "다시 시도해주세요." }, forbidden: { t: "권한이 없습니다." } } },
+    });
+    Translator.setActiveLocale("ko");
+    handlerHolder.runAgentTurn = () => undefined;
+    const cut = [
+      { type: "text", delta: "Three orders" },
+      { type: "error", message: "Internal Server Error", code: "internalError" },
+    ];
+    const streaming = (async () =>
+      new Response(cut.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
+        headers: { "content-type": "text/event-stream" },
+      })) as unknown as typeof fetch;
+    expect(await collect(request(), streaming)).toEqual([
+      { type: "text", delta: "Three orders" },
+      { type: "error", message: "다시 시도해주세요.", code: "internalError" },
+    ]);
+    const refusing = (async () =>
+      new Response(JSON.stringify({ error: "Access denied by guard: AgentRelayAccess", statusCode: 403 }), {
+        status: 403,
+      })) as unknown as typeof fetch;
+    expect(await collect(request(), refusing)).toEqual([
+      { type: "error", message: "권한이 없습니다.", code: "forbidden" },
+    ]);
+  });
+
   test("a translated key past the code's bound stays off the event", async () => {
     const module = "m".repeat(70);
     Translator.seed("en", { [module]: { error: { x: { t: "Too long a key." } } } });
