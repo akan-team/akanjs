@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   CLIENT_VALUE,
   FIELD_META,
+  ID,
   type PrimitiveAgentFace,
   PrimitiveRegistry,
   PrimitiveScalar,
@@ -49,6 +50,37 @@ describe("FormFields with an agent-faced primitive", () => {
 
   test("leaves it out of the form patch, which the editor owning the field writes instead", () => {
     expect(FormFields.patchable("fieldNotePage").map(({ key }) => key)).toEqual(["title"]);
+  });
+});
+
+describe("FormFields.checked of an id", () => {
+  class Visit extends via((f) => ({ customer: f(ID), title: f(String) })) {}
+  ConstantRegistry.buildScalar("formFieldsVisit", Visit, {});
+  const Refs = via((f) => ({
+    customer: f(ID),
+    watchers: f([ID]),
+    byRole: f(Map, { of: ID }),
+    visits: f([Visit]),
+  }));
+  const refs = Refs[FIELD_META] as unknown as { [key: string]: ConstantField };
+  const id = "6b364fc388074e29de7322b8";
+  const told = (path: string) =>
+    `Argument "${path}" of fillOrderForm must be the id of a record: 24 hexadecimal characters, never its name.`;
+  const check = (key: string, value: unknown) => FormFields.checked("fillOrderForm", key, refs[key], value);
+
+  test("tells a model that sent a record's name what the field takes, wherever the id stands", () => {
+    expect(() => check("customer", "Kim Mina")).toThrow(told("customer"));
+    expect(() => check("watchers", [id, "Kim Mina"])).toThrow(told("watchers[1]"));
+    expect(() => check("byRole", { owner: "Kim Mina" })).toThrow(told("byRole.owner"));
+    expect(() => check("visits", [{ customer: "Kim Mina" }])).toThrow(told("visits[0].customer"));
+    expect(() => check("customer", 7)).toThrow('"customer" of fillOrderForm must be a string.');
+  });
+
+  test("takes an id as it is, and the empty one that clears the field", () => {
+    expect(check("customer", id)).toBe(id);
+    expect(check("customer", "")).toBe("");
+    expect(check("watchers", [id])).toEqual([id]);
+    expect(check("visits", [{ customer: id, title: "Kim Mina" }])).toEqual([{ customer: id, title: "Kim Mina" }]);
   });
 });
 
