@@ -24,6 +24,7 @@ import { mergedStyle } from "../client/mergedStyle";
 import { VisitorMove } from "../client/visitorMove";
 import { BrowserEntry } from "./browserEntry";
 import { CsrDeparture } from "./CsrDeparture";
+import { CsrInstances } from "./CsrInstances";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { isSamePath } from "./csrLanding";
 import { CsrLazyRoute } from "./CsrLazyRoute";
@@ -35,6 +36,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { useCsrPlace, useCsrTurn } from "./csrTurn";
 import { dropWaiting, markWaiting, pressedBefore, queueMove } from "./csrWaiting";
 import { FragmentLanding } from "./FragmentLanding";
 import { NativeNavigation } from "./nativeNavigation";
@@ -109,9 +111,10 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
         //? An entry this stack never saw: one from before a reload that kept no stack, or a hash the browser pushed.
         const found = getLocation(href);
         const current = getCurrentLocation();
-        const inPlace = found.pathRoute.path === current.pathRoute.path;
+        const isUndrawn = CsrInstances.stays(found) && !isSamePath(found, current);
+        const inPlace = !isUndrawn && found.pathRoute.path === current.pathRoute.path;
         const location = inPlace ? { ...found, entryId: current.entryId } : found;
-        setHistoryForward({ type: "replace", location, scrollTop });
+        setHistoryForward({ type: "replace", location, scrollTop, isUndrawn });
         //? Left under the id it was pushed with, the entry would tell the page's guards that the visitor is elsewhere.
         csrLocation.replace({ ...(csrLocation.state as object | null), ...BrowserEntry.stateOf(location, idx) });
       }
@@ -194,10 +197,27 @@ const waitToLand = ({ refs, nav, navigation }: RouterParts, move: WaitingNavigat
   return made;
 };
 
+//? CSR.Wrapper hands this to `router.init` once, at mount, so each call has to run the latest render's closures.
+const steadyRouterOf = ({ latestRouter }: CsrRefs, { getCurrentLocation }: CsrLocationState): RouterInstance => ({
+  push: (href, routeOptions) => currentRouter(latestRouter).push(href, routeOptions),
+  //? A redirect begins a turn after it was asked for, and the visitor may have left its page in between.
+  replace: (href, routeOptions) =>
+    CsrDeparture.hasLeft(routeOptions) ? undefined : currentRouter(latestRouter).replace(href, routeOptions),
+  prefetch: (href, priority) => currentRouter(latestRouter).prefetch?.(href, priority),
+  back: (routeOptions) => currentRouter(latestRouter).back(routeOptions),
+  refresh: (options) => currentRouter(latestRouter).refresh(options),
+  shownHref: () => CsrInstances.shownAt(getCurrentLocation()).href,
+  ...RouteRun.routerHooks,
+  noteMove: (options) => {
+    CsrInstances.asked(options);
+    RouteRun.routerHooks.noteMove(options);
+  },
+});
+
 const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
   const { getLocation, getCurrentLocation, getPrevLocation, getScrollTop, setHistoryBack } = nav;
-  const { history, location, findPage } = nav;
+  const { history, landed, findPage } = nav;
   const { cancelPendingNavigation, dropMoves, rewriteUnder, runForwardNavigation, settle } = navigation;
   const { broadcastSyncNavigation, shouldPrepareFrameTransition, startFrameTransition } = navigation;
   const getRouter = useCallback((): RouterInstance => {
@@ -220,8 +240,9 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       if ((history.current.account?.server ?? null) !== CsrServer.active)
         CsrStack.redrawFor(history.current, location, getAuthToken() ?? null);
       const leaving = refs.leave.current;
-      const target = leaving ? getLocation(href) : null;
-      if (target && leaving?.hasLeft(target, location, options)) return;
+      const target = leaving || CsrInstances.isLeaving ? getLocation(href) : null;
+      const write = { options, isReplacedBySelf: kind === "replace" && !isPressed };
+      if (target && (leaving?.hasLeft(target, location, options) || CsrInstances.hasLeft(target, write))) return;
       if (target && leaving?.holds(history.current, target, options, isPressed))
         return waitToLand({ refs, nav, navigation }, { kind, href, options, press }, target);
       if (rewriteUnder(href, options)) return;
@@ -286,7 +307,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         if (!targetLocation) return;
         const location = getCurrentLocation();
         const leaving = refs.leave.current;
-        if (leaving?.takes(history.current, nav.location)) return leaving.landed;
+        if (leaving?.takes(history.current, landed)) return leaving.landed;
         //? The browser makes one at a time, and the page under is on screen a moment before it has made this one.
         if (leaving?.isSplit) {
           const { press } = VisitorMove;
@@ -318,7 +339,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
     };
     window.onpopstate = popstateOf({ refs, nav, navigation });
     return router;
-  }, [location, runForwardNavigation, cancelPendingNavigation, broadcastSyncNavigation, shouldPrepareFrameTransition]);
+  }, [landed, runForwardNavigation, cancelPendingNavigation, broadcastSyncNavigation, shouldPrepareFrameTransition]);
   const liveRouter = getRouter();
   latestRouter.current = liveRouter;
   //? At every render: a link given up in the step it was pressed in leaves no trace in the state React holds.
@@ -327,18 +348,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
     const owed = pendingNavigation.current || isLeaving ? undefined : CsrLinkOpening.returnTo(getCurrentLocation());
     if (owed) void currentRouter(latestRouter).replace(owed.href, owed.options);
   });
-  //? CSR.Wrapper hands this to `router.init` once, at mount, so each call has to run the latest render's closures.
-  const [router] = useState<RouterInstance>(() => ({
-    push: (href, routeOptions) => currentRouter(latestRouter).push(href, routeOptions),
-    //? A redirect begins a turn after it was asked for, and the visitor may have left its page in between.
-    replace: (href, routeOptions) =>
-      CsrDeparture.hasLeft(routeOptions) ? undefined : currentRouter(latestRouter).replace(href, routeOptions),
-    prefetch: (href, priority) => currentRouter(latestRouter).prefetch?.(href, priority),
-    back: (routeOptions) => currentRouter(latestRouter).back(routeOptions),
-    refresh: (options) => currentRouter(latestRouter).refresh(options),
-    shownHref: () => getCurrentLocation().href,
-    ...RouteRun.routerHooks,
-  }));
+  const [router] = useState(() => steadyRouterOf(refs, nav));
   return router;
 };
 
@@ -435,6 +445,8 @@ export const useCsrValues = (rootRouteGuide: RouteGuide, pathRoutes: PathRoute[]
     contentResizeStyle && csrTransition.page
       ? { ...csrTransition.page, contentStyle: mergedStyle(csrTransition.page.contentStyle, contentResizeStyle) }
       : csrTransition.page;
+  useCsrTurn(nav);
+  useCsrPlace(refs, nav);
   useCsrStackLifecycle({ refs, nav, frame, keyboard, csrTransition });
 
   return {

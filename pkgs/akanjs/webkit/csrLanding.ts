@@ -3,6 +3,7 @@ import type { Location, RouteOptions } from "akanjs/client";
 import { LaidUnder } from "../client/laidUnder";
 import { isSamePath as isSamePathname } from "../client/routePath";
 import type { EntryWrite } from "./csrCommit";
+import { CsrInstances } from "./CsrInstances";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
@@ -28,6 +29,7 @@ const entryOf = (
   from: Location,
   target: Location,
   { cachedLocationMap }: CsrLocationState["history"]["current"],
+  options: RouteOptions | undefined,
 ) => {
   //? A push that changes only the query or hash of the page on screen is that page in another state (a filter, a day, an
   //? open record), not a screen to stack: it rewrites the entry as a replace does, so one back leaves it.
@@ -37,8 +39,10 @@ const entryOf = (
   //? A replace within one route rewrites the entry it is on, so the page on screen stays mounted; a `cache` page visited
   //? again at the same address is the location it keeps, so nothing it reads changes as it comes back. The same route on
   //? another server is another page.
-  if (kind === "replace" && !isElsewhere && target.pathRoute.path === from.pathRoute.path)
-    return { kind, toLocation: { ...target, entryId: from.entryId } };
+  const isSameRoute = kind === "replace" && !isElsewhere && target.pathRoute.path === from.pathRoute.path;
+  //? Under an id of its own, another address of a page that stays mounted is drawn ahead as a push to it is.
+  const isDrawnAhead = !isSamePage && !options?.shallow && CsrInstances.stays(target);
+  if (isSameRoute && !isDrawnAhead) return { kind, toLocation: { ...target, entryId: from.entryId } };
   const kept = target.pathRoute.pageState.cache ? cachedLocationMap.get(target.pathRoute.path) : undefined;
   const isKept =
     !!kept &&
@@ -78,7 +82,7 @@ export const landingOf = (
   const isOnScreen = (!!replaced.under || asked === "push") && isSamePage(target, fromLocation);
   const laid = isOnScreen ? undefined : (replaced.under ?? LaidUnder.ofLink(options));
   const { requested, under } = approachOf(asked, laid ?? [], fromLocation);
-  const { kind, toLocation: landing } = entryOf(requested, fromLocation, target, history.current);
+  const { kind, toLocation: landing } = entryOf(requested, fromLocation, target, history.current, options);
   const isOwnRewrite = !!options?.shallow && !!replaced.to && isSamePage(target, replaced.to);
   const toLocation = isOwnRewrite ? { ...target, entryId: replaced.to?.entryId } : landing;
   const scrollTop = pageContentRef.current?.scrollTop ?? 0;

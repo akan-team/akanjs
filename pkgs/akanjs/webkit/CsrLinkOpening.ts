@@ -53,7 +53,7 @@ export class CsrLinkOpening {
     if (CsrLinkOpening.#left.has(entryId)) return;
     let comeBack: () => void = () => undefined;
     const back = new Promise<void>((resolve) => (comeBack = resolve));
-    CsrLinkOpening.#left.set(entryId, { key: CsrStack.keyOf(from), back, comeBack });
+    CsrLinkOpening.#left.set(entryId, { key: CsrStack.entryKeyOf(from), back, comeBack });
   }
 
   /** Settles once the visitor is back on the page, or on the way to it; `undefined` for one no link was opened over. */
@@ -73,7 +73,7 @@ export class CsrLinkOpening {
   }
 
   static #comeBackTo(location: Location) {
-    const key = CsrStack.keyOf(location);
+    const key = CsrStack.entryKeyOf(location);
     for (const [entryId, left] of CsrLinkOpening.#left) {
       if (entryId !== location.entryId && left.key !== key) continue;
       left.comeBack();

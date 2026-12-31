@@ -29,6 +29,22 @@ describe("CsrPageReadiness", () => {
     expect(CsrPageReadiness.isDrawn("entry-2")).toBe(false);
   });
 
+  test("tells once, in the report that draws it, whoever waits for a page to be drawn", () => {
+    const told: string[] = [];
+    CsrPageReadiness.report("entry-3", "layout", false);
+    CsrPageReadiness.report("entry-3", "page", true);
+    CsrPageReadiness.onceDrawn("entry-3", () => told.push("first"));
+    CsrPageReadiness.onceDrawn("entry-3", () => told.push("second"));
+    const drop = CsrPageReadiness.onceDrawn("entry-3", () => told.push("no more"));
+    drop();
+    CsrPageReadiness.report("entry-3", "layout", false);
+    expect(told).toEqual([]);
+    CsrPageReadiness.report("entry-3", "page", false);
+    expect(told).toEqual(["first", "second"]);
+    CsrPageReadiness.report("entry-3", "page", false);
+    expect(told).toEqual(["first", "second"]);
+  });
+
   test("a page draws later under an async render or a guard, a root layout's guard included", () => {
     const sync: RouteRender = { render: () => null };
     const guarded: RouteRender = { render: () => null, guard: async () => undefined };

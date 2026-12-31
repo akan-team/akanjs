@@ -4,6 +4,7 @@ import type { PageActivity } from "akanjs/client";
 import type { ServerInit } from "akanjs/fetch";
 import { act, Activity, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import type { LiveSubscribePolicy } from "../../fetch/client/liveReads";
 import { itemFixtureOf, l, setTestEnv } from "../testHelpers.fixture";
 
 interface Item {
@@ -20,6 +21,8 @@ interface Room {
   project: Project;
   tell: (event: LiveEvent) => void;
   isOpen: boolean;
+  /** Which read of the list it was asked to go on from. */
+  cursors?: string[];
 }
 type Page = [pageKey: string, activity: PageActivity, content: ReactNode];
 interface Lab {
@@ -75,8 +78,8 @@ const setUp = async () => {
       return lab.db[project].slice(skip, limit ? skip + limit : undefined).map((row) => new Light(row));
     }),
     keptItemInsight: mock(async (project: Project) => new Insight({ count: lab.db[project].length })),
-    subscribeKeptItemLive: mock((project: Project, tell: Room["tell"]) => {
-      const room = { project, tell, isOpen: true };
+    subscribeKeptItemLive: mock((project: Project, tell: Room["tell"], policy?: LiveSubscribePolicy) => {
+      const room = { project, tell, isOpen: true, cursors: policy?.reads?.cursors() };
       lab.rooms.push(room);
       return () => {
         room.isOpen = false;
@@ -109,19 +112,22 @@ const setUp = async () => {
 };
 let isSetUp: Promise<void> | undefined;
 
+/** The lab as each test finds it. */
+export const startAnew = () => {
+  lab.session.jwt = jwtOf("mina");
+  Object.assign(lab, { db: dbOf(), rooms: [], drawn: [] });
+  nextReads = [];
+  globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
+  makeStore();
+};
+
 /** Two files share it in one run, and a model is registered once. */
 export const setUpKeptUnits = () => {
   beforeAll(async () => {
     isSetUp ??= setUp();
     await isSetUp;
   });
-  beforeEach(() => {
-    lab.session.jwt = jwtOf("mina");
-    Object.assign(lab, { db: dbOf(), rooms: [], drawn: [] });
-    nextReads = [];
-    globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
-    makeStore();
-  });
+  beforeEach(startAnew);
   afterEach(async () => {
     for (const close of opened.splice(0)) await close();
   });
@@ -132,8 +138,10 @@ interface ListOptions {
   limit?: number;
   page?: number;
   staleTime?: number;
+  /** What a live list has the server go on from, as of its read. */
+  cursor?: string;
 }
-const initOf = (project: Project, { limit = 0, page = 1 }: ListOptions): ServerInit<"keptItem", Item> => {
+const initOf = (project: Project, { limit = 0, page = 1, cursor }: ListOptions): ServerInit<"keptItem", Item> => {
   const rows = lab.db[project];
   return {
     refName: "keptItem",
@@ -148,6 +156,7 @@ const initOf = (project: Project, { limit = 0, page = 1 }: ListOptions): ServerI
     queryArgsOfKeptItem: [project],
     sortOfKeptItem: "latest",
     keptItemInitAt: new Date(),
+    ...(cursor ? { liveReads: [cursor] } : {}),
   };
 };
 

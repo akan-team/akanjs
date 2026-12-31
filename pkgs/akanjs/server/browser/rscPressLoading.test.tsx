@@ -80,6 +80,34 @@ describe("AkanPressLoading", () => {
     page.unmount();
   });
 
+  test("a page that stays mounted (`remount: false`) shows it at each press, and keeps its state at each address", async () => {
+    let arriveAt: (id: string) => void = () => undefined;
+    const Rooms = () => {
+      const [id, setId] = useState("a");
+      arriveAt = setId;
+      return (
+        <Suspense fallback={<i>skeleton</i>}>
+          <AkanPressLoading key={id} pattern={pattern} shadowedBy={[]} delayMs={0} />
+          <Counter />
+        </Suspense>
+      );
+    };
+    const page = mount(<Rooms />);
+    act(() => page.container.querySelector("button")?.click());
+    for (const id of ["b", "c"]) {
+      const pending = await press(`http://localhost/en/chat/${id}`);
+      await tick(5);
+      expect(page.shown()).toBe("skeleton");
+      await act(async () => {
+        arriveAt(id);
+        PendingNavigation.end(pending);
+      });
+      await tick(5);
+      expect(page.shown()).toBe("count:1");
+    }
+    page.unmount();
+  });
+
   test("keeps the page while the answer comes inside the delay", async () => {
     const page = mount(<Page delayMs={40} />);
     const pending = await press("http://localhost/en/chat/b");

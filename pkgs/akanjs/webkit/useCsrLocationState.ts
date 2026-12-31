@@ -1,6 +1,7 @@
 "use client";
 import { csrLocation, getAuthToken, type LocationState, type RouteGuide } from "akanjs/client";
 import { useState } from "react";
+import { CsrInstances } from "./CsrInstances";
 import { CsrStack } from "./CsrStack";
 import { useHistory } from "./useHistory";
 import { useLocation } from "./useLocation";
@@ -31,7 +32,7 @@ export const useCsrLocationState = (rootRouteGuide: RouteGuide) => {
     navigationIntent: null,
     phase: "idle",
   });
-  const { location, prevLocation } = locationState;
+  const { location: landed, prevLocation } = locationState;
   const pendingLocation = locationState.pendingLocation ?? null;
   const navigationIntent = locationState.navigationIntent ?? null;
   const phase = locationState.phase ?? "idle";
@@ -50,7 +51,10 @@ export const useCsrLocationState = (rootRouteGuide: RouteGuide) => {
     isBackgrounded,
     setIsBackgrounded,
     setLocationState,
-    location,
+    /** The entry the visitor is on. */
+    landed,
+    /** The one on screen, which is the entry before until the page has turned (`remount: false`). */
+    location: CsrInstances.shownAt(landed),
     prevLocation,
     pendingLocation,
     navigationIntent,

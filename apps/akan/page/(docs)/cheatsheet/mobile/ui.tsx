@@ -544,6 +544,119 @@ export default page()
               </li>
             </ul>
 
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Stay mounted between two addresses", ko: "주소가 바뀌어도 마운트된 채로 두기" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Going from one chat room to the next mounts the page anew. Where the two draw nearly the same
+                    screen, <code>remount: false</code> keeps the one instance, and turns it to the next room once that
+                    room is ready:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    채팅방에서 다른 채팅방으로 옮기면 페이지가 새로 마운트됩니다. 두 화면이 거의 같다면{" "}
+                    <code>remount: false</code>로 인스턴스 하나를 그대로 두고, 다음 방이 준비되면 그 방으로 바꿉니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/page/room/[roomId].tsx"
+              code={`import { page } from "akanjs/client";
+import { Composer, RoomView } from "@apps/myapp/ui";
+
+export default page()
+  .param("roomId", String)
+  .config({ transition: "none", remount: false, previousPageStays: "untilDrawn" })
+  .render(async ({ roomId }) => (
+    <main>
+      <RoomView roomId={roomId} />
+      <Composer key={roomId} roomId={roomId} />
+    </main>
+  ));`}
+            />
+            <ul className="ml-5 list-disc space-y-2">
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>Component state outlives the move.</strong> What belongs to one address takes a{" "}
+                      <code>key</code> that names it: typed text, a scroll place of its own, an open sheet, a timer.{" "}
+                      <code>Load.Units</code> and <code>Load.Edit</code> follow by themselves, and those of a layout
+                      that does not read the address stay as they are.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>컴포넌트 상태가 이동 뒤에도 남습니다.</strong> 입력 중인 글, 따로 가진 스크롤 위치, 열린
+                      시트, 타이머처럼 주소 하나에만 속하는 것에는 그 주소를 가리키는 <code>key</code>를 주세요.{" "}
+                      <code>Load.Units</code>와 <code>Load.Edit</code>는 알아서 따라가고, 주소를 읽지 않는 레이아웃에
+                      있는 것은 그대로 남습니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>Back reads the address again.</strong> The room being left stays on screen meanwhile, for
+                      two seconds at most, and the scroll goes back as the other one is drawn. A page number or a filter
+                      chosen inside a room is not in its address, so Back loses it.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>뒤로 가면 그 주소를 다시 읽습니다.</strong> 그동안 떠나는 방이 최대 2초까지 화면에 남고,
+                      돌아간 방이 그려질 때 스크롤도 제자리로 돌아갑니다. 방 안에서 고른 쪽 번호나 필터는 주소에
+                      없으므로 뒤로 가면 풀립니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>Back needs the server.</strong> With it out of reach, Back shows a notice; without the
+                      option, the room comes back from memory.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>뒤로 가려면 서버에 닿아야 합니다.</strong> 닿지 않으면 뒤로 갔을 때 안내 화면이 나옵니다.
+                      이 옵션이 없으면 방이 메모리에서 그대로 돌아옵니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>It counts where the page turns in place.</strong> A room that slides in, or is opened from
+                      another page, is mounted on its own, and in an app <code>cache: true</code> overrides the option.
+                      On the web a page stays mounted anyway, but for one with a <code>.loading()</code>, which this
+                      keeps as well.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>제자리에서 바뀌는 페이지에만 적용됩니다.</strong> 밀려 들어오거나 다른 페이지에서 연 방은
+                      따로 마운트되고, 앱에서 <code>cache: true</code>를 함께 주면 이 옵션은 쓰이지 않습니다. 웹에서는
+                      페이지가 원래 마운트된 채로 남고, <code>.loading()</code>이 있어 새로 마운트되던 페이지도 이
+                      옵션을 주면 남습니다.
+                    </>
+                  ),
+                })}
+              </li>
+            </ul>
+
             <Docs.SubSubTitle>{l.trans({ en: "What each one looks like", ko: "전환별 모습" })}</Docs.SubSubTitle>
             <div className="my-4 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
               {transitionCards.map((item) => (
@@ -782,6 +895,15 @@ export default page()
                   desc: l.trans({
                     en: "With `none`: ms the page before stays usable while this one is drawn, then its loading view. `untilDrawn`: no limit.",
                     ko: "`none`일 때, 이 페이지를 그리는 동안 이전 페이지를 쓸 수 있게 두는 시간(ms)입니다. 지나면 로딩 화면이 나오며, `untilDrawn`은 제한이 없습니다.",
+                  }),
+                },
+                {
+                  key: "remount",
+                  type: "boolean",
+                  default: "true",
+                  desc: l.trans({
+                    en: "With `none`: `false` keeps the page mounted from one of its addresses to the next, component state included.",
+                    ko: "`none`일 때, `false`면 같은 페이지의 다른 주소로 옮겨도 컴포넌트 상태까지 마운트된 채로 둡니다.",
                   }),
                 },
                 {

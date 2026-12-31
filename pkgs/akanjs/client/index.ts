@@ -248,6 +248,7 @@ export { ScreenBreakpoint } from "./screenBreakpoint";
 export { scriptHashes, scriptNonce } from "./scriptPolicy";
 export { serverKeyOf } from "./serverKey";
 export { type SetServerOriginOption, setServerOrigin } from "./serverOrigin";
+export { PageAddress, pageAddressContext } from "./PageAddress";
 export { sharedContext } from "./sharedContext";
 export { shareTarget } from "./shareTarget";
 export { type ShellMessage, ShellState, type ShellStateValue } from "./shellState";
