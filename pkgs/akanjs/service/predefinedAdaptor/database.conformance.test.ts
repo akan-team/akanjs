@@ -1654,7 +1654,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect([Number(found?.rows), Number(found?.commits)]).toEqual([330, 1]);
       });
 
-    test("work that still runs when one part of a transaction throws is refused with that, and none of it stored", async () => {
+    test("work that still runs when one part of a transaction throws is refused for that, and none of it stored", async () => {
       const refused = new Error("the third is refused");
       const outcomes = new Map<number, unknown>();
       const heard: string[] = [];
@@ -1680,7 +1680,9 @@ const describeDriver = (kind: SqlDriverKind) => {
       });
       await expect(undone).rejects.toBe(refused);
       await Promise.allSettled(parts);
-      expect([...outcomes.values()].filter((outcome) => outcome !== "done" && outcome !== refused)).toEqual([]);
+      const late = [...outcomes.values()].filter((outcome) => outcome !== "done" && outcome !== refused);
+      expect(late.length).toBeGreaterThan(0);
+      for (const error of late) expect(error).toMatchObject({ code: "transactionUndone", cause: refused });
       expect(outcomes.size).toBe(40);
       expect(await store.find({})).toHaveLength(0);
       expect(heard).toEqual([]);
@@ -2302,7 +2304,8 @@ const describeDriver = (kind: SqlDriverKind) => {
       const ran: string[] = [];
       const schema = new DocumentSchema();
       const titleOf = (doc: unknown) => String((doc as { title: unknown }).title);
-      schema.pre("remove", function (this: unknown) {
+      schema.pre("remove", async function (this: unknown) {
+        await Bun.sleep(2);
         ran.push(`pre ${titleOf(this)}`);
         if (titleOf(this) === "b") Object.assign(this as object, { status: "let go" });
       });

@@ -409,6 +409,23 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await part.__removeByIds([])).toEqual([]);
     });
 
+    test("a hook that removes one of several again leaves what that one owns to the removal at work", async () => {
+      const { part, parts, failing, live, ran, ranOf } = await setupOf(driver);
+      const [p0 = "", p1 = ""] = parts;
+      const again: unknown[] = [];
+      failing.set("post removalPart p0", async () => again.push(await errorOf(part.__remove(p0))));
+      await part.__removeByIds([p0, p1]);
+      expect(again).toEqual([expect.any(NoDocumentError)]);
+      expect(ran.slice(0, 4)).toEqual([
+        `pre removalPart ${p0}`,
+        `pre removalPart ${p1}`,
+        "post removalPart p0",
+        "post removalPart p1",
+      ]);
+      expect(ranOf("post", "removalNote")).toBe(2);
+      expect((await live()).notes).toEqual(["note of p2", "note of p3"]);
+    });
+
     test("several removed by id are all live again when one is gone, a hook throws or a cascade does", async () => {
       const { part, note, parts, failing, live } = await setupOf(driver);
       const [p0 = "", p1 = "", p2 = "", p3 = ""] = parts;
