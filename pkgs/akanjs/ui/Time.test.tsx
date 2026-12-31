@@ -183,6 +183,22 @@ describe("Time in a zone of its own", () => {
     process.env.TZ = "Asia/Seoul";
     expect(textOf(<Time date={at} format="dddd" />)).toBe("금요일");
   });
+
+  test.each([
+    ["en", "LL", "December 25, 2026"],
+    ["en", "ll LT", "Dec 25, 2026 12:42 AM"],
+    ["en", "[LL] L", "LL 12/25/2026"],
+    ["ko", "LL", "2026년 12월 25일"],
+    ["ko", "ll LT", "2026년 12월 25일 오전 12:42"],
+  ])("writes a long date as %s does, by %s", (language, format, expected) => {
+    lang = language;
+    const at = new Date("2026-12-24T15:42:00Z");
+    process.env.TZ = "Etc/UTC";
+    expect(textOf(<Time date={at} timeZone="Asia/Seoul" format={format} />)).toBe(expected);
+    process.env.TZ = "Asia/Seoul";
+    expect(textOf(<Time date={at} format={format} />)).toBe(expected);
+    expect(dayjs(at).format("LL")).toBe("LL");
+  });
 });
 
 test("Time draws nothing for null and --:-- for a date field nobody set", () => {

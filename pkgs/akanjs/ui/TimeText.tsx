@@ -1,6 +1,7 @@
 "use client";
 import { dayjs } from "akanjs/base";
 import { useSyncExternalStore } from "react";
+import { localizedText } from "./localizedText";
 
 export interface TimeTextProps {
   /** The moment, in milliseconds. */
@@ -30,7 +31,7 @@ export const TimeText = ({ at, lang, format, className, unknownZone }: TimeTextP
       data-unknown-zone={unknownZone}
       suppressHydrationWarning
     >
-      {dayjs(at).locale(lang).format(format)}
+      {localizedText(dayjs(at).locale(lang), format)}
     </time>
   );
 };
