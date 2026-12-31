@@ -1,5 +1,5 @@
 "use client";
-import type { PageActivity } from "akanjs/client";
+import { type PageActivity, router } from "akanjs/client";
 import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
@@ -383,7 +383,8 @@ export class SliceClaim {
       SliceClaim.#redraw(this.sliceName);
     };
     const leftMs = accountMovedAt + quietMs - performance.now();
-    if (leftMs > 0 && putBackOf(this.#listNow) === putBack) setTimeout(tell, leftMs);
+    const isQuiet = leftMs > 0 && putBackOf(this.#listNow) === putBack;
+    if (isQuiet) setTimeout(() => void router.navigation().then(tell, tell), leftMs);
     else tell();
   }
 
