@@ -426,8 +426,8 @@ describe("a live list whose rows the page cannot place", () => {
     expect(names()).toEqual(["Bread", "Cheese", "Dates", "Eggs"]);
     release();
     await pass(5);
-    expect(names()).toEqual(["Apples", "Bread", "Cheese", "Dates"]);
-    expect((instance.get() as { [key: string]: unknown }).hasMoreOfRereadItemInGroup).toBe(true);
+    expect(names()).toEqual(["Apples", "Bread", "Cheese", "Dates", "Eggs"]);
+    expect((instance.get() as { [key: string]: unknown }).hasMoreOfRereadItemInGroup).toBe(false);
   });
 
   test("reads one after another while events outrun a slow server, and ends on every row", async () => {
