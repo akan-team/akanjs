@@ -108,9 +108,9 @@ export class SqliteDatabase
   #committed: Uint8Array | null = null;
 
   override async onInit() {
+    DirectoryNotWritableError.assertFileDir(this.config.filePath);
     // Resolved first: Bun on Windows fails a recursive mkdir of "." (":memory:", a bare file name) with EEXIST.
     await mkdir(path.dirname(path.resolve(this.config.filePath)), { recursive: true });
-    DirectoryNotWritableError.assertFileDir(this.config.filePath);
     this.#line = new SqliteWriteLine({
       patienceMs: this.config.busyTimeoutMs ?? 5000,
       onLongWait: (waitedMs) =>

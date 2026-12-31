@@ -59,6 +59,14 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
     expectRefused(await refusedFor(() => SolidDatabase.open(config)));
   });
 
+  test("either file, in a folder that is still to be made there", async () => {
+    const filePath = path.join(readOnly, "data/app.db");
+    const database = Object.assign(new SqliteDatabase(), { config: { filePath } });
+    expectRefused(await refusedFor(() => database.onInit()));
+    const config = { ...getSolidConfig({ solid: { filePath: "unused.db" } }), filePath };
+    expectRefused(await refusedFor(() => SolidDatabase.open(config)));
+  });
+
   test("BlobStorage, at the nearest directory of its roots that exists", async () => {
     const storage = Object.assign(new BlobStorage(), {
       root: path.join(dir, "local/app/backend"),
