@@ -64,8 +64,9 @@ describe("a Redis that cannot be reached at the start", () => {
   });
 
   test("says why, also where the name has an address of each family", async () => {
-    const { message } = await refusedFor(closed("localhost"));
+    const { message, cause } = await refusedFor(closed("localhost"));
 
     expect(message).toMatch(/lets this server in: \S/);
+    expect(message).toEndWith(`lets this server in: ${cause}`);
   });
 });

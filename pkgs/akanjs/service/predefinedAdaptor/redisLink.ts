@@ -44,8 +44,8 @@ export class RedisLink {
     } catch (error) {
       client.disconnect();
       const { path, host, port } = client.options;
-      const cause = reason ?? error;
-      const text = `Redis cannot be reached at ${path ?? `${host}:${port}`}. Check REDIS_URI, and that Redis runs there and lets this server in: ${errorMessageOf(cause)}`;
+      const cause = errorMessageOf(reason ?? error);
+      const text = `Redis cannot be reached at ${path ?? `${host}:${port}`}. Check REDIS_URI, and that Redis runs there and lets this server in: ${cause}`;
       throw new DatabaseUnavailableError("databaseUnreachable", text, { cause });
     } finally {
       client.off("error", hear);
