@@ -350,6 +350,13 @@ keys() · entries() · forEach(fn)`,
         }),
       },
       {
+        name: "AKAN_HTML_CACHE_CONTROL",
+        desc: l.trans({
+          en: "The `Cache-Control` of a page for a visitor without cookies, `no-cache` by default. It is what a CDN goes by.",
+          ko: "쿠키가 없는 방문자에게 보내는 페이지의 `Cache-Control`입니다. 기본값은 `no-cache`이고, CDN은 이 값을 따릅니다.",
+        }),
+      },
+      {
         name: ["…_MAX_ENTRIES", "…_MAX_BYTES"],
         desc: l.trans({
           en: "The most a cache holds: 1,000 entries, and 64 MB of HTML or 32 MB of RSC payload.",
@@ -791,6 +798,13 @@ keys() · entries() · forEach(fn)`,
               {l.trans({
                 en: "It answers `false` when a server could not be told at once: Redis is away, or a script runs apart from the app without Redis. The message is sent when Redis is back, over the channel `<key prefix>ws:pages`, which a Redis ACL must allow. A CDN and the visitor's browser keep their own copies.",
                 ko: "Redis가 끊겼거나, Redis 없이 앱 밖에서 도는 스크립트처럼 바로 알리지 못한 서버가 있으면 `false`로 답합니다. Redis가 돌아오면 그때 `<key prefix>ws:pages` 채널로 보내므로, Redis ACL은 이 채널을 허용해야 합니다. CDN과 방문자의 브라우저는 사본을 따로 가집니다.",
+              })}
+            </div>
+            <Docs.SubSubTitle>{l.trans({ en: "Behind a CDN", ko: "CDN 뒤에서" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "With `AKAN_HTML_CACHE_CONTROL` set to `public, s-maxage=60` a CDN may keep a page for a minute. A visitor with a cookie gets `private, no-cache`, and a 404 or a redirect is not kept. Have the CDN pass a request that carries your sign-in cookie on to the app, or it answers with the page it kept.",
+                ko: "`AKAN_HTML_CACHE_CONTROL`을 `public, s-maxage=60`으로 두면 CDN이 페이지를 1분 동안 보관할 수 있습니다. 쿠키가 있는 방문자는 `private, no-cache`를 받고, 404와 redirect는 보관되지 않습니다. 로그인 쿠키가 있는 요청은 CDN이 앱으로 넘기게 하세요. 그러지 않으면 CDN이 보관해 둔 페이지로 답합니다.",
               })}
             </div>
             <Docs.SubSubTitle>{l.trans({ en: "What the key holds", ko: "key에 들어가는 것" })}</Docs.SubSubTitle>
