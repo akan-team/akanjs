@@ -436,6 +436,25 @@ describe("ApplicationScript", () => {
     }
   });
 
+  test("studio opens the server that runs the app, which a start on the port asked here would refuse to replace", async () => {
+    const script = CommandContainer.get(ApplicationScript);
+    const { app } = track(await createTempApp("demo"));
+    using server = devServerOf(app);
+    app.getDevPort = freePort;
+    await startedAt(app, server.port);
+    await expect(new ApplicationRunner().assertStartable([app])).rejects.toThrow("demo already runs at");
+
+    const printed = spyOn(Logger, "rawLog").mockImplementation(() => undefined);
+    try {
+      await script.studio(app, { module: null, view: "runtime", editor: "cursor", open: false, format: "json" });
+      expect(printed.mock.calls[0]?.[0]).toBe(
+        JSON.stringify({ url: `http://localhost:${server.port}/_akan/studio?view=runtime&editor=cursor` }),
+      );
+    } finally {
+      printed.mockRestore();
+    }
+  });
+
   test("build hands its --env to the build runner", async () => {
     const script = CommandContainer.get(ApplicationScript);
     const { app } = track(await createTempApp("demo"));
