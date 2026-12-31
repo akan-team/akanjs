@@ -777,8 +777,8 @@ export class DigestService extends serve("digest" as const, ({ service }) => ({
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "The model is configured once, with `option.setLlm`, as for the in-page agent. Call `loop` from a request, a job or a schedule, never from `onInit`: the tools do not exist yet.",
-                  ko: "모델은 인페이지 에이전트와 마찬가지로 `option.setLlm`으로 한 번 설정합니다. `loop`는 요청, job, 스케줄에서 부르고 `onInit`에서는 부르지 않습니다. 그때는 아직 툴이 없습니다.",
+                  en: "The model is configured once, with `option.setLlm`, as for the in-page agent. An endpoint gets its caller's account with `.with(CallerAccount)`. Call `loop` from a request, a job or a schedule, never from `onInit`: the tools do not exist yet.",
+                  ko: "모델은 인페이지 에이전트와 마찬가지로 `option.setLlm`으로 한 번 설정합니다. 엔드포인트는 `.with(CallerAccount)`로 호출자의 account를 받습니다. `loop`는 요청, job, 스케줄에서 부르고 `onInit`에서는 부르지 않습니다. 그때는 아직 툴이 없습니다.",
                 })}
               </Docs.CodeText>
             </div>

@@ -57,7 +57,7 @@ export default page()
         }),
       },
       {
-        name: ["Req", "Res", "Ip", "CallerApp", "HostContext", "Ws"],
+        name: ["Req", "Res", "Ip", "CallerAccount", "CallerApp", "HostContext", "Ws"],
         desc: l.trans({
           en: "Internal arguments: handler arguments the server fills in, such as the request.",
           ko: "내부 인자(internal argument)입니다. 요청 객체처럼 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다.",
@@ -309,6 +309,14 @@ export default page()
             desc: l.trans({
               en: "The caller's IP as the nearest proxy recorded it, or `null`.",
               ko: "가장 가까운 프록시가 기록한 호출자 IP입니다. 알 수 없으면 `null`입니다.",
+            }),
+            marks: { http: true, ws: true },
+          },
+          {
+            name: "CallerAccount",
+            desc: l.trans({
+              en: "The account the server resolved, as `agentService.loop` takes it. A visitor can have one too: guard the call.",
+              ko: "서버가 확인한 account로, `agentService.loop`에 그대로 넘깁니다. 방문자에게도 있을 수 있으니 가드로 막으세요.",
             }),
             marks: { http: true, ws: true },
           },

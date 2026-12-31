@@ -327,18 +327,25 @@ const useChatLayers = () => {
   return { panelOverlays, cardOverlays, overlayHosts, enclosingPortal, overlaid };
 };
 
-const usePanelFocus = (
-  open: boolean,
-  { pendingQuestion, pendingApproval }: Pick<AgentSession, "pendingQuestion" | "pendingApproval">,
-  takesFocus: () => boolean,
-  focusComposer: () => void,
-) => {
+//? Two chats may show one session, and both see its card go: only the one last pressed or focused takes the focus.
+const panelInUse = new WeakMap<AgentSession, object>();
+
+const usePanelFocus = (open: boolean, session: AgentSession, takesFocus: () => boolean, focusComposer: () => void) => {
+  const { pendingQuestion, pendingApproval } = session;
+  const panel = useRef(null);
+  const isOtherInUse = () => (panelInUse.get(session) ?? panel) !== panel;
+  useEffect(
+    () => () => {
+      if (!isOtherInUse()) panelInUse.delete(session);
+    },
+    [open, session],
+  );
   const wasOpen = useRef(false);
   useEffect(() => {
     const opening = !wasOpen.current;
     wasOpen.current = open;
     if (!open) return;
-    if (opening ? !takesFocus() : document.activeElement?.closest(`[${OVERLAY_LAYER_ATTR}]`)) return;
+    if (opening ? !takesFocus() : isOtherInUse() || document.activeElement?.closest(`[${OVERLAY_LAYER_ATTR}]`)) return;
     // A touch screen raises its keyboard on focus, covering the intro the panel just opened to and panning the page.
     if (!isMobileDevice()) focusComposer();
   }, [open, pendingQuestion?.callId]);
@@ -347,8 +354,10 @@ const usePanelFocus = (
     const wasAsked = !!askedFor.current;
     askedFor.current = pendingApproval?.callId;
     //? The button that was pressed leaves with its card, and the page's body is left holding the focus.
-    if (open && wasAsked && document.activeElement === document.body && !isMobileDevice()) focusComposer();
+    if (open && wasAsked && !isOtherInUse() && document.activeElement === document.body && !isMobileDevice())
+      focusComposer();
   }, [pendingApproval?.callId]);
+  return () => void panelInUse.set(session, panel);
 };
 
 interface ChatPanelProps extends Pick<
@@ -370,6 +379,7 @@ interface ChatPanelProps extends Pick<
   listRef: RefObject<HTMLDivElement | null>;
   mentions: boolean;
   onClose?: () => void;
+  onUse: () => void;
   queue: ReturnType<typeof useChatQueue>;
   refs: ReturnType<typeof useChatReferences>;
   session: AgentSession;
@@ -421,6 +431,7 @@ const ChatPanel = ({
   listRef,
   mentions,
   onClose,
+  onUse,
   panelClassName,
   queue,
   refs,
@@ -448,6 +459,8 @@ const ChatPanel = ({
           className,
           panelClassName,
         )}
+        onClickCapture={onUse}
+        onFocusCapture={onUse}
         role="dialog"
         style={inline ? undefined : { zIndex: overlayZ.agentPanel, ...keyboardFrame }}
         {...files.dropProps}
@@ -594,7 +607,7 @@ export const ChatBody = ({
       focusComposer();
     },
   }));
-  usePanelFocus(open, session, takesFocus, focusComposer);
+  const onUse = usePanelFocus(open, session, takesFocus, focusComposer);
   useAbortOwnedSession(provided, session);
   const { dispatch, ...composer } = useChatComposer({
     session,
@@ -639,6 +652,7 @@ export const ChatBody = ({
       listRef={listRef}
       mentions={mentions ?? !!reference?.length}
       onClose={closable ? onDismiss : undefined}
+      onUse={onUse}
       panelClassName={panelClassName}
       queue={queue}
       refs={refs}
