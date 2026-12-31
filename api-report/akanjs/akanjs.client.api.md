@@ -153,6 +153,7 @@ export interface CsrStackEntry {
     location: Location;
     pageType: CsrPageType;
     zIndex: number;
+    isAhead?: boolean;
 }
 
 export interface CsrState {
@@ -178,6 +179,7 @@ export interface CsrState {
     navbarMotion?: NavbarMotion;
     gesture: boolean;
     cache: boolean;
+    remount?: false;
     ssr: SsrRenderMode;
     topSafeAreaColor?: string;
     bottomSafeAreaColor?: string;
@@ -608,6 +610,12 @@ export interface PageActivityState {
     focused: boolean;
 }
 
+/** @internal */
+export declare const PageAddress: ({ address, children }: {
+    address: string;
+    children: ReactNode;
+}) => import("react").JSX.Element;
+
 export interface PageCacheConfig {
     ttl?: number;
     tags?: readonly string[];
@@ -623,6 +631,7 @@ export interface PageConfig {
     navbarMotion?: NavbarMotion;
     gesture?: boolean;
     cache?: boolean;
+    remount?: boolean;
     keep?: boolean;
     ssr?: SsrRenderMode;
     rscPatchHeadSafe?: boolean;
@@ -1576,6 +1585,9 @@ export declare const page: () => PageDefinition<Record<never, never>, Record<nev
 
 /** @internal */
 export declare const pageActivityContext: import("react").Context<PageActivityState>;
+
+/** @internal */
+export declare const pageAddressContext: import("react").Context<string | undefined>;
 
 /** @internal */
 export declare const pathContext: import("react").Context<PathContextType>;

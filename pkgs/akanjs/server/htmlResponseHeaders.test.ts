@@ -435,7 +435,8 @@ describe("HTML response classes", () => {
   test("a split CSR document carries a nonce of its own response on every tag that loads a chunk", async () => {
     await withEnv(production, async () => {
       const { get } = responseClasses["the split CSR document"];
-      const [first, second] = await Promise.all([get(), get()]);
+      const first = await get();
+      const second = await get();
       const html = await first.text();
       const nonce = /'nonce-([^']+)'/.exec(first.headers.get(SCRIPT_POLICY_HEADER) ?? "")?.[1];
 

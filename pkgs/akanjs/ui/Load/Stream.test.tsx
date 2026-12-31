@@ -1,6 +1,6 @@
 import "../../test/registerDom";
-import { beforeAll, describe, expect, test } from "bun:test";
-import { type PageActivity, pageActivityContext, router } from "akanjs/client";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { type PageActivity, pageActivityContext, PageAddress, router } from "akanjs/client";
 import { Err } from "akanjs/common";
 import { act, type ReactNode, StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
@@ -153,6 +153,63 @@ describe("Load.Stream", () => {
       if (renderEnv === undefined) delete process.env.AKAN_PUBLIC_RENDER_ENV;
       else process.env.AKAN_PUBLIC_RENDER_ENV = renderEnv;
     }
+  });
+
+  describe("in a CSR bundle, on a page that stays mounted from one address to the next (`remount: false`)", () => {
+    const at = (pathname: string, of: Promise<{ label: string }>) => (
+      <PageAddress address={pathname}>
+        <Stream of={of} fallback={<span>pending</span>}>
+          {(value) => <span>{value.label}</span>}
+        </Stream>
+      </PageAddress>
+    );
+    const shown = (container: HTMLElement) =>
+      [...container.querySelectorAll("span")].filter((span) => span.style.display !== "none").map((s) => s.textContent);
+    let renderEnv: string | undefined;
+    beforeEach(() => {
+      renderEnv = process.env.AKAN_PUBLIC_RENDER_ENV;
+      process.env.AKAN_PUBLIC_RENDER_ENV = "csr";
+    });
+    afterEach(() => {
+      if (renderEnv === undefined) delete process.env.AKAN_PUBLIC_RENDER_ENV;
+      else process.env.AKAN_PUBLIC_RENDER_ENV = renderEnv;
+    });
+
+    test("a read of the next address shows its fallback, and one of the same address what was drawn", async () => {
+      const first = Promise.resolve({ label: "first" });
+      const { container, rerender, flush, unmount } = await mountAsync(at("/room/a", first));
+      await flush();
+      const again = Promise.withResolvers<{ label: string }>();
+      await rerender(at("/room/a", again.promise));
+      expect(shown(container)).toEqual(["first"]);
+      again.resolve({ label: "first again" });
+      await flush();
+      expect(shown(container)).toEqual(["first again"]);
+
+      const next = Promise.withResolvers<{ label: string }>();
+      await rerender(at("/room/b", again.promise));
+      expect(shown(container)).toEqual(["first again"]);
+      await rerender(at("/room/b", next.promise));
+      expect(shown(container)).toEqual(["pending"]);
+      next.resolve({ label: "second" });
+      await flush();
+      expect(shown(container)).toEqual(["second"]);
+      await unmount();
+    });
+
+    test("a read the line fails there never answers with what the address before read", async () => {
+      const { container, rerender, flush, unmount } = await mountAsync(
+        at("/room/a", Promise.resolve({ label: "first" })),
+      );
+      await flush();
+      const failed = Promise.reject<{ label: string }>(new Err("base.error.serverUnreachable"));
+      failed.catch(() => undefined);
+      await rerender(at("/room/b", failed));
+      await flush();
+      expect(container.querySelector("[role=alert]")).not.toBeNull();
+      expect(shown(container)).not.toContain("first");
+      await unmount();
+    });
   });
 
   test("in a CSR bundle a read that failed is asked again as the visitor comes back to its page", async () => {

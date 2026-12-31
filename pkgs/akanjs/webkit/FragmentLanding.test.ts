@@ -1,0 +1,84 @@
+import "../test/registerDom";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import type { Location } from "akanjs/client";
+import { CsrPageReadiness } from "./csrPageReadiness";
+import { FragmentLanding } from "./FragmentLanding";
+
+const location = {
+  ...{ href: "/room/a", hash: "", entryId: "landing-a" },
+  pathRoute: { renderRootLayouts: [], renderLayouts: [], renderPage: { render: async () => null } },
+} as unknown as Location;
+const drawn = () => CsrPageReadiness.report("landing-a", "page", false);
+
+describe("a page read again at the place it was left at", () => {
+  let scroller: HTMLElement;
+  let top = 0;
+  /** What `parts` more parts of the page do, each a thousand pixels long, once the observers have heard of them. */
+  const grow = async (parts: number) => {
+    for (let part = 0; part < parts; part += 1) scroller.appendChild(document.createElement("div"));
+    await jest.advanceTimersByTimeAsync(1);
+  };
+  const start = (at: number) => FragmentLanding.start(location, () => scroller, at);
+  beforeEach(() => {
+    jest.useFakeTimers();
+    [scroller, top] = [document.body.appendChild(document.createElement("div")), 0];
+    const furthest = () => scroller.children.length * 1000;
+    Object.defineProperties(scroller, {
+      scrollHeight: { get: furthest },
+      scrollTop: { get: () => top, set: (to: number) => (top = Math.min(to, furthest())) },
+    });
+  });
+  afterEach(() => {
+    FragmentLanding.end();
+    CsrPageReadiness.drop("landing-a", "page");
+    scroller.remove();
+    jest.useRealTimers();
+  });
+
+  test("is taken there as late parts of it come, and stays where it is once it is there", async () => {
+    await grow(1);
+    drawn();
+    start(3000);
+    expect([top, FragmentLanding.isShort(location)]).toEqual([1000, true]);
+    await grow(1);
+    expect([top, FragmentLanding.isShort(location)]).toEqual([2000, true]);
+    await grow(2);
+    expect([top, FragmentLanding.isShort(location)]).toEqual([3000, false]);
+    top = 500;
+    await grow(1);
+    expect(top).toBe(500);
+  });
+
+  test("is not taken for there by the length of the page it takes the place of", async () => {
+    await grow(4);
+    start(3000);
+    expect([top, FragmentLanding.isShort(location)]).toEqual([3000, true]);
+    scroller.replaceChildren();
+    top = 0;
+    await grow(1);
+    drawn();
+    expect(top).toBe(1000);
+    await grow(2);
+    expect([top, FragmentLanding.isShort(location)]).toEqual([3000, false]);
+  });
+
+  test.each<[string, () => unknown]>([
+    ["the visitor scrolls", () => window.dispatchEvent(new Event("wheel"))],
+    [
+      "the app does",
+      () => {
+        top = 200;
+        scroller.dispatchEvent(new Event("scroll"));
+      },
+    ],
+    ["ten seconds have gone by", () => jest.advanceTimersByTimeAsync(10_000)],
+  ])("is left alone once %s", async (_, stop) => {
+    await grow(1);
+    drawn();
+    start(3000);
+    await stop();
+    const stands = top;
+    await grow(3);
+    expect([top, FragmentLanding.isShort(location)]).toEqual([stands, false]);
+  });
+});

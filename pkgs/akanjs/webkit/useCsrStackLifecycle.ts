@@ -2,6 +2,7 @@
 import { getAuthToken, router as clientRouter, type UseCsrTransition } from "akanjs/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PendingNavigation } from "../client/pendingNavigation";
+import { CsrInstances } from "./CsrInstances";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrRefresh } from "./csrRefresh";
@@ -44,11 +45,17 @@ export const useCsrStackLifecycle = ({
     const scrollTop = getScrollTop(location);
     if (scrollTop === null) FragmentLanding.start(location, () => pageContentRef.current);
     else if (content) content.scrollTop = scrollTop;
+    //? Read again, a page that stays mounted (`remount: false`) is too short for the place it was left at until it is
+    //? drawn, or a late part of it is.
+    const isRead = !!scrollTop && CsrInstances.stays(location);
+    if (isRead) FragmentLanding.start(location, () => pageContentRef.current, scrollTop);
     const underTop = prevLocation ? getScrollTop(prevLocation) : 0;
     if (under && underTop !== null) under.scrollTop = underTop;
     else if (under && prevLocation) FragmentLanding.scrollTo(under, prevLocation.hash);
     return FragmentLanding.end;
   }, [location.href]);
+
+  useEffect(() => CsrInstances.drew(stackEntries));
 
   useEffect(() => {
     CsrLaidPages.reveal(history.current, location);

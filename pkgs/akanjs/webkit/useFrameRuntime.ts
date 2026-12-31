@@ -82,7 +82,8 @@ export function applyFrameSlots(
   const slots = getFrameSlotsForPath(pathRoute, frameSlots, pathRoutes, visiblePaths);
   const pageState = clonePageState(basePageState);
   const explicit = pathRoute.explicitPageConfigKeys ?? {};
-  if (!explicit.cache && slots.some((slot) => slot.cache)) pageState.cache = true;
+  const isKept = !explicit.cache && pageState.remount !== false && slots.some((slot) => slot.cache);
+  if (isKept) pageState.cache = true;
   //? An undeclared inset follows the chrome on screen; a keyboard accessory is reserved by the keyboard layout instead.
   for (const side of ["topInset", "bottomInset"] as const) {
     if (explicit[side]) continue;

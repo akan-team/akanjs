@@ -76,6 +76,21 @@ export interface PageConfig {
   gesture?: boolean;
   cache?: boolean;
   /**
+   * `false` keeps the page mounted across its addresses, such as the rooms of a chat: a move from the one on screen to
+   * the next draws the next in the same instance, once its render for that address is ready. What both draw keeps its
+   * state, a video playing or a list scrolled, so what belongs to one address alone (typed text, a scroll place of its
+   * own, an open sheet, a timer) takes a `key` that names it. `Load.Units` and `Load.Edit` follow the address by
+   * themselves, and those of a layout that does not read it stay as they are. Back to an address the instance has left
+   * reads it again, the one on screen staying meanwhile for `previousPageStays`, two seconds at most: with the server
+   * out of reach that ends in a notice, where a page without this comes back from memory.
+   *
+   * In the app (CSR) it counts where the page turns in place (`transition: "none"`); one that slides in, or is opened
+   * from another page, is an instance of its own, and a `cache` page is one instance already. On the web a page stays
+   * mounted as it is, but for one with a `.loading()`, which this keeps as well: its loading view then shows as the page
+   * is opened and `atPress`.
+   */
+  remount?: boolean;
+  /**
    * On a layout, in the app (CSR): the pages under it that turn without a transition (`transition: "none"`, a tab bar's
    * pages) are drawn under one instance of it and of the layouts above it, as a web page's layout already outlives its
    * pages. Its render runs once for them, and again in place when the page in front differs in a query it declares
@@ -139,6 +154,7 @@ export interface CsrState {
   navbarMotion?: NavbarMotion;
   gesture: boolean;
   cache: boolean;
+  remount?: false;
   ssr: SsrRenderMode;
   topSafeAreaColor?: string;
   bottomSafeAreaColor?: string;
@@ -418,6 +434,8 @@ export interface CsrStackEntry {
   location: Location;
   pageType: CsrPageType;
   zIndex: number;
+  /** Runs the page for the instance on screen, which takes over what it answers, and draws nothing itself. */
+  isAhead?: boolean;
 }
 
 export interface RouteState {

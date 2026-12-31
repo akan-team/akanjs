@@ -10,6 +10,7 @@ import { noteGiven } from "../../store/newFormOf";
 import { seedOpen } from "../../store/openSeq";
 import { seedDatesOf } from "../../store/seedDates";
 import { modelStateNow, namedStore } from "../namedStore";
+import { usePageAddress } from "../usePageAddress";
 import { type DraftProp, editDraftScope, newDraftScope } from "./draftScope";
 import { EditSeed } from "./editSeed";
 
@@ -42,11 +43,14 @@ export const useEditSeed = <Full extends { id: string }>({
     );
   }, []);
   const filledSeedRef = useRef<string | null>(null);
+  const address = usePageAddress();
   useEffect(() => {
     if (!modelEdit) return;
     const served = (modelEdit as ServerEdit<string, Full>).refName;
     const editType: "edit" | "new" = served && (modelEdit as DynamicRecord)[names.modelObj] ? "edit" : "new";
-    const seedKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
+    const formKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
+    //? A new form may open on the same values at every address of the page, and what is typed belongs to one of them.
+    const seedKey = address ? `${address} ${formKey}` : formKey;
     // `edit<Model>` may have read this very version already, for a page replayed from the navigation cache.
     const filled =
       seedKey === filledSeedRef.current ||

@@ -13,6 +13,7 @@ export const traversalMs = 4;
 export class WalkHistory {
   entries: BrowserEntry[] = [];
   at = 0;
+  lagMs = traversalMs;
   #tab = 0;
   readonly #own = ["pushState", "replaceState", "back", "forward", "go", "state", "length"] as const;
 
@@ -48,10 +49,10 @@ export class WalkHistory {
     return this.entries[this.at]?.state ?? null;
   }
 
-  /** A tab opened on `href`. */
-  open(href: string) {
-    this.entries = [{ href, state: null }];
-    this.at = 0;
+  /** A tab opened on `href`, over entries the app has no stack of, as after a reload. */
+  open(href: string, before: string[] = []) {
+    this.entries = [...before, href].map((entry) => ({ href: entry, state: null }));
+    this.at = before.length;
     this.#tab += 1;
   }
 
@@ -72,6 +73,6 @@ export class WalkHistory {
       if (tab !== this.#tab || !this.entries[to]) return;
       this.#show(to);
       window.dispatchEvent(new PopStateEvent("popstate", { state: this.state }));
-    }, traversalMs);
+    }, this.lagMs);
   }
 }

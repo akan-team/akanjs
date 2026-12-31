@@ -30,6 +30,7 @@ import {
 import { createPortal } from "react-dom";
 import { AgentActivity } from "use-agentic";
 import { mergedStyle } from "../../client/mergedStyle";
+import { CsrInstances } from "../../webkit/CsrInstances";
 import { CsrKeptLayout, type KeptLayoutNode, type KeptNode } from "../../webkit/CsrKeptLayout";
 import { CsrLazyRoute } from "../../webkit/CsrLazyRoute";
 import { CsrPageBoundary } from "../../webkit/CsrPageBoundary";
@@ -42,6 +43,7 @@ import { animated } from "../animated";
 
 import { FontFace } from "../FontFace";
 import { frameSlotStyles } from "../Layout/frameSlot";
+import { LoadingMark } from "../Load/LoadingMark";
 import LoadPage from "../Load/Page";
 import { pageLeavingContext } from "../pageLeavingContext";
 import { Client, ClientPathWrapper } from "./Client";
@@ -233,6 +235,7 @@ const CSRWrapper = ({
         rootRef={frameRootRef}
       >
         <PageLayerRoot />
+        {CsrInstances.turn ? <LoadingMark /> : null}
         {csrLoaded
           ? CsrKeptLayout.nodesOf(stackEntries).map((node) => (
               <CSRPageContainer key={node.key} node={node} prefix={prefix} layoutStyle={layoutStyle} />
@@ -557,6 +560,7 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
                     index={0}
                     params={location.params}
                     searchParams={location.searchParams}
+                    isAhead={lead.isAhead}
                     {...(node.kind === "kept"
                       ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> }
                       : {})}
@@ -587,7 +591,7 @@ interface KeptPageProps {
 }
 const KeptPage = ({ node, isLead, prefix }: KeptPageProps) => {
   const csr = useCsr();
-  const { location, pageType, key } = node.lead;
+  const { location, pageType, key, isAhead } = node.lead;
   const { pathRoute } = location;
   const renders = useMemo(() => rendersOf(pathRoute), [pathRoute.renderLayouts, pathRoute.renderPage]);
   const activity = activityOfNode(csr, node);
@@ -613,6 +617,7 @@ const KeptPage = ({ node, isLead, prefix }: KeptPageProps) => {
             index={node.from}
             params={location.params}
             searchParams={location.searchParams}
+            isAhead={isAhead}
             {...(node.kind === "kept" ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> } : {})}
           />
         </AgentActivity>

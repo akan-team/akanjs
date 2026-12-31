@@ -50,7 +50,7 @@ export class CsrPageBoundary
   //? The layers that reported whether the page is drawn went with it, and a page drawn ahead is waited for until one does.
   override componentDidCatch() {
     const { entryId } = this.props.location;
-    if (entryId) CsrPageReadiness.report(entryId, "boundary", false);
+    if (entryId) CsrPageReadiness.report(entryId, "boundary", false, true);
   }
 
   override componentWillUnmount() {

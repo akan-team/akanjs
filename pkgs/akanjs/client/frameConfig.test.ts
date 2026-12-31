@@ -403,6 +403,23 @@ describe("previousPageStays", () => {
   });
 });
 
+describe("remount", () => {
+  test("is `false` on a page that stays mounted, held by a layout for its pages, and left out of any other", () => {
+    const resolved = (...configChain: PageConfig[]) =>
+      resolvePageState({ path: "/a/b", platform: "web", deviceSafeArea: { top: 0, bottom: 0 }, configChain });
+    expect(resolved({ remount: false }, { transition: "none" }).remount).toBe(false);
+    for (const chain of [[{}], [{ remount: true }], [{ remount: false }, { remount: true }]])
+      expect(resolved(...chain)).not.toHaveProperty("remount");
+  });
+
+  test("is refused as anything but a boolean", () => {
+    for (const remount of [true, false]) expect(() => validatePageConfig("ok.tsx", { remount })).not.toThrow();
+    expect(() => validatePageConfig("bad.tsx", { remount: "no" as never })).toThrow(
+      "pageConfig.remount in bad.tsx must be a boolean.",
+    );
+  });
+});
+
 describe("breakpoints", () => {
   test("queries the width a Tailwind variant matches from, or the widths below it", () => {
     expect(breakpointQuery("md")).toBe("(width >= 48rem)");
