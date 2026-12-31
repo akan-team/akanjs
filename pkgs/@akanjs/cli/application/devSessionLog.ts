@@ -1,4 +1,4 @@
-import { mkdir, rename } from "node:fs/promises";
+import { mkdirSync, renameSync } from "node:fs";
 import path from "node:path";
 import { stripAnsi } from "@akanjs/devkit/util/stripAnsi";
 import dayjs from "dayjs";
@@ -49,16 +49,23 @@ export class DevSessionLog {
     return path.relative(this.#workspaceRoot, this.pathOf(app));
   }
 
-  async open() {
-    const stamp = dayjs(this.#now()).format("YYYY-MM-DD HH:mm:ss");
-    for (const app of this.#appNames) {
-      const file = this.pathOf(app);
-      await mkdir(path.dirname(file), { recursive: true });
-      // `Bun.file().writer()` does not truncate, so moving the old file away is what leaves an empty one.
-      await rename(file, this.previousPathOf(app)).catch(() => undefined);
-      this.#writers.set(app, Bun.file(file).writer({ highWaterMark: DevSessionLog.bufferBytes }));
-      this.#writeLine(app, `── akan start · ${app} · ${stamp} ──`);
+  /** `except` names the apps another session runs: their files are its own, and it goes on writing them. */
+  open({ except = [] }: { except?: string[] } = {}) {
+    for (const app of this.#appNames) if (!except.includes(app)) this.openOf(app);
+  }
+
+  openOf(app: string) {
+    if (this.#writers.has(app)) return;
+    const file = this.pathOf(app);
+    mkdirSync(path.dirname(file), { recursive: true });
+    // `Bun.file().writer()` does not truncate, so moving the old file away is what leaves an empty one.
+    try {
+      renameSync(file, this.previousPathOf(app));
+    } catch {
+      // The first session of an app has none to move.
     }
+    this.#writers.set(app, Bun.file(file).writer({ highWaterMark: DevSessionLog.bufferBytes }));
+    this.#writeLine(app, `── akan start · ${app} · ${dayjs(this.#now()).format("YYYY-MM-DD HH:mm:ss")} ──`);
   }
 
   write(app: string, kind: "stdout" | "stderr", chunk: string) {

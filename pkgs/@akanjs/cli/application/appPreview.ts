@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { DevPort } from "@akanjs/devkit/akanApp/devPort";
 import { type App, CliError, type OrderedValue } from "@akanjs/devkit/command";
 import {
   PreviewChrome,
@@ -51,7 +52,7 @@ export class AppPreview {
     if (unavailable) throw new Error(unavailable);
     const steps = AppPreview.stepsOf(options.click, options.type);
     const changed = options.changed ? await AppPreview.#changedPages(app) : { paths: [], skipped: [] };
-    const port = await app.getDevPort();
+    const port = await DevPort.currentOf(app);
     const origin = `http://localhost:${port}`;
     const plan = await PreviewPlan.planOf(app, options, changed, origin);
     const root = app.workspace.workspaceRoot;

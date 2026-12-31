@@ -1,3 +1,4 @@
+import { DevPort } from "@akanjs/devkit/akanApp/devPort";
 import type { NativeEnv } from "@akanjs/devkit/akanConfig";
 import type { App, Sys } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
@@ -166,7 +167,7 @@ export class NativeRunner extends runner("native") {
       await running.exited;
       return;
     }
-    const upstream = `http://localhost:${await app.getDevPort()}`;
+    const upstream = `http://localhost:${await DevPort.currentOf(app)}`;
     if (!(await ApplicationRunner.answers(upstream, app.name, app.workspace.workspaceRoot)))
       throw new Error(`No dev server answers on ${upstream}; run \`akan start ${app.name}\` first.`);
     await NativeApi.assertToolchain(app, platform, { launch: true });

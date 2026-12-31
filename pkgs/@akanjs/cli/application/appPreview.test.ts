@@ -648,6 +648,30 @@ describe("AppPreview.run", () => {
     }
   });
 
+  test("opens the server that runs the app, also on a port the next start would not take", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "akan-preview-elsewhere-"));
+    const server = devServerOf(root);
+    const unavailable = spyOn(PreviewView, "unavailableReason").mockReturnValue(undefined);
+    const probe = spyOn(PreviewView, "probe").mockRejectedValue(new Error("not opened"));
+    const start = spyOn(PreviewServer, "start").mockRejectedValue(new Error("started a second server"));
+    try {
+      await Bun.write(path.join(root, "local/apps/demo/runtime/dev.port"), `${server.port} *\n`);
+      const app = {
+        name: "demo",
+        cwdPath: root,
+        workspace: { workspaceRoot: root },
+        getDevPort: async () => 1,
+        getConfig: async () => ({ i18n, api: { prefix: "/api" } }),
+      } as unknown as App;
+      const report = await AppPreview.run(app, { paths: ["/board"] });
+      expect(report).toMatchObject({ origin: `http://localhost:${server.port}`, server: "running" });
+    } finally {
+      for (const spied of [unavailable, probe, start]) spied.mockRestore();
+      server.stop(true);
+      await TestFolders.remove(root);
+    }
+  });
+
   test("runs --click and --type in the order typed, and keeps an error reported from a page a step moved to", async () => {
     expect(
       AppPreview.stepsOf(

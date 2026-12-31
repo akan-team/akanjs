@@ -1,6 +1,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { DevHostEvent } from "@akanjs/devkit/akanApp";
+import { DevPort } from "@akanjs/devkit/akanApp/devPort";
 import type { DatabaseMode } from "@akanjs/devkit/akanConfig";
 import { ApplicationBuildReporter } from "@akanjs/devkit/app/applicationBuildReporter";
 import type { TypecheckOptions } from "@akanjs/devkit/app/applicationBuildRunner";
@@ -147,7 +148,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   ) {
     if (since && view !== "changes")
       throw new Error("`--since` picks what the Change Map compares with; pass `--view changes` with it.");
-    const origin = `http://localhost:${await app.getDevPort()}`;
+    const origin = `http://localhost:${await DevPort.currentOf(app)}`;
     if (!(await ApplicationRunner.answers(origin, app.name, app.workspace.workspaceRoot)))
       throw new Error(`No dev server answers ${origin}. Run \`akan start ${app.name}\` first.`);
     const search = new URLSearchParams({ view, editor });
@@ -361,6 +362,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     const { mode, downgraded } = DevSupervisor.resolveDevUi(plain);
     if (downgraded) first.workspace.log("no sized terminal to draw on; printing prefixed lines instead");
     if (kill) await this.reclaimDevPorts(apps);
+    await this.applicationRunner.assertStartable(apps);
     const shares = share ? await this.#shareOnInterrupt(apps) : null;
     //? `--plain` on one app keeps the pre-supervisor path: no extra process, own stdio and Ctrl+C handling.
     if (mode === "stream" && apps.length === 1)
@@ -394,8 +396,10 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   async reclaimDevPorts(apps: Apps) {
     const workspace = apps[0]?.workspace;
     if (!workspace) return;
-    const ports = await Promise.all(apps.map(async (app) => await app.getDevPort()));
-    const { killed, foreign } = await new DevPortReclaimer().reclaim(ports);
+    const ports = await Promise.all(
+      apps.map(async (app) => [await app.getDevPort(), (await DevPort.runningOf(app))?.port ?? []].flat()),
+    );
+    const { killed, foreign } = await new DevPortReclaimer().reclaim(ports.flat());
     for (const holder of killed)
       workspace.log(`freed port ${holder.port} — killed pid ${holder.pid} (${holder.command})`);
     for (const holder of foreign)

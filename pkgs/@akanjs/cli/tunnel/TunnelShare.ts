@@ -1,3 +1,4 @@
+import { DevPort } from "@akanjs/devkit/akanApp/devPort";
 import { CloudApi, GlobalConfig, type TunnelGrant } from "@akanjs/devkit/cloud";
 import type { App, Workspace } from "@akanjs/devkit/command";
 import { TunnelAgent } from "akanjs/server/tunnel";
@@ -35,7 +36,7 @@ export class TunnelShare {
   ) {
     const api = await CloudApi.fromHost(workspace, await GlobalConfig.hostFor(workspace, host));
     const grant = await api.requestTunnel({ name: app.name, ...(ttlMinutes ? { ttlMinutes } : {}) });
-    const appOrigin = `http://localhost:${port ?? (await app.getDevPort())}`;
+    const appOrigin = `http://localhost:${port ?? (await DevPort.currentOf(app))}`;
     // A dev server serves devtools, the HMR socket and source maps to whoever asks, so a share passes a gate first.
     const gate = devRoutes ? null : new TunnelGate(appOrigin);
     let share: TunnelShare | null = null;

@@ -38,6 +38,19 @@ describe("DevSupervisor.restart", () => {
   }, 30_000);
 });
 
+describe("DevSupervisor beside a session that runs one of its apps", () => {
+  test("leaves that session its log, and moves the finished one of the other app aside", async () => {
+    const { logs } = await outcomeOf("oneRunsAlready");
+    expect(logs).toEqual(["the last session of one", expect.stringMatching(/^── akan start · two · /)]);
+  }, 30_000);
+
+  test("writes the log of that app from the moment it runs it itself", async () => {
+    const { running, readyLines } = await outcomeOf("oneIsTakenOver");
+    expect(running).toEqual({ one: 1, two: 1 });
+    expect(readyLines).toEqual([true, true]);
+  }, 30_000);
+});
+
 describe("DevSupervisor with a shared app", () => {
   test("takes the URL off the app and says why, once the gateway ended the share", async () => {
     const { shareUrls, notes } = await outcomeOf("shareEnds");

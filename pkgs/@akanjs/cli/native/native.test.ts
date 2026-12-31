@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import path from "node:path";
+import { DevPort } from "@akanjs/devkit/akanApp/devPort";
 import type { AkanAppConfig, AkanNativeDesktopServerConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
 import { type App, CliError, CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import type { AppExecutor } from "@akanjs/devkit/executors";
@@ -390,6 +391,27 @@ describe("NativeScript desktop", () => {
     expect(recorder.names()).toEqual(["answers", "runner.startDesktop"]);
     expect(recorder.calls[0]?.args).toEqual(["http://localhost:8482", "/workspace"]);
     expect(recorder.calls[1]?.args[1]).toMatchObject({ target: "default", interrupt: expect.any(Object) });
+  });
+
+  test("a dev session follows the dev server that runs the app, also on a port the next start would not take", async () => {
+    const running = spyOn(DevPort, "runningOf").mockResolvedValue({ port: 8555, pid: 1 });
+    const { script, recorder, app, restore } = desktopDevHarness({ answers: true });
+    try {
+      await script.startDesktop(app as never, { target: "default", write: false });
+      ApplicationRunner.answers = async (url: string) => {
+        recorder.record("answers", url);
+        return false;
+      };
+      await expect(new NativeRunner().startMobile(app as never, "ios")).rejects.toThrow("http://localhost:8555");
+    } finally {
+      restore();
+      running.mockRestore();
+    }
+
+    expect(recorder.calls.filter(({ name }) => name === "answers").map(({ args }) => args[0])).toEqual([
+      "http://localhost:8555",
+      "http://localhost:8555",
+    ]);
   });
 
   test("a desktop app carrying its server needs database mode single in dev too, and says so before a dev server boots", async () => {

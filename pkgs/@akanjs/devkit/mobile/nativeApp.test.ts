@@ -451,6 +451,24 @@ describe("NativeApp", () => {
     expect(path.relative(nativeApp.outDir("windows"), nativeApp.devOutDir("windows"))).toStartWith("..");
   });
 
+  test("a dev build calls the dev server its session follows, and not the port the app's next start would take", async () => {
+    const root = await makeTempRoot();
+    const app = {
+      ...fakeApp(),
+      workspace: { workspaceRoot: root },
+      logger: { info: () => undefined, debug: () => undefined, warn: () => undefined },
+    } as unknown as App;
+    const nativeApp = new NativeApp(app, target(), "local");
+    const urls = [(await nativeApp.server()).url];
+    nativeApp.prepare = async () => {
+      urls.push((await nativeApp.server()).url);
+      return { config: {}, api: { dev: async () => ({ gateway: "http://127.0.0.1:9" }) } } as never;
+    };
+    await nativeApp.dev("windows", { upstream: "http://localhost:8555", lang: "en" });
+
+    expect(urls).toEqual(["http://localhost:8284", "http://localhost:8555"]);
+  });
+
   test("a dev boot that came up says so in one line: platform, device, dev server, time", () => {
     const app = { ...fakeApp(), name: "portal" } as unknown as App;
     const startedAt = performance.now() - 12_400;
