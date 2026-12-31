@@ -185,4 +185,27 @@ describe("GatewayAnswers", () => {
     expect(lines).toHaveLength(2);
     answers.stop();
   });
+
+  test("shows a browser why the first build failed in place of a replica's empty 404", async () => {
+    const { answers } = answersOf();
+    const bare = () => new Response(null, { status: 404 });
+    const html = () => new Response("<p>No such page</p>", { status: 404, headers: { "content-type": "text/html" } });
+    const seen = async (req: Request, response: Response) => {
+      const answer = answers.orFailedBuild(req, response);
+      return [answer.status, await answer.text()] as const;
+    };
+    expect(await seen(asking("text/html"), bare())).toEqual([404, ""]);
+
+    answers.noteBuild({ phase: "pages", ok: false, message: "Boot build failed: Unexpected }" });
+    const [status, page] = await seen(asking("text/html"), bare());
+    expect(status).toBe(503);
+    expect(page).toContain("The app did not build");
+    expect(page).toContain("Boot build failed: Unexpected }");
+    expect(await seen(asking("application/json"), bare())).toEqual([404, ""]);
+    expect(await seen(asking("text/html"), html())).toEqual([404, "<p>No such page</p>"]);
+    expect(await seen(asking("text/html"), new Response("ok"))).toEqual([200, "ok"]);
+
+    answers.noteBuild({ phase: "pages", ok: true });
+    expect(await seen(asking("text/html"), bare())).toEqual([404, ""]);
+  });
 });
