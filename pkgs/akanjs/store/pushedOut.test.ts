@@ -24,18 +24,16 @@ const constant = ConstantRegistry.buildModel(
   PushedInsight,
   { PushedInput, PushedObject, PushedFull, PushedLight, PushedInsight },
 );
-const serializedSignal: SerializedSignal = {
+const signalOf = (live: boolean): SerializedSignal => ({
   prefix: "pushedItem",
   endpoint: {},
   slice: {
     inRoom: {
       args: [{ type: "search", name: "room", refName: "String", nullable: true }],
-      live: { sort: ["latest", "oldest"] },
+      ...(live ? { live: { sort: ["latest", "oldest"] } } : {}),
     },
   },
-};
-const { live: _live, ...still } = serializedSignal.slice.inRoom;
-const stillSignal: SerializedSignal = { ...serializedSignal, slice: { inRoom: still } };
+});
 
 interface PushedState {
   pushedItemListInRoom: DataList<{ id: string; title: string }>;
@@ -50,11 +48,7 @@ const upTo = (count: number, from = 0) => Array.from({ length: count }, (_, idx)
 let roots = 0;
 /** A room of `count` rows, the newest first, whose page has loaded `held` of them. */
 const roomOf = async (count: number, held: number, { grown = true, sort = "latest", live = true } = {}) => {
-  const signal = stubSignal(
-    "pushedItem",
-    constant,
-    live ? serializedSignal : stillSignal,
-  ) as ClientSignal<"pushedItem">;
+  const signal = stubSignal("pushedItem", constant, signalOf(live)) as ClientSignal<"pushedItem">;
   const server = { rows: upTo(count), asked: [] as [number, number][], during: [] as ((() => void) | undefined)[] };
   Object.assign(signal.fetch, {
     pushedItemListInRoom: async (_room: string, skip: number, take: number, order: string, option: FetchOption) => {
