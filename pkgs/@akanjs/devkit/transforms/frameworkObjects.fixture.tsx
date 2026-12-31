@@ -12,7 +12,7 @@ const narrowed: Record<string, string> = {
 plugin({
   name: "framework-objects-use-client",
   setup(build) {
-    build.onLoad({ filter: /[\\/]pkgs[\\/]akanjs[\\/]ui[\\/].*\.tsx?$/ }, async (args) => {
+    build.onLoad({ filter: /[\\/]pkgs[\\/]akanjs[\\/](?:ui|webkit)[\\/].*\.tsx?$/ }, async (args) => {
       let source = await Bun.file(args.path).text();
       for (const [specifier, file] of Object.entries(narrowed))
         source = source.replaceAll(`from "${specifier}"`, `from ${JSON.stringify(file)}`);

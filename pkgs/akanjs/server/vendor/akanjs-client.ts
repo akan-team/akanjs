@@ -14,5 +14,6 @@ export * from "../../client/resolveServerUrl";
 export * from "../../client/rscRoutePatch";
 export * from "../../client/rscShallowQuery";
 export * from "../../client/sessionIdentity";
+export * from "../../client/sharedContextKey";
 export * from "../../client/storageKeys";
 export * from "../../client/visitorMove";
