@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { chmod } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { CliError } from "../util/cliError";
@@ -146,6 +147,18 @@ describe("the port of akan start", () => {
 
     expect(await refusalOf(freePort(), checkout)).toMatchObject({ exitCode: 4 });
   });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "lets an app start whose last port was written by another user",
+    async () => {
+      const checkout = await makeRoot();
+      const file = path.join(checkout, "local/apps/shop/runtime", DevPort.fileName);
+      await writeText(file, "8282\n");
+      await chmod(file, 0o444);
+
+      await expect(portOf(freePort()).rememberFor(shopIn(checkout))).resolves.toBeUndefined();
+    },
+  );
 
   test("waits for a dev server that is stopping to let the port go", async () => {
     const leaving = devServer({ appName: "shop", workspaceRoot: root }, "stopping");
