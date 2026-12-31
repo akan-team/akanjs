@@ -856,7 +856,7 @@ export default rootLayout()
             code={`User-agent: *
 Allow: /
 Allow: /_akan/client/
-# … styles, fonts and images the same way
+# … styles, fonts, images and uploaded files the same way
 Disallow: /api/
 Disallow: /_akan/
 Disallow: /en/admin$
