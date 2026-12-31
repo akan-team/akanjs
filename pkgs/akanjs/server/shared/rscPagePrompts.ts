@@ -116,13 +116,15 @@ export class RscPagePrompts {
       } catch (error) {
         return refused(RscPagePrompts.#refusal(error));
       }
-      const records = await Promise.all(
-        (getRequestStore()?.queryLog ?? []).slice(guardReads).map(RscPagePrompts.#settle),
-      );
+      const reads = (getRequestStore()?.queryLog ?? []).slice(guardReads);
+      const records = await Promise.all(reads.map(RscPagePrompts.#settle));
       //? A load hands its reads over unawaited, so one that failed threw nowhere: a screen with nothing read is refused,
-      //? unless it caught the failure itself, to draw what it says of one.
+      //? unless it caught the failure itself, to draw what it says of one. What a layout hands on is no part of the page.
       if (records.length && records.every((record) => record.refusal)) {
-        const failure = await new HandedReads(returned).failure();
+        const failures = new Set(
+          (await Promise.allSettled(reads.map(({ value }) => value))).map(RscPagePrompts.#reasonOf),
+        );
+        const failure = await new HandedReads(returned.at(-1)).findFailure(failures);
         if (failure) return refused({ ok: false, ...RscPagePrompts.#refusalOf(failure.error) });
       }
       const run: PagePromptRun = { ok: true, url, records, route: props };
@@ -229,6 +231,10 @@ export class RscPagePrompts {
       for (const item of Array.isArray(value) ? value : [value]) search.append(name, item);
     const query = search.toString();
     return `http://127.0.0.1${pathname}${query ? `?${query}` : ""}`;
+  }
+
+  static #reasonOf(settled: PromiseSettledResult<unknown>): unknown {
+    return settled.status === "rejected" ? settled.reason : undefined;
   }
 
   static async #settle(record: {
