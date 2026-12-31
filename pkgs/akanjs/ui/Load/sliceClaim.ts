@@ -67,7 +67,6 @@ interface PutBack {
 
 /** How long nothing is said of a list that stays unread, from another account on: its page is mostly on its way out. */
 const quietMs = 1_000;
-let accountMovedAt = Number.NEGATIVE_INFINITY;
 
 declare global {
   var __AKAN_SLICE_CLAIMS__: ClaimRegistry | undefined;
@@ -99,7 +98,6 @@ const followAccount = (onChange: () => void) => {
   const onAuth = () => {
     if (account === accountOfNow()) return;
     account = accountOfNow();
-    accountMovedAt = performance.now();
     onChange();
   };
   window.addEventListener("akan:auth", onAuth);
@@ -110,6 +108,18 @@ const followAccount = (onChange: () => void) => {
 //* the slice.
 export class SliceClaim {
   static readonly #registry = SliceClaim.#internRegistry();
+  static #accountMovedAt = Number.NEGATIVE_INFINITY;
+  static #isFollowing = false;
+
+  //? For as long as the app runs: a list on its way in as its person signs out would not hear of it.
+  static #followMoves() {
+    if (SliceClaim.#isFollowing) return;
+    SliceClaim.#isFollowing = true;
+    //? A token refreshed is told of in the same way, and costs no more than a refusal told a second late.
+    window.addEventListener("akan:auth", () => {
+      SliceClaim.#accountMovedAt = performance.now();
+    });
+  }
 
   //? On globalThis: two client bundles can each carry their own copy of this module.
   static #internRegistry() {
@@ -135,6 +145,7 @@ export class SliceClaim {
     this.slice = init;
     this.sliceName = init.sliceName;
     this.names = sliceNamesOf(lowerlize(init.refName), init.sliceName).namesOfSlice;
+    if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr") SliceClaim.#followMoves();
   }
 
   /** Before the store is written: what it shows until then is another page's to keep. */
@@ -382,7 +393,7 @@ export class SliceClaim {
       Object.assign(putBack, { isAsking: false, awaitsRoom: false });
       SliceClaim.#redraw(this.sliceName);
     };
-    const leftMs = accountMovedAt + quietMs - performance.now();
+    const leftMs = SliceClaim.#accountMovedAt + quietMs - performance.now();
     const isQuiet = leftMs > 0 && putBackOf(this.#listNow) === putBack;
     if (isQuiet) setTimeout(() => void router.navigation().then(tell, tell), leftMs);
     else tell();
