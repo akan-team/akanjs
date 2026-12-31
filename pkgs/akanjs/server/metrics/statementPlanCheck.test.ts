@@ -264,6 +264,19 @@ describe("dev query-plan check", () => {
       }
     });
 
+  test("tells how a write of many rows on Postgres finds them, and not how it takes them", () => {
+    const writes = ['Update on "memo"', "  ->  Hash Join", '        ->  Seq Scan on "memo"', "        ->  Hash"];
+    const locks = ["              ->  Subquery Scan on locked", "                    ->  LockRows"];
+    const finds = (scan: string) => [
+      "                          ->  Sort",
+      `                                ->  ${scan}`,
+    ];
+    const findingOf = (scan: string) =>
+      StatementPlanCheck.findingOf([...writes, ...locks, ...finds(scan)], "memo").scans;
+    expect(findingOf('Index Scan using memo_owner on "memo" memo_1')).toBeNull();
+    expect(findingOf('Seq Scan on "memo" memo_1')).toBe("memo");
+  });
+
   test("names the index that would hold a slow sum, until it is declared", async () => {
     const line = "schema.index({ removedAt: 1, ownerId: 1, title: 1, score: 1 });";
     const heldBy = async (schema: DocumentSchema, thresholdMs: number) => {
