@@ -40,6 +40,7 @@ export class GatewayAnswers {
   readonly #counts = new Map<string, { reason: GatewayAnswerReason; statusClass: string; count: number }>();
   readonly #unsaid = new Map<GatewayAnswerReason, number>();
   #quiet: Timer | null = null;
+  #failedBuild: string | null = null;
 
   constructor(logger: Logger) {
     this.#logger = logger;
@@ -95,6 +96,26 @@ export class GatewayAnswers {
 
   callerLeft(): Response {
     return this.counted("caller_left", new Response(null, { status: 499, headers: { "cache-control": "no-store" } }));
+  }
+
+  noteBuild({ phase, ok, message }: { phase: string; ok: boolean; message?: string }) {
+    if (phase === "pages") this.#failedBuild = ok ? null : (message ?? "The build failed");
+  }
+
+  //? A replica that booted while the first build failed mounts no page, and its empty 404 leaves a browser blank.
+  orFailedBuild(req: Request, response: Response): Response {
+    if (this.#failedBuild === null || response.status !== 404) return response;
+    if (!req.headers.get("accept")?.includes("text/html")) return response;
+    if (response.headers.get("content-type")?.includes("text/html")) return response;
+    void response.body?.cancel();
+    return GatewayAnswers.#answer(req, 503, {
+      heading: ["The app did not build", "앱을 빌드하지 못했습니다"],
+      detail: [this.#failedBuild, this.#failedBuild],
+      note: [
+        "Fix the error and save — this page reloads automatically.",
+        "오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.",
+      ],
+    });
   }
 
   tooLarge(): Response {

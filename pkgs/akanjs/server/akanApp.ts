@@ -492,12 +492,15 @@ export class AkanApp {
         process.env.AKAN_DEV_AWAIT_REPLAY = "1";
         this.#children.fanoutToFederation(message);
         return;
+      case "build-status":
+        this.#answers.noteBuild(message.data);
+        this.#children.fanoutToFederation(message);
+        return;
       case "builder-ready":
       case "invalidate":
       case "css-updated":
       case "csr-updated":
       case "ssr-updated":
-      case "build-status":
         this.#children.fanoutToFederation(message);
         return;
       case "build-route-res":
