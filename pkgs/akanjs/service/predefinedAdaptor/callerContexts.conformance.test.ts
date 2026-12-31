@@ -170,6 +170,27 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await stored()).toEqual(["ok bill", "ok bill, second half"]);
     });
 
+    test("a bill that had begun in the transaction is not stored half once that is undone", async () => {
+      const isHalf = Promise.withResolvers<void>();
+      const isOver = Promise.withResolvers<void>();
+      const error = spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      billedBy(async (title) => {
+        await insert(title);
+        isHalf.resolve();
+        await isOver.promise;
+        await insertTold(`${title}, second half`);
+      });
+      await undone(async () => {
+        await AgentMeter.run({ id: "caller" }, async () => null);
+        await isHalf.promise;
+      });
+      isOver.resolve();
+      await until(() => ended.length > 0);
+      error.mockRestore();
+      expect(ended[0]).toContain("Not stored, as the transaction it was started in was undone");
+      expect(await stored()).toEqual([]);
+    });
+
     test("what a bill's own transaction left running is undone with it", async () => {
       const refused = async (title: string) =>
         await driver.database.transaction(async () => {

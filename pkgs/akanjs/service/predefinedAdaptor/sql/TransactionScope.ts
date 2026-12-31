@@ -36,8 +36,11 @@ export class TransactionScope {
 
   static of<T extends TransactionContext>(storage: AsyncLocalStorage<T>) {
     const context = storage.getStore();
-    const isOver = !!context && !!(context.closed || context.failure || context.undone);
-    return isOver && OutlivingWork.isRunning ? undefined : context;
+    if (!context) return undefined;
+    const isUndone = !!(context.failure || context.undone);
+    if (isUndone || context.closed) return OutlivingWork.goesOnPast({ isUndone }) ? undefined : context;
+    OutlivingWork.join();
+    return context;
   }
 
   //? What is left of the work must not go on outside it: half of it would be stored.

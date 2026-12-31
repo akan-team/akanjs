@@ -185,7 +185,7 @@ export class AgentMeter {
     //* Never awaited: a slow or failing ledger must not cost the user a turn the provider already billed.
     //? And only once the caller has the answer or the error: what that undoes would take a bill stored before it along.
     const reported = new Promise<void>((resolve) => process.nextTick(resolve))
-      .then(() => OutlivingWork.run(() => hook(report)))
+      .then(() => OutlivingWork.run(() => hook(report), { isWhole: true }))
       .catch((error: unknown) =>
         AgentMeter.#logger.error(`agent usage hook failed: ${error instanceof Error ? error.message : String(error)}`),
       );
