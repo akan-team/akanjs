@@ -10,6 +10,7 @@ import {
   type SurfaceSource,
   type SurfaceView,
 } from "use-agentic";
+import { until } from "../../test/until";
 import { mount, setTestEnv } from "../testHelpers.fixture";
 
 let sessionView: typeof import("./agentSessionOf").sessionView;
@@ -444,6 +445,33 @@ describe("sessionHistoryOf", () => {
     expect(answers.every((id) => calls.includes(id))).toBe(true);
     expect(calls.every((id) => answers.includes(id))).toBe(true);
     history.clear();
+  });
+});
+
+describe("agentSessionOf approval", () => {
+  test("asks in the page's language, naming the tool", async () => {
+    const { ensureStoreSurface } = await import("akanjs/store/agent");
+    const { surface } = ensureStoreSurface();
+    const release = surface.registerTool([], { name: "wipeDesk", confirm: true, run: () => "wiped" });
+    const session = agentSessionOf({
+      l: (key, param) => `${key} ${JSON.stringify(param)}`,
+      runner: {
+        async *run(request) {
+          const isAsked = request.messages.at(-1)?.role === "user";
+          if (isAsked) yield { type: "toolCall", id: "c1", name: "wipeDesk", args: {} };
+          yield { type: "done", stop: isAsked ? "toolUse" : "end" };
+        },
+      },
+    });
+    try {
+      const turn = session.send("wipe it");
+      await until(() => !!session.pendingApproval);
+      expect(session.pendingApproval?.message).toBe('base.agentAsk {"name":"wipeDesk"}');
+      session.pendingApproval?.reject();
+      await turn;
+    } finally {
+      release();
+    }
   });
 });
 

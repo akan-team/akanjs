@@ -6,7 +6,7 @@ import { SessionCompaction } from "./SessionCompaction";
 import { SessionQuestion } from "./SessionQuestion";
 import { SessionReferences } from "./SessionReferences";
 import { SessionTranscript } from "./SessionTranscript";
-import { type ToolCardAnswer, ToolRunner } from "./ToolRunner";
+import { type ToolCardAnswer, ToolRunner, type ToolRunnerHost } from "./ToolRunner";
 import { TurnFrame } from "./TurnFrame";
 import { TurnLoop } from "./TurnLoop";
 import type {
@@ -103,6 +103,8 @@ export interface AgentSessionOptions {
   noAnswer?: () => string;
   /** What the chat says beside an answer cut at its ceiling, or by the provider's content filter. Read per turn too. */
   cutAnswer?: (by?: "filter") => string;
+  /** The question of an approval whose tool gives no words of its own, as `ToolRunnerHost.askText` has it. */
+  askText?: ToolRunnerHost["askText"];
   /**
    * Keeps a long conversation inside the model's window: past `at` estimated tokens the history above the last
    * few messages is replaced by one summary of itself, before the turn that would have overflowed is sent.
@@ -190,6 +192,7 @@ export class AgentSession {
           reject: (reason) => settle(reason ?? "The user declined."),
         })),
       ...(options.askAfterUntrusted === false ? { askAfterUntrusted: false } : {}),
+      ...(options.askText ? { askText: options.askText } : {}),
       card: (request, signal) =>
         this.#card.park(signal, { error: "The user aborted the turn." }, (settle) => ({
           ...request,

@@ -95,7 +95,7 @@ const useChatSession = (
   held.current ??=
     provided ??
     agentSessionOf({
-      l: (key) => translate.current(key),
+      l: (key, param) => translate.current(key, param),
       runner,
       instructions,
       maxTurns,
@@ -329,7 +329,7 @@ const useChatLayers = () => {
 
 const usePanelFocus = (
   open: boolean,
-  questionId: string | undefined,
+  { pendingQuestion, pendingApproval }: Pick<AgentSession, "pendingQuestion" | "pendingApproval">,
   takesFocus: () => boolean,
   focusComposer: () => void,
 ) => {
@@ -341,7 +341,14 @@ const usePanelFocus = (
     if (opening ? !takesFocus() : document.activeElement?.closest(`[${OVERLAY_LAYER_ATTR}]`)) return;
     // A touch screen raises its keyboard on focus, covering the intro the panel just opened to and panning the page.
     if (!isMobileDevice()) focusComposer();
-  }, [open, questionId]);
+  }, [open, pendingQuestion?.callId]);
+  const askedFor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const wasAsked = !!askedFor.current;
+    askedFor.current = pendingApproval?.callId;
+    //? The button that was pressed leaves with its card, and the page's body is left holding the focus.
+    if (open && wasAsked && document.activeElement === document.body && !isMobileDevice()) focusComposer();
+  }, [pendingApproval?.callId]);
 };
 
 interface ChatPanelProps extends Pick<
@@ -587,7 +594,7 @@ export const ChatBody = ({
       focusComposer();
     },
   }));
-  usePanelFocus(open, session.pendingQuestion?.callId, takesFocus, focusComposer);
+  usePanelFocus(open, session, takesFocus, focusComposer);
   useAbortOwnedSession(provided, session);
   const { dispatch, ...composer } = useChatComposer({
     session,

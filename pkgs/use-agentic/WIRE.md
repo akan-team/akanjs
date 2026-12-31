@@ -157,7 +157,8 @@ host sees one code whether the failure came before or after the stream opened. T
 exceptions. In detailed mode (development, or `AKAN_ERROR_DETAIL=1`) a generalized JSON answer's `error` is the raw
 message, which reads as a key over JSON when it is one. And an app's own forwarded `AkanError` 401 or 403 whose
 JSON carries a code is named by that code over JSON but by its status in the stream; none of the framework's own
-errors is such a refusal. The code is what a host branches on, since the message may reach it already translated.
+errors is such a refusal. A request that got no answer, and a stream that broke off or ended without `done`, takes the
+code `connectionLost` from the client's own runner, beside the browser's words for it. The code is what a host branches on, since the message may reach it already translated.
 The session keeps it on the failed assistant message as `errorCode`, which is never sent back.
 
 **A refusal because the prompt no longer fits the window carries `"overflow": { "limit": 128000 }`** (`limit` only

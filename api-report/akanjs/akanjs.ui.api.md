@@ -147,6 +147,7 @@ export interface AgentSessionOptions {
     };
     noAnswer?: () => string;
     cutAnswer?: (by?: "filter") => string;
+    askText?: ToolRunnerHost["askText"];
     compact?: CompactOptions;
     onCompact?: (replaced: readonly ChatMessage[], summary: ChatMessage) => void;
     onActivity?: (event: ToolActivity) => Promise<void> | void;
@@ -155,7 +156,7 @@ export interface AgentSessionOptions {
 }
 
 export interface AgentSessionSetup {
-    l: (key: string) => string;
+    l: (key: string, param?: Record<string, number | string>) => string;
     view?: string[];
     runner?: AgentRunner;
     instructions?: string;
@@ -1018,6 +1019,7 @@ export interface ToolRowProps {
 export interface ToolRunnerHost {
     approve?: (request: ToolApprovalRequest, signal: AbortSignal) => Promise<string | true>;
     askAfterUntrusted?: boolean;
+    askText?: (name: string, afterRead: boolean) => string;
     card?: (request: ToolCardRequest, signal: AbortSignal) => Promise<ToolCardAnswer>;
     settle?: () => Promise<void> | void;
     progress?: (progress: ToolProgress) => void;

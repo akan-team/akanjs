@@ -1,7 +1,7 @@
 "use client";
 import { cn, usePage } from "akanjs/client";
 import { lazy } from "akanjs/webkit";
-import { type KeyboardEvent, type RefObject, useEffect } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useRef } from "react";
 import { AiOutlineAudio, AiOutlineAudioMuted } from "react-icons/ai";
 import type { AgentSession, MessageAttachment, MessageReference } from "use-agentic";
 import { Button } from "../Button";
@@ -57,6 +57,32 @@ const RichInput = /* @__PURE__ */ lazy(() => import("./RichInput"), {
 
 const maxComposerHeight = 128;
 
+//? The first panel opens before the editor's code is there, and the focus it gives the composer waits for that.
+const useLateEditorFocus = (mentions: boolean, handleRef: ComposerProps["handleRef"]) => {
+  const waitedAt = useRef<{ field: Element | null } | null>(null);
+  useEffect(() => {
+    if (!mentions || !handleRef || handleRef.current) return;
+    const waiting: ComposerHandle = {
+      focus: () => {
+        waitedAt.current = { field: document.activeElement };
+      },
+      caret: () => null,
+      setCaret: () => undefined,
+    };
+    handleRef.current = waiting;
+    return () => {
+      if (handleRef.current === waiting) handleRef.current = null;
+    };
+  }, [mentions, handleRef]);
+  return () => {
+    const waited = waitedAt.current;
+    waitedAt.current = null;
+    if (!waited) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused === waited.field) handleRef?.current?.focus();
+  };
+};
+
 export const DefaultComposer = ({
   className,
   session,
@@ -88,6 +114,7 @@ export const DefaultComposer = ({
     : session.isRunning
       ? l("base.agentQueuePlaceholder")
       : l("base.agentPlaceholder");
+  const onEditorReady = useLateEditorFocus(mentions, handleRef);
   useEffect(() => {
     if (!handleRef || mentions) return;
     handleRef.current = {
@@ -141,6 +168,7 @@ export const DefaultComposer = ({
             onDraft={onDraft}
             onFiles={onFiles}
             onKeyDown={onKeyDown}
+            onReady={onEditorReady}
             placeholder={placeholder}
           />
         ) : (

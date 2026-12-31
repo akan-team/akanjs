@@ -1,6 +1,6 @@
 "use client";
 import { ImageResult } from "akanjs/base";
-import { csrLocation } from "akanjs/client";
+import { csrLocation, Translator } from "akanjs/client";
 import { Logger, MCP_FAILURE_META } from "akanjs/common";
 import { AgentConfirm, StoreRegistry } from "akanjs/store";
 import { AgentContext, AgentVisual, ensureStoreSurface, ScreenSettle } from "akanjs/store/agent";
@@ -12,6 +12,7 @@ import {
   ToolOutput,
   ToolRunner,
 } from "use-agentic";
+import { pageLocale } from "../client/makePageProto";
 import type { McpTool, McpToolResult } from "../signal/mcp/mcpProtocol";
 import { McpAppApprovals } from "./McpAppApprovals";
 import type { McpAppBridge } from "./McpAppBridge";
@@ -39,6 +40,8 @@ export class McpAppAgent {
     this.#runner = new ToolRunner(AgentContext.reported(surface), {
       approve: (request, signal) => McpAppAgent.#ask(approvals, request, signal),
       ...(AgentConfirm.policy.afterScreenRead ? {} : { askAfterUntrusted: false }),
+      askText: (name, afterRead) =>
+        Translator.translateByLocale(pageLocale(), afterRead ? "base.agentAskAfterRead" : "base.agentAsk", { name }),
       settle: () => ScreenSettle.wait(),
       activity: (event) => AgentVisual.on(event),
     });
