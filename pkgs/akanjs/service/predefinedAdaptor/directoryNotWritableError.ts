@@ -2,7 +2,7 @@ import { accessSync, constants, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { errorCodeOf } from "../../common/errorCodeOf";
-import { shellWord } from "../../server/lifecycle/hostPlatform";
+import { shellWord } from "../../common/shellWord";
 
 export class DirectoryNotWritableError extends AkanError<"directoryNotWritable"> {
   /** `stopped`: the nearest folder that is there. `isClosed`: the server may not pass through it. */
