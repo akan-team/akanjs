@@ -603,14 +603,16 @@ export default page()
                 {l.trans({
                   en: (
                     <>
-                      <strong>Back reads the address again.</strong> The room being left stays on screen meanwhile, and
-                      the scroll goes back as the other one is drawn.
+                      <strong>Back reads the address again.</strong> The room being left stays on screen meanwhile, for
+                      two seconds at most, and the scroll goes back as the other one is drawn. With the server out of
+                      reach, Back shows a notice; without the option, the room comes back from memory.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>뒤로 가면 그 주소를 다시 읽습니다.</strong> 그동안 떠나는 방이 화면에 남고, 돌아간 방이
-                      그려질 때 스크롤도 제자리로 돌아갑니다.
+                      <strong>뒤로 가면 그 주소를 다시 읽습니다.</strong> 그동안 떠나는 방이 최대 2초까지 화면에 남고,
+                      돌아간 방이 그려질 때 스크롤도 제자리로 돌아갑니다. 서버에 닿지 않으면 뒤로 갔을 때 안내 화면이
+                      나옵니다. 이 옵션이 없으면 방이 메모리에서 그대로 돌아옵니다.
                     </>
                   ),
                 })}

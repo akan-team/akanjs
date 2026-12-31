@@ -9,11 +9,12 @@ import { CsrPendingNavigation } from "./csrPendingNavigation";
 export class CsrPageReadiness {
   //? Keyed by entry id, not `CsrStack.keyOf`: a layer reads its location with the frame's page state, where a tab bar
   //? sets `cache`, so its key would be the route's path while the navigation waiting on it holds the entry's id.
-  static readonly #pages = new Map<string, Map<string, boolean>>();
+  static readonly #pages = new Map<string, Map<string, { isLoading: boolean; isNotice: boolean }>>();
 
-  static report(entryId: string, layerId: string, isLoading: boolean) {
-    const layers = CsrPageReadiness.#pages.get(entryId) ?? new Map<string, boolean>();
-    layers.set(layerId, isLoading);
+  /** `isNotice` where the layer shows that it failed. */
+  static report(entryId: string, layerId: string, isLoading: boolean, isNotice = false) {
+    const layers = CsrPageReadiness.#pages.get(entryId) ?? new Map<string, { isLoading: boolean; isNotice: boolean }>();
+    layers.set(layerId, { isLoading, isNotice });
     CsrPageReadiness.#pages.set(entryId, layers);
     const waiting = CsrPageReadiness.#waiting.get(entryId);
     if (!waiting || !CsrPageReadiness.isDrawn(entryId)) return;
@@ -90,7 +91,16 @@ export class CsrPageReadiness {
   /** `false` until a layer of the page has reported, and while any of them shows its fallback. */
   static isDrawn(entryId: string | undefined) {
     const layers = entryId ? CsrPageReadiness.#pages.get(entryId) : undefined;
-    return !!layers?.size && ![...layers.values()].some(Boolean);
+    return !!layers?.size && ![...layers.values()].some(({ isLoading }) => isLoading);
+  }
+
+  /** Whether the page itself is what is on screen, and not its loading view or a notice in its place. */
+  static isOnScreen(location: Location) {
+    if (!CsrPageReadiness.drawsLater(location)) return true;
+    const layers = CsrPageReadiness.#pages.get(location.entryId ?? "");
+    return (
+      CsrPageReadiness.isDrawn(location.entryId) && ![...(layers?.values() ?? [])].some(({ isNotice }) => isNotice)
+    );
   }
 
   /** Whether a page is drawn and stays: one that redirects, or whose guard refuses, is on its way to another. */

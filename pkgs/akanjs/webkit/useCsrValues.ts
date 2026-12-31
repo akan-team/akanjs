@@ -36,7 +36,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
-import { useCsrTurn } from "./csrTurn";
+import { useCsrPlace, useCsrTurn } from "./csrTurn";
 import { dropWaiting, markWaiting, pressedBefore, queueMove } from "./csrWaiting";
 import { FragmentLanding } from "./FragmentLanding";
 import { NativeNavigation } from "./nativeNavigation";
@@ -200,7 +200,7 @@ const waitToLand = ({ refs, nav, navigation }: RouterParts, move: WaitingNavigat
 const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
   const { getLocation, getCurrentLocation, getPrevLocation, getScrollTop, setHistoryBack } = nav;
-  const { history, location, findPage } = nav;
+  const { history, landed, findPage } = nav;
   const { cancelPendingNavigation, dropMoves, rewriteUnder, runForwardNavigation, settle } = navigation;
   const { broadcastSyncNavigation, shouldPrepareFrameTransition, startFrameTransition } = navigation;
   const getRouter = useCallback((): RouterInstance => {
@@ -289,7 +289,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         if (!targetLocation) return;
         const location = getCurrentLocation();
         const leaving = refs.leave.current;
-        if (leaving?.takes(history.current, nav.location)) return leaving.landed;
+        if (leaving?.takes(history.current, landed)) return leaving.landed;
         //? The browser makes one at a time, and the page under is on screen a moment before it has made this one.
         if (leaving?.isSplit) {
           const { press } = VisitorMove;
@@ -321,7 +321,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
     };
     window.onpopstate = popstateOf({ refs, nav, navigation });
     return router;
-  }, [location, runForwardNavigation, cancelPendingNavigation, broadcastSyncNavigation, shouldPrepareFrameTransition]);
+  }, [landed, runForwardNavigation, cancelPendingNavigation, broadcastSyncNavigation, shouldPrepareFrameTransition]);
   const liveRouter = getRouter();
   latestRouter.current = liveRouter;
   //? At every render: a link given up in the step it was pressed in leaves no trace in the state React holds.
@@ -439,6 +439,7 @@ export const useCsrValues = (rootRouteGuide: RouteGuide, pathRoutes: PathRoute[]
       ? { ...csrTransition.page, contentStyle: mergedStyle(csrTransition.page.contentStyle, contentResizeStyle) }
       : csrTransition.page;
   useCsrTurn(nav);
+  useCsrPlace(refs, nav);
   useCsrStackLifecycle({ refs, nav, frame, keyboard, csrTransition });
 
   return {

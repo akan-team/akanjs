@@ -1,11 +1,12 @@
 "use client";
 import type { Location } from "akanjs/client";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { CsrInstances } from "./CsrInstances";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrSlide } from "./csrSlide";
-import { previousPageStaysMs } from "./previousPageStays";
+import { previousPageStaysLandedMs } from "./previousPageStays";
 import type { CsrLocationState } from "./useCsrLocationState";
+import type { CsrRefs } from "./useCsrRefs";
 
 interface CsrLandingMove {
   isBack: boolean;
@@ -15,15 +16,16 @@ interface CsrLandingMove {
 
 export const landInstance = (from: Location, to: Location, { isBack, isDrawnAhead }: CsrLandingMove) => {
   if (!CsrInstances.takesOver(from, to)) return CsrInstances.land(from, to, { isInPlace: false, isDrawn: true });
+  const mayStay = previousPageStaysLandedMs(to) > 0 && CsrPageReadiness.isOnScreen(CsrInstances.shownAt(from));
   CsrInstances.land(from, to, {
     isInPlace: isBack ? CsrSlide.motionOf(from) === "none" : CsrSlide.comesInPlace(to),
-    isDrawn: isDrawnAhead || previousPageStaysMs(to) <= 0,
+    isDrawn: isDrawnAhead || !mayStay,
   });
 };
 
 /** Whether the page of `location` is what the visitor has scrolled, and not the one before it or its loading view. */
 export const isScrolledHere = (location: Location) =>
-  !CsrInstances.stays(location) || !CsrPageReadiness.drawsLater(location) || CsrPageReadiness.isDrawn(location.entryId);
+  !CsrInstances.stays(location) || CsrPageReadiness.isOnScreen(location);
 
 /** Turns the page on screen to the address gone back to, once it is drawn or the one before has stayed long enough. */
 export const useCsrTurn = ({ setLocationState }: CsrLocationState) => {
@@ -38,12 +40,19 @@ export const useCsrTurn = ({ setLocationState }: CsrLocationState) => {
     };
     const unwatch = CsrPageReadiness.onceShutOut(to, finish);
     const drop = to.entryId ? CsrPageReadiness.onceDrawn(to.entryId, finish) : undefined;
-    const staysMs = startedAt + previousPageStaysMs(to) - Date.now();
-    const timer = Number.isFinite(staysMs) ? setTimeout(finish, staysMs) : undefined;
+    const timer = setTimeout(finish, startedAt + previousPageStaysLandedMs(to) - Date.now());
     return () => {
       unwatch();
       drop?.();
       clearTimeout(timer);
     };
   }, [turn]);
+};
+
+/** Puts an address at its own place before it is painted: the one before it was scrolled in the very same scroller. */
+export const useCsrPlace = ({ pageContentRef }: CsrRefs, { location, getScrollTop }: CsrLocationState) => {
+  useLayoutEffect(() => {
+    if (pageContentRef.current && CsrInstances.stays(location))
+      pageContentRef.current.scrollTop = getScrollTop(location) ?? 0;
+  }, [location.href]);
 };

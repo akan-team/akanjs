@@ -63,6 +63,31 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
       CURRENT,
       top ?? null,
     );
+  /** Where each room stands as it is drawn, over every frame of a push or, without `href`, of a Back. */
+  const placesOver = async (href: string | null, watchMs: number) => {
+    await csr.evaluate(
+      (to: string | null, watch: number, current: string) => {
+        const seen = new Set<string>();
+        const host = globalThis as unknown as { __e2ePlaces: Set<string>; __AKAN_ROUTER__: Router };
+        host.__e2ePlaces = seen;
+        const start = performance.now();
+        const look = () => {
+          const drawn = document.querySelector<HTMLElement>(`${current} [data-e2e="item-id"]`)?.textContent;
+          const top = document.querySelector<HTMLElement>(`${current} .akan-page-content`)?.scrollTop;
+          if (drawn) seen.add(`${drawn} at ${top}`);
+          if (performance.now() - start < watch) requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+        if (to) host.__AKAN_ROUTER__.push(to);
+        else host.__AKAN_ROUTER__.back();
+      },
+      href,
+      watchMs,
+      CURRENT,
+    );
+    await Bun.sleep(watchMs + 200);
+    return await csr.evaluate(() => [...(globalThis as unknown as { __e2ePlaces: Set<string> }).__e2ePlaces]);
+  };
   const mountId = async () => (await csr.probe("stay-room"))?.mountId;
 
   test("turns to the next room in one step, mounted once, and ends on the last of four quick presses", async () => {
@@ -90,6 +115,33 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
       const seen = await seenOver([[0, null]], 2_500);
       expect(seen.at(-1)).toBe("a: a");
       expect(seen).not.toContain("a: b");
+    }, 60_000);
+
+    test.each([20, 80])(
+      `${kind}: two Backs pressed %i ms apart go back twice`,
+      async (apart) => {
+        await openAt("a");
+        for (const id of ["b", "c"]) await csr.navigate(room(id), "push", { settleMs: 1_000 });
+        const seen = await seenOver(
+          [
+            [50, null],
+            [50 + apart, null],
+          ],
+          2_000,
+        );
+        expect(seen.at(-1)).toBe("a: a");
+      },
+      60_000,
+    );
+
+    test(`${kind}: is drawn at its own place in every frame, on the way there and back`, async () => {
+      await openAt("a");
+      await place(700);
+      await Bun.sleep(300);
+      expect(await placesOver(room("b"), 1_200)).toEqual(["a at 700", "b at 0"]);
+      await place(300);
+      await Bun.sleep(300);
+      expect(await placesOver(null, 1_800)).toEqual(["b at 300", "a at 700"]);
     }, 60_000);
 
     test(`${kind}: opened again from another page is read again`, async () => {

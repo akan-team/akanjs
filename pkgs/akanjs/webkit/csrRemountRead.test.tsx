@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { PageConfig } from "akanjs/client";
-import { act, type ReactNode, useState } from "react";
+import { act, type ReactNode, useEffect, useState } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
 
@@ -100,8 +100,29 @@ const over: [string, string][] = [
   ["a page that slides in", "/detail"],
 ];
 
+const scroller = () => document.querySelector('[data-page-type="current"] .akan-page-content') as HTMLElement;
+
+test("a room that stays mounted is at its own place by the time the browser may paint it", async () => {
+  const places: string[] = [];
+  const Placed = ({ id }: { id: string }) => {
+    useEffect(() => void places.push(`${id} at ${scroller().scrollTop}`), [id]);
+    return <Room id={id} />;
+  };
+  const draw = async ({ id }: { id: string }) => {
+    await wait(100);
+    return <Placed id={id} />;
+  };
+  await openAt("/en/room/a", roomOf({}, { draw }));
+  scroller().scrollTop = 700;
+  await pressLink("/room/b");
+  await drawnWithin(500);
+  scroller().scrollTop = 40;
+  await back();
+  await drawnWithin(500);
+  expect(places).toEqual(["a at 0", "b at 0", "a at 700"]);
+});
+
 describe.each(each)("a room %s", (_, config) => {
-  const scroller = () => document.querySelector('[data-page-type="current"] .akan-page-content') as HTMLElement;
   /** Room b over `between` over room a, as it is once room b is read. */
   const openBoth = async (between: string, ms: { [id: string]: number }, screen: Partial<Screen> = {}) => {
     const frame = await openAt("/en/room/a", roomOf(ms, { config, ...screen }));

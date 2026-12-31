@@ -222,7 +222,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const isRefusedHere = !!locationId && renderedRef.current?.refusedAt === locationId;
   const isWaiting = !!routeRender && !isUndrawn && !isSyncDrawn && !failure && !isRefusedHere && !drawn;
   const isLoading = isWaiting && (!value || !isAsyncRender || isRefused);
-  useLayerReadiness(location?.entryId, isLoading);
+  useLayerReadiness(location?.entryId, isLoading, !!failure);
   const { isUnanswered, askAgain } = useUnanswered(isLoading && activity === "current", path);
   const isEmptied = !!renderedRef.current?.isEmptied && (!renderedRef.current.refusedAt || isRefusedHere);
   useEmptiedInFront(isEmptied && (activity === "current" || activity === "pending"), location?.entryId, () => {
@@ -718,11 +718,11 @@ const useDecided = (renderedRef: RefObject<RenderedRoute | null>) => {
 const isDrawing = (node: ReactNode) => node !== null && node !== undefined;
 
 //? Only a stack entry's page has an entry id: the root layouts, drawn outside any page's wrapper, report for none.
-const useLayerReadiness = (entryId: string | undefined, isLoading: boolean) => {
+const useLayerReadiness = (entryId: string | undefined, isLoading: boolean, isNotice: boolean) => {
   const layerId = useId();
   useEffect(() => {
-    if (entryId) CsrPageReadiness.report(entryId, layerId, isLoading);
-  }, [entryId, isLoading]);
+    if (entryId) CsrPageReadiness.report(entryId, layerId, isLoading, isNotice);
+  }, [entryId, isLoading, isNotice]);
   useEffect(() => (entryId ? () => CsrPageReadiness.drop(entryId, layerId) : undefined), [entryId]);
 };
 

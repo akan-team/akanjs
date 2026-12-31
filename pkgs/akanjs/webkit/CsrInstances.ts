@@ -12,7 +12,7 @@ export interface CsrTurn {
 interface CsrLanding {
   /** Whether nothing slides between the two. */
   isInPlace: boolean;
-  /** Whether the page has nothing left to draw, or was waited for as long as the one before may stay. */
+  /** Whether the page has nothing left to draw, or the one before is not to stay for it, or not any longer. */
   isDrawn: boolean;
 }
 

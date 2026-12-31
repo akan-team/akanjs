@@ -14,3 +14,7 @@ export const previousPageStaysMs = ({ pathRoute }: Pick<Location, "pathRoute">):
   const { previousPageStays = PAGE_DRAWN_TIMEOUT_MS } = pathRoute.pageState;
   return previousPageStays === "untilDrawn" ? Number.POSITIVE_INFINITY : previousPageStays;
 };
+
+/** The same where the address has moved already, as on a back: what is on screen is not of it, so it has an end. */
+export const previousPageStaysLandedMs = (to: Pick<Location, "pathRoute">): number =>
+  Math.min(previousPageStaysMs(to), PAGE_DRAWN_TIMEOUT_MS);
