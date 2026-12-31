@@ -272,3 +272,26 @@ test("the last of two lists of one query has its own rows again after a detail p
   await app.show(first, { beside, isKept: true });
   expect(app.seen().rows).toEqual(["a latest 1"]);
 });
+
+test("a route that moves on to the page the reader had turned to is followed back from a detail page", async () => {
+  const app = open();
+  const [first, second] = [initOf(), initOf({ page: 2 })];
+  await app.show(first);
+  await act(async () => await slice.do.refreshRoutedItem({ page: 2 }));
+  await app.show(second, { isKept: true });
+  await app.leave();
+  await app.show(first, { isKept: true });
+  expect(app.seen()).toEqual({ rows: ["a latest 1"], page: "1" });
+});
+
+test("a row ticked on another page of the list is ticked again once a drawer over it is closed", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await tickAll();
+  await app.press("2");
+  await app.show(first, { beside: <aside>{listOf(initOf({ shop: "b" }))}</aside> });
+  await app.show(first);
+  expect(app.seen().rows).toEqual(["a latest 2"]);
+  expect(ticked()).toEqual(["a latest 1"]);
+});
