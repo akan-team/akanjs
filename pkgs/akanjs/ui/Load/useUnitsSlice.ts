@@ -43,7 +43,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
     if (loaded || !initWindow) return;
     paging.markLoaded();
     if (claim.waits(initWindow, activity)) return;
-    claim.seeded(initWindow.queryArgs, activity);
+    claim.seeded(initWindow.queryArgs, activity, initWindow);
     if (isOfAnother(initWindow)) {
       claim.readAnew(initWindow);
       return;

@@ -112,8 +112,10 @@ export class SliceClaim {
   }
 
   /** Before the store is written: what it shows until then is another page's to keep. */
-  seeded(queryArgs: object[], activity: PageActivity = "current") {
+  seeded(queryArgs: object[], activity: PageActivity = "current", view?: SliceView) {
     this.#hold(queryArgs, activity);
+    //? A page its route keeps is opened at another address while it is hidden, and in front again puts back what it shows.
+    if (this.#shown && view) this.#shown = view;
     this.#ask();
   }
 
