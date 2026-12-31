@@ -67,20 +67,20 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-const show = async (inside: (list: ReactNode) => ReactNode) => {
+const show = async (inside: (list: ReactNode) => ReactNode, stored = 5) => {
   open();
   globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
-  written = [5, 4, 3, 2, 1].map(itemOf);
+  written = [5, 4, 3, 2, 1].map(itemOf).slice(0, stored);
   const init: ServerInit<"readItem", Item> = {
     refName: "readItem",
     sliceName: "readItem",
     argLength: 0,
     readItemObjList: written.slice(0, 3),
-    readItemObjInsight: { count: 5 },
+    readItemObjInsight: { count: stored },
     pageOfReadItem: 1,
     lastPageOfReadItem: 2,
     limitOfReadItem: 3,
-    hasMoreOfReadItem: true,
+    hasMoreOfReadItem: stored > 3,
     queryArgsOfReadItem: [],
     sortOfReadItem: "newest",
     readItemInitAt: new Date(),
@@ -137,4 +137,38 @@ test("a list whose end is in sight keeps to its page, as one that does not load 
   await plain.scrollTo(200);
   await say(6);
   expect(plain.rows()).toEqual(["m6", "m5", "m4"]);
+});
+
+test("a chat that glides to its newest row keeps to its page, though Chrome moves it up for a row that was dropped", async () => {
+  const { rows, scrollTo } = await show(upward);
+  for (const nth of [6, 7, 8]) {
+    await say(nth);
+    await scrollTo(570);
+    await scrollTo(600);
+  }
+  expect(rows()).toEqual(["m8", "m7", "m6"]);
+});
+
+test("a list holds one page again once its end is back in sight, but keeps what was loaded meanwhile", async () => {
+  const { rows, scrollTo } = await show(upward);
+  await scrollTo(200);
+  await say(6);
+  await say(7);
+  await scrollTo(600);
+  expect(rows()).toEqual(["m7", "m6", "m5", "m4", "m3"]);
+  await say(8);
+  expect(rows()).toEqual(["m8", "m7", "m6"]);
+  await scrollTo(200);
+  await act(async () => await st.do.loadMoreOfReadItem());
+  await scrollTo(600);
+  await say(9);
+  expect(rows()).toEqual(["m9", "m8", "m7", "m6", "m5", "m4", "m3"]);
+});
+
+test("a chat with fewer rows than its page keeps the place as well, once it fills up", async () => {
+  const { rows, scrollTo } = await show(upward, 2);
+  await scrollTo(200);
+  await say(6);
+  await say(7);
+  expect(rows()).toEqual(["m7", "m6", "m5", "m4"]);
 });

@@ -78,10 +78,11 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   }, [onLoadMore]);
 
   useEffect(() => {
+    const sentinel = hasMore ? target.current : null;
     // Rooted at the box that scrolls, or a sentinel atop its own scroll box may sit off the page and never fire.
-    // Resolved at install: the sentinel renders only while `hasMore`, when the container already overflows.
-    warnColumnReverse(target.current);
-    const scroller = scrollerOf(target.current);
+    // Resolved at install: the sentinel is laid out only while `hasMore`, when the container already overflows.
+    warnColumnReverse(sentinel);
+    const scroller = scrollerOf(sentinel);
     const root = scroller && scroller !== document.scrollingElement ? scroller : null;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -90,7 +91,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
       },
       { root },
     );
-    if (target.current) observer.observe(target.current);
+    if (sentinel) observer.observe(sentinel);
     observerRef.current = observer;
     return () => {
       observer.disconnect();
@@ -102,7 +103,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
     // Not after a load that brought no rows, which would ask again and again.
     if (isFetching || watchedChildren.current === children) return;
     watchedChildren.current = children;
-    if (!target.current) return;
+    if (!target.current || !hasMore) return;
     observerRef.current?.unobserve(target.current);
     observerRef.current?.observe(target.current);
   }, [children, isFetching]);
@@ -153,8 +154,8 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
 
   return (
     <>
-      {reverse && hasMore ? (
-        <div ref={target} className="flex w-full items-end justify-center">
+      {reverse ? (
+        <div ref={target} className={hasMore ? "flex w-full items-end justify-center" : "hidden"}>
           {mark}
         </div>
       ) : null}
