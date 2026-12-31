@@ -101,7 +101,12 @@ describe("RscPagePrompts", () => {
       returns: { refName: "item", modelType: "full" },
       value: { id: itemId },
     });
-    expect(run.records[2]).toMatchObject({ key: "tagsOf", args: { tags: ["a", "b"] }, error: "nope" });
+    expect(run.records[2]).toMatchObject({
+      key: "tagsOf",
+      args: { tags: ["a", "b"] },
+      error: "nope",
+      refusal: "error",
+    });
     expect("value" in run.records[2]).toBe(false);
   });
 
@@ -423,6 +428,44 @@ describe("RscPagePrompts apps", () => {
     const prompt = await appPrompts.run({ name: "briefItem", arguments: { itemId }, headers: [] });
     expect(trail).toEqual(["layout guard in no app", "layout", "app", "render"]);
     expect(prompt.ok && prompt.records.map((entry) => entry.key)).toEqual(["self", "item"]);
+  });
+
+  test("refuses a screen none of whose unawaited reads answered, as it does one whose awaited read threw", async () => {
+    const missing = () => restoreRemoteError({ error: "base.error.documentNotFound", statusCode: 404 }, 404);
+    const failing = (name: string, errors: Error[], loaded: string[] = []) =>
+      page()
+        .app(name, "Show one item.", () => {
+          for (const error of errors) record("item", { itemId }, Promise.reject(error), "full");
+          for (const key of loaded) record(key, {}, Promise.resolve(key));
+          return null;
+        })
+        .render(() => null);
+    const unread = new RouteTreeBuilder({
+      "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
+      "./missing.tsx": async () => ({ default: failing("missing", [missing()]) }),
+      "./refused.tsx": async () => ({
+        default: failing("refused", [restoreRemoteError({ error: "Access denied by guard", statusCode: 403 }, 403)]),
+      }),
+      "./broken.tsx": async () => ({ default: failing("broken", [new Error("disk full")]) }),
+      "./partly.tsx": async () => ({ default: failing("partly", [missing()], ["notes"]) }),
+    }).build();
+    const source = new RscPagePrompts({
+      routes: () => unread,
+      run: (request, _routeId, fn) => {
+        if (!requestStorage) throw new Error("no request storage");
+        return requestStorage.run(createRequestStore(request), fn);
+      },
+      defaultLocale: () => "en",
+    });
+    const run = (name: string) => source.run({ name, arguments: {}, headers: [] });
+    expect(await run("missing")).toMatchObject({ ok: false, reason: "not-found" });
+    expect(await run("refused")).toMatchObject({ ok: false, reason: "forbidden" });
+    expect(await run("broken")).toEqual({ ok: false, reason: "error", message: "disk full" });
+    const partly = await run("partly");
+    expect(partly.ok && partly.records.map(({ key, refusal }) => [key, refusal])).toEqual([
+      ["item", "not-found"],
+      ["notes", undefined],
+    ]);
   });
 
   test("answers a load that writes as the page failing, before the write leaves", async () => {

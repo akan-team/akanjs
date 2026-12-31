@@ -3,7 +3,7 @@ import { Logger, sliceNames } from "akanjs/common";
 import { agentRead, ConstantRegistry, type ConstantType, type MaskModel } from "akanjs/constant";
 import type { McpDocument } from "../../signal/mcp/McpDocument";
 import { Msg, type PromptMessage } from "../../signal/mcp/Msg";
-import type { PagePromptEntry, PagePromptRecord, PagePromptRun } from "../../signal/mcp/pagePrompt";
+import type { PagePromptEntry, PagePromptRecord, PagePromptRefusal, PagePromptRun } from "../../signal/mcp/pagePrompt";
 
 interface PagePromptComposerProps {
   document: McpDocument;
@@ -47,7 +47,7 @@ export class PagePromptComposer {
     const records = PagePromptComposer.#dedupe(run.records);
     for (const record of records) {
       if (record.value === undefined) {
-        messages.push(Msg.user(`\`${record.key}\` did not load for this account.`));
+        messages.push(Msg.user(`\`${record.key}\` ${PagePromptComposer.#unread(record.refusal)}.`));
         continue;
       }
       const attachment = this.#attachmentOf(record);
@@ -61,6 +61,11 @@ export class PagePromptComposer {
     );
     if (tools.length) messages.push(Msg.user(`Tools for this screen: ${tools.join(", ")}.`, { priority: 0.8 }));
     return messages;
+  }
+
+  static #unread(refusal: PagePromptRefusal | undefined) {
+    if (refusal === "not-found") return "was not found for these arguments";
+    return refusal === "forbidden" || refusal === "redirect" ? "did not load for this account" : "failed to load";
   }
 
   // One document read in two shapes (a layout's `project`, a page's `lightProject`) travels once, as the larger.
