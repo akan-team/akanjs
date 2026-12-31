@@ -508,6 +508,79 @@ describe("RscPagePrompts apps", () => {
     }
   });
 
+  test("answers a screen whose own reads were all caught, whatever else it or its layout hands on", async () => {
+    const refusedRead = (key: string, statusCode: number) => {
+      const read = Promise.reject<unknown>(
+        restoreRemoteError({ error: "base.error.documentNotFound", statusCode }, statusCode),
+      );
+      record(key, {}, read);
+      return read;
+    };
+    const forecast = Promise.reject<unknown>(new Error("no forecast"));
+    void forecast.catch(() => undefined);
+    const nested = Array.from({ length: 50_000 }).reduce<ReactNode>((inner) => createElement("div", null, inner), null);
+    const unreadable = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error("unreadable");
+        },
+      },
+    );
+    const Props = (_: Record<string, unknown>) => null;
+    const caught = (name: string, drawn: () => ReactNode) =>
+      page()
+        .app(name, "Show one ticket.", async () => {
+          await refusedRead("ticket", 404).catch(() => null);
+          return drawn();
+        })
+        .render(() => null);
+    const open = new RouteTreeBuilder({
+      "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
+      "./shop/_layout.tsx": async () => ({
+        default: layout().render(({ children }) => [
+          createElement(View, { views: [refusedRead("self", 401)], key: "who" }),
+          children,
+        ]),
+      }),
+      "./shop/about.tsx": async () => ({
+        default: page()
+          .prompt("about", "About the shop.")
+          .render(() => "Open 9 to 6"),
+      }),
+      "./forecast.tsx": async () => ({
+        default: caught("forecast", () => createElement(View, { views: [forecast] })),
+      }),
+      "./nested.tsx": async () => ({ default: caught("nested", () => nested) }),
+      "./unreadable.tsx": async () => ({
+        default: caught("unreadable", () => createElement(Props, { value: unreadable })),
+      }),
+    }).build();
+    const source = new RscPagePrompts({
+      routes: () => open,
+      run: (request, _routeId, fn) => {
+        if (!requestStorage) throw new Error("no request storage");
+        return requestStorage.run(createRequestStore(request), fn);
+      },
+      defaultLocale: () => "en",
+    });
+    const names = ["about", "forecast", "nested", "unreadable"];
+    const answers = await Promise.all(
+      names.map((name) =>
+        source.run({ name, arguments: {}, headers: [] }).then(
+          (run) => (run.ok ? "answered" : run.reason),
+          () => "threw",
+        ),
+      ),
+    );
+    expect(Object.fromEntries(names.map((name, idx) => [name, answers[idx]]))).toEqual({
+      about: "answered",
+      forecast: "answered",
+      nested: "answered",
+      unreadable: "answered",
+    });
+  });
+
   test("answers a load that writes as the page failing, before the write leaves", async () => {
     const writing = new RouteTreeBuilder({
       "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
