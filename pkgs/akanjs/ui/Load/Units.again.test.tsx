@@ -120,6 +120,8 @@ test.each<[string, () => void, string[]]>([
   ["go once somebody else signed in", () => lab.client.setAuth({ jwt: jwtOf("joon") }), []],
   ["go once they signed out", () => lab.client.resetAuth(), []],
   ["stay for the same person's next token", () => lab.client.setAuth({ jwt: jwtOf("mina", { iat: 9 }) }), ["One"]],
+  ["stay for the same person's next session", () => lab.client.setAuth({ jwt: jwtOf("mina", { sid: "2" }) }), ["One"]],
+  ["stay for the same person's new role", () => lab.client.setAuth({ jwt: jwtOf("mina", { roles: ["a"] }) }), ["One"]],
 ])("the ticks under a drawer with another page of the same query %s", async (_, move, expected) => {
   lab.client.setAuth({ jwt: jwtOf("mina") });
   const list = <div key="list">{listOf("a", "p1", { limit: 1 })}</div>;
