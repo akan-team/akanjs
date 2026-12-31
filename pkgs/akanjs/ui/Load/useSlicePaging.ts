@@ -20,7 +20,8 @@ export const pagingOf = ({
 
 const lastPageOf = (total: number, limit: number) => (limit > 0 ? Math.max(Math.ceil(total / limit), 1) : 1);
 
-export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">) => {
+/** `isSeeding` is for the list, which takes no rows for its own while they are read again. A pager only follows them. */
+export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">, isSeeding = false) => {
   const model = lowerlize(source.refName);
   const { names, namesOfSlice } = sliceNamesOf(model, source.sliceName);
   const init = names.modelInitAt in source ? (source as DynamicRecord) : null;
@@ -48,7 +49,7 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">)
     const routed = globalThis.__AKAN_SLICE_CLAIMS__?.holders.get(source.sliceName)?.routed;
     const isMoved = !!routed && !routed.some((view) => isQueryEqual(view, initView));
     const inStore =
-      !modelListLoading &&
+      !(isSeeding && modelListLoading) &&
       (isMoved ? isQueryEqual(storeView, initView) : isQueryEqual(storeView[0], initView[0])) &&
       modelStateNow(namesOfSlice, "modelInitAt").getTime() >= (init[names.modelInitAt] as Date).getTime();
     if (inStore) loadedView.current = initView;
