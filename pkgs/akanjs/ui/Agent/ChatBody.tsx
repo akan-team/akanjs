@@ -590,16 +590,19 @@ export const ChatBody = ({
   }));
   usePanelFocus(open, session.pendingQuestion?.callId, takesFocus, focusComposer);
   useAbortOwnedSession(provided, session);
-  usePersonChange((left) => {
-    //? What nobody signed in wrote is most often the words of the one who signs in for them.
-    if (isNobody(left)) return;
-    queue.take();
-    files.clear();
-    session.clearStaged();
-    recall.forget();
-    speech.forget();
-    setDraft("");
-  });
+  usePersonChange(
+    (left) => {
+      //? What nobody signed in wrote is most often the words of the one who signs in for them.
+      if (isNobody(left)) return;
+      queue.take();
+      files.clear();
+      session.clearStaged();
+      recall.forget();
+      speech.forget();
+      setDraft("");
+    },
+    { outlastsSession: true },
+  );
   const { dispatch, ...composer } = useChatComposer({
     session,
     l,

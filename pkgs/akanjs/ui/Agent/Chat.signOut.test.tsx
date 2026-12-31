@@ -2,6 +2,7 @@ import "../../test/registerDom";
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import type { AgentRunner, ChatMessage } from "use-agentic";
+import { noteSignedIn } from "../../client/pagePeople";
 import { l, mount as mountNode, setTestEnv } from "../testHelpers.fixture";
 import type { ChatProps } from "./Chat";
 import type { VoiceHandlers } from "./voice";
@@ -42,6 +43,7 @@ const owner = { iat: 9, self: { id: "owner", nickname: "Lee", roles: ["user", "b
 const change = (claims: Record<string, unknown> | null) =>
   act(async () => {
     signIn(claims);
+    noteSignedIn(claims ? JSON.stringify(claims.self) : "");
     window.dispatchEvent(new Event("akan:auth"));
     await Bun.sleep(0);
   });

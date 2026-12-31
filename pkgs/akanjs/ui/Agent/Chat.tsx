@@ -196,7 +196,7 @@ const useOthersTranscriptsDropped = (persist: ChatProps["persist"], isBodyDrawn:
   useEffect(() => {
     if (!isBodyDrawn && persist) dropOthersTranscripts(persist);
   }, [isBodyDrawn]);
-  usePersonChange(() => dropOthersTranscripts(persist), !isBodyDrawn);
+  usePersonChange(() => dropOthersTranscripts(persist), { isWatched: !isBodyDrawn });
 };
 
 interface DefaultChatProps extends ChatProps {
