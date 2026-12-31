@@ -38,4 +38,17 @@ describe("a page on its way in, whose layout draws the list of the page in front
     await elapse(1000);
     expect(app.on("a")).toEqual(["Told", "A2"]);
   });
+
+  test("two lists of the page in front stand on the arguments they stood on", async () => {
+    lab.db = { p1: rowsOf("One"), p2: rowsOf("Two"), p3: rowsOf("Three") };
+    const slow = screenOf("b", [], { drawMs: 1500, transition: "none" });
+    const app = open("/a", [screenOf("a", ["p1", "p3"]), besideOf(slow, "p2")]);
+    await elapse(500);
+    const before = app.on("a");
+    await app.push("/b");
+    await elapse(300);
+    await app.back();
+    await elapse(1000);
+    expect(app.on("a")).toEqual(before);
+  });
 });
