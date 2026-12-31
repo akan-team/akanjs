@@ -201,7 +201,7 @@ export class QueryWriter {
     });
     if (matchesNone) return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
     const of = (table: string) => ({
-      sql: `UPDATE ${table} SET ${assignments.join(", ")} WHERE ${where}`,
+      sql: this.#updateOf(table, assignments, where),
       params: [...params, ...whereParams],
     });
     const written = await this.#look.read(
@@ -241,9 +241,7 @@ export class QueryWriter {
       const batch = this.#store.compiler.compile({ id: documentQueryHelper.oneOf(ids) });
       const statement = this.#owner
         .getConnection()
-        .prepare(
-          `UPDATE ${quoteIdent(table)} SET ${update.assignments.join(", ")} WHERE ${batch.where} AND ${tested.sql}`,
-        );
+        .prepare(this.#updateOf(quoteIdent(table), update.assignments, `${batch.where} AND ${tested.sql}`));
       const written = await this.#unique.guard(() =>
         statement.run(...update.params, ...batch.params, ...tested.params),
       );
@@ -255,6 +253,15 @@ export class QueryWriter {
       await batches.finish();
     });
     return { acknowledged: true, matchedCount: batches.written, modifiedCount: batches.written };
+  }
+
+  #updateOf(table: string, assignments: string[], where: string) {
+    const [set, id] = [assignments.join(", "), quoteIdent("id")];
+    if (this.#dialect.name === "sqlite") return `UPDATE ${table} SET ${set} WHERE ${where}`;
+    //? Locked in id order, so that two that hold rows in common wait in line, not for each other. By a collation the
+    //? primary key is not in, or Postgres reads the whole table along that key rather than sort the matches.
+    const locked = `SELECT ${id} AS "lockedId" FROM ${table} WHERE ${where} ORDER BY ${id} COLLATE "C" FOR UPDATE`;
+    return `UPDATE ${table} SET ${set} FROM (${locked}) AS "locked" WHERE ${id} = "lockedId"`;
   }
 
   async #looksFor(query: DocumentQuery, tested: SqlFrag, options: DocumentScopeOptions, operation: string) {

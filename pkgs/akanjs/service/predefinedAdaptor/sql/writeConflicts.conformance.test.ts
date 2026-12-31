@@ -164,6 +164,32 @@ describe.if(ConformanceEnv.has("write conflicts", "postgres"))("two writes that 
     expect(again()[0]).toContain("deadlock detected");
   });
 
+  const waitInLine: [name: string, write: () => Promise<unknown>][] = [
+    ["an update of many rows", async () => await hasty.store.updateManyByQuery({}, { stock: u.inc(1) })],
+    [
+      "an update in batches",
+      async () => await hasty.store.updateManyByQuery({}, { stock: u.inc(1) }, { batches: true }),
+    ],
+    ["a removal of many rows", async () => await hasty.store.removeManyByQuery({})],
+  ];
+  test.each(waitInLine)(
+    "%s takes them in the order of their ids, whatever order they are stored in",
+    async (_, write) => {
+      //? Written anew, row a lies behind row b, which a plain UPDATE would take first.
+      await add(patient, ids.a, 0);
+      let written: Promise<unknown> = Promise.resolve();
+      await patient.database.transaction(async () => {
+        await add(patient, ids.a, 10);
+        written = write();
+        void written.catch(() => undefined);
+        await waiting();
+        await add(patient, ids.b, 10);
+      });
+      expect(await written).toMatchObject({ modifiedCount: 2 });
+      expect(again()).toEqual([]);
+    },
+  );
+
   test("a bulkWrite goes through whole", async () => {
     const operations = [ids.a, ids.b].map((id) => ({ updateOne: { filter: { id }, update: { stock: u.mul(2) } } }));
     expect(await crossed(async () => await hasty.store.bulkWrite(operations))).toBeNull();
