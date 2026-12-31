@@ -148,13 +148,17 @@ describe.each(each)("a room %s", (_, config) => {
   });
 
   test("read out of sight is told its own path", async () => {
-    const { text } = await openBoth("/home", {}, {
-      draw: async ({ id }: { id: string }) => {
-        const path = client.Translator.getRenderPath();
-        await wait(50);
-        return <Room id={path === `/en/room/${id}` ? id : `${id} told it is ${path}`} />;
+    const { text } = await openBoth(
+      "/home",
+      {},
+      {
+        draw: async ({ id }: { id: string }) => {
+          const path = client.Translator.getRenderPath();
+          await wait(50);
+          return <Room id={path === `/en/room/${id}` ? id : `${id} told it is ${path}`} />;
+        },
       },
-    });
+    );
     await back();
     await drawnWithin(1000);
     await back();

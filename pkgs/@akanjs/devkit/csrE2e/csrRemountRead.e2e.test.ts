@@ -1,0 +1,143 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { CsrE2eHarness } from "./csrE2eHarness.fixture";
+
+const HOME = "/e2e/stay/home";
+const CURRENT = "#pageContainers > [data-page-type='current']";
+interface Router {
+  push: (href: string) => void;
+  back: () => void;
+}
+
+describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a browser (minimal, /e2e/stay)", () => {
+  let csr: CsrE2eHarness;
+
+  beforeAll(async () => {
+    csr = await CsrE2eHarness.start({ app: "minimal" });
+  }, 240_000);
+  afterAll(async () => {
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- unassigned when beforeAll threw before the harness started
+    await csr?.close();
+  }, 60_000);
+
+  const seenOver = async (moves: [atMs: number, href: string | null][], watchMs: number) => {
+    await csr.evaluate(
+      (steps: [number, string | null][], watch: number, current: string) => {
+        const seen: string[] = [];
+        const host = globalThis as unknown as { __e2eSeen: string[]; __AKAN_ROUTER__: Router };
+        host.__e2eSeen = seen;
+        const start = performance.now();
+        const look = () => {
+          const at = location.pathname.split("/").at(-1);
+          const drawn = document.querySelector<HTMLElement>(`${current} [data-e2e="item-id"]`)?.textContent;
+          const line = `${at}: ${drawn || "-"}`;
+          if (seen.at(-1) !== line) seen.push(line);
+          if (performance.now() - start < watch) requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+        for (const [atMs, href] of steps)
+          setTimeout(() => (href ? host.__AKAN_ROUTER__.push(href) : host.__AKAN_ROUTER__.back()), atMs);
+      },
+      moves,
+      watchMs,
+      CURRENT,
+    );
+    await Bun.sleep(watchMs + 200);
+    return await csr.evaluate(() => (globalThis as unknown as { __e2eSeen: string[] }).__e2eSeen);
+  };
+  const reads = async () => await csr.evaluate(() => (globalThis as { __e2eReads?: string[] }).__e2eReads ?? []);
+  const place = async (top?: number) =>
+    await csr.evaluate(
+      (current: string, to: number | null) => {
+        const page = document.querySelector<HTMLElement>(`${current} .akan-page-content`);
+        if (to !== null) page?.scrollTo(0, to);
+        return page?.scrollTop;
+      },
+      CURRENT,
+      top ?? null,
+    );
+  const mountId = async () => (await csr.probe("stay-room"))?.mountId;
+
+  test("turns to the next room in one step, mounted once, and ends on the last of four quick presses", async () => {
+    await csr.open("/e2e/stay/room/a");
+    await csr.waitForText(`${CURRENT} [data-e2e="item-id"]`, ["a"], { timeout: 10_000 });
+    const mounted = await mountId();
+    expect(await seenOver([[0, "/e2e/stay/room/b"]], 1_200)).toEqual(["a: a", "b: b"]);
+    const presses = ["c", "a", "c", "b"].map((id, idx): [number, string] => [idx * 80, `/e2e/stay/room/${id}`]);
+    expect((await seenOver(presses, 2_000)).at(-1)).toBe("b: b");
+    expect(await mountId()).toBe(mounted as string);
+  }, 60_000);
+
+  for (const kind of ["still", "room"]) {
+    const room = (id: string) => `/e2e/stay/${kind}/${id}`;
+    const openAt = async (id: string) => {
+      await csr.open(room(id));
+      await csr.waitForText(`${CURRENT} [data-e2e="item-id"]`, [id], { timeout: 10_000 });
+    };
+
+    test(`${kind}: gone back to over another page never shows the other room`, async () => {
+      await openAt("a");
+      await csr.navigate(HOME);
+      await csr.navigate(room("b"), "push", { settleMs: 1_000 });
+      await csr.back({ settleMs: 1_000 });
+      const seen = await seenOver([[0, null]], 2_500);
+      expect(seen.at(-1)).toBe("a: a");
+      expect(seen).not.toContain("a: b");
+    }, 60_000);
+
+    test(`${kind}: opened again from another page is read again`, async () => {
+      await openAt("a");
+      await csr.navigate(HOME);
+      const before = (await reads()).length;
+      await csr.navigate(room("a"), "push", { settleMs: 1_500 });
+      expect((await reads()).slice(before)).toEqual(["a"]);
+    }, 60_000);
+
+    test(`${kind}: keeps its place when the visitor moves on before it is read again`, async () => {
+      await openAt("a");
+      await place(700);
+      await csr.navigate(room("b"), "push", { settleMs: 1_000 });
+      await place(40);
+      await seenOver(
+        [
+          [0, null],
+          [150, room("c")],
+        ],
+        2_000,
+      );
+      await csr.back({ settleMs: 1_500 });
+      expect([await csr.currentPath().then((path) => path.split("?")[0]), await place()]).toEqual([
+        `/en${room("a")}`,
+        700,
+      ]);
+    }, 60_000);
+  }
+
+  test("goes on through a reload and a link", async () => {
+    await csr.open("/e2e/stay/room/a");
+    await csr.navigate(HOME);
+    await csr.navigate("/e2e/stay/room/b", "push", { settleMs: 1_000 });
+    await csr.reload();
+    await csr.waitForText(`${CURRENT} [data-e2e="item-id"]`, ["b"], { timeout: 10_000 });
+    await csr.back({ settleMs: 1_000 });
+    await csr.back({ settleMs: 1_500 });
+    expect(await csr.text(`${CURRENT} [data-e2e="item-id"]`)).toEqual(["a"]);
+    await csr.evaluate(() =>
+      (
+        globalThis as unknown as { __AKAN_ROUTER__: { enterDeepLink: (href: string) => boolean } }
+      ).__AKAN_ROUTER__.enterDeepLink("/e2e/stay/room/c"),
+    );
+    await csr.waitForText(`${CURRENT} [data-e2e="item-id"]`, ["c"], { timeout: 10_000 });
+    expect((await csr.currentPath()).split("?")[0]).toBe("/en/e2e/stay/room/c");
+    expect((await csr.containers()).filter(({ path }) => path.includes("stay/room")).length).toBe(1);
+  }, 60_000);
+
+  test("on the web it stays mounted from one room to the next", async () => {
+    await csr.open("/e2e/stay/room/a", { csr: false });
+    const mounted = await mountId();
+    await csr.evaluate(() =>
+      (globalThis as unknown as { __AKAN_ROUTER__: Router }).__AKAN_ROUTER__.push("/e2e/stay/room/b"),
+    );
+    await csr.waitForText('[data-e2e="item-id"]', ["b"], { timeout: 10_000 });
+    expect(await mountId()).toBe(mounted as string);
+  }, 60_000);
+});
