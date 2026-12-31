@@ -21,8 +21,9 @@ export const DEFAULT_ROUTE_CACHE_TRACKING_COOKIES: readonly string[] = Object.fr
 ]);
 
 export class RouteCacheVisitor {
-  //? The breakpoint cookie is spelled out: its class is client code, which the server's shared files do not import.
-  static readonly #ownCookies: readonly string[] = ["theme", LangChoice.cookie, "akan-breakpoint"];
+  //? What the client writes for every visitor. The names are spelled out where client code owns them, which the
+  //? server's shared files do not import.
+  static readonly #ownCookies: readonly string[] = ["theme", LangChoice.cookie, "akan-breakpoint", "path", "siteurl"];
 
   static isAnonymous(request: Request, raw = process.env.AKAN_ROUTE_CACHE_TRACKING_COOKIES): boolean {
     if (request.headers.has("authorization")) return false;

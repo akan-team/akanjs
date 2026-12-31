@@ -12,6 +12,7 @@ describe("RouteCacheVisitor", () => {
       "theme=dark",
       "akan-lang=ko",
       `${ScreenBreakpoint.cookie}=xl`,
+      "path=/article/one; siteurl=https://example.test",
       "_ga=GA1.1.1; _ga_ABC123=GS1.1; _gid=1",
       "_fbp=fb.1; theme=light",
     ])
