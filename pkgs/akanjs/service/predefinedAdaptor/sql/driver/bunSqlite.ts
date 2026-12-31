@@ -9,7 +9,7 @@ import { SqliteWriteLine } from "./sqliteWriteLine";
 
 /** The open transaction the calling context runs in, which holds the write line. */
 export type SqliteWriter = () =>
-  | (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>)
+  | (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed" | "undone">>)
   | undefined;
 
 /** The connection a read from the calling context runs on; `null` for the one the statement was prepared on. */
@@ -77,6 +77,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     const askedAt = performance.now();
     const owner = this.#reads ? undefined : this.writerOf();
     if (owner?.failure) throw owner.failure;
+    if (owner?.undone) throw owner.undone.error;
     let waited = false;
     for (let turn = this.#reads ? null : this.line.turn(owner); turn; turn = this.line.turn(owner)) {
       waited = true;

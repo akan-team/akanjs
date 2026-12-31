@@ -63,8 +63,10 @@ const sentOnce = async <T extends readonly MaybeRow[]>(
     });
     return await query;
   };
-  const inSession = async ({ session, transaction: { line, held }, isAhead }: PostgresSessionLink) => {
+  const inSession = async ({ session, transaction, isAhead }: PostgresSessionLink) => {
+    const { line, held } = transaction;
     if (held && !isAhead) await held.send();
+    if (transaction.undone) throw transaction.undone.error;
     line?.sent();
     try {
       return await answered(session, undefined, line);

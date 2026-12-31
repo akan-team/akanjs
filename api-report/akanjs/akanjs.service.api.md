@@ -3666,6 +3666,9 @@ interface TransactionContext {
     first?: (() => PromiseOrObject<void>)[];
     closed?: boolean;
     failure?: unknown;
+    undone?: {
+        readonly error: unknown;
+    };
     line?: PostgresLine;
     held?: HeldWrites;
     root?: TransactionContext;

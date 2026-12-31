@@ -30,6 +30,8 @@ export class PostgresTransaction {
         return value;
       } catch (error) {
         thrown.push(error);
+        //? Before the ROLLBACK is sent: a statement behind it on the connection would be stored alone.
+        context.undone = { error };
         throw error;
       } finally {
         line.sent();
@@ -59,6 +61,7 @@ export class PostgresTransaction {
       if (thrown.includes(error)) throw error;
       const failure = PostgresFailure.of(error, committedFrom > 0);
       if (PostgresFailure.isCut(error)) context.failure ??= failure;
+      context.undone ??= { error: failure };
       context.closed = true;
       //? postgres.js ends work that caught a refusal with the driver's error of it, whose `detail` quotes the value.
       throw await UniqueKeys.told(failure);
