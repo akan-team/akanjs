@@ -135,10 +135,10 @@ export class DevPort {
     const holder = server.appName
       ? `the dev server of ${server.appName}${elsewhere ? ` in ${server.workspaceRoot}` : ""}`
       : "an akan dev server";
-    return new CliError(
-      "refused",
-      `Port ${port} is held by ${holder}${DevPort.#pidOf(server)}. Stop it (\`akan start ${name} --kill\` does), or give ${name} another port with AKAN_DEV_PORT.`,
-    );
+    const advice = elsewhere
+      ? `Give ${name} another port here with AKAN_DEV_PORT, or stop that one, which someone may be using (\`akan start ${name} --kill\` does).`
+      : `Stop it (\`akan start ${name} --kill\` does), or give ${name} another port with AKAN_DEV_PORT.`;
+    return new CliError("refused", `Port ${port} is held by ${holder}${DevPort.#pidOf(server)}. ${advice}`);
   }
 
   static #alreadyRuns({ name }: Pick<StartedApp, "name">, server: RunningServer) {

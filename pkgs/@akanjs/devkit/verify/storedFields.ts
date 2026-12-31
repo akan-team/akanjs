@@ -12,12 +12,15 @@ import { modulePathOf, moduleRoleOf, ownerOf } from "akanjs/common/moduleConvent
 import { parseSource, ts } from "../util/typescript";
 
 export interface StoredFieldChange {
-  kind: "renamed" | "retyped" | "required";
+  kind: "renamed" | "retyped" | "narrowed" | "required";
   /** The class that declares the field, without the `Input` or `Object` of a model's own. */
   holder: string;
   field: string;
   type: string;
-  /** The name before a rename, the type before a retype, and of a required field whether rows may hold `null` in it. */
+  /**
+   * The name before a rename, the type before a retype, the values an enum lost, and of a required field whether rows
+   * may hold `null` in it.
+   */
   was: string | null;
   file: string;
   line: number;
@@ -31,7 +34,7 @@ interface StoredField extends FieldFact {
 
 //? What a row holds, whatever class names it: a relation is its id and an enum its value.
 type Storage =
-  | { as: "text"; model?: string }
+  | { as: "text"; model?: string; values?: string[] }
   | { as: "object"; cls: ConstantClassFact }
   | { as: "value"; type: string }
   | { as: "unknown" };
@@ -42,6 +45,7 @@ interface NamedClass {
   owner: string;
   cls?: ConstantClassFact;
   values?: string[];
+  partial?: boolean;
 }
 
 const factReader = createFactReader(ts, createAst(ts));
@@ -69,7 +73,7 @@ export class StoredFields {
       this.#files.set(file, facts);
       const classes = [
         ...facts.constants.map((cls) => ({ name: cls.name, file, owner, cls })),
-        ...facts.enums.map(({ name, values }) => ({ name, file, owner, values })),
+        ...facts.enums.map(({ name, values, partial }) => ({ name, file, owner, values, partial })),
       ];
       for (const entry of classes) this.#named.set(entry.name, [...(this.#named.get(entry.name) ?? []), entry]);
       const module = modulePathOf(file);
@@ -138,7 +142,10 @@ export class StoredFields {
     if (valueTypes.has(type)) return { as: "value", type };
     const found = this.#classNamed(type, span, owners);
     if (!found) return { as: "unknown" };
-    if (!found.cls) return found.values?.length ? { as: "text" } : { as: "unknown" };
+    if (!found.cls) {
+      const { values, partial } = found;
+      return values?.length ? { as: "text", values: partial ? undefined : values } : { as: "unknown" };
+    }
     const module = modulePathOf(found.file);
     return found.cls.derived && module?.kind === "database"
       ? { as: "text", model: module.name }
@@ -238,7 +245,15 @@ class StoredFieldComparison {
       return;
     }
     if (before.as === "object" && after.as === "object") this.compare(before.cls, after.cls, `${at}.${now.name}`);
+    const lost = StoredFieldComparison.#lostValues(before, after);
+    if (lost.length) this.#say("narrowed", now, at, lost.join(", "));
     if (was.optional && this.#needsValue(now)) this.#say("required", now, at, "optional");
+  }
+
+  static #lostValues(before: Storage, after: Storage) {
+    if (before.as !== "text" || after.as !== "text" || !before.values || !after.values) return [];
+    const { values } = after;
+    return before.values.filter((value) => !values.includes(value));
   }
 
   #isReadAlike(before: Storage, after: Storage) {
