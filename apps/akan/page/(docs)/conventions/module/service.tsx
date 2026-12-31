@@ -1784,6 +1784,30 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Save many documents side by side.</strong>{" "}
+                      <code className="wrap-anywhere">
+                        {"await Promise.all(orders.map((order) => order.ship().save()))"}
+                      </code>{" "}
+                      saves 5,000 in about a second on Postgres, where one <code>await</code> per save waits for the
+                      network 10,000 times. When one is refused, none of them is stored.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>여러 document는 나란히 저장합니다.</strong>{" "}
+                      <code className="wrap-anywhere">
+                        {"await Promise.all(orders.map((order) => order.ship().save()))"}
+                      </code>
+                      는 Postgres에서 5,000건을 1초쯤에 저장합니다. 하나씩 <code>await</code>하면 네트워크를 10,000번
+                      기다립니다. 하나라도 거부되면 아무것도 저장되지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Catch a refused write outside the transaction.</strong> On Postgres, one refused write,
                       such as a duplicate, makes every later query of the transaction fail. SQLite goes on, so a{" "}
                       <code>catch</code> inside works in development and fails in cluster mode.

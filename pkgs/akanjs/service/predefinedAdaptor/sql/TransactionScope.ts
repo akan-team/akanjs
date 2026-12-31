@@ -1,6 +1,7 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
 import type { PromiseOrObject } from "akanjs/base";
 import type { PostgresLine } from "./driver/postgresLine";
+import type { PostgresWaves } from "./driver/postgresWaves";
 import type { HeldWrites } from "./HeldWrites";
 import type { AfterCommitOptions } from "./types";
 
@@ -15,6 +16,8 @@ export interface TransactionContext {
   undone?: { readonly error: unknown };
   /** Of Postgres: the connection it runs on. */
   line?: PostgresLine;
+  /** Of Postgres: the turn of each statement on that connection. */
+  waves?: PostgresWaves;
   held?: HeldWrites;
   /** Of the context a held write runs in: the transaction's own. */
   root?: TransactionContext;

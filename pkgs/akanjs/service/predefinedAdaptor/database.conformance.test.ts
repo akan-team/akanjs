@@ -1626,6 +1626,33 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.find({})).toHaveLength(0);
     });
 
+    test("hundreds of saves asked at once are stored and told of in their order", async () => {
+      const titles = Array.from({ length: 330 }, (_, idx) => `row-${String(idx).padStart(3, "0")}`);
+      const docs = await store.createMany(titles.map((title) => ({ title })));
+      const told: string[] = [];
+      const stop = store.onWrite((written) => void (written && told.push(String(written.doc.title))));
+      await driver.database.transaction(
+        async () => await Promise.all(docs.map((doc, idx) => doc.set({ title: `${titles[idx]}!` }).save())),
+      );
+      stop();
+      expect(told).toEqual(titles.map((title) => `${title}!`));
+      expect(titlesOf(await store.find({}, { sort: { title: 1 } }))).toEqual(told);
+    });
+
+    if (kind === "postgres")
+      test("hundreds of statements nobody awaited still go with the commit", async () => {
+        const docs = await store.createMany(Array.from({ length: 330 }, () => ({ title: "row" })));
+        const table = `"${store.table}"`;
+        await driver.database.transaction(() => {
+          const connection = driver.database.getConnection();
+          for (const { id } of docs)
+            void connection.prepare(`UPDATE ${table} SET "updatedAt" = ? WHERE "id" = ?`).run(1, id);
+        });
+        const wrote = `SELECT count(*) AS "rows", count(DISTINCT xmin::text) AS "commits" FROM ${table} WHERE "updatedAt" = 1`;
+        const found = await driver.database.getConnection().prepare(wrote).get<Record<string, unknown>>();
+        expect([Number(found?.rows), Number(found?.commits)]).toEqual([330, 1]);
+      });
+
     test("work that still runs when one part of a transaction throws is refused with that, and none of it stored", async () => {
       const refused = new Error("the third is refused");
       const outcomes = new Map<number, unknown>();
