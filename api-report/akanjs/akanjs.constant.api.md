@@ -626,6 +626,9 @@ export declare const missingFieldRules: {
 /** @internal */
 export declare const missingFieldValue: (plan: DefaultPlan, key: string, thunkArg?: unknown) => unknown;
 
+/** @internal */
+export declare const refusedIn: (error: unknown, field: string) => unknown;
+
 export declare const resolve: <ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: WithoutTextRole<FieldOption<Value, MapValue>>) => FieldInfo<"resolve", Value, ExplicitType, MapValue>;
 
 /** @internal */

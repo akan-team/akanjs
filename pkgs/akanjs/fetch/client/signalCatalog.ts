@@ -1,5 +1,5 @@
 import { Binary, PrimitiveRegistry } from "akanjs/base";
-import { ConstantRegistry, deserialize, serialize } from "akanjs/constant";
+import { ConstantRegistry, deserialize, refusedIn, serialize } from "akanjs/constant";
 import type { SerializedArg, SerializedEndpoint, SerializedReturns, SerializedSignal } from "akanjs/signal";
 import { FetchClientError } from "./fetchClientError";
 import { GeneratedEndpoints } from "./generatedEndpoints";
@@ -102,9 +102,12 @@ export const makeArgSerializer = (args: SerializedArg[], ErrorCls?: ErrorConstru
           //? A URL takes either as a step to another route, escaped or not.
           if (arg.type === "param" && (value === "." || value === ".."))
             throw restoreRemoteError({ error: "base.error.invalidArgument", data: { name: arg.name } }, 400, ErrorCls);
-          return serialize(argRef, arg.arrDepth ?? 0, value, "input", {
-            nullable: arg.nullable ?? arg.type === "search",
-          });
+          const option = { key: arg.name, nullable: arg.nullable ?? arg.type === "search" };
+          try {
+            return serialize(argRef, arg.arrDepth ?? 0, value, "input", option);
+          } catch (error) {
+            throw refusedIn(error, arg.name);
+          }
         },
       ] as const;
     }),

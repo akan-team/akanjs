@@ -1208,7 +1208,7 @@ export class Board extends via(BoardObject, LightBoard, (resolve) => ({})) {
                     <strong>
                       Copy a model with <code>new cnst.User().set(user)</code>, never a spread.
                     </strong>{" "}
-                    A spread copy silently loses every date.
+                    A spread copy loses every date; <code>akan start</code> warns in the console when one is set.
                   </span>
                 ),
                 ko: (
@@ -1216,7 +1216,8 @@ export class Board extends via(BoardObject, LightBoard, (resolve) => ({})) {
                     <strong>
                       모델은 spread가 아니라 <code>new cnst.User().set(user)</code>로 복사합니다.
                     </strong>{" "}
-                    spread로 복사하면 날짜가 전부 조용히 사라집니다.
+                    spread로 복사하면 날짜가 전부 사라지며, <code>akan start</code>는 그런 값을 설정할 때 콘솔에
+                    경고합니다.
                   </span>
                 ),
               })}

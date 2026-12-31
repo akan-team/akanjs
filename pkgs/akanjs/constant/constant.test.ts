@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   Any,
   Binary,
@@ -15,6 +15,7 @@ import {
   Int,
   PrimitiveRegistry,
   PrimitiveScalar,
+  ScalarError,
   SERVER_VALUE,
 } from "akanjs/base";
 import { deepObjectify } from "akanjs/common";
@@ -35,6 +36,7 @@ import {
   type NonFunctionalKeys,
   type PurifiedModel,
   serialize,
+  serializeCarried,
   serializeValue,
   via,
   withSharedInstances,
@@ -634,6 +636,36 @@ describe("serialize, deserialize, purify, and immerify", () => {
     expect(() => serializeFields({ name: "a", payload: 1, count: 1.5 })).toThrow("Invalid Int value: 1.5");
   });
 
+  test("names the field a wrong value was refused in, through the value objects and lists that hold it", () => {
+    const RefusedLine = via((f) => ({ amount: f(Int), at: f(Date).optional() }));
+    ConstantRegistry.buildScalar("constantTestRefusedLine", RefusedLine, { RefusedLine });
+    const RefusedBill = via((f) => ({
+      title: f(String),
+      first: f(RefusedLine),
+      lines: f([RefusedLine]),
+      pages: f([Int]),
+    }));
+    ConstantRegistry.buildScalar("constantTestRefusedBill", RefusedBill, { RefusedBill });
+    const bill = { title: "a", first: { amount: 1 }, lines: [{ amount: 1 }], pages: [1] };
+    const refusalOf = (run: () => unknown) => {
+      try {
+        run();
+      } catch (error) {
+        return error;
+      }
+      return null;
+    };
+    const send = (changed: object) => serialize(RefusedBill, 0, { ...bill, ...changed }, "input", {});
+
+    expect(refusalOf(() => send({ first: { amount: 1.5 } }))).toBeInstanceOf(ScalarError);
+    expect(() => send({ first: { amount: 1.5 } })).toThrow('Invalid Int value: 1.5 in "first.amount"');
+    expect(() => send({ lines: [{ amount: 1 }, { amount: Number.NaN }] })).toThrow('value: NaN in "lines.amount"');
+    expect(() => send({ pages: [1, "x"] })).toThrow('Invalid Int value: x in "pages"');
+    expect(() => serializeCarried(RefusedBill as never, { first: { amount: 2.5 } })).toThrow('2.5 in "first.amount"');
+    expect(() => send({ title: null })).toThrow('Missing value for "title" (String)');
+    expect(send({})).toEqual({ ...bill, first: { amount: 1, at: null }, lines: [{ amount: 1, at: null }] } as never);
+  });
+
   test("answers a blank-default String as the empty string it holds, and still drops one an input leaves blank", () => {
     const BlankTarget = via((f) => ({ ref: f(String, { default: "" }), note: f(String).optional() }));
     ConstantRegistry.buildScalar("constantTestBlankTarget", BlankTarget, { BlankTarget });
@@ -858,6 +890,26 @@ describe("serialize, deserialize, purify, and immerify", () => {
     expect(user.createdAt.toISOString()).toBe("2027-01-01T00:00:00.000Z");
     user.createdAt = dayjs("2028-01-01T00:00:00.000Z");
     expect(user.createdAt.toISOString()).toBe("2028-01-01T00:00:00.000Z");
+  });
+
+  test("says once which dates a spread copy of a record left out, and nothing of a whole one or a partial one", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const user = createUser();
+      new UserFull().set(user as never).set({ name: "Kim" } as never);
+      new UserFull(serialize(UserFull, 0, user, "object", {}) as never);
+      new UserFull(1 as never);
+      expect(warn).not.toHaveBeenCalled();
+
+      const copy = new UserFull().set({ ...user, name: "Kim" } as never);
+      new UserFull({ ...user } as never);
+      expect(copy.createdAt.isSame(user.createdAt)).toBe(false);
+      const said = warn.mock.calls.map(([line]) => String(line));
+      expect(said.filter((line) => line.includes("createdAt got no value"))).toHaveLength(1);
+      expect(said.join("\n")).toContain("().set(record)");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("writes a Date field on an immer draft copy-on-write and leaves a read-only draft as is", () => {
