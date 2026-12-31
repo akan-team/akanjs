@@ -176,6 +176,13 @@ describe("a list that has loaded more rows, read again after others came", () =>
     expect(server.asked).toEqual([[0, 30]]);
   });
 
+  test("asks at most once more where none of its rows is left", async () => {
+    const { server, refresh } = await roomOf(300, 40);
+    server.rows = upTo(301, 300);
+    await refresh();
+    expect(server.asked.length).toBeLessThanOrEqual(2);
+  });
+
   test("drops both answers where another view is asked for meanwhile", async () => {
     const { server, shown, run, write, refresh } = await roomOf(100, 30);
     write(10);
