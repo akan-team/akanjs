@@ -2232,14 +2232,18 @@ export default page()
                     <span>
                       <strong>static is for a page that is only read.</strong> With <code>ssr: "static"</code> no React
                       or store reaches the browser: a <code>Link</code> loads the next page whole, and a menu, form or{" "}
-                      <code>Link.Back</code>, its layouts' included, does nothing.
+                      <code>Link.Back</code>, its layouts' included, does nothing. Nor does <code>Link.Lang</code>: lead
+                      to another language with <code>{'<a href="/ko/about">'}</code>, as <code>Link</code> puts the
+                      page's own language in front.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>static은 읽기만 하는 페이지에 씁니다.</strong> <code>ssr: "static"</code>이면 React와
                       store가 브라우저에 가지 않습니다. <code>Link</code>는 다음 페이지를 통째로 불러오고, 메뉴와 폼,{" "}
-                      <code>Link.Back</code>은 layout의 것까지 동작하지 않습니다.
+                      <code>Link.Back</code>은 layout의 것까지 동작하지 않습니다. <code>Link.Lang</code>도
+                      마찬가지입니다. <code>Link</code>는 지금 페이지의 언어를 앞에 붙이므로, 다른 언어로는{" "}
+                      <code>{'<a href="/ko/about">'}</code>로 연결합니다.
                     </span>
                   ),
                 })}
