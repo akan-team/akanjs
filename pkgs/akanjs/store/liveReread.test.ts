@@ -224,6 +224,16 @@ describe("a live list whose rows the page cannot place", () => {
     expect(listOf).toHaveBeenCalledTimes(2);
   });
 
+  test("reads for the viewer's own fields of a row that a change lifts into the window", async () => {
+    const rows = [rowOf("Apples", 1), rowOf("Bread", 3), rowOf("Cheese", 4)];
+    const { names, server, tell } = await arrange("placed", rows, { limit: 2 });
+    server.rows[2].place = 0;
+    tell({ op: "update", id: rows[2].id, light: { ...server.rows[2], name: "For nobody" }, own: ["name"] });
+    expect(names()).toEqual(["For nobody", "Apples"]);
+    await pass(10_000);
+    expect(names()).toEqual(["Cheese", "Apples"]);
+  });
+
   test("keeps a row that fell past the last one shown as the last one, without a read", async () => {
     const rows = [rowOf("Apples", 1), rowOf("Bread", 3), rowOf("Cheese", 4), rowOf("Dates", 5)];
     const { instance, listOf, names, server, tell } = await arrange("placed", rows, { limit: 2 });
