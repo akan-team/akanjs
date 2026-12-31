@@ -53,8 +53,9 @@ export class PostgresFailure {
   //* query_canceled.
   static readonly #canceled = "57014";
 
-  //* The class of invalid_password and invalid_authorization_specification, and invalid_catalog_name.
-  static readonly #keptOut = /^(28...|3D000)$/;
+  //* The class of invalid_password and invalid_authorization_specification, invalid_catalog_name, and
+  //* protocol_violation, by which PgBouncer refuses a login.
+  static readonly #keptOut = /^(28...|3D000|08P01)$/;
 
   //* unique_violation. Security: its `detail` quotes the value.
   static readonly #duplicate = "23505";

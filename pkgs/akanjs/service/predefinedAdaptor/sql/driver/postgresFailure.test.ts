@@ -37,7 +37,11 @@ describe("a start whose Postgres cannot be reached", () => {
   });
 
   test("says the same of a login or a database Postgres does not know, and leaves other answers as they are", () => {
-    const answers = { "28P01": "password authentication failed", "3D000": 'database "shop" does not exist' };
+    const answers = {
+      "28P01": "password authentication failed",
+      "3D000": 'database "shop" does not exist',
+      "08P01": "no such database: shop",
+    };
     for (const [code, message] of Object.entries(answers))
       expect(PostgresFailure.atStart(Object.assign(new Error(message), { code }), "db:5432")).toMatchObject({
         code: "databaseUnreachable",
