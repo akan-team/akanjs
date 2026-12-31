@@ -18,7 +18,15 @@ interface Walk {
   /** After how many turns of the event loop the refusal comes, while the last group is still under way. */
   refusedAfter: number;
 }
-type SavingDocument = DocumentRecord & { save: () => Promise<DocumentRecord> };
+interface StoredWalkRow {
+  id: string;
+  word: string;
+  marks: string[];
+  removedAt: unknown;
+}
+interface SavingDocument {
+  save: () => Promise<unknown>;
+}
 
 const u = createDocumentUpdateHelper();
 
@@ -99,9 +107,15 @@ class WalkRun {
   }
 
   async #prepare() {
-    const rows = [...new Set(["log", "taken", ...this.#writes.filter((write) => write.do !== "create").map((w) => w.row)])];
+    const rows = [
+      ...new Set(["log", "taken", ...this.#writes.filter((write) => write.do !== "create").map((w) => w.row)]),
+    ];
     await this.#store.createMany(
-      rows.map((row) => ({ id: this.#idOf(row), walk: this.#name, key: row === "taken" ? `${this.#name} taken` : null })),
+      rows.map((row) => ({
+        id: this.#idOf(row),
+        walk: this.#name,
+        key: row === "taken" ? `${this.#name} taken` : null,
+      })),
     );
   }
 
@@ -111,7 +125,7 @@ class WalkRun {
     return Object.fromEntries(
       docs
         .map((doc) => {
-          const { id, word, marks, removedAt } = doc as DocumentRecord & { word: string; marks: string[] };
+          const { id, word, marks, removedAt } = doc as unknown as StoredWalkRow;
           return [nameOf.get(id) ?? id, `${word}${removedAt ? " removed" : ""} ${marks.join(",")}`] as const;
         })
         .sort(([a], [b]) => (a < b ? -1 : 1)),
@@ -140,7 +154,7 @@ class WalkRun {
     const id = this.#idOf(row);
     if (does === "save") {
       const doc: DocumentRecord = await this.#store.pickById(id);
-      await (Object.assign(doc, { word: "after" }) as SavingDocument).save();
+      await (Object.assign(doc, { word: "after" }) as unknown as SavingDocument).save();
     } else if (does === "update") await this.#store.updateOneByQuery({ id }, { word: "after" });
     else if (does === "remove") await this.#store.remove(id);
     else if (does === "create") await this.#store.create({ id, walk: this.#name, word: "after" });
@@ -168,7 +182,9 @@ class WalkRun {
           at += group.length;
           const asked = group.map(async (write, idx) => this.#do(write, from + idx));
           const isLast = turn === groups.length - 1;
-          await Promise.all(isLast && (end === "throwBeside" || end === "duplicate") ? [...asked, this.#refuse()] : asked);
+          await Promise.all(
+            isLast && (end === "throwBeside" || end === "duplicate") ? [...asked, this.#refuse()] : asked,
+          );
         }
         if (end === "throw") await this.#refuse();
       })

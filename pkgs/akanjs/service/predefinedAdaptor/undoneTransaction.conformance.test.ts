@@ -22,12 +22,7 @@ const describeDriver = (kind: SqlDriverKind) => {
     const insert = async (title: string) =>
       await driver.database.getConnection().prepare(`INSERT INTO "probe" ("title") VALUES (?)`).run(title);
     const stored = async () =>
-      (
-        await driver.database
-          .getConnection()
-          .prepare(`SELECT "title" FROM "probe"`)
-          .all<{ title: string }>()
-      )
+      (await driver.database.getConnection().prepare(`SELECT "title" FROM "probe"`).all<{ title: string }>())
         .map(({ title }) => title)
         .sort();
 
@@ -38,7 +33,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       const ended: string[] = [];
       const send = async (job: AkanJob) => {
         await Bun.sleep(20);
-        await insert(`mail to ${job.data[0]}`);
+        await insert(`mail to ${(job.data as string[])[0]}`);
         ended.push("sent");
       };
       queue.registerProcessWorker("mail", send, { onFailed: (_job, error) => void ended.push(String(error)) });
@@ -63,7 +58,10 @@ const describeDriver = (kind: SqlDriverKind) => {
           late = Bun.sleep(50).then(async () => await insert("late"));
           late.catch(() => undefined);
           await insert("order");
-          await driver.database.getConnection().execute(`SELECT 1 FROM "no_such_table"`).catch(() => undefined);
+          await driver.database
+            .getConnection()
+            .execute(`SELECT 1 FROM "no_such_table"`)
+            .catch(() => undefined);
         });
         await expect(work).rejects.toThrow(/no_such_table/);
         await expect(late).rejects.toThrow(/no_such_table/);
