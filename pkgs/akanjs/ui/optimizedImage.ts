@@ -9,7 +9,13 @@ const DEFAULT_IMAGE_WIDTHS = [...new Set([...DEFAULT_IMAGE_DEVICE_SIZES, ...DEFA
 const DEFAULT_IMAGE_QUALITY = 75;
 const NARROWEST_VIEWPORT = 320;
 //? A transparent pixel, so an image with no url fills its box without a request for an asset no app ships.
-export const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+//? Under `height: auto` a browser takes the box's shape from the picture once it has come, so a square one moves the page.
+export const emptyImageOf = (width?: number | string, height?: number | string): string =>
+  Number(width) > 0 && Number(height) > 0
+    ? `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${Number(width)}" height="${Number(height)}"/>`)}`
+    : EMPTY_IMAGE;
 
 interface OptimizedImageOptions {
   src: string;

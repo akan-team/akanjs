@@ -3,7 +3,7 @@ import { cn, resolveServerUrl } from "akanjs/client";
 import type { ProtoLightFile } from "akanjs/constant";
 import { type ImgHTMLAttributes, useEffect, useMemo, useRef, useState } from "react";
 import { serverBase } from "../client/resolveServerUrl";
-import { EMPTY_IMAGE, optimizedImageAttrs, optimizedImageUrl } from "./optimizedImage";
+import { emptyImageOf, optimizedImageAttrs, optimizedImageUrl } from "./optimizedImage";
 import { type PictureBox, PictureWidth } from "./pictureWidth";
 import { ServerPicture, type SmallerPicture } from "./serverPicture";
 
@@ -70,7 +70,7 @@ export const CsrImage = ({ src, alt, file, className, abstractData, ...props }: 
     quality,
   );
   const attrs = !smaller
-    ? { src: address ? resolveServerUrl(address) : EMPTY_IMAGE }
+    ? { src: address ? resolveServerUrl(address) : emptyImageOf(width, height) }
     : props.sizes && !needed
       ? optimizedImageAttrs({ ...smaller, sizes: props.sizes, quality })
       : { src: optimizedImageUrl({ ...smaller, width: needed ?? guess, quality }) };
