@@ -375,7 +375,7 @@ interface SelectProps<T extends boolean | null | number | string | undefined, Mu
     disabled?: boolean;
     loading?: boolean;
     onOpen?: () => void;
-    onChange: Multiple extends true ? (value: NoInfer<T>[], prev: NoInfer<T>[]) => void : (value: NoInfer<T>, prev: NoInfer<T>) => void;
+    onChange: Multiple extends true ? (value: T[], prev: T[]) => void : (value: T | Updater<T>, prev: T) => void;
     onSearch?: (text: string) => void;
     empty?: ReactNode;
     renderOption?: (value: T) => ReactNode;
@@ -468,4 +468,6 @@ interface UnauthorizedProps {
     children?: ReactNode;
     minHeight?: number;
 }
+
+type Updater<T> = ((prev: T) => T) & (T extends unknown ? never : unknown);
 ```
