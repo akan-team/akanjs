@@ -5,6 +5,7 @@ import { dateSlotOf, isDateSlotField, toDateValue } from "./dateSlot";
 import type { FieldObject } from "./fieldInfo";
 import { FieldObjectCache } from "./fieldObjectCache";
 import { defaultPlanOf } from "./getDefault";
+import { tellLostDate } from "./lostDate";
 
 interface PlanEntry {
   key: string;
@@ -17,6 +18,9 @@ type PlanTarget = Record<string | symbol, unknown>;
 interface PlanOwner {
   [FIELD_META]: FieldObject;
 }
+
+const isLost = ({ key, target }: PlanEntry, source: unknown) =>
+  key !== target && typeof source === "object" && source !== null && target in source && !(key in source);
 
 /** @internal */
 export class HydrationPlan {
@@ -45,6 +49,7 @@ export class HydrationPlan {
     for (const entry of this.#entries) {
       const value = source === undefined || source === null ? undefined : source[entry.key];
       target[entry.target] = value === undefined ? entry.makeDefault() : entry.convert(value);
+      if (process.env.NODE_ENV !== "production" && isLost(entry, source)) tellLostDate(instance, entry.key);
     }
   }
 
@@ -52,8 +57,8 @@ export class HydrationPlan {
   assign(instance: object, source: Record<string, unknown>) {
     const target = instance as PlanTarget;
     for (const entry of this.#entries) {
-      if (!(entry.key in source)) continue;
-      target[entry.target] = entry.convert(source[entry.key]);
+      if (entry.key in source) target[entry.target] = entry.convert(source[entry.key]);
+      else if (process.env.NODE_ENV !== "production" && isLost(entry, source)) tellLostDate(instance, entry.key);
     }
   }
 }

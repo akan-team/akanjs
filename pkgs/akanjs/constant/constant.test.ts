@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   Any,
   Binary,
@@ -858,6 +858,26 @@ describe("serialize, deserialize, purify, and immerify", () => {
     expect(user.createdAt.toISOString()).toBe("2027-01-01T00:00:00.000Z");
     user.createdAt = dayjs("2028-01-01T00:00:00.000Z");
     expect(user.createdAt.toISOString()).toBe("2028-01-01T00:00:00.000Z");
+  });
+
+  test("says once which dates a spread copy of a record left out, and nothing of a whole one or a partial one", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const user = createUser();
+      new UserFull().set(user as never).set({ name: "Kim" } as never);
+      new UserFull(serialize(UserFull, 0, user, "object", {}) as never);
+      new UserFull(1 as never);
+      expect(warn).not.toHaveBeenCalled();
+
+      const copy = new UserFull().set({ ...user, name: "Kim" } as never);
+      new UserFull({ ...user } as never);
+      expect(copy.createdAt.isSame(user.createdAt)).toBe(false);
+      const said = warn.mock.calls.map(([line]) => String(line));
+      expect(said.filter((line) => line.includes("createdAt got no value"))).toHaveLength(1);
+      expect(said.join("\n")).toContain("().set(record)");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("writes a Date field on an immer draft copy-on-write and leaves a read-only draft as is", () => {
