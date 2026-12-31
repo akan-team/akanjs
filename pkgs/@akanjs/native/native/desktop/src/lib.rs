@@ -71,6 +71,8 @@ mod dock;
 #[cfg(target_os = "macos")]
 mod shortcuts;
 #[cfg(target_os = "macos")]
+mod full_screen;
+#[cfg(target_os = "macos")]
 mod screen;
 #[cfg(target_os = "macos")]
 mod volume;
@@ -788,6 +790,13 @@ fn window_state_with(window: &tao::window::Window, webview: Option<&WebView>, re
   )
 }
 
+#[cfg(target_os = "macos")]
+use full_screen::set_visible;
+#[cfg(not(target_os = "macos"))]
+fn set_visible(window: &tao::window::Window, visible: bool) {
+  window.set_visible(visible);
+}
+
 /// One window's shell op: everything but the ops on the set of windows (Windows::shell).
 fn window_op(window: &tao::window::Window, webview: Option<&WebView>, cmd: &json::V, op: &str, min: (f64, f64)) -> Result<String, String> {
   let logical = |k: &str| cmd.get(k).and_then(|v| v.as_f64()).ok_or_else(|| format!("{k} must be a number")).and_then(|v| placement::logical(k, v));
@@ -872,11 +881,11 @@ fn window_op(window: &tao::window::Window, webview: Option<&WebView>, cmd: &json
     #[cfg(target_os = "windows")]
     "window.setVisibleOnAllWorkspaces" => return Err("UNSUPPORTED: Windows moves no window onto every virtual desktop for an app".into()),
     "window.show" => {
-      window.set_visible(true);
+      set_visible(window, true);
       req.visible = Some(true);
     }
     "window.hide" => {
-      window.set_visible(false);
+      set_visible(window, false);
       req.visible = Some(false);
     }
     "window.focus" => window.set_focus(),
@@ -1992,7 +2001,7 @@ impl Windows {
     // window, wry/src/wkwebview/mod.rs:1433-1436), and a detached page keeps running (verified:
     // its timers went on). So hide the window now, let the page unload into about:blank, and drop
     // the window once that load finished (Unloaded).
-    win.window.set_visible(false);
+    set_visible(&win.window, false);
     let _ = win.webview.load_url("about:blank");
     self.closing.insert(id, win);
     std::thread::spawn(move || {
@@ -2480,7 +2489,7 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
       // Dock icon clicked (D5): bring the primary window back.
       Event::Reopen { .. } => {
         if let Some(win) = windows.primary().and_then(|id| windows.map.get(&id)) {
-          win.window.set_visible(true);
+          set_visible(&win.window, true);
           win.window.set_minimized(false);
           win.window.set_focus();
         }
