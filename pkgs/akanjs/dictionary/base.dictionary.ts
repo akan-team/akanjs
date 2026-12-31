@@ -239,6 +239,14 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
       "The model gave no answer. Send a message to go on.",
       "모델이 답하지 않았습니다. 메시지를 보내면 이어서 진행합니다.",
     ],
+    agentAnswerCut: [
+      "The model ran out of room mid-answer, so this turn is incomplete. Ask again, or raise the answer limit.",
+      "모델이 답을 쓰다가 길이 한도에 닿아 답이 완성되지 않았습니다. 다시 묻거나 답변 길이 한도를 늘려주세요.",
+    ],
+    agentAnswerFiltered: [
+      "The model provider's content filter ended this answer early, so it is incomplete. Try asking in other words.",
+      "모델 제공자의 콘텐츠 필터가 답을 중간에 끊어 답이 완성되지 않았습니다. 다른 표현으로 다시 물어보세요.",
+    ],
     agentCmdNew: ["Start a new conversation", "새 대화 시작"],
     agentCmdRetry: ["Send the last message again", "마지막 메시지 다시 보내기"],
     agentCmdCompact: ["Summarize the conversation so far", "지금까지의 대화 요약하기"],

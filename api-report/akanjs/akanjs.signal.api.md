@@ -2287,6 +2287,7 @@ declare const AgentEndpoint_base: import("./endpoint").EndpointCls<import("akanj
         model?: string | undefined;
         usage?: import("akanjs/service").LlmUsage | undefined;
         estimate?: import("akanjs/service").LlmUsage | undefined;
+        cutBy?: "filter" | undefined;
         text: string;
         toolCalls: import("akanjs/service").AgentWireToolCall[];
         stop: import("use-agentic").TurnStop;
@@ -3114,6 +3115,7 @@ interface StreamedTurn {
     text?: string;
     toolCalls?: AgentWireToolCall[];
     stop?: "end" | "length" | "toolUse";
+    cutBy?: "filter";
     usage?: LlmUsage;
     limits?: LlmLimits;
     providerContent?: AgentWireProviderContent;

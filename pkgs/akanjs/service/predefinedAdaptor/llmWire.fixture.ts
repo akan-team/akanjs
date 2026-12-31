@@ -7,6 +7,8 @@ export interface WireStep {
   text?: string;
   calls?: { id: string; name: string; args: string }[];
   stop?: string;
+  /** What the model says in the field a chat-completions answer keeps for declining. */
+  refusal?: string;
   /** Answers with this status in place of a turn. */
   refuse?: { status: number; message: string; headers?: Record<string, string> };
   /** Milliseconds of silence before each frame. */
@@ -76,6 +78,7 @@ const chatFrames = (step: WireStep, first: object, signed: (at: number) => objec
   return [
     delta({ role: "assistant", content: null, ...first }),
     ...[...(step.text ?? "")].map((letter) => delta({ content: letter })),
+    ...[...(step.refusal ?? "")].map((letter) => delta({ content: null, refusal: letter })),
     ...(step.calls ?? []).map(({ id, name, args }, index) =>
       delta({ tool_calls: [{ index, id, type: "function", function: { name, arguments: args }, ...signed(index) }] }),
     ),

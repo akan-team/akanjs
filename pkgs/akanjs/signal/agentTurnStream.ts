@@ -13,6 +13,7 @@ interface StreamedTurn {
   text?: string;
   toolCalls?: AgentWireToolCall[];
   stop?: "end" | "toolUse" | "length";
+  cutBy?: "filter";
   usage?: LlmUsage;
   limits?: LlmLimits;
   providerContent?: AgentWireProviderContent;
@@ -97,6 +98,7 @@ export class AgentTurnStream {
       stream.write({
         type: "done",
         stop,
+        ...(stop === "length" && turn.cutBy ? { cutBy: turn.cutBy } : {}),
         ...(usage ? { usage } : {}),
         ...(limits ? { limits } : {}),
         ...(kept ? { kept } : {}),

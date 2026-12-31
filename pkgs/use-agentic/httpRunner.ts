@@ -12,6 +12,7 @@ interface TurnAnswer {
   text?: string;
   toolCalls?: ToolCallRequest[];
   stop?: "end" | "toolUse" | "length";
+  cutBy?: "filter";
   usage?: TurnUsage;
   limits?: TurnLimits;
   kept?: string;
@@ -156,6 +157,7 @@ export const httpRunner = ({ url, headers, fetcher }: HttpRunnerOptions): AgentR
     yield {
       type: "done",
       stop: turn.stop ?? (turn.toolCalls?.length ? "toolUse" : "end"),
+      ...(turn.cutBy ? { cutBy: turn.cutBy } : {}),
       ...(turn.usage ? { usage: turn.usage } : {}),
       ...(turn.limits ? { limits: turn.limits } : {}),
       ...(turn.kept ? { kept: turn.kept } : {}),

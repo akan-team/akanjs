@@ -201,7 +201,8 @@ export interface ContextBlock {
 export type RunnerEvent =
   | { type: "text"; delta: string }
   | ({ type: "toolCall" } & ToolCallRequest)
-  | { type: "done"; stop: TurnStop; usage?: TurnUsage; limits?: TurnLimits; kept?: string }
+  /** `cutBy` names what cut a `length` turn where it was not the ceiling. */
+  | { type: "done"; stop: TurnStop; cutBy?: "filter"; usage?: TurnUsage; limits?: TurnLimits; kept?: string }
   /**
    * `data` accompanies a message that is a code rather than a sentence — the values whoever resolves the code
    * interpolates into its text. A host that does not know the code shows the message as it stands.

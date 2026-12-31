@@ -105,6 +105,19 @@ describe("AgentSession", () => {
     expect(session.isRunning).toBe(false);
   });
 
+  test("a turn a filter cut says so, in the host's words where it gives them", async () => {
+    const cut = [
+      { type: "text" as const, delta: "Half a sen" },
+      { type: "done" as const, stop: "length" as const, cutBy: "filter" as const },
+    ];
+    const plain = new AgentSession(new AgenticSurface(), scripted(cut).runner);
+    await plain.send("summarize this");
+    expect(plain.messages[1]).toMatchObject({ text: "Half a sen", error: expect.stringContaining("content filter") });
+    const told = new AgentSession(new AgenticSurface(), scripted(cut).runner, { cutAnswer: (by) => `잘림: ${by}` });
+    await told.send("summarize this");
+    expect(told.messages[1].error).toBe("잘림: filter");
+  });
+
   test("a turn that ends with neither text nor a call says the model gave no answer, in the host's words", async () => {
     const surface = new AgenticSurface();
     surface.registerTool([], { name: "rename", run: () => "ok" });

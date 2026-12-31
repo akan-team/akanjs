@@ -275,6 +275,28 @@ describe("a call the model wrote broken arguments for", () => {
   });
 });
 
+describe("an answer the model did not finish by itself", () => {
+  test("keeps its text and says the provider's filter ended it, and says nothing of an answer limit", async () => {
+    await using provider = fakeProvider("deepseek", [{ text: "The dose is", stop: "content_filter" }]);
+    await using relay = relayTo("deepseek", provider.host);
+    const { session } = pageOf(relay.url);
+    await session.send("the dose?");
+    expect(session.messages.at(-1)).toMatchObject({
+      text: "The dose is",
+      error: expect.stringContaining("content filter ended this answer"),
+    });
+    expect(session.messages.at(-1)?.error).not.toContain("answer limit");
+  });
+
+  test("is told as declined where a chat-completions host fills its refusal", async () => {
+    await using provider = fakeProvider("deepseek", [{ refusal: "I can't help with that." }]);
+    await using relay = relayTo("deepseek", provider.host);
+    const { session } = pageOf(relay.url);
+    await session.send("the dose?");
+    expect(session.messages.at(-1)).toMatchObject({ errorCode: "agent.error.llmDeclined" });
+  });
+});
+
 describe("the page's context on Anthropic", () => {
   test("never stands as a user's text behind a tool result, and leaves the rounds before it in the cache", async () => {
     await using provider = fakeProvider("anthropic", rounds);
