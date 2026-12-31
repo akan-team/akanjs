@@ -183,3 +183,15 @@ test("the rows ticked in a drawer are none of the list under it", async () => {
   expect(app.seen().rows).toEqual(["a latest 1"]);
   expect(ticked()).toEqual([]);
 });
+
+test("a page the reader asked for before the route moved on and back is not shown under the route's", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  const answer = holdReads();
+  await app.press("3");
+  await app.show(initOf({ page: 2 }));
+  await app.show(first, { isKept: true });
+  await answer();
+  expect(app.seen().rows).toEqual(["a latest 1"]);
+});
