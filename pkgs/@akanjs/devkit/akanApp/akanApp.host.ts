@@ -28,6 +28,7 @@ import { DevMetadataRestart } from "./devMetadataRestart";
 import { DevPort } from "./devPort";
 import { DevRecycler } from "./devRecycler";
 import { DevStartTimeline } from "./devStartTimeline";
+import { InstallWait } from "./installWait";
 import { ProcessRss } from "./processRss";
 
 export class AkanAppHost {
@@ -52,6 +53,7 @@ export class AkanAppHost {
   readonly #recycler: DevRecycler;
   readonly #metadata: DevMetadataRestart;
   readonly #timeline: DevStartTimeline;
+  readonly #installs: InstallWait;
   constructor(
     private readonly app: App,
     {
@@ -67,7 +69,8 @@ export class AkanAppHost {
     const { logger } = this;
     const graph = this.#backendGraph;
     const isStopping = () => this.#stopping;
-    const statuses = new DevBuildStatusBoard(logger);
+    this.#installs = new InstallWait(app.workspace.workspaceRoot, logger, (names) => this.#restartOnInstalled(names));
+    const statuses = new DevBuildStatusBoard(logger, (status) => this.#installs.note(status));
     this.#statuses = statuses;
     this.#timeline = new DevStartTimeline(logger);
     this.#backend = new DevBackend(
@@ -234,6 +237,7 @@ export class AkanAppHost {
   async stop() {
     //? Nothing reapplies once it stops: a pages ok received meanwhile would bring children back after it.
     this.#stopping = true;
+    this.#installs.stop();
     this.#recycler.drop();
     this.#metadata.drop();
     this.#idle.stop();
@@ -273,6 +277,13 @@ export class AkanAppHost {
       .catch((err) => {
         this.logger.warn(`failed to handle builder message: ${err instanceof Error ? err.message : String(err)}`);
       });
+  }
+  #restartOnInstalled(names: string[]) {
+    this.logger.info(`${names.join(", ")} can be found now; restarting the dev server`);
+    const files = [path.join(this.app.workspace.workspaceRoot, "package.json")];
+    this.#builderMessageQueue = this.#builderMessageQueue.then(() =>
+      this.#recycler.apply({ kinds: ["config"], files }),
+    );
   }
   async #handleBuilderMessage(message: BuilderMessage) {
     if (this.#stopping) return;

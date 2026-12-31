@@ -4,6 +4,7 @@ import type { BuilderMessage, ChangeBatch, DevBuildStatus } from "akanjs/server/
 import { IncrementalBuilderHost } from "../incrementalBuilder";
 import { createTempApp, isolateEnv, tempRoots, writeText } from "../test/testHelpers";
 import { backendRecoveryPolicy, type DevHostEvent } from "./devHostState";
+import { InstallWait } from "./installWait";
 
 interface FakeWatcher {
   onBatch: (batch: ChangeBatch) => void;
@@ -1175,6 +1176,27 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     dev.builder().baseBuilt();
     await quiet();
     expect(dev.backends).toHaveLength(3);
+  });
+
+  test("a boot build that lacked a package is built again, beside a new backend, once the package is installed", async () => {
+    const { pollMs } = InstallWait;
+    restores.push(() => {
+      InstallWait.pollMs = pollMs;
+    });
+    InstallWait.pollMs = 10;
+    const { dev, starting } = await building();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+    const message = 'Boot build failed: Could not resolve: "slugify". Maybe you need to "bun install"?';
+    dev.builder().toHost({ type: "build-status", data: { ...status(1, false), message } });
+    dev.builder().ready();
+    await starting;
+    readyBackend(dev);
+    expect([dev.logged("Not installed: slugify. Run `bun install`"), dev.builders.length]).toEqual([true, 1]);
+
+    await writeText(path.join(dev.root, "node_modules/slugify/package.json"), "{}\n");
+
+    expect(await until(() => dev.builders.length === 2 && dev.backends.length > 2)).toBe(true);
+    expect(dev.builders[0]?.stopped).toBe(1);
   });
 
   test("a builder that never comes up takes the waiting backend down with the failed start", async () => {
