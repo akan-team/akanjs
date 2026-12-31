@@ -18,6 +18,8 @@ export interface PagePromptRecord {
   returns: { refName: string; modelType?: string; arrDepth?: number; nullable?: boolean };
   value?: unknown;
   error?: string;
+  /** Why the read failed, as a refused run says it. */
+  refusal?: PagePromptRefusal;
 }
 
 /** `forbidden` is a data call inside the body refused with 401/403: the screen is not this caller's, like a redirect. */
