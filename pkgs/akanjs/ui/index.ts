@@ -2,7 +2,6 @@
 export { type AgentReferenceInput, useAgentReference } from "akanjs/store";
 export {
   type AgentClientToolDefinition,
-  AgentClientTools,
   AgentProvider,
   type AgentProviderProps,
   type AgentRunner,
@@ -26,6 +25,7 @@ export {
   useAgent,
 } from "use-agentic";
 export { Agent } from "./Agent";
+export { AgentClientTools } from "./Agent/AgentClientTools";
 export { type ApprovalProps, DefaultApproval } from "./Agent/Approval";
 export { Chips as AgentAttachments, type ChipsProps as AgentAttachmentsProps } from "./Agent/Attach";
 export { type AgentBuiltin, type AgentSessionSetup, agentSessionOf, type BuiltinOption } from "./Agent/agentSessionOf";
