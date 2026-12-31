@@ -7,7 +7,7 @@ import { applyLiveActionOf, type LiveRereadSlot } from "./applyLiveAction";
 import { LiveReread } from "./liveReread";
 import { owedRead } from "./owedRead";
 import type { ReadOrder } from "./ReadOrder";
-import type { SliceListContext } from "./sliceListActions";
+import { rowsAlone, type SliceListContext } from "./sliceListActions";
 import type { SetGet } from "./types";
 
 interface OwedReread {
@@ -110,7 +110,10 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       const { reread: again, missed } = owedRereadOf({
         name: namesOfSlice.modelList,
         order: requests.rows,
-        read: (signal) => refresh({ invalidate: true, untilAnswered: true, signal }),
+        read: (signal) => {
+          const isUncounted = !isCounting && !requests.isCountOwed;
+          return refresh({ invalidate: true, untilAnswered: true, signal, [rowsAlone]: isUncounted });
+        },
         isLoading: () => requests.isOpen,
       });
       reread.open = again;
@@ -155,6 +158,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         requests.rows.hasReadSince(liveClosed.begun)
       )
         return;
+      requests.oweCount();
       this.set({ [namesOfSlice.modelStaleAt]: new Date() });
       const { begun } = requests.rows;
       //? After the page's other effects, one of which may read the list for arguments of its own.
