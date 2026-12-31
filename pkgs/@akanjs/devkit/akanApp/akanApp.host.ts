@@ -69,7 +69,9 @@ export class AkanAppHost {
     const { logger } = this;
     const graph = this.#backendGraph;
     const isStopping = () => this.#stopping;
-    this.#installs = new InstallWait(app.workspace.workspaceRoot, logger, (names) => this.#restartOnInstalled(names));
+    this.#installs = new InstallWait(app.workspace.workspaceRoot, logger, (names, { hasPages }) =>
+      this.#restartOnInstalled(names, hasPages),
+    );
     const statuses = new DevBuildStatusBoard(logger, (status) => this.#installs.note(status));
     this.#statuses = statuses;
     this.#timeline = new DevStartTimeline(logger);
@@ -79,7 +81,10 @@ export class AkanAppHost {
       {
         isStopping,
         emit: (state, detail) => {
-          if (state === "ready") this.#timeline.mark("backendReady");
+          if (state === "ready") {
+            this.#timeline.mark("backendReady");
+            this.#installs.serves("backend");
+          }
           this.#emitDevEvent(state, detail);
         },
         beforeSpawn: () => {
@@ -126,6 +131,7 @@ export class AkanAppHost {
         },
         onBaseBuilt: (phaseMs) => {
           this.#timeline.baseBuilt(phaseMs);
+          this.#installs.serves("pages");
           //? A builder retried inside one start wrote the artifact again, under a backend that booted on the first.
           //? The same for the save that fixed a failed first build: the backend booted without pages, and mounts them at boot.
           if (this.#firstArtifact === "built" || this.#firstArtifact === "missing")
@@ -280,8 +286,12 @@ export class AkanAppHost {
         this.logger.warn(`failed to handle builder message: ${err instanceof Error ? err.message : String(err)}`);
       });
   }
-  #restartOnInstalled(names: string[]) {
-    this.logger.info(`${names.join(", ")} can be found now; restarting the dev server`);
+  #restartOnInstalled(names: string[], hasPages: boolean) {
+    this.logger.info(`${names.join(", ")} can be found now; restarting the ${hasPages ? "backend" : "dev server"}`);
+    if (hasPages) {
+      this.#backend.scheduleRestart({ files: [], roles: [] });
+      return;
+    }
     const files = [path.join(this.app.workspace.workspaceRoot, "package.json")];
     this.#builderMessageQueue = this.#builderMessageQueue.then(() =>
       this.#recycler.apply({ kinds: ["config"], files }),

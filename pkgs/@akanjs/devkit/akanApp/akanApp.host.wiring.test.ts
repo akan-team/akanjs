@@ -1198,12 +1198,22 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     expect(dev.backends).toHaveLength(3);
   });
 
-  test("a boot build that lacked a package is built again, beside a new backend, once the package is installed", async () => {
+  const installPolledFast = () => {
     const { pollMs } = InstallWait;
     restores.push(() => {
       InstallWait.pollMs = pollMs;
     });
     InstallWait.pollMs = 10;
+  };
+  const installSlugify = async (dev: DevHost) =>
+    await writeText(path.join(dev.root, "node_modules/slugify/package.json"), "{}\n");
+  const slugifyLacked = {
+    type: "build-status",
+    data: { ...status(1, false), message: "Cannot find package 'slugify' imported from /app/lib/a.ts" },
+  } as const;
+
+  test("a boot build that lacked a package is built again, beside a new backend, once the package is installed", async () => {
+    installPolledFast();
     const { dev, starting } = await building();
     expect(await until(() => dev.backends.length === 1)).toBe(true);
     const message = 'Boot build failed: Could not resolve: "slugify". Maybe you need to "bun install"?';
@@ -1213,48 +1223,55 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     readyBackend(dev);
     expect([dev.logged("Not installed: slugify. Run `bun install`"), dev.builders.length]).toEqual([true, 1]);
 
-    await writeText(path.join(dev.root, "node_modules/slugify/package.json"), "{}\n");
+    await installSlugify(dev);
 
     expect(await until(() => dev.builders.length === 2 && dev.backends.length > 2)).toBe(true);
     expect(dev.builders[0]?.stopped).toBe(1);
   });
 
-  const installPolledFast = () => {
-    const { pollMs } = InstallWait;
-    restores.push(() => {
-      InstallWait.pollMs = pollMs;
-    });
-    InstallWait.pollMs = 10;
-  };
+  test("a backend that lacked a package boots again beside the pages already built, once the package is installed", async () => {
+    installPolledFast();
+    const { dev, starting } = await building();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+    dev.builder().baseBuilt();
+    dev.builder().ready();
+    await starting;
+    dev.backend().say(slugifyLacked);
+    expect(dev.logged("Not installed: slugify. Run `bun install`")).toBe(true);
+
+    await installSlugify(dev);
+
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
+    expect([dev.builders.length, dev.builder().stopped]).toEqual([1, 0]);
+  });
 
   test("a mistyped path into a package added under a running server leaves the server and its last good pages", async () => {
     installPolledFast();
     const dev = await startedHost();
     dev.builder().toHost(pages(1));
     dev.builder().toHost({ type: "build-status", data: status(1, true) });
-    await Bun.sleep(20);
-    await writeText(path.join(dev.root, "node_modules/slugify/package.json"), "{}\n");
+    await installSlugify(dev);
 
     const message = 'Bundle failed\n  Could not resolve: "slugify/indx". Maybe you need to "bun install"?';
     dev.builder().toHost({ type: "build-status", data: { ...status(2, false), message } });
-    await Bun.sleep(300);
+    expect(await until(() => dev.logged("slugify/indx"))).toBe(true);
+    await quiet();
 
     expect([dev.builders.length, dev.backends.length, dev.logged("restarting the dev server")]).toEqual([1, 1, false]);
   });
 
-  test("a config that mistypes a path into a package added under a running server is not tried for ever", async () => {
+  test("a config that mistypes a path into a package added under a running server is tried once", async () => {
     installPolledFast();
     const dev = await startedHost();
-    await writeText(path.join(dev.root, "node_modules/slugify/package.json"), "{}\n");
+    await installSlugify(dev);
     const config = path.join(dev.root, "apps/demo/akan.config.ts");
     await writeText(config, 'import wrong from "slugify/indx";\nexport default { wrong };\n');
 
     dev.builder().toHost(invalidate(1, ["restart-dev-host"], [config]));
     expect(await until(() => dev.logged("config restart failed"))).toBe(true);
-    await Bun.sleep(500);
+    await quiet();
 
-    const failures = dev.logs.filter((line) => line.includes("config restart failed"));
-    expect(failures.length).toBeLessThanOrEqual(2);
+    expect(dev.logs.filter((line) => line.includes("config restart failed"))).toHaveLength(1);
   });
 
   test("a builder that never comes up takes the waiting backend down with the failed start", async () => {

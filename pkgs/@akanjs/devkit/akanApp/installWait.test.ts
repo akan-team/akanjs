@@ -26,9 +26,13 @@ const waiting = async () => {
   const root = await makeRoot();
   jest.useFakeTimers();
   const installed: string[][] = [];
+  const kept: boolean[] = [];
   const lines: string[] = [];
   const logger = { warn: (line: string) => lines.push(line) } as unknown as Logger;
-  const wait = new InstallWait(root, logger, (names) => installed.push(names));
+  const wait = new InstallWait(root, logger, (names, { hasPages }) => {
+    installed.push(names);
+    kept.push(hasPages);
+  });
   waits.push(wait);
   const install = async (name: string, dir = ".") =>
     await writeText(path.join(root, dir, "node_modules", name, "package.json"), "{}\n");
@@ -37,7 +41,7 @@ const waiting = async () => {
     jest.setSystemTime(performance.timeOrigin + performance.now() + 5);
     wait.begin();
   };
-  return { wait, installed, lines, install, begin };
+  return { wait, installed, kept, lines, install, begin };
 };
 
 const poll = () => jest.advanceTimersByTime(InstallWait.pollMs * 3);
@@ -84,16 +88,63 @@ describe("InstallWait", () => {
   });
 
   test("takes in a package that came before the build that lacked it had failed, once", async () => {
-    const { wait, installed, lines, install, begin } = await waiting();
+    const { wait, installed, kept, lines, install } = await waiting();
     await install("slugify");
     wait.note(unresolved("slugify"));
     poll();
-    expect([installed, lines]).toEqual([[["slugify"]], []]);
+    expect([installed, kept, lines]).toEqual([[["slugify"]], [false], []]);
 
-    begin();
     wait.note(unresolved("slugify"));
     poll();
     expect(installed).toHaveLength(1);
+  });
+
+  test("tells of a package that a later build or a saved config lacks, and restarts nothing that works", async () => {
+    const { wait, installed, lines, install, begin } = await waiting();
+    begin();
+    wait.serves("pages");
+    wait.serves("backend");
+
+    wait.note(unresolved("slugify"));
+    wait.note(failed("Config change failed to apply: Cannot find package 'pretty-ms' imported from /srv/a.ts", "scan"));
+    expect(lines).toEqual([
+      "Not installed: slugify. Run `bun install`, or `bun add` for one that no package.json lists, then save again.",
+      expect.stringContaining("Not installed: pretty-ms."),
+    ]);
+    await install("slugify");
+    await install("pretty-ms");
+    poll();
+    expect(installed).toEqual([]);
+  });
+
+  test("restarts nothing for a wrong path into a package that came under a running server", async () => {
+    const { wait, installed, lines, install, begin } = await waiting();
+    begin();
+    wait.serves("backend");
+    wait.note({ generation: 1, phase: "pages", ok: true, files: [] });
+    await install("slugify");
+
+    wait.note(unresolved("slugify/indx"));
+    wait.note(
+      failed("Config change failed to apply: Cannot find module 'slugify/indx' imported from /srv/a.ts", "scan"),
+    );
+    wait.note(failed("Cannot find module 'slugify/indx' imported from /srv/a.ts", "backend"));
+    poll();
+    expect([installed, lines]).toEqual([[], []]);
+  });
+
+  test("waits with a backend that a save took down, whose pages stay as they were built", async () => {
+    const { wait, installed, kept, install, begin } = await waiting();
+    begin();
+    wait.serves("pages");
+    wait.serves("backend");
+    wait.note(failed("Cannot find package 'pretty-ms' imported from /srv/a.ts", "backend"));
+    poll();
+    expect(installed).toEqual([]);
+
+    await install("pretty-ms");
+    poll();
+    expect([installed, kept]).toEqual([[["pretty-ms"]], [true]]);
   });
 
   test("forgets a package whose import was taken out, and any other failure", async () => {
