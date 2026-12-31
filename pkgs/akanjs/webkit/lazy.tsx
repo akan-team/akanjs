@@ -3,12 +3,23 @@ import type { ComponentType, ReactNode } from "react";
 // import crashes RSC worker evaluation, so they are read off the namespace only when a wrapper using them renders.
 import * as React from "react";
 import { forwardRef } from "react";
+import { LateCodeHold } from "./LateCodeHold";
 import { LazyCode } from "./lazyCode";
 import { LazyPart } from "./lazyPart";
 import { needsBrowser } from "./needsBrowser";
 
 const isServer = typeof window === "undefined";
 const hasHooks = "useSyncExternalStore" in React;
+
+//? From a server page it is a client part of its own, whose code must not hold up the fallback it stands beside.
+const holdOf = (): ReactNode =>
+  hasHooks ? (
+    <LateCodeHold />
+  ) : (
+    <React.Suspense fallback={null}>
+      <LateCodeHold />
+    </React.Suspense>
+  );
 
 /** `suspense`: a late chunk suspends only itself, not the route. Opt-in: under streaming the boundary's subtree
  * leaves the shell, which SEO snapshots, prerendering and pre-hydration E2E read. */
@@ -44,11 +55,10 @@ export const lazy = <Loaded,>(loader: () => Promise<Loaded>, option?: LazyOption
   const code = new LazyCode(async () => normalizeLazyModule(await loader()));
   const { Part } = new LazyPart(code, renderFallback);
   const bareOf = (props: LazyProps, ref: unknown) => React.createElement(Part, { ...props, ref } as LazyProps);
-  //? The mark a `Load.*` fallback draws: what comes with the code, a form and its tools, the in-page agent waits for.
   const waiting = () => (
     <>
       {renderFallback()}
-      <template data-akan-loading="" />
+      {holdOf()}
     </>
   );
   const boundaryOf = (props: LazyProps, ref: unknown) => (
