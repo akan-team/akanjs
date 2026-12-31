@@ -1,4 +1,5 @@
 import type { Options, PostgresType, Sql } from "postgres";
+import { errorMessageOf } from "../../../../common/errorMessageOf";
 import { CallEnd } from "../../../callEnd";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { PostgresFailure } from "./postgresFailure";
@@ -372,9 +373,8 @@ export class PostgresPool {
   }
 
   #turned(away: unknown, lastedMs: number) {
-    const why = away instanceof Error ? away.message : String(away);
     const text = away
-      ? `Postgres cannot be reached: ${why}. What needs it is refused until it can, and jobs wait`
+      ? `Postgres cannot be reached: ${errorMessageOf(away)}. What needs it is refused until it can, and jobs wait`
       : `Postgres is reached again after ${(lastedMs / 1000).toFixed(1)} s`;
     this.#props.onTrouble?.(text);
   }

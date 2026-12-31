@@ -17,6 +17,7 @@ export declare class StartRefusal {
     static readonly envFileKey = "akan.serverEnv.loading";
     static readonly read: (error: unknown) => StartFailure;
     static messageOf(failure: ToldFailure, env?: NodeJS.ProcessEnv): null | string;
+    static mayPass({ codes }: ToldFailure): boolean;
 }
 ```
 
