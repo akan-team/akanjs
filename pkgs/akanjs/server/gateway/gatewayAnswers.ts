@@ -111,7 +111,7 @@ export class GatewayAnswers {
     return GatewayAnswers.#answer(req, 503, {
       heading: ["The app did not build", "앱을 빌드하지 못했습니다"],
       detail: [this.#failedBuild, this.#failedBuild],
-      note: [
+      note: GatewayAnswers.#installNote(this.#failedBuild) ?? [
         "Fix the error and save — this page reloads automatically.",
         "오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.",
       ],
@@ -166,13 +166,19 @@ export class GatewayAnswers {
     );
   }
 
+  static #installNote(message: string): GatewayPageTexts["note"] | null {
+    const [missing] = MissingPackage.in(message, process.cwd());
+    return missing
+      ? [
+          `Run \`bun install\`, or \`bun add ${missing}\` if no package.json lists it. The dev server then restarts and this page reloads on their own.`,
+          `\`bun install\`을 실행하세요. package.json에 없는 패키지라면 \`bun add ${missing}\`를 실행하세요. 그러면 개발 서버가 다시 시작하고 이 페이지도 저절로 새로고침됩니다.`,
+        ]
+      : null;
+  }
+
   static #crashNote(crashDetail: string, attempts: number): GatewayPageTexts["note"] {
-    const [missing] = MissingPackage.in(crashDetail, process.cwd());
-    if (missing)
-      return [
-        `Run \`bun install\`, or \`bun add ${missing}\` if no package.json lists it. The dev server then restarts and this page reloads on their own.`,
-        `\`bun install\`을 실행하세요. package.json에 없는 패키지라면 \`bun add ${missing}\`를 실행하세요. 그러면 개발 서버가 다시 시작하고 이 페이지도 저절로 새로고침됩니다.`,
-      ];
+    const install = GatewayAnswers.#installNote(crashDetail);
+    if (install) return install;
     return [
       `The dev server stopped retrying after ${attempts} failed boots. Fix the error and save — this page reloads automatically.`,
       `개발 서버가 시작에 ${attempts}번 실패해 재시도를 멈췄습니다. 오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.`,

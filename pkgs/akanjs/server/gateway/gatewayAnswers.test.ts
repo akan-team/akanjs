@@ -214,9 +214,13 @@ describe("GatewayAnswers", () => {
     expect(status).toBe(503);
     expect(page).toContain("The app did not build");
     expect(page).toContain("Boot build failed: Unexpected }");
+    expect(page).toContain("Fix the error and save");
     expect(await seen(asking("application/json"), bare())).toEqual([404, ""]);
     expect(await seen(asking("text/html"), html())).toEqual([404, "<p>No such page</p>"]);
     expect(await seen(asking("text/html"), new Response("ok"))).toEqual([200, "ok"]);
+
+    answers.noteBuild({ phase: "pages", ok: false, message: 'Could not resolve: "@scope/kit/deep"' });
+    expect((await seen(asking("text/html"), bare()))[1]).toContain("bun add @scope/kit");
 
     answers.noteBuild({ phase: "pages", ok: true });
     expect(await seen(asking("text/html"), bare())).toEqual([404, ""]);
