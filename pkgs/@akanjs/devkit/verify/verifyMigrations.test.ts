@@ -69,6 +69,22 @@ describe("VerifyMigrations", () => {
     ]);
   });
 
+  test("names the enum values a field lost, which a stored row may still hold", async () => {
+    const { root, git, write, commit } = await repo();
+    const memo = "apps/shop/lib/memo/memo.constant.ts";
+    const taking = (values: string) =>
+      `${model("Memo", "state: field(State),")}export class State extends enumOf("state", [${values}] as const) {}\n`;
+    git("switch", "-q", "main");
+    await write(memo, taking('"open", "held", "done"'));
+    commit("a model with an enum");
+    git("switch", "-q", "-c", "fewer");
+    await write(memo, taking('"open", "done"'));
+
+    expect(await lines(root)).toEqual([
+      `${memo}:4 warning Memo.state no longer takes held: a stored row that holds it cannot be saved again | akan create-migration convertMemoState shop`,
+    ]);
+  });
+
   test("is silent once the same change adds a migration to the app, and an older one is none", async () => {
     const { root, write, commit } = await repo();
     await write(task, model("Task", "heading: field(String), count: field(Int),"));
