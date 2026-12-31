@@ -106,8 +106,11 @@ const useMoreProps = (
     [total, page, limit, hasMore, claim, reverse, loadMore, setPage],
   );
 
-function Render<RefName extends string, Light extends { id: string }>(given: RenderProps<RefName, Light>) {
-  const { init, asker, props } = given;
+function Render<RefName extends string, Light extends { id: string }>({
+  init,
+  asker,
+  props,
+}: RenderProps<RefName, Light>) {
   const {
     containerRef,
     className,
