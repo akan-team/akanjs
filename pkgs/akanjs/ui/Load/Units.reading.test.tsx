@@ -104,7 +104,7 @@ const show = async (inside: (list: ReactNode) => ReactNode, stored = 5) => {
       box.dispatchEvent(new Event("scroll"));
     });
   await scrollTo(600);
-  return { scrollTo, rows: () => [...container.querySelectorAll("p")].map((row) => row.textContent) };
+  return { box, scrollTo, rows: () => [...container.querySelectorAll("p")].map((row) => row.textContent) };
 };
 const upward = (list: ReactNode) => <Upward>{list}</Upward>;
 
@@ -140,13 +140,19 @@ test("a list whose end is in sight keeps to its page, as one that does not load 
 });
 
 test("a chat that glides to its newest row keeps to its page, though Chrome moves it up for a row that was dropped", async () => {
-  const { rows, scrollTo } = await show(upward);
-  for (const nth of [6, 7, 8]) {
+  const { rows, scrollTo, box } = await show(upward);
+  for (const [nth, padding] of [
+    [6, 0],
+    [7, 0],
+    [8, 16],
+    [9, 16],
+  ]) {
+    box.style.paddingBottom = `${padding}px`;
     await say(nth);
     await scrollTo(570);
-    await scrollTo(600);
+    await scrollTo(600 - padding);
   }
-  expect(rows()).toEqual(["m8", "m7", "m6"]);
+  expect(rows()).toEqual(["m9", "m8", "m7"]);
 });
 
 test("a list holds one page again once its end is back in sight, but keeps what was loaded meanwhile", async () => {

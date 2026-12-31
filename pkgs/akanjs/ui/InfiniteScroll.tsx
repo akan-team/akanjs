@@ -54,7 +54,8 @@ const useReadsBack = (reverse: boolean, sentinel: RefObject<Element | null>) => 
       const isUpward = scrollTop < (tops.get(scroller) ?? 0);
       tops.set(scroller, scrollTop);
       if (!sentinel.current || !scroller.contains(sentinel.current)) return;
-      if (scrollHeight - clientHeight - scrollTop <= 1) setReadsBack(false);
+      const padding = Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+      if (scrollHeight - clientHeight - scrollTop <= padding + 1) setReadsBack(false);
       else if (isUpward) setReadsBack(true);
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
