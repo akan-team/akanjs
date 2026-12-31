@@ -50,7 +50,7 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">,
     const isMoved = !!routed && !routed.some((view) => isQueryEqual(view, initView));
     const inStore =
       !(isSeeding && modelListLoading) &&
-      (isMoved || modelListLoading ? isQueryEqual(storeView, initView) : isQueryEqual(storeView[0], initView[0])) &&
+      (isMoved ? isQueryEqual(storeView, initView) : isQueryEqual(storeView[0], initView[0])) &&
       modelStateNow(namesOfSlice, "modelInitAt").getTime() >= (init[names.modelInitAt] as Date).getTime();
     if (inStore) loadedView.current = initView;
   }
