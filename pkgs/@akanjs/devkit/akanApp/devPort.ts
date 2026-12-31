@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Logger } from "akanjs/common";
 import { ListenPort } from "akanjs/server/lifecycle/listenPort";
 import { isPortInUseError } from "akanjs/server/lifecycle/portInUse";
 import { ServerLimits } from "akanjs/server/routing/serverLimits";
@@ -9,6 +10,10 @@ import { CliError } from "../util/cliError";
 interface StartedApp {
   name: string;
   workspace: { workspaceRoot: string };
+}
+
+interface PortedApp extends StartedApp {
+  getDevPort: () => Promise<number>;
 }
 
 interface DevServer {
@@ -32,6 +37,8 @@ export class DevPort {
   //? A gateway whose `akan start` was just killed still holds the port while it stops.
   static readonly #graceMs = 2_000;
   static readonly #pollMs = 100;
+  static readonly #anyHost = "*";
+  static readonly #logger = new Logger("DevPort");
 
   readonly #port: number | null;
   readonly #hostname: string | undefined;
@@ -47,6 +54,8 @@ export class DevPort {
    * runs on another port: both would build into one folder, which a start empties.
    */
   async whenFreeFor(app: StartedApp) {
+    const running = await DevPort.runningOf(app);
+    if (running) throw DevPort.#alreadyRuns(app, running);
     const deadline = performance.now() + DevPort.#graceMs;
     while (this.#port !== null && !this.isFree) {
       const server = await DevPort.#devServerOn(this.#port);
@@ -54,34 +63,59 @@ export class DevPort {
         throw DevPort.#refusal(app, this.#port, server);
       await Bun.sleep(DevPort.#pollMs);
     }
-    const running = await DevPort.runningOf(app);
-    if (running) throw DevPort.#alreadyRuns(app, running);
   }
 
   /** Tells the starts after this one where `app` is going to run. */
   async rememberFor(app: StartedApp) {
     if (this.#port === null) return;
-    const file = DevPort.#fileOf(app);
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, `${this.#port}\n`);
+    const file = path.join(DevPort.#runtimeDirOf(app), DevPort.fileName);
+    try {
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, `${this.#port} ${this.#hostname ?? DevPort.#anyHost}\n`);
+    } catch (error) {
+      DevPort.#logger.warn(
+        `${file} could not be written (${error instanceof Error ? error.message : String(error)}), so a start of ${app.name} on another port does not find this one.`,
+      );
+    }
+  }
+
+  /** Where to look for the dev server of `app`: the port it runs on, else the one its next start would take. */
+  static async currentOf(app: PortedApp): Promise<number> {
+    return (await DevPort.runningOf(app))?.port ?? (await app.getDevPort());
   }
 
   /** The dev server that serves `app` from this checkout now, on whatever port it was started. */
   static async runningOf(app: StartedApp): Promise<RunningServer | null> {
-    const port = Number(await readFile(DevPort.#fileOf(app), "utf8").catch(() => ""));
-    if (!ListenPort.isOne(port)) return null;
+    const runtimeDir = DevPort.#runtimeDirOf(app);
+    const last = await readFile(path.join(runtimeDir, DevPort.fileName), "utf8").catch(() => "");
+    const [portText, host = ServerLimits.loopbackHost] = last.trim().split(" ");
+    const port = Number(portText);
+    if (!ListenPort.isOne(port) || !DevPort.#isHeld(port, host === DevPort.#anyHost ? undefined : host)) return null;
     const server = await DevPort.#devServerOn(port);
-    if (!server?.workspaceRoot || server.appName !== app.name || server.status === "stopping") return null;
-    return DevPort.#isSameDir(server.workspaceRoot, app.workspace.workspaceRoot) ? { port, pid: server.pid } : null;
+    if (server?.appName !== app.name || server.status === "stopping") return null;
+    const isOwn = server.workspaceRoot
+      ? DevPort.#isSameDir(server.workspaceRoot, app.workspace.workspaceRoot)
+      : await DevPort.#hasLogSocket(runtimeDir);
+    return isOwn ? { port, pid: server.pid } : null;
+  }
+
+  get isFree() {
+    return this.#port === null || DevPort.#isFreeOn(this.#port, this.#hostname);
+  }
+
+  //? On the address that start bound: macOS lets loopback be bound beside a server on every interface.
+  static #isHeld(port: number, hostname: string | undefined) {
+    try {
+      return !DevPort.#isFreeOn(port, hostname);
+    } catch {
+      return true;
+    }
   }
 
   //? Bound as the gateway binds it: a connection would miss a holder that does not answer.
-  get isFree() {
-    if (this.#port === null) return true;
+  static #isFreeOn(port: number, hostname: string | undefined) {
     try {
-      Bun.serve({ port: this.#port, hostname: this.#hostname, fetch: () => new Response(null, { status: 503 }) }).stop(
-        true,
-      );
+      Bun.serve({ port, hostname, fetch: () => new Response(null, { status: 503 }) }).stop(true);
       return true;
     } catch (error) {
       if (isPortInUseError(error)) return false;
@@ -119,14 +153,27 @@ export class DevPort {
     return pid === null ? "" : ` (pid ${pid})`;
   }
 
-  static #fileOf({ name, workspace }: StartedApp) {
-    return path.join(workspace.workspaceRoot, "local", "apps", name, "runtime", DevPort.fileName);
+  static #runtimeDirOf({ name, workspace }: StartedApp) {
+    return path.join(workspace.workspaceRoot, "local", "apps", name, "runtime");
+  }
+
+  //? A server of any operation mode but `local` names no checkout. Its log socket lies in the folder of its own.
+  static async #hasLogSocket(runtimeDir: string) {
+    const { LogTailClient } = await import("akanjs/server/logging/logTailClient");
+    try {
+      const client = await LogTailClient.connect(LogTailClient.socketPath(runtimeDir), { onRecord: () => undefined });
+      client.close();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   static async #devServerOn(port: number): Promise<DevServer | null> {
     const signal = AbortSignal.timeout(DevPort.#graceMs);
     const read = async (route: string) =>
-      (await fetch(`http://localhost:${port}/_akan/app/${route}`, { signal })
+      //? Bun asks HTTP_PROXY for this machine too, unless NO_PROXY names it.
+      (await fetch(`http://localhost:${port}/_akan/app/${route}`, { signal, proxy: false })
         .then(async (res) => (res.ok ? await res.json() : null))
         .catch(() => null)) as { [key: string]: unknown } | null;
     const [health, info] = await Promise.all([read("health"), read("info")]);

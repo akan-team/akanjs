@@ -52,7 +52,7 @@ export class AppPreview {
     if (unavailable) throw new Error(unavailable);
     const steps = AppPreview.stepsOf(options.click, options.type);
     const changed = options.changed ? await AppPreview.#changedPages(app) : { paths: [], skipped: [] };
-    const port = (await DevPort.runningOf(app))?.port ?? (await app.getDevPort());
+    const port = await DevPort.currentOf(app);
     const origin = `http://localhost:${port}`;
     const plan = await PreviewPlan.planOf(app, options, changed, origin);
     const root = app.workspace.workspaceRoot;

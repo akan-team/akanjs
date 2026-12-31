@@ -148,7 +148,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   ) {
     if (since && view !== "changes")
       throw new Error("`--since` picks what the Change Map compares with; pass `--view changes` with it.");
-    const origin = `http://localhost:${await app.getDevPort()}`;
+    const origin = `http://localhost:${await DevPort.currentOf(app)}`;
     if (!(await ApplicationRunner.answers(origin, app.name, app.workspace.workspaceRoot)))
       throw new Error(`No dev server answers ${origin}. Run \`akan start ${app.name}\` first.`);
     const search = new URLSearchParams({ view, editor });

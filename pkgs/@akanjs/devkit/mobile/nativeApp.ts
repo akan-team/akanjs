@@ -2,6 +2,7 @@ import path from "node:path";
 import type { AkanRouteConfig, NativeEnv } from "akanjs";
 import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
+import { DevPort } from "../akanApp/devPort";
 import type { App } from "../command";
 import { Executor } from "../executors";
 import { type AndroidSigning, AndroidUploadKey } from "./androidUploadKey";
@@ -241,7 +242,7 @@ export class NativeApp {
       routes,
       inlined,
       appName: this.app.name,
-      devPort: env === "local" ? await this.app.getDevPort() : 0,
+      devPort: env === "local" ? await DevPort.currentOf(this.app) : 0,
       carried: !!server,
     });
   }

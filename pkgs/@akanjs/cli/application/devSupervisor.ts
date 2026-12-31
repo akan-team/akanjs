@@ -118,7 +118,7 @@ export class DevSupervisor {
     this.#view = view;
     const { apps } = this.#options;
     const running = await Promise.all(apps.map(async (app) => ((await DevPort.runningOf(app)) ? app.name : [])));
-    await this.#sessionLog.open({ except: running.flat() });
+    this.#sessionLog.open({ except: running.flat() });
     const ports = await DevSupervisor.portsOf(apps);
     for (const app of this.#options.apps) this.#children.set(app.name, this.#makeChild(app, ports.get(app.name) ?? 0));
     this.#options.shares?.tellThrough((text) => {
@@ -331,7 +331,9 @@ export class DevSupervisor {
       child.status.detail = "restarting";
       this.#publishStatus();
       if (child.proc) await this.#end([{ name, proc: child.proc }]);
+      const running = await DevPort.runningOf(child.status.app);
       if (this.#stopping) return;
+      if (!running) this.#sessionLog.openOf(name);
       child.status.exitCode = null;
       this.#spawnChild(child);
       this.#publishStatus();

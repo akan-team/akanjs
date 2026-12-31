@@ -9,5 +9,7 @@ files of the running server, whose pages answered 404 from then on. It now ends 
 the app runs at.
 
 In the full-screen view, a second start opened a session of its own, took over the `dev.log` of the first and ended with
-exit code 0. It now ends before that, with the same line and exit code. `akan preview` opens the server that runs the
-app, and `akan start --kill` replaces it, also on another port.
+exit code 0. It now ends before that, with the same line and exit code.
+
+`akan preview`, `akan studio`, `akan tunnel` and the `akan start-ios`, `akan start-android` and `akan start-desktop`
+sessions use the server that runs the app, and `akan start --kill` replaces it, also on another port.
