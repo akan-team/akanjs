@@ -31,18 +31,9 @@ export class WebSiteFiles {
 
   async answer(req: Request, url: URL): Promise<Response | null> {
     const context = this.#context;
-    const { artifact, prodMode } = context;
-    const filePath = resolveStaticPath(this.#publicDir, url.pathname);
-    if (filePath && (await WebSiteFiles.#isPublicFile(filePath, url.pathname, this.#shippedPublicFiles))) {
-      context.stats.staticAsset += 1;
-      const contentType = Bun.file(filePath).type || "application/octet-stream";
-      return WebRouteContext.fileResponse(req, filePath, {
-        contentType,
-        //? Unversioned paths: a short max-age lets a replaced file show, SWR keeps repeat views off the network.
-        cacheControl: prodMode ? "public, max-age=300, stale-while-revalidate=86400" : "no-store",
-        anyOrigin: contentType.startsWith("font/"),
-      });
-    }
+    const { artifact } = context;
+    const publicFile = await this.publicFile(req, url);
+    if (publicFile) return publicFile;
 
     const crawlerFile = await this.#crawlerFiles.answer(req, url);
     if (crawlerFile) return crawlerFile;
@@ -56,6 +47,19 @@ export class WebSiteFiles {
     const subRouteIndex = this.#localSubRouteIndexResponse(req, url);
     if (subRouteIndex) return await subRouteIndex;
     return null;
+  }
+
+  async publicFile(req: Request, url: URL): Promise<Response | null> {
+    const filePath = resolveStaticPath(this.#publicDir, url.pathname);
+    if (!filePath || !(await WebSiteFiles.#isPublicFile(filePath, url.pathname, this.#shippedPublicFiles))) return null;
+    this.#context.stats.staticAsset += 1;
+    const contentType = Bun.file(filePath).type || "application/octet-stream";
+    return WebRouteContext.fileResponse(req, filePath, {
+      contentType,
+      //? Unversioned paths: a short max-age lets a replaced file show, SWR keeps repeat views off the network.
+      cacheControl: this.#context.prodMode ? "public, max-age=300, stale-while-revalidate=86400" : "no-store",
+      anyOrigin: contentType.startsWith("font/"),
+    });
   }
 
   async #webManifestResponse(basePath: string | null): Promise<Response | null> {
