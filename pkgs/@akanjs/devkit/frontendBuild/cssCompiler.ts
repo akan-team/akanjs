@@ -436,7 +436,7 @@ export function askClassBeforeLastChild(css: string): string {
 /** A comma between selectors would end the `> *` that is put behind the last of them alone. */
 function isOneSelector(selector: string): boolean {
   let outer = selector.replace(/\\./g, "");
-  for (let inner = ""; inner !== outer; ) {
+  for (let inner = ""; inner !== outer;) {
     inner = outer;
     outer = outer.replace(/\([^()]*\)/g, "");
   }
