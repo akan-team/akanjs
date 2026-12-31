@@ -67,8 +67,8 @@ export default page()
         data: l.trans({ en: "Cache and queue", ko: "캐시와 큐" }),
         where: "sqlite/<app>-<env>_solid.db",
         how: l.trans({
-          en: "`--include-solid`, only when jobs still waiting in the queue have to survive.",
-          ko: "큐에서 기다리는 작업까지 남겨야 할 때만 `--include-solid`를 붙입니다.",
+          en: "`--include-solid` keeps sign-ins and waiting jobs. On a new machine without it, everybody signs in again.",
+          ko: "`--include-solid`로 로그인과 기다리는 작업을 남깁니다. 없으면 새 기기에서 모두 다시 로그인합니다.",
         }),
       },
       {

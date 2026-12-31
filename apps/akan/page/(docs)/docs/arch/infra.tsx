@@ -728,10 +728,16 @@ akan dbup --mode cluster   # Redis and Postgres 18`}
               code={`services:
   redis:
     image: redis:8
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes:
+      - redis-data:/data
   app:
     image: <registry>/<repo>/<app>:<tag>
     deploy:
       replicas: 3
+    restart: unless-stopped
+    stop_grace_period: 40s
     environment:
       AKAN_DATABASE_MODE: multiple
       REDIS_URI: redis://redis:6379
@@ -742,7 +748,8 @@ akan dbup --mode cluster   # Redis and Postgres 18`}
       - app-files:/workspace/local
 volumes:
   app-data:
-  app-files:`}
+  app-files:
+  redis-data:`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
@@ -1124,14 +1131,14 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Let Redis keep its data.</strong> Waiting jobs live only there: run it with{" "}
+                      <strong>Let Redis keep its data.</strong> Sign-ins and waiting jobs live only there: run it with{" "}
                       <code>--appendonly yes</code> on a volume and <code>--maxmemory-policy noeviction</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>Redis가 데이터를 지키게 합니다.</strong> 대기 중인 job은 Redis에만 있습니다. 볼륨 위에서{" "}
-                      <code>--appendonly yes</code>와 <code>--maxmemory-policy noeviction</code>으로 실행합니다.
+                      <strong>Redis가 데이터를 지키게 합니다.</strong> 로그인과 대기 중인 job은 Redis에만 있습니다. 볼륨
+                      위에서 <code>--appendonly yes</code>와 <code>--maxmemory-policy noeviction</code>으로 실행합니다.
                     </span>
                   ),
                 })}
