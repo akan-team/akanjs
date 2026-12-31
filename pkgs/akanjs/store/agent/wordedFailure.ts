@@ -1,4 +1,5 @@
 import { Translator } from "akanjs/client";
+import { FailureCode } from "akanjs/common";
 import { failureCodeOf } from "use-agentic/wire";
 import { pageLocale } from "../../client/makePageProto";
 import { actionErrorMessageOf, actionErrorTextKey } from "../actionErrorMessage";
@@ -13,6 +14,8 @@ export const wordedFailure = async (error: unknown): Promise<unknown> => {
   const text = actionErrorMessageOf(error);
   if (text === error.message) return error;
   //? The code by value, as a class that keeps its own in a private field throws when it is read through another object.
-  const code = { value: failureCodeOf(error) };
-  return Object.create(error, { message: { value: text }, error: code, code });
+  //? `error` holds a key alone: one worded twice, as a chat's own surface lent to a run is, would read a code as its text.
+  const code = failureCodeOf(error);
+  const named = FailureCode.isKey(code) ? code : undefined;
+  return Object.create(error, { message: { value: text }, error: { value: named }, code: { value: code } });
 };
