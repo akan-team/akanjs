@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { describe, expect, test } from "bun:test";
+import { LateCode } from "../../client/lateCode";
 import { passUntil, useFakeClock } from "../../test/fakeClock.fixture";
 import { ScreenSettle } from "./ScreenSettle";
 
@@ -85,6 +86,17 @@ describe("ScreenSettle", () => {
     const took = await elapsed(async () => void (await ScreenSettle.loaded({ timeoutMs: 150 })));
     expect(took).toBe(150);
     section.remove();
+  });
+
+  test("loaded waits for late code no element stands for, past one piece's leaving, and no longer than its timeout", async () => {
+    const leave = [LateCode.hold(), LateCode.hold()];
+    setTimeout(() => leave[0]?.(), 30);
+    setTimeout(() => leave[1]?.(), 80);
+    expect(await elapsed(async () => void (await ScreenSettle.loaded({ timeoutMs: 2000 })))).toBe(80);
+    const never = LateCode.hold();
+    expect(await elapsed(async () => void (await ScreenSettle.loaded({ timeoutMs: 150 })))).toBe(150);
+    never();
+    expect(ScreenSettle.isLoading()).toBe(false);
   });
 
   test("a screen that never holds still is bounded by the timeout", async () => {
