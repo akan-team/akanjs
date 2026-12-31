@@ -4,24 +4,29 @@ import type { HttpRoutes } from "../routeTypes";
 const APPLE_APP_SITE_ASSOCIATION_PATH = "/.well-known/apple-app-site-association";
 const ANDROID_ASSET_LINKS_PATH = "/.well-known/assetlinks.json";
 
+interface WellKnownRoutesOptions {
+  prodMode: boolean;
+  publicFile: (req: Request, url: URL) => Promise<Response | null>;
+}
+
 export class WellKnownRoutes {
-  static build(artifact: BaseBuildArtifact, prodMode: boolean): HttpRoutes {
+  static build(artifact: BaseBuildArtifact, { prodMode, publicFile }: WellKnownRoutesOptions): HttpRoutes {
+    const publicFileOf = async (req: Request) =>
+      (await publicFile(req, new URL(req.url))) ??
+      new Response("Not Found", {
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    const associationOf = (pathname: string) =>
+      WellKnownRoutes.#deepLinkAssociationResponse(pathname, artifact, {
+        cacheControl: prodMode ? "public, max-age=3600" : "no-store",
+      });
     return {
-      [APPLE_APP_SITE_ASSOCIATION_PATH]: () =>
-        WellKnownRoutes.#deepLinkAssociationResponse(APPLE_APP_SITE_ASSOCIATION_PATH, artifact, {
-          cacheControl: prodMode ? "public, max-age=3600" : "no-store",
-        }) ?? new Response("Not Found", { status: 404 }),
-      [ANDROID_ASSET_LINKS_PATH]: () =>
-        WellKnownRoutes.#deepLinkAssociationResponse(ANDROID_ASSET_LINKS_PATH, artifact, {
-          cacheControl: prodMode ? "public, max-age=3600" : "no-store",
-        }) ?? new Response("Not Found", { status: 404 }),
+      [APPLE_APP_SITE_ASSOCIATION_PATH]: (req) => associationOf(APPLE_APP_SITE_ASSOCIATION_PATH) ?? publicFileOf(req),
+      [ANDROID_ASSET_LINKS_PATH]: (req) => associationOf(ANDROID_ASSET_LINKS_PATH) ?? publicFileOf(req),
       // Machines fetch these (Chrome asks for com.chrome.devtools.json on every DevTools load): no SSR 404 render.
       // Exact well-known routes (deep links, MCP OAuth metadata) still win — Bun matches static before wildcard.
-      "/.well-known/*": () =>
-        new Response("Not Found", {
-          status: 404,
-          headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
-        }),
+      "/.well-known/*": publicFileOf,
     };
   }
 
