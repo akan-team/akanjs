@@ -64,6 +64,8 @@ describe.each(storages)("SqliteDatabase isolation on %s", (_, options) => {
       });
       return row?.count;
     };
+    //? A first count that lets others go first is not timed as costly, and is kept one read later.
+    await new Promise<void>((resolve) => setImmediate(resolve));
     expect([await count(), await count(), await count(), reads]).toEqual([1, 1, 1, 2]);
 
     const held = holding("uncommitted", { fail: true });
