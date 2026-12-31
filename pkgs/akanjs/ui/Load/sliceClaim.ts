@@ -255,6 +255,7 @@ export class SliceClaim {
       return;
     }
     if (activated) {
+      this.#isGivingWay = false;
       this.#takeBack(false);
       return;
     }
@@ -325,12 +326,17 @@ export class SliceClaim {
     this.#isGivingWay = false;
     if (!shown || !own || !holder) return;
     if (holder !== own) {
-      // While it stays, the list of this page that seeded the slice last keeps it.
-      if (holder.pageKey === this.pageKey && (!orphaned || SliceClaim.#isHeld(this.sliceName, holder))) return;
+      // While it stays, the list of this page that seeded the slice last keeps it, together with those of its view.
+      if (holder.pageKey === this.pageKey && (!orphaned || SliceClaim.#isHeld(this.sliceName, holder))) {
+        if (signatureOf(shown) === (holder.restoring ?? signatureOf(viewOfStore(this.slice)))) this.#own = holder;
+        return;
+      }
       const last = lastOf(own);
       if (last !== own && !orphaned && !hasGivenWay) {
         this.#isGivingWay = true;
-        queueMicrotask(() => this.#takeBack(false));
+        queueMicrotask(() => {
+          if (this.#activity === "current" && !this.#hidden) this.#takeBack(false);
+        });
         return;
       }
       const wasLeft = !orphaned || hasGivenWay;
