@@ -26,6 +26,7 @@ const superviseOne = ({ isReady = true } = {}) => {
   now = 1_000;
   clock = spyOn(performance, "now").mockImplementation(() => now);
   const lines: string[] = [];
+  const reports: object[] = [];
   const logger = {
     warn: (line: string) => lines.push(line),
     error: (line: string) => lines.push(line),
@@ -54,7 +55,7 @@ const superviseOne = ({ isReady = true } = {}) => {
     children,
     rooms: { removeChildRooms: () => undefined } as unknown as GatewayRooms,
     logging: { hub: null } as unknown as GatewayLogging,
-    host: {} as DevHostChannel,
+    host: { reportBackendBuildStatus: (status: object) => reports.push(status) } as unknown as DevHostChannel,
     logger,
     onMessage: () => undefined,
   });
@@ -81,7 +82,7 @@ const superviseOne = ({ isReady = true } = {}) => {
     now += ms;
     supervisor.dialRefused(child, child.proc, { socketPath: "/tmp/replica-0.sock", isGone });
   };
-  return { child, supervisor, lines, pong, tick, refuse };
+  return { child, supervisor, lines, reports, pong, tick, refuse };
 };
 
 describe("ChildSupervisor health", () => {
@@ -99,6 +100,17 @@ describe("ChildSupervisor health", () => {
     expect(child.restartCount).toBe(0);
     tick();
     expect(child).toMatchObject({ restartCount: 1, status: "unhealthy", lastRestartReason: "health-timeout" });
+  });
+
+  test("tells the dev host which kind of replica it gave up on: a batch one is replaced with the gateway alone", () => {
+    const { child, supervisor, reports } = superviseOne({ isReady: false });
+    child.role = "batch";
+    child.restart = new RestartSchedule({ min: 1, max: 1, maxAttempts: 0 });
+    supervisor.scheduleRestart(child, child.proc, "exit:1");
+
+    expect(reports).toEqual([
+      { ok: false, scope: "batch", message: expect.stringContaining("Backend replica 0/batch failed") },
+    ]);
   });
 
   test("keeps the reason of a restart when the exit it asked for arrives", () => {

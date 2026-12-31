@@ -59,6 +59,8 @@ export class DevBackend {
   //? that wait signals the same pid and spawns a second backend, and the one the host stops tracking keeps the port.
   #restart: Promise<void> | null = null;
   #startStatus: { generation?: number; files: string[] } | null = null;
+  //? A batch replica that gave up stays so until this gateway is replaced, whose traffic replicas get ready beside it.
+  #batchGaveUp = false;
   #stderrTail: string[] = [];
   #queuedStatuses: DevBuildStatus[] = [];
 
@@ -128,6 +130,7 @@ export class DevBackend {
     }
     this.#links.beforeSpawn();
     this.#startStatus = startStatus;
+    this.#batchGaveUp = false;
     this.#gaveUp = false;
     this.#setLifecycleState("starting");
     this.#ready = false;
@@ -165,6 +168,7 @@ export class DevBackend {
             message: msg.data.message,
           });
           this.sendOrQueueStatus(status);
+          this.#batchGaveUp ||= !msg.data.ok && msg.data.scope === "batch";
           //? A replica crash loop leaves the gateway up, waiting for an edit: no exit reaches the host's own give-up.
           if (!status.ok) this.#links.emit("failed", status.message);
           return;
@@ -335,7 +339,7 @@ export class DevBackend {
   #recordReadyStatus(): void {
     const previous = this.#statuses.phase("backend");
     const startStatus = this.#startStatus;
-    if (startStatus || previous?.ok === false) {
+    if (!this.#batchGaveUp && (startStatus || previous?.ok === false)) {
       const status = this.#statuses.recordBackend({
         generation: startStatus?.generation ?? previous?.generation,
         ok: true,
