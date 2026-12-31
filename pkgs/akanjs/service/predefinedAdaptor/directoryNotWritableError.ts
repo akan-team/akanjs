@@ -4,11 +4,22 @@ import { AkanError } from "akanjs/base";
 import { errorCodeOf } from "../../common/errorCodeOf";
 
 export class DirectoryNotWritableError extends AkanError<"directoryNotWritable"> {
-  constructor(dir: string, owner: number, uid: number, gid: number) {
-    const fix = owner === uid ? `chmod u+rwx ${dir}` : `chown -R ${uid}:${gid} ${dir}`;
+  /** `stopped`: the nearest folder that is there. `isClosed`: the server may not pass through it. */
+  constructor(dir: string, owner: number, uid: number, gid: number, stopped = dir, isClosed = false) {
+    const own = `chown -R ${uid}:${gid} ${dir}`;
+    const isThere = stopped === dir;
+    const refused = isThere ? `write ${dir}` : `make ${dir} in ${stopped}`;
+    const mend = owner === uid ? `chmod u+rwx ${dir}` : own;
+    const fix = isThere ? mend : `mkdir -p ${dir} && ${own}`;
+    const inside = isThere ? fix : `sh -c '${fix}'`;
+    const isRoot = path.dirname(dir) === dir;
+    const remedy =
+      isRoot || isClosed
+        ? `Choose a folder ${isRoot ? "inside of it" : `outside of ${stopped}`}.`
+        : `Run \`${fix}\` once as root on the volume that holds it (Docker: \`docker run --rm -u 0 --volumes-from <container> <image> ${inside}\`; Compose: \`docker compose run --rm -u 0 <service> ${inside}\`), or keep \`volumePermissions.enabled\` on in the infra/app Helm chart.`;
     super(
       "directoryNotWritable",
-      `The server runs as uid ${uid} and cannot write ${dir}, which uid ${owner} owns. Run \`${fix}\` once as root on the volume that holds it (Docker: \`docker run --rm -u 0 --volumes-from <container> <image> ${fix}\`; Compose: \`docker compose run --rm -u 0 <service> ${fix}\`), or keep \`volumePermissions.enabled\` on in the infra/app Helm chart.`,
+      `The server runs as uid ${uid} and cannot ${refused}, which uid ${owner} owns. ${remedy}`,
     );
   }
 
@@ -16,13 +27,21 @@ export class DirectoryNotWritableError extends AkanError<"directoryNotWritable">
   static assert(dir: string) {
     const uid = process.getuid?.();
     if (uid === undefined) return;
-    let target = path.resolve(dir);
+    const asked = path.resolve(dir);
+    let target = asked;
     while (!existsSync(target) && path.dirname(target) !== target) target = path.dirname(target);
+    if (!DirectoryNotWritableError.#isDenied(target, constants.W_OK | constants.X_OK)) return;
+    const isClosed = target !== asked && DirectoryNotWritableError.#isDenied(target, constants.X_OK);
+    const gid = process.getgid?.() ?? uid;
+    throw new DirectoryNotWritableError(asked, statSync(target).uid, uid, gid, target, isClosed);
+  }
+
+  static #isDenied(dir: string, mode: number) {
     try {
-      accessSync(target, constants.W_OK | constants.X_OK);
+      accessSync(dir, mode);
+      return false;
     } catch (error) {
-      if (errorCodeOf(error) !== "EACCES") return;
-      throw new DirectoryNotWritableError(target, statSync(target).uid, uid, process.getgid?.() ?? uid);
+      return errorCodeOf(error) === "EACCES";
     }
   }
 

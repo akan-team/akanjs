@@ -10,6 +10,9 @@ import { getSolidConfig } from "./solidSqlite";
 import { BlobStorage } from "./storage.adaptor";
 
 const uid = process.getuid?.();
+const changedIn = (message: string) => [
+  ...new Set([...message.matchAll(/(?:chown -R \S+|chmod \S+) ([^\s`']+)/g)].map(([, dir]) => dir)),
+];
 const refusedFor = async (run: () => unknown) => {
   try {
     await run();
@@ -25,6 +28,22 @@ test("names the directory, its owner, the server's uid and the chown that fixes 
   expect(error.message).toContain("runs as uid 1000 and cannot write /workspace/sqlite, which uid 0 owns");
   expect(error.message).toContain("docker compose run --rm -u 0 <service> chown -R 1000:1000 /workspace/sqlite");
   expect(error.message).toContain("volumePermissions.enabled");
+});
+
+test("a folder still to be made is made by the command and given to the server, and no folder above it is", () => {
+  for (const [asked, stopped] of [
+    ["/data/sqlite", "/"],
+    ["/srv/shop/data/sqlite", "/srv"],
+    ["/var/lib/shop", "/var/lib"],
+  ] as const) {
+    const { message } = new DirectoryNotWritableError(asked, 0, 995, 995, stopped);
+    const command = `mkdir -p ${asked} && chown -R 995:995 ${asked}`;
+    expect(message).toContain(`runs as uid 995 and cannot make ${asked} in ${stopped}, which uid 0 owns`);
+    expect(message).toContain(`Run \`${command}\` once as root`);
+    expect(message).toContain(`docker run --rm -u 0 --volumes-from <container> <image> sh -c '${command}'`);
+    expect(message).toContain(`docker compose run --rm -u 0 <service> sh -c '${command}'`);
+    expect(changedIn(message)).toEqual([asked]);
+  }
 });
 
 describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot write fails the boot", () => {
@@ -46,6 +65,14 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
     expect((error as Error).message).toContain(`chmod u+rwx ${target}`);
   };
 
+  const expectUnmade = (error: unknown, asked: string) => {
+    expect(DirectoryNotWritableError.is(error, "directoryNotWritable")).toBe(true);
+    const { message } = error as Error;
+    expect(message).toContain(`cannot make ${asked} in ${readOnly}, which uid ${uid} owns`);
+    expect(message).toContain(`Run \`mkdir -p ${asked} && chown -R ${uid}:${process.getgid?.()} ${asked}\` once`);
+    expect(changedIn(message)).toEqual([asked]);
+  };
+
   test("SqliteDatabase, before it opens the file", async () => {
     const database = Object.assign(new SqliteDatabase(), { config: { filePath: path.join(readOnly, "app.db") } });
     expectRefused(await refusedFor(() => database.onInit()));
@@ -59,12 +86,24 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
     expectRefused(await refusedFor(() => SolidDatabase.open(config)));
   });
 
-  test("either file, in a folder that is still to be made there", async () => {
-    const filePath = path.join(readOnly, "data/app.db");
+  test.each(["data", "shop/data/sqlite"])("either file, in %s that is still to be made there", async (folder) => {
+    const asked = path.join(readOnly, folder);
+    const filePath = path.join(asked, "app.db");
     const database = Object.assign(new SqliteDatabase(), { config: { filePath } });
-    expectRefused(await refusedFor(() => database.onInit()));
+    expectUnmade(await refusedFor(() => database.onInit()), asked);
     const config = { ...getSolidConfig({ solid: { filePath: "unused.db" } }), filePath };
-    expectRefused(await refusedFor(() => SolidDatabase.open(config)));
+    expectUnmade(await refusedFor(() => SolidDatabase.open(config)), asked);
+  });
+
+  test("a folder no command on it alone would open: it names another place, and changes nothing", async () => {
+    chmodSync(readOnly, 0o600);
+    const asked = path.join(readOnly, "data");
+    const closed = (await refusedFor(() => DirectoryNotWritableError.assert(asked))) as Error;
+    expect(closed.message).toEndWith(
+      `cannot make ${asked} in ${readOnly}, which uid ${uid} owns. Choose a folder outside of ${readOnly}.`,
+    );
+    const { message } = new DirectoryNotWritableError("/", 0, 995, 995);
+    expect(message).toEndWith("cannot write /, which uid 0 owns. Choose a folder inside of it.");
   });
 
   test("either file, where nothing of its path is there yet: it asks for no folder of the system", async () => {
@@ -75,12 +114,12 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
       expect(((await refusedFor(run)) as Error).message).not.toMatch(/chown -R \d+:\d+ \/etc[`\s]/);
   });
 
-  test("BlobStorage, at the nearest directory of its roots that exists", async () => {
+  test("BlobStorage, at the root it cannot make", async () => {
     const storage = Object.assign(new BlobStorage(), {
       root: path.join(dir, "local/app/backend"),
       privateRoot: path.join(readOnly, "app/server-private"),
     });
-    expectRefused(await refusedFor(() => storage.onInit()));
+    expectUnmade(await refusedFor(() => storage.onInit()), storage.privateRoot);
   });
 
   test("passes a writable directory and an in-memory database", async () => {
