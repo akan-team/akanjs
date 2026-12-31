@@ -317,6 +317,22 @@ akan migrate koyo apply 202610211000_orderToppings`}
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Apply what a colleague wrote, too.</strong> Your computer&apos;s database has older rows
+                      of its own, so <code>akan start</code> names each migration a pull brought that has not run there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>동료가 쓴 것도 적용합니다.</strong> 내 컴퓨터의 데이터베이스에도 예전 행이 있으므로,{" "}
+                      <code>akan start</code>는 pull로 들어왔지만 아직 실행하지 않은 마이그레이션을 알려 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>

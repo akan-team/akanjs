@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
+import fs from "node:fs";
 import path from "node:path";
 import type { BuilderMessage, ChangeBatch, DevBuildStatus } from "akanjs/server/buildContract";
 import { IncrementalBuilderHost } from "../incrementalBuilder";
 import { createTempApp, isolateEnv, tempRoots, writeText } from "../test/testHelpers";
 import { backendRecoveryPolicy, type DevHostEvent } from "./devHostState";
+import { InstallWait } from "./installWait";
 
 interface FakeWatcher {
   onBatch: (batch: ChangeBatch) => void;
@@ -68,6 +70,7 @@ interface FakeBackend {
   awaitsArtifact: boolean;
   fetchCap: string | undefined;
   awaitsReplay: boolean;
+  migrations: string[];
   sent: BuilderMessage[];
   signals: string[];
   lingers: boolean;
@@ -184,6 +187,7 @@ const fakeBackends = () => {
       awaitsArtifact: options.env?.AKAN_DEV_AWAIT_ARTIFACT === "1",
       fetchCap: options.env?.BUN_CONFIG_MAX_HTTP_REQUESTS,
       awaitsReplay: options.env?.AKAN_DEV_AWAIT_REPLAY === "1",
+      migrations: Object.keys(JSON.parse(options.env?.AKAN_DEV_MIGRATIONS ?? "{}") as Record<string, number>),
       sent: [],
       signals: [],
       lingers: false,
@@ -432,6 +436,24 @@ describe("AkanAppHost relays the builder to the backend", () => {
 
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     expect(dev.backends[0].signals).toEqual(["SIGTERM"]);
+  });
+
+  test("has the first backend that starts name the migrations, and none after it", async () => {
+    const dev = await devHost();
+    const id = "202612250100_ticketHeading";
+    await writeText(path.join(dev.app.cwdPath, "script", "migration", `${id}.ts`), "export default {};\n");
+    const restarted = async (generation: number) => {
+      dev.builder().toHost(invalidate(generation, ["restart-backend"], [mainFileOf(dev)]));
+      expect(await until(() => dev.backends.length === generation + 1)).toBe(true);
+    };
+    await dev.host.start();
+    await restarted(1);
+    readyBackend(dev);
+    await restarted(2);
+    readyBackend(dev);
+    await restarted(3);
+
+    expect(dev.backends.map(({ migrations }) => migrations)).toEqual([[id], [id], [], []]);
   });
 
   test("tells a backend it starts to wait for a replay only once there is a pages build to replay", async () => {
@@ -1175,6 +1197,139 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     dev.builder().baseBuilt();
     await quiet();
     expect(dev.backends).toHaveLength(3);
+  });
+
+  const installPolledFast = () => {
+    const { pollMs } = InstallWait;
+    restores.push(() => {
+      InstallWait.pollMs = pollMs;
+    });
+    InstallWait.pollMs = 10;
+  };
+  const installSlugify = async (dev: DevHost) =>
+    await writeText(path.join(dev.root, "node_modules/slugify/package.json"), "{}\n");
+  const slugifyLacked = {
+    type: "build-status",
+    data: { ...status(1, false), message: "Cannot find package 'slugify' imported from /app/lib/a.ts" },
+  } as const;
+  const pagesLack = (specifier: string) =>
+    ({
+      type: "build-status",
+      data: {
+        ...status(3, false),
+        message: `Bundle failed\n  Could not resolve: "${specifier}". Maybe you need to "bun install"?`,
+      },
+    }) as const;
+
+  test("a boot build that lacked a package is built again, beside a new backend, once the package is installed", async () => {
+    installPolledFast();
+    const { dev, starting } = await building();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+    dev.builder().toHost(pagesLack("slugify"));
+    dev.builder().ready();
+    await starting;
+    readyBackend(dev);
+    expect([dev.logged("Not installed: slugify. Run `bun install`"), dev.builders.length]).toEqual([true, 1]);
+
+    await installSlugify(dev);
+
+    expect(await until(() => dev.builders.length === 2 && dev.backends.length > 2)).toBe(true);
+    expect(dev.builders[0]?.stopped).toBe(1);
+  });
+
+  test("a backend that lacked a package boots again beside the pages already built, once the package is installed", async () => {
+    installPolledFast();
+    const { dev, starting } = await building();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+    dev.builder().baseBuilt();
+    dev.builder().ready();
+    await starting;
+    dev.backend().say(slugifyLacked);
+    expect(dev.logged("Not installed: slugify. Run `bun install`")).toBe(true);
+
+    await installSlugify(dev);
+
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
+    expect([dev.builders.length, dev.builder().stopped]).toEqual([1, 0]);
+  });
+
+  test("a mistyped path into a package added under a running server leaves the server and its last good pages", async () => {
+    installPolledFast();
+    const dev = await startedHost();
+    dev.builder().toHost(pages(1));
+    dev.builder().toHost({ type: "build-status", data: status(1, true) });
+    await installSlugify(dev);
+
+    dev.builder().toHost(pagesLack("slugify/indx"));
+    expect(await until(() => dev.logged("slugify/indx"))).toBe(true);
+    await quiet();
+
+    expect([dev.builders.length, dev.backends.length, dev.logged("can be found now")]).toEqual([1, 1, false]);
+  });
+
+  test("a first build that mistypes a path into a package installed before the start restarts nothing", async () => {
+    installPolledFast();
+    const dev = await devHost(["hold"]);
+    await installSlugify(dev);
+    const { ctimeMs } = fs.statSync(path.join(dev.root, "node_modules/slugify"));
+    expect(await until(() => Date.now() > ctimeMs)).toBe(true);
+    const starting = dev.host.start();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+
+    dev.builder().toHost(pagesLack("slugify/indx"));
+    dev.builder().ready();
+    await starting;
+    await quiet();
+
+    expect([dev.builders.length, dev.logged("slugify/indx"), dev.logged("can be found now")]).toEqual([1, true, false]);
+  });
+
+  test("the first build after a config change waits for a package as the one at the start does", async () => {
+    installPolledFast();
+    const dev = await startedHost(["ready", "hold"]);
+    dev.builder().toHost({ type: "build-status", data: status(1, true) });
+    dev.builder().toHost(invalidate(2, ["restart-dev-host"], [path.join(dev.root, "apps/demo/akan.config.ts")]));
+    expect(await until(() => dev.builders.length === 2)).toBe(true);
+
+    dev.builder().toHost(pagesLack("slugify"));
+    dev.builder().ready();
+    expect(await until(() => dev.logged("Not installed: slugify."))).toBe(true);
+    await installSlugify(dev);
+
+    expect(await until(() => dev.builders.length === 3)).toBe(true);
+  });
+
+  test("a host that is stopped while it waits for a package restarts nothing", async () => {
+    installPolledFast();
+    const { dev, starting } = await building();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+    dev.builder().toHost(pagesLack("slugify"));
+    dev.builder().ready();
+    await starting;
+    await dev.host.stop();
+
+    await installSlugify(dev);
+    await quiet();
+
+    expect([dev.builders.length, dev.logged("Not installed"), dev.logged("can be found now")]).toEqual([
+      1,
+      true,
+      false,
+    ]);
+  });
+
+  test("a config that mistypes a path into a package added under a running server is tried once", async () => {
+    installPolledFast();
+    const dev = await startedHost();
+    await installSlugify(dev);
+    const config = path.join(dev.root, "apps/demo/akan.config.ts");
+    await writeText(config, 'import wrong from "slugify/indx";\nexport default { wrong };\n');
+
+    dev.builder().toHost(invalidate(1, ["restart-dev-host"], [config]));
+    expect(await until(() => dev.logged("config restart failed"))).toBe(true);
+    await quiet();
+
+    expect(dev.logs.filter((line) => line.includes("config restart failed"))).toHaveLength(1);
   });
 
   test("a builder that never comes up takes the waiting backend down with the failed start", async () => {

@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import path from "node:path";
 import type { Logger } from "akanjs/common";
+import { TestFolders } from "akanjs/test/testFolders";
+import { DevBuildAnswers } from "./devBuildAnswers";
 import { GatewayAnswers } from "./gatewayAnswers";
 
 const { warnEveryMs } = GatewayAnswers;
@@ -22,7 +25,10 @@ const answersOf = () => {
   return { answers, lines };
 };
 
-const asking = (accept: string) => new Request("http://localhost/orders", { headers: { accept } });
+const asking = (accept: string, path = "/orders") => new Request(`http://localhost${path}`, { headers: { accept } });
+const folder = TestFolders.make("akan-gateway-answers");
+afterAll(async () => await folder.remove());
+const devConfig = { artifactDir: path.join(folder.dir, "none"), prefix: "/api" };
 const supervisor = { crashLoopDetail: () => null };
 
 describe("GatewayAnswers", () => {
@@ -46,6 +52,19 @@ describe("GatewayAnswers", () => {
     });
     expect([lost.status, await lost.json()]).toMatchObject([502, { error: "base.error.serverUnavailable" }]);
     expect([plain.status, await plain.text()]).toEqual([503, "No healthy federation child is ready"]);
+  });
+
+  test("a boot that lacks a package names the install, and any other failed boot the save", async () => {
+    const { answers } = answersOf();
+    answers.dev = new DevBuildAnswers(devConfig);
+    const pageOf = async (crashDetail: string) =>
+      await answers.noReplica(asking("text/html"), { crashLoopDetail: () => crashDetail }).text();
+
+    const missing = await pageOf("Cannot find package 'pretty-ms' imported from /srv/app/lib/task/task.service.ts");
+    expect(missing).toContain("Run `bun install`, or `bun add pretty-ms` if no package.json lists it.");
+    expect(missing).not.toContain("Fix the error and save");
+    for (const other of ["Unexpected token", "Cannot find module 'react/zz' imported from /srv/app/lib/a.ts"])
+      expect(await pageOf(other)).toContain("Fix the error and save");
   });
 
   describe("a page", () => {
@@ -184,5 +203,60 @@ describe("GatewayAnswers", () => {
     await Bun.sleep(100);
     expect(lines).toHaveLength(2);
     answers.stop();
+  });
+
+  describe("a build that failed under `akan start`", () => {
+    const bare = () => new Response(null, { status: 404 });
+    const failing = (config = devConfig) => {
+      const { answers } = answersOf();
+      const dev = new DevBuildAnswers(config);
+      answers.dev = dev;
+      const seen = async (req: Request, response = bare()) => {
+        const answer = answers.orFailedBuild(req, response);
+        return [answer.status, await answer.text()] as const;
+      };
+      return { dev, seen, fail: (message: string) => dev.noteBuild({ phase: "pages", ok: false, message }) };
+    };
+
+    test("is shown to a browser in place of a replica's empty 404", async () => {
+      const { seen, fail } = failing();
+      expect(await seen(asking("text/html"))).toEqual([404, ""]);
+
+      fail("Boot build failed: Unexpected }");
+      const [status, page] = await seen(asking("text/html"));
+      expect(status).toBe(503);
+      expect(page).toContain("The app did not build");
+      expect(page).toContain("Boot build failed: Unexpected }");
+      expect(page).toContain("Fix the error and save");
+      expect(await seen(asking("application/json"))).toEqual([404, ""]);
+      expect(await seen(asking("text/html"), new Response("ok"))).toEqual([200, "ok"]);
+
+      fail('Could not resolve: "@scope/kit/deep"');
+      expect((await seen(asking("text/html")))[1]).toContain("bun add @scope/kit");
+    });
+
+    test("leaves a 404 the app has words for, and a path no page has", async () => {
+      const { seen, fail } = failing();
+      fail("Unexpected }");
+      const missing = () => Response.json({ error: "user.error.notFound" }, { status: 404 });
+      const html = () => new Response("<p>No such page</p>", { status: 404, headers: { "content-type": "text/html" } });
+      expect(await seen(asking("text/html"), missing())).toEqual([404, '{"error":"user.error.notFound"}']);
+      expect(await seen(asking("text/html"), html())).toEqual([404, "<p>No such page</p>"]);
+      for (const path of ["/api", "/api/nope", "/files/report.pdf"])
+        expect(await seen(asking("text/html", path))).toEqual([404, ""]);
+      expect((await seen(asking("text/html", "/apiary")))[0]).toBe(503);
+    });
+
+    test("is not shown once a build was good, whether a status or the artifact alone tells of it", async () => {
+      const told = failing();
+      told.dev.noteBuild({ phase: "pages", ok: true });
+      told.fail("Bundle failed");
+      expect(await told.seen(asking("text/html"))).toEqual([404, ""]);
+
+      await Bun.write(path.join(folder.dir, "base-artifact.json"), "{}\n");
+      const booted = failing({ ...devConfig, artifactDir: folder.dir });
+      booted.fail("Bundle failed");
+      expect(await booted.seen(asking("text/html"))).toEqual([404, ""]);
+    });
   });
 });

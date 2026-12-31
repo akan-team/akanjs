@@ -177,6 +177,11 @@ export class AkanApp {
       );
     Logger.role = "gateway";
     OtlpExporter.install();
+    //? By a name a build replaces, so that a production bundle leaves the import out.
+    if (process.env.NODE_ENV !== "production" && this.#config.devHosted) {
+      const { DevBuildAnswers } = await import("./gateway/devBuildAnswers");
+      this.#answers.dev = new DevBuildAnswers(this.#config);
+    }
     await this.#supervisor.prepareRuntimeDir();
     await this.#logging.start();
     for (const notice of [this.#open.shortfall, this.#open.excess]) if (notice) this.logger.warn(notice);
@@ -420,8 +425,10 @@ export class AkanApp {
           //? Again: under `akan start` this gateway listens before the first base build has written the hosts.
           if (this.#hostAllowlist?.devDefault) RouteHosts.declare(this.#config.artifactDir);
           this.#routeHostsPending = false;
-          //? A replica respawned from here on must not wait for an artifact that is already there, or never coming.
+          //? A replica respawned from here on must not wait for an artifact that is already there, or never coming, nor
+          //? name the migrations again.
           delete process.env.AKAN_DEV_AWAIT_ARTIFACT;
+          delete process.env.AKAN_DEV_MIGRATIONS;
         }
         this.#supervisor.markReady(idx, message);
         return;
@@ -472,7 +479,7 @@ export class AkanApp {
           return;
         }
         this.logger.error(refusal ?? (message.stack || message.message));
-        if (child) child.lastErrorMessage = message.message;
+        if (child) child.lastErrorMessage = this.#answers.dev?.explained(message.message) ?? message.message;
         if (child && proc) void this.#supervisor.scheduleRestart(child, proc, "child-error");
         return;
       }
@@ -492,12 +499,15 @@ export class AkanApp {
         process.env.AKAN_DEV_AWAIT_REPLAY = "1";
         this.#children.fanoutToFederation(message);
         return;
+      case "build-status":
+        this.#answers.dev?.noteBuild(message.data);
+        this.#children.fanoutToFederation(message);
+        return;
       case "builder-ready":
       case "invalidate":
       case "css-updated":
       case "csr-updated":
       case "ssr-updated":
-      case "build-status":
         this.#children.fanoutToFederation(message);
         return;
       case "build-route-res":

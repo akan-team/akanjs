@@ -881,6 +881,7 @@ describe("HTML response classes", () => {
     expect(naming).toEqual([
       "devtools/devtoolsAccess.ts",
       "devtools/devtoolsUnlockPage.ts",
+      "gateway/devBuildAnswers.ts",
       "gateway/gatewayAnswers.ts",
       "gateway/gatewayStatusPage.ts",
       "mcp/McpAppFrame.ts",

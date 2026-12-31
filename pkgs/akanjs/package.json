@@ -204,6 +204,11 @@
       "types": "./server/lifecycle/fetchCap.ts",
       "default": "./server/lifecycle/fetchCap.ts"
     },
+    "./server/lifecycle/missingPackage": {
+      "import": "./server/lifecycle/missingPackage.ts",
+      "types": "./server/lifecycle/missingPackage.ts",
+      "default": "./server/lifecycle/missingPackage.ts"
+    },
     "./server/lifecycle/envProfile": {
       "import": "./server/lifecycle/envProfile.ts",
       "types": "./server/lifecycle/envProfile.ts",
@@ -218,6 +223,11 @@
       "import": "./server/lifecycle/startRefusal.ts",
       "types": "./server/lifecycle/startRefusal.ts",
       "default": "./server/lifecycle/startRefusal.ts"
+    },
+    "./server/lifecycle/staleModuleLists": {
+      "import": "./server/lifecycle/staleModuleLists.ts",
+      "types": "./server/lifecycle/staleModuleLists.ts",
+      "default": "./server/lifecycle/staleModuleLists.ts"
     },
     "./server/lifecycle/hostPlatform": {
       "import": "./server/lifecycle/hostPlatform.ts",

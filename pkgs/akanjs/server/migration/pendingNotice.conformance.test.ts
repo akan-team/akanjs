@@ -24,12 +24,10 @@ const entryOf = (id: string, definition: unknown = setsNothing): MigrationEntry 
 const describeDriver = (kind: SqlDriverKind) => {
   describe(`what a server says of migrations not applied (${kind})`, () => {
     const opened: SqlDriver[] = [];
-    const kept = { idx: process.env.AKAN_REPLICA_IDX, command: process.env.AKAN_COMMAND_TYPE };
+    const keys = ["AKAN_REPLICA_IDX", "AKAN_COMMAND_TYPE", "AKAN_DEV_MIGRATIONS", "AKAN_PUBLIC_APP_NAME"] as const;
+    const kept = keys.map((key) => [key, process.env[key]] as const);
     afterEach(async () => {
-      for (const [key, value] of [
-        ["AKAN_REPLICA_IDX", kept.idx],
-        ["AKAN_COMMAND_TYPE", kept.command],
-      ] as const)
+      for (const [key, value] of kept)
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       for (const driver of opened.splice(0)) await driver.close();
@@ -104,14 +102,55 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(line).not.toContain("_step5");
     });
 
-    test("another replica and `akan start` say nothing, and a database that does not answer stops no server", async () => {
+    const developing = (arrivals?: Record<string, number>) => {
+      process.env.AKAN_COMMAND_TYPE = "start";
+      process.env.AKAN_PUBLIC_APP_NAME = "shop";
+      if (arrivals) process.env.AKAN_DEV_MIGRATIONS = JSON.stringify(arrivals);
+      else delete process.env.AKAN_DEV_MIGRATIONS;
+    };
+
+    test("`akan start` names those that came after a row of this database, with its own command", async () => {
+      const server = await open([{ id: "a1", createdAt: writtenAt }]);
+      const entries = [entryOf(heading), entryOf(priority), entryOf(report, onlyReports)];
+      const pulled = writtenAt + hour;
+      developing({ [heading]: pulled, [priority]: pulled, [report]: pulled });
+      expect(await told(server, entries)).toEqual([
+        `warn: 2 migrations are not applied to this database: ${heading}, ${priority}. Older rows may read as empty until they are, and they may write over what you type into them. Run, oldest first: akan migrate shop apply <id>`,
+      ]);
+      developing({ [heading]: writtenAt - hour, [priority]: pulled });
+      expect(await told(server, entries)).toEqual([
+        `warn: 1 migration is not applied to this database: ${priority}. Older rows may read as empty until it is, and it may write over what you type into them. Run akan migrate shop apply ${priority}`,
+      ]);
+      await new Migrations(entries).runner(server).apply(priority);
+      expect(await told(server, entries)).toEqual([]);
+    });
+
+    test("`akan start` finds an older row whose id sorts after a newer one's", async () => {
+      const server = await open([
+        { id: "a1", createdAt: writtenAt + hour },
+        { id: "a2", createdAt: writtenAt - hour },
+        { id: "a3", createdAt: writtenAt + hour },
+      ]);
+      developing({ [heading]: writtenAt - 2 * hour, [priority]: writtenAt });
+      expect(await told(server, [entryOf(heading), entryOf(priority)])).toEqual([
+        expect.stringContaining(`1 migration is not applied to this database: ${priority}.`),
+      ]);
+    });
+
+    test("`akan start` says nothing over an empty database, rows newer than every migration, or a second time", async () => {
+      developing({ [heading]: writtenAt });
+      expect(await told(await open([]), [entryOf(heading)])).toEqual([]);
+      const server = await open([{ id: "a1", createdAt: writtenAt + hour }]);
+      expect(await told(server, [entryOf(heading)])).toEqual([]);
+      developing();
+      expect(await told(await open([{ id: "a1", createdAt: writtenAt - hour }]), [entryOf(heading)])).toEqual([]);
+    });
+
+    test("another replica says nothing, and a database that does not answer stops no server", async () => {
       const server = await open([{ id: "a1", createdAt: writtenAt - hour }]);
       process.env.AKAN_REPLICA_IDX = "1";
       expect(await told(server, [entryOf(heading)])).toEqual([]);
       process.env.AKAN_REPLICA_IDX = "0";
-      process.env.AKAN_COMMAND_TYPE = "start";
-      expect(await told(server, [entryOf(heading)])).toEqual([]);
-      delete process.env.AKAN_COMMAND_TYPE;
       const away = {
         get: () => {
           throw new Error("closed");

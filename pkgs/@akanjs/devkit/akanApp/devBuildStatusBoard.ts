@@ -22,12 +22,14 @@ interface LastGoodFrontendState {
 
 export class DevBuildStatusBoard {
   readonly #logger: Logger;
+  readonly #onRecord: ((status: DevBuildStatus) => void) | null;
   readonly #byPhase = new Map<BuildPhase, DevBuildStatus>();
   #backendGeneration = 0;
   #lastGood: LastGoodFrontendState = {};
 
-  constructor(logger: Logger) {
+  constructor(logger: Logger, onRecord: ((status: DevBuildStatus) => void) | null = null) {
     this.#logger = logger;
+    this.#onRecord = onRecord;
   }
 
   get lastGood(): Readonly<LastGoodFrontendState> {
@@ -66,6 +68,7 @@ export class DevBuildStatusBoard {
     const label = `[build-status] generation=${status.generation} phase=${status.phase} ok=${status.ok} files=${status.files.length}`;
     if (status.ok) this.#logger.verbose(`${label}${recovered ? " recovered=1" : ""}`);
     else this.#logger.warn(`${label}${status.message ? ` message=${status.message}` : ""}`);
+    this.#onRecord?.(status);
   }
 
   recordBackend({
