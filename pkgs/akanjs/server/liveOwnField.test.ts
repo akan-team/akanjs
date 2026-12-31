@@ -1,0 +1,211 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { type BackendEnv, Int } from "akanjs/base";
+import { ConstantRegistry, via } from "akanjs/constant";
+import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
+import type { ClientSignal } from "akanjs/fetch";
+import { type DatabaseService, serve, ServiceModel } from "akanjs/service";
+import type { SignalContext } from "akanjs/signal";
+import { bearerTokenOf } from "../common/bearerTokenOf";
+import { endpoint } from "../signal/endpoint";
+import { Public } from "../signal/guards";
+import { internal } from "../signal/internal";
+import type { InternalArg } from "../signal/internalArg";
+import { serverSignal } from "../signal/serverSignal";
+import { DatabaseSignal } from "../signal/signalRegistry";
+import { slice } from "../signal/slice";
+import { setTestEnv } from "../store/store.fixture";
+import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
+import { until } from "../test/until";
+import { AkanLib } from "./akanLib";
+import { AkanOption } from "./akanOption";
+
+setTestEnv("ownFieldTest");
+const { FetchClient } = await import("akanjs/fetch");
+const { store, StoreInstance, StoreRegistry } = await import("akanjs/store");
+const { AkanServer } = await import("./akanServer");
+
+/** How many messages each person has not read, by room and name. */
+const unread = new Map<string, number>();
+let takesSomebody = false;
+
+class Caller implements InternalArg<string | null> {
+  getArg(context: SignalContext) {
+    const token = bearerTokenOf(context.getHttpContext().req.headers.get("authorization"));
+    const claims = token?.split(".")[1];
+    return claims ? (JSON.parse(Buffer.from(claims, "base64url").toString()) as { name: string }).name : null;
+  }
+}
+
+class ParlorInput extends via((f) => ({ title: f(String), lastText: f(String, { default: "" }) })) {}
+class ParlorObject extends via(ParlorInput, () => ({})) {}
+class LightParlor extends via(ParlorObject, ["title", "lastText"] as const, (resolve) => ({
+  unread: resolve(Int),
+  size: resolve(Int),
+})) {}
+class Parlor extends via(ParlorObject, LightParlor, () => ({})) {}
+class ParlorInsight extends via(Parlor, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) })) {}
+const constant = ConstantRegistry.buildModel("parlor", ParlorInput, ParlorObject, Parlor, LightParlor, ParlorInsight, {
+  ParlorInput,
+  ParlorObject,
+  Parlor,
+  LightParlor,
+  ParlorInsight,
+});
+class ParlorFilter extends from(Parlor, (filter) => ({ query: { every: filter().query(() => ({})) }, sort: {} })) {}
+class ParlorDoc extends by(Parlor) {}
+class ParlorModel extends into(ParlorDoc, ParlorFilter, constant, () => ({})) {}
+const database = DatabaseRegistry.buildModel(
+  "parlor",
+  ParlorInput as unknown as DatabaseCls<InstanceType<typeof ParlorInput>>,
+  ParlorDoc,
+  ParlorModel,
+  ParlorObject,
+  ParlorInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
+  ParlorFilter,
+);
+class ParlorService extends serve(database, () => ({})) {}
+const service = ServiceModel.fromModel(ParlorService, constant, database);
+class ParlorInternal extends internal(service, ({ resolveField }) => ({
+  unread: resolveField(Int)
+    .with(Caller, { nullable: true })
+    .exec(({ title }, name) => {
+      if (takesSomebody && !name) throw new TypeError("nobody asks");
+      return unread.get(`${title}/${name ?? ""}`) ?? 0;
+    }),
+  size: resolveField(Int).exec(({ lastText }) => lastText.length),
+})) {}
+class ParlorEndpoint extends endpoint(service, () => ({})) {}
+class ParlorSlice extends slice(service, { guards: { root: Public, get: Public, cru: Public } }, (init) => ({
+  inEvery: init({ guards: [Public] })
+    .live()
+    .exec(function () {
+      return this.parlorService.queryEvery();
+    }),
+})) {}
+class ParlorServer extends serverSignal(ParlorEndpoint, ParlorInternal) {}
+const signal = new DatabaseSignal(ParlorInternal, ParlorEndpoint, ParlorSlice, ParlorServer);
+const createLib = () =>
+  new AkanLib("ownField", {
+    databases: [{ constant, database, service, signal }],
+    services: [],
+    scalars: [],
+    option: new AkanOption(),
+  });
+
+interface ParlorRow {
+  id: string;
+  title: string;
+  lastText: string;
+  unread: number;
+  size: number;
+}
+type Parlors = DatabaseService & {
+  createParlor: (data: { title: string; lastText?: string }) => Promise<ParlorRow>;
+  updateParlor: (id: string, data: { title: string; lastText: string }) => Promise<ParlorRow>;
+};
+type Do = Record<string, (...args: unknown[]) => Promise<void>>;
+
+const tokenOf = (name: string) => {
+  const claims = { name, exp: Math.floor(Date.now() / 1000) + 3_600, jti: crypto.randomUUID() };
+  return `header.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.signature`;
+};
+
+describe("a field of a live row that is another for each viewer", () => {
+  let dir: string;
+  let server: InstanceType<typeof AkanServer>;
+  let parlors: Parlors;
+  let port = 0;
+  const pages: { close: () => void }[] = [];
+
+  beforeAll(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "akan-live-own-field-"));
+  });
+  afterAll(() => TestFolders.remove(dir));
+
+  beforeEach(async () => {
+    unread.clear();
+    takesSomebody = false;
+    port = TestPort.next();
+    process.env.PORT = String(port);
+    const env = {
+      workspaceRoot: dir,
+      solid: { filePath: path.join(dir, `${port}.solid.db`) },
+      database: { sqlite: { filePath: path.join(dir, `${port}.db`), journalMode: "WAL", busyTimeoutMs: 5000 } },
+    } as unknown as BackendEnv;
+    server = new AkanServer(`ownFieldTest${port}`, env, "all", createLib());
+    await server.start({ listen: true, web: false });
+    parlors = server.getService("parlor") as unknown as Parlors;
+  });
+  afterEach(async () => {
+    for (const page of pages.splice(0)) page.close();
+    await server.stop();
+  });
+
+  const openAs = async (name: string) => {
+    FetchClient.resetSharedClient();
+    const { sig, fetch } = FetchClient.build(
+      { parlor: constant },
+      { parlor: signal.serializedSignal },
+      { origin: `http://localhost:${port}/api` },
+    ) as unknown as {
+      sig: { parlor: ClientSignal<"parlor"> };
+      fetch: { instance: InstanceType<typeof FetchClient>; setJwt: (jwt: string) => void };
+    };
+    fetch.setJwt(tokenOf(name));
+    class ParlorStore extends store(sig.parlor, () => ({})) {}
+    StoreRegistry.register(ParlorStore as never);
+    const st = new StoreInstance(StoreRegistry.merge(`ownRoot${port}${name}`, ParlorStore as never));
+    const rows = () => [...((st.get() as Record<string, unknown>).parlorListInEvery as Iterable<ParlorRow>)];
+    fetch.instance.connect();
+    await (st.do as unknown as Do).initParlorInEvery();
+    await (st.do as unknown as Do).watchLiveParlorInEvery([]);
+    await until(() => !fetch.instance.ws.awaitsRooms);
+    /** What the list has shown of the parlor, each state once. */
+    const seen: string[] = [];
+    const look = () => {
+      const now = rows()
+        .map(({ title, lastText, unread, size }) => `${title} ${unread} "${lastText}" ${size}`)
+        .join(", ");
+      if (seen.at(-1) !== now) seen.push(now);
+    };
+    look();
+    st.subscribe(look);
+    pages.push({ close: () => fetch.instance.disconnect() });
+    return seen;
+  };
+
+  test("stays as it is where the row changes, and is read again for the one who looks", async () => {
+    unread.set("club/ann", 3).set("club/ben", 7);
+    const club = await parlors.createParlor({ title: "club" });
+    const [ann, ben] = [await openAs("ann"), await openAs("ben")];
+    unread.set("club/ann", 4);
+    await parlors.updateParlor(club.id, { title: "club", lastText: "hello" });
+    await until(() => ann.length > 1);
+    expect(ann[1]).toBe('club 3 "hello" 5');
+    await until(() => ann.length > 2);
+    expect(ann).toEqual(['club 3 "" 0', 'club 3 "hello" 5', 'club 4 "hello" 5']);
+    await until(() => ben.length > 1);
+    expect(ben).toEqual(['club 7 "" 0', 'club 7 "hello" 5']);
+  });
+
+  test("is read for a row that enters the list", async () => {
+    const ann = await openAs("ann");
+    unread.set("club/ann", 2);
+    await parlors.createParlor({ title: "club" });
+    await until(() => ann.at(-1) === 'club 2 "" 0');
+  });
+
+  test("has the list read again where its handler takes somebody for granted", async () => {
+    takesSomebody = true;
+    unread.set("club/ann", 3);
+    const club = await parlors.createParlor({ title: "club" });
+    const ann = await openAs("ann");
+    await parlors.updateParlor(club.id, { title: "club", lastText: "hello" });
+    await until(() => ann.length > 1);
+    expect(ann[1]).toBe('club 3 "hello" 5');
+  });
+});

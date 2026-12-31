@@ -26,10 +26,11 @@ interface CheckedStatement {
 
 const SCAN = /^(?:SCAN (?:TABLE )?"?([^"\s]+)"?$|\s*(?:->\s+)?(?:Parallel )?Seq Scan on "?([^"\s]+)"?)/;
 const SORT = /^(?:USE TEMP B-TREE FOR ORDER BY|\s*(?:->\s+)?Sort)$/;
+const LOCK_ROWS = /^\s*(?:->\s+)?LockRows$/;
 //? `ListRace` reads this way only rows an index found and fewer than the walk along the sort would pass, or the few
-//? such a walk was full within before, `MemberReads` those the index of a list found.
+//? such a walk was full within before, `MemberReads` those the index of a list found, `QueryWriter` those it locks.
 const FOUND_ROWS =
-  / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT )| UNION ALL SELECT \* FROM | FROM \(\(SELECT 1 FROM | AS "walk" WHERE /;
+  / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT )| UNION ALL SELECT \* FROM | FROM \((?:\(SELECT 1|SELECT "id" AS "lockedId") FROM | AS "walk" WHERE /;
 const sortsFoundRows = (sql: string) => {
   const at = sql.search(FOUND_ROWS);
   return at >= 0 && sql.includes(" ORDER BY ", at);
@@ -162,7 +163,9 @@ export class StatementPlanCheck {
   static findingOf(plan: readonly string[], table: string): PlanFinding {
     let scans: string | null = null;
     let sorts = false;
-    for (const line of plan) {
+    //? What a write joins to the rows it locked is their own, read as a whole table where they are many.
+    const lockedAt = plan.findIndex((line) => LOCK_ROWS.test(line));
+    for (const line of plan.slice(lockedAt + 1)) {
       const scan = SCAN.exec(line);
       if (scan && (scan[1] ?? scan[2]) === table) scans = table;
       if (SORT.test(line)) sorts = true;
