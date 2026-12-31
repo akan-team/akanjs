@@ -140,7 +140,7 @@ describe("httpRunner streaming", () => {
 
   test("a line lost before the answer or in the middle of it is one error event that says so", async () => {
     const gone = new TypeError("Load failed");
-    const lost = { type: "error", message: "Load failed", code: "connectionLost" };
+    const lost: RunnerEvent = { type: "error", message: "Load failed", code: "connectionLost" };
     const unanswered = (async () => Promise.reject(gone)) as unknown as typeof fetch;
     expect(await collect(httpRunner({ url: "/x", fetcher: unanswered }).run(request()))).toEqual([lost]);
 

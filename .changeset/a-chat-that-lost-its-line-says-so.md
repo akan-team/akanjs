@@ -7,4 +7,4 @@ The in-page assistant says in the page's language that the server cannot be reac
 
 A page reloaded or left in the middle of an answer no longer keeps such a failure in the stored conversation: what was written stays, as after Stop.
 
-A chat over `httpRunner` alone reads the code `connectionLost` beside the browser's words. A request that got no answer ends its turn with an error event like any other failure, where the runner threw before.
+A chat over `httpRunner` alone reads a code for it beside the browser's words. A request that got no answer ends its turn with an error event like any other failure, where the runner threw before.
