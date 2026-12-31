@@ -44,9 +44,13 @@ export interface Screen {
   config?: PageConfig;
   /** Under the one layout that keeps, which every such page shares. */
   isKept?: boolean;
+  /** Layouts over it as the route table holds them, above all others. */
+  layouts?: object[];
 }
 
 interface FrameOption {
+  /** Puts the page left in place to sleep, as the app does. */
+  sleeps?: boolean;
   tabBarOn?: string;
   /** Per segment, the one a deep link lays under it. */
   stackOn?: { [segment: string]: string };
@@ -63,6 +67,7 @@ export const loadCsrFrame = async () => {
   const { RenderLayer } = await import("./RenderLayer");
   const { CsrPageBoundary } = await import("./CsrPageBoundary");
   const { CsrPendingNavigation } = await import("./csrPendingNavigation");
+  const { CsrSlide } = await import("./csrSlide");
   const client = await import("akanjs/client");
   const { defaultPageState } = client;
   const keptLayout = {
@@ -165,6 +170,7 @@ export const loadCsrFrame = async () => {
     drawsAfterMs,
     loading,
     isKept,
+    layouts = [],
   }: Screen): PathRoute => {
     const view = () => <main>{segment}</main>;
     if (sync)
@@ -195,6 +201,7 @@ export const loadCsrFrame = async () => {
         resolveHead: mod.generateHead ?? (() => mod.head),
       },
       renderLayouts: [
+        ...layouts,
         ...(isKept ? [keptLayout] : []),
         ...(kept ? [keptLayoutOf(kept)] : []),
         ...(wrap ? [wrappingLayoutOf(wrap)] : []),
@@ -215,7 +222,7 @@ export const loadCsrFrame = async () => {
   let unmountFrame: (() => void) | null = null;
 
   //? Draws each stack entry's page through RenderLayer as CSR.tsx does, so a pending page's guard runs and moves the router.
-  const mountFrame = (path: string, screens: Screen[], { tabBarOn, stackOn = {}, draws }: FrameOption = {}) => {
+  const mountFrame = (path: string, screens: Screen[], { tabBarOn, stackOn = {}, draws, sleeps = false }: FrameOption = {}) => {
     (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`http://localhost${path}`);
     const tabLayout = { render: () => null };
     const drawnRoutes = screens
@@ -273,7 +280,12 @@ export const loadCsrFrame = async () => {
       if (draws) return draws(values);
       if (!isLoaded) return null;
       return values.stackEntries.map(({ key, location, pageType, isAhead }) => {
-        const activity = pageType === "cached" ? "hidden" : pageType;
+        //? As `CSR.tsx` decides it: the page a switch in place left sleeps once the switch is over.
+        const isLeftInPlace =
+          pageType === "prev" &&
+          CsrSlide.motionOf(values.location) === "none" &&
+          (values.phase === "idle" || (!!values.pendingLocation && CsrSlide.comesInPlace(values.pendingLocation)));
+        const activity = pageType === "cached" || (sleeps && isLeftInPlace) ? "hidden" : pageType;
         return (
           <Activity key={key} mode={activity === "hidden" ? "hidden" : "visible"}>
             <div data-page-type={pageType} inert={pageType !== "current"}>
@@ -313,7 +325,9 @@ export const loadCsrFrame = async () => {
       /** What the route table does when the window crosses a breakpoint. */
       turnTo: (width: number) => {
         const turned = routesAt(width);
-        act(() => turn({ routeGuide: guideOf(turned), pathRoutes: turned }));
+        const turnedGuide = guideOf(turned);
+        if (turnedGuide.children["/:lang"]) turnedGuide.children["/:lang"].notFoundRouteOf = notFoundRouteOf;
+        act(() => turn({ routeGuide: turnedGuide, pathRoutes: turned }));
       },
       /** The pages a Back leads through, the one on screen last. */
       stack: () => {
