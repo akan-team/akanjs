@@ -23,7 +23,8 @@ export class VerifyReport {
   static readonly defaultMax = 20;
 
   static text(result: VerifyResult, { max = VerifyReport.defaultMax }: { max?: number } = {}) {
-    if (!result.targets.length) return "verify ok · nothing changed under apps/, libs/ or pkgs/";
+    if (!result.targets.length)
+      return "verify ok · nothing was checked: no uncommitted change under apps/, libs/ or pkgs/. To check committed work, name it: `akan verify <app-or-lib>`";
     const lines = [VerifyReport.#header(result), ...VerifyReport.#diagnosticLines(result.diagnostics, max)];
     return lines.join("\n");
   }
