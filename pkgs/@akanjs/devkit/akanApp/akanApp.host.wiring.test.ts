@@ -534,6 +534,20 @@ describe("AkanAppHost relays the builder to the backend", () => {
     expect(backendStatusesOf(dev).at(-1)).toEqual({ ok: true, generation: 1 });
   });
 
+  test("ends the failure of a traffic replica that was given up while it started slowly, once it is ready", async () => {
+    const dev = await devHost();
+    await dev.host.start();
+    const message =
+      "Backend replica 0/all failed 3 consecutive boots; waiting for a code change to retry: health-timeout";
+    dev.backend().say({
+      type: "build-status",
+      data: { generation: -1, phase: "backend", ok: false, files: [], message },
+    });
+    readyBackend(dev);
+
+    expect(backendStatusesOf(dev).at(-1)).toEqual({ ok: true, generation: 1 });
+  });
+
   test("reports the app booted once its backend is ready and the builder's boot builds settled", async () => {
     const dev = await startedHost();
 
