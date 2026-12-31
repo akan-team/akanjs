@@ -77,6 +77,12 @@ const rowsOf = (modelName: string, getListQuery: ReturnType<typeof modelQueryOpt
     return read ? await timedQuery(modelName, "find", () => read(find, { sort, skip, limit, sample })) : null;
   };
 
+const throwFailedLoad = <Loaded>(loaded: Loaded[]) => {
+  const failure = loaded.find((doc) => doc instanceof Error);
+  if (failure) throw failure;
+  return loaded;
+};
+
 export const databaseModelInstanceOf = (
   constant: ConstantModel,
   database: DatabaseModel,
@@ -171,7 +177,7 @@ export const databaseModelInstanceOf = (
       return this.__load(id);
     }
     async __loadMany(ids: string[]) {
-      return await this.__loader.loadMany(ids);
+      return throwFailedLoad(await this.__loader.loadMany(ids));
     }
     async [names.loadModelMany](ids: string[]) {
       return this.__loadMany(ids);

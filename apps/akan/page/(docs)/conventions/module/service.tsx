@@ -360,8 +360,8 @@ export default page()
       {
         name: "load<Model>Many(ids)",
         desc: l.trans({
-          en: "Loads several documents by id in one batch.",
-          ko: "여러 id의 document를 한 번에 묶어 불러옵니다.",
+          en: "Loads several documents by id in one batch, with `null` in the place of a missing or removed one.",
+          ko: "여러 id의 document를 한 번에 묶어 불러옵니다. 없거나 삭제된 것의 자리에는 `null`이 옵니다.",
         }),
         example: "const stories = await this.loadStoryMany(storyIds);",
       },
