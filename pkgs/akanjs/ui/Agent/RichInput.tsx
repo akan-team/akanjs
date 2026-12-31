@@ -26,6 +26,8 @@ interface RichInputProps {
   /** The textarea's own handler, fed a synthetic event: the chat reads keys off the draft and caret, not the DOM. */
   onKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
   onFiles: (files: File[]) => void;
+  /** As the editor is there to answer through `handleRef`. */
+  onReady?: () => void;
   handleRef?: RefObject<ComposerHandle | null>;
 }
 
@@ -37,6 +39,7 @@ export const RichInput = ({
   onDraft,
   onKeyDown,
   onFiles,
+  onReady,
   handleRef,
 }: RichInputProps) => {
   const [editor] = useState(() =>
@@ -113,14 +116,21 @@ export const RichInput = ({
   }, [draft, editor]);
   useEffect(() => {
     if (!handleRef) return;
+    //? Lexical moves the focus with its selection, and an empty document has none.
+    const focus = () => {
+      editor.focus();
+      const root = editor.getRootElement();
+      if (!root?.contains(document.activeElement)) root?.focus();
+    };
     handleRef.current = {
-      focus: () => editor.focus(),
+      focus,
       caret: () => editor.getEditorState().read(() => MentionDraft.caret()),
       setCaret: (at) => {
         editor.update(() => MentionDraft.place(at), { discrete: true });
-        editor.focus();
+        focus();
       },
     };
+    onReady?.();
     return () => {
       handleRef.current = null;
     };

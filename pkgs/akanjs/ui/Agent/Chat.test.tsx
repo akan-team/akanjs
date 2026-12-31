@@ -312,6 +312,35 @@ describe("Agent.Chat", () => {
     unmount();
   });
 
+  test("an answered approval leaves the focus in the composer, or where the person has taken it", async () => {
+    const surface = new lib.AgenticSurface();
+    surface.registerTool([], { name: "removeThing", confirm: true, run: () => "removed" });
+    const call = (id: string) => ({ toolCall: { id, name: "removeThing", args: {} } });
+    const session = new lib.AgentSession(surface, scripted(call("c1"), call("c2"), { text: "Removed." }));
+    const { container, unmount } = mountChat(session);
+    const elsewhere = document.body.appendChild(document.createElement("input"));
+    let sendDone: Promise<void> = Promise.resolve();
+    const answerFrom = async (id: string, field: () => HTMLElement | undefined) => {
+      await act(() => untilFlushed(() => session.pendingApproval?.callId === id));
+      const approve = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("base.approve"));
+      act(() => (field() ?? approve)?.focus());
+      act(() => approve?.click());
+    };
+    try {
+      act(() => void (sendDone = session.send("remove both")));
+      await answerFrom("c1", () => undefined);
+      await act(() => untilFlushed(() => session.pendingApproval?.callId === "c2"));
+      expect(document.activeElement).toBe(container.querySelector("textarea"));
+      await answerFrom("c2", () => elsewhere);
+      await act(() => sendDone);
+      expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      session.abort();
+      elsewhere.remove();
+      unmount();
+    }
+  });
+
   test("gates a confirmed tool behind the approval card and runs it on approve", async () => {
     let ran = 0;
     const surface = new lib.AgenticSurface();
