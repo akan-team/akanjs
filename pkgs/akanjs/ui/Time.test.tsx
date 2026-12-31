@@ -199,6 +199,13 @@ describe("Time in a zone of its own", () => {
     expect(textOf(<Time date={at} format={format} />)).toBe(expected);
     expect(dayjs(at).format("LL")).toBe("LL");
   });
+
+  test("writes what a dayjs plugin of the app adds to the format", async () => {
+    dayjs.extend((await import("dayjs/plugin/advancedFormat.js")).default);
+    const at = new Date("2026-12-24T15:42:00Z");
+    expect(textOf(<Time date={at} timeZone="Asia/Seoul" format="MMM Do, [Q]Q" />)).toBe("Dec 25th, Q4");
+    expect(textOf(<Time date={at} timeZone="Asia/Seoul" format="LL [Q]Q" />)).toBe("December 25, 2026 Q4");
+  });
 });
 
 test("Time draws nothing for null and --:-- for a date field nobody set", () => {
