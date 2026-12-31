@@ -436,3 +436,15 @@ test("the pager beside the list follows a filter chosen while the rows of a rout
   await answer();
   expect(app.seen()).toEqual({ rows: ["b latest 1"], page: "1" });
 });
+
+test("a list opened again shows its route, though a page pressed before it was left is still being read", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  const answer = holdReads();
+  await app.press("3");
+  await app.leave();
+  await app.show(first);
+  await answer();
+  expect(app.seen()).toEqual({ rows: ["a latest 1"], page: "1" });
+});
