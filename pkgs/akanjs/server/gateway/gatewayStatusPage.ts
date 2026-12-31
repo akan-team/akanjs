@@ -10,11 +10,18 @@ interface GatewayStatusPageProps {
 }
 
 export class GatewayStatusPage {
+  //* An answer that says wait and is no page of this kind is a proxy's in front, which would not reload itself.
   static readonly #pollScript = `
+  const words = (page) => page.getElementById("akan-status")?.textContent;
+  const isOver = async (res) => {
+    if (![429, 502, 503, 504].includes(res.status)) return true;
+    const next = words(new DOMParser().parseFromString(await res.text(), "text/html"));
+    return !!next && next !== words(document);
+  };
   const poll = async () => {
     try {
-      const res = await fetch(location.href, { cache: "no-store" });
-      if (res.ok) { location.reload(); return; }
+      const res = await fetch(location.href, { cache: "no-store", headers: { accept: "text/html" } });
+      if (await isOver(res)) { location.reload(); return; }
     } catch {}
     setTimeout(poll, 1000);
   };
@@ -46,7 +53,7 @@ export class GatewayStatusPage {
 </style>
 </head>
 <body>
-<main>
+<main id="akan-status">
 <h1>${GatewayStatusPage.#escapeHtml(heading)}</h1>
 <pre>${GatewayStatusPage.#escapeHtml(detail)}</pre>
 <p>${GatewayStatusPage.#escapeHtml(note)}</p>
