@@ -56,6 +56,14 @@ describe("Model.ViewEditModal", () => {
     unmount();
   });
 
+  test("says what its window and its menu are to a screen reader, without a renderTitle too", async () => {
+    runtimeFetch.removeViewEditTestItem = async () => null;
+    const { unmount } = await openView();
+    expect(document.body.querySelector("[role=dialog]")?.getAttribute("aria-label")).toBe("View Edit Test Item");
+    expect(menuButton()?.getAttribute("aria-label")).toBe("base.more");
+    unmount();
+  });
+
   test("leaves out edit and the remove menu when the slice's guards close them", async () => {
     delete runtimeFetch.updateViewEditTestItem;
     delete runtimeFetch.removeViewEditTestItem;
