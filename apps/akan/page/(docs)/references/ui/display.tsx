@@ -632,7 +632,10 @@ export default page()
         key: "format",
         type: "string",
         default: '"YYYY-MM-DD HH:mm"',
-        desc: l.trans({ en: "A dayjs format, in the page's language.", ko: "dayjs 형식이며, 페이지의 언어로 씁니다." }),
+        desc: l.trans({
+          en: "A dayjs format, in the page's language. `LL` is a long date: `December 25, 2026`, or `2026년 12월 25일` in Korean.",
+          ko: "dayjs 형식이며, 페이지의 언어로 씁니다. `LL`은 긴 날짜입니다. 영어로 `December 25, 2026`, 한국어로 `2026년 12월 25일`입니다.",
+        }),
       },
       {
         key: "timeZone",
