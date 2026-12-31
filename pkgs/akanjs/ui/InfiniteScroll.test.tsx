@@ -32,7 +32,7 @@ const stubDom = (chain: FakeScroller[], scrollingElement: unknown = null) => {
   }
   (fakeElement as unknown as { parentElement: FakeScroller | null }).parentElement = parent;
   Object.defineProperty(globalThis, "document", {
-    value: { body: {}, documentElement: {}, scrollingElement },
+    value: { body: {}, documentElement: {}, scrollingElement, addEventListener: mock(), removeEventListener: mock() },
     configurable: true,
   });
   Object.defineProperty(globalThis, "getComputedStyle", {

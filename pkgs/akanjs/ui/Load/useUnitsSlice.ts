@@ -12,6 +12,7 @@ import { pageLeavingContext } from "../pageLeavingContext";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { putBackOf, SliceClaim } from "./sliceClaim";
 import { drawnOf, isOfAnother, isUnread, storePatchOf, windowOfInit } from "./sliceWindow";
+import { useGrowingWindow } from "./useGrowingWindow";
 import { pagingOf, useSlicePaging } from "./useSlicePaging";
 
 export const useUnitsSlice = <RefName extends string, Light extends { id: string }>(
@@ -72,6 +73,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
   const pageOfModel = storeUse[namesOfSlice.pageOfModel]() as number;
   const sortOfModel = storeUse[namesOfSlice.sortOfModel]({ agent: false }) as string;
+  useGrowingWindow(init, () => claim.holds);
   useEffect(() => claim.show(redraw), []);
   useEffect(() => {
     claim.sync(activity);
