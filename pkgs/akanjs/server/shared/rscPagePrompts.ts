@@ -13,6 +13,7 @@ import type {
   PagePromptRunInput,
   PagePromptVisibleInput,
 } from "../../signal/mcp/pagePrompt";
+import { HandedReads } from "./HandedReads";
 
 export interface PagePromptDrawInput {
   element: ReactNode;
@@ -104,27 +105,29 @@ export class RscPagePrompts {
       const renders = RscPagePrompts.#rendersOf(route);
       //? A guard's own reads decide who may see the screen and are no part of it, so the records start after them.
       let guardReads = 0;
-      let element: ReactNode = null;
+      const returned: ReactNode[] = [];
       try {
         await RscPagePrompts.#scoped(entry, () => RouteGuards.run(renders, props));
         guardReads = getRequestStore()?.queryLog.length ?? 0;
         //? An app runs its load alone: no layout body and no `.render()`, so the snapshot holds only what it draws.
         if (entry.kind === "app")
-          element = await (definition as PageDefinition).loadApp(entry.name, { lang, ...resolved });
-        else for (const render of renders) await render.render({ ...props, children: null });
+          returned.push(await (definition as PageDefinition).loadApp(entry.name, { lang, ...resolved }));
+        else for (const render of renders) returned.push(await render.render({ ...props, children: null }));
       } catch (error) {
         return refused(RscPagePrompts.#refusal(error));
       }
       const records = await Promise.all(
         (getRequestStore()?.queryLog ?? []).slice(guardReads).map(RscPagePrompts.#settle),
       );
-      //? A load hands its reads over unawaited, so one that failed threw nowhere: a screen with nothing read is refused.
-      const [first] = records;
-      if (first?.refusal && records.every((record) => record.refusal))
-        return refused({ ok: false, reason: first.refusal, message: first.error ?? "" });
+      //? A load hands its reads over unawaited, so one that failed threw nowhere: a screen with nothing read is refused,
+      //? unless it caught the failure itself, to draw what it says of one.
+      if (records.length && records.every((record) => record.refusal)) {
+        const failure = await new HandedReads(returned).failure();
+        if (failure) return refused({ ok: false, ...RscPagePrompts.#refusalOf(failure.error) });
+      }
       const run: PagePromptRun = { ok: true, url, records, route: props };
       if (!draw || entry.kind !== "app" || !entry.static) return { run, drawn: null };
-      return { run, drawn: await RscPagePrompts.#drawn(entry, () => draw({ element, route, url, lang })) };
+      return { run, drawn: await RscPagePrompts.#drawn(entry, () => draw({ element: returned[0], route, url, lang })) };
     });
   }
 

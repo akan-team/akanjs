@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { AkanError, ID } from "akanjs/base";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { layout, page } from "../../client/route/routeBuilders";
 import { OutsideRefusal } from "../../common/outsideRefusal";
 import { AppScope } from "../../fetch/appScope";
@@ -17,6 +17,7 @@ import { RouteTreeBuilder } from "../worker/routeTreeBuilder";
 import { RscPagePrompts } from "./rscPagePrompts";
 
 const itemId = "507f1f77bcf86cd799439011";
+const View = (_: { views: Promise<unknown>[] }) => null;
 const originalFetch = globalThis.fetch;
 
 const record = (key: string, args: Record<string, unknown>, value: Promise<unknown>, modelType?: string) =>
@@ -435,9 +436,10 @@ describe("RscPagePrompts apps", () => {
     const failing = (name: string, errors: Error[], loaded: string[] = []) =>
       page()
         .app(name, "Show one item.", () => {
-          for (const error of errors) record("item", { itemId }, Promise.reject(error), "full");
+          const reads = errors.map((error) => Promise.reject<unknown>(error));
+          for (const read of reads) record("item", { itemId }, read, "full");
           for (const key of loaded) record(key, {}, Promise.resolve(key));
-          return null;
+          return createElement("section", null, createElement(View, { views: reads }));
         })
         .render(() => null);
     const unread = new RouteTreeBuilder({
@@ -466,6 +468,44 @@ describe("RscPagePrompts apps", () => {
       ["item", "not-found"],
       ["notes", undefined],
     ]);
+  });
+
+  test("answers a screen that caught its one missing read itself, to draw what it says of it", async () => {
+    const missing = () => {
+      const read = Promise.reject<unknown>(
+        restoreRemoteError({ error: "base.error.documentNotFound", statusCode: 404 }, 404),
+      );
+      record("item", { itemId }, read, "full");
+      return read;
+    };
+    const caught = new RouteTreeBuilder({
+      "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
+      "./awaited.tsx": async () => ({
+        default: page()
+          .app("awaited", "Show one item.", async () => {
+            const view = await missing().catch(() => null);
+            return createElement("p", null, view ? "here" : "nothing here");
+          })
+          .render(() => null),
+      }),
+      "./handed.tsx": async () => ({
+        default: page()
+          .prompt("handed", "Show one item.")
+          .render(() => createElement(View, { views: [missing().catch(() => null)] })),
+      }),
+    }).build();
+    const source = new RscPagePrompts({
+      routes: () => caught,
+      run: (request, _routeId, fn) => {
+        if (!requestStorage) throw new Error("no request storage");
+        return requestStorage.run(createRequestStore(request), fn);
+      },
+      defaultLocale: () => "en",
+    });
+    for (const name of ["awaited", "handed"]) {
+      const run = await source.run({ name, arguments: {}, headers: [] });
+      expect([name, run.ok && run.records.map(({ refusal }) => refusal)]).toEqual([name, ["not-found"]]);
+    }
   });
 
   test("answers a load that writes as the page failing, before the write leaves", async () => {
