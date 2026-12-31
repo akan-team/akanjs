@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { AkanError } from "akanjs/base";
-import { Logger } from "akanjs/common";
+import { Logger, type LoggerSink } from "akanjs/common";
 import { adapt } from "akanjs/service";
 import { buildEndpoint } from "./endpointInfo";
 import { type ErrorReportContext, ErrorReporting } from "./errorReporting";
 import { Public } from "./guards";
 import { RequestTrace } from "./requestTrace";
 import { SignalContext } from "./signalContext";
-import { reportedTraceOf, SignalTrace } from "./trace";
+import { reportedTraceOf, runTraced, SignalTrace } from "./trace";
 
 const collect = () => {
   const calls: [Error, ErrorReportContext][] = [];
@@ -71,6 +72,37 @@ describe("ErrorReporting", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  test("names the request of the error on each line the reporter writes, though it runs outside of it", async () => {
+    const lines: [string, string | null, string | null][] = [];
+    const sink: LoggerSink = ({ record }) => {
+      if (record?.name === "Tracker") lines.push([record.message, record.traceId, record.endpoint]);
+    };
+    const tracker = new Logger("Tracker");
+    Logger.addSink(sink);
+    const request = new AsyncLocalStorage<string>();
+    const ranIn: unknown[] = [];
+    ErrorReporting.use(async () => {
+      tracker.warn("sending");
+      await Bun.sleep(1);
+      tracker.warn("sent");
+      ranIn.push(request.getStore());
+    });
+    const trace = SignalTrace.create("orderTotal", "query", "http");
+    const failing = async () => {
+      ErrorReporting.report(new Error("lost"), { source: "server", ...reportedTraceOf() });
+    };
+    await request.run("of a customer", async () => await runTraced(trace, failing));
+    await ErrorReporting.flush();
+    Logger.removeSink(sink);
+    const named = [trace?.traceId, "query:orderTotal"];
+    expect(trace?.traceId).toBeString();
+    expect<unknown>(lines).toEqual([
+      ["sending", ...named],
+      ["sent", ...named],
+    ]);
+    expect(ranIn).toEqual([undefined]);
   });
 
   test("never hands the reporter an error raised while it runs", async () => {
