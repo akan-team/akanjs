@@ -172,3 +172,30 @@ test("a list of the page and one of its layout, of one slice, are read once as s
   await elapse(1500);
   expect([app.on("front"), app.side("front"), lab.asked]).toEqual([["Joon's order"], ["Joon's order"], ["read:own"]]);
 });
+
+test("what the next person ticks stays as they open a second page of the same list and come back", async () => {
+  const app = open("/front", [screenOf("front", ["own"]), screenOf("again", ["own"])]);
+  await elapse(1500);
+  await act(async () => setAuth({ jwt: tokenOf("joon") }));
+  await elapse(1500);
+  void slice.do.selectStackItem(rowsOf("Joon's order")[0]);
+  await app.push("/again");
+  await elapse(1500);
+  const ticked = slice.get().stackItemSelection as unknown[];
+  await app.back();
+  await elapse(1500);
+  expect([ticked, slice.get().stackItemSelection]).toMatchObject([{ length: 1 }, { length: 1 }]);
+});
+
+test.each<[string, () => void]>([
+  ["somebody else signs in", () => setAuth({ jwt: tokenOf("joon") })],
+  ["they sign out", () => resetAuth()],
+])("a page that awaits its list, and is on its way as %s, never shows the former person's rows", async (_, move) => {
+  lab.readMs = 900;
+  const app = open("/start", [screenOf("start", []), screenOf("front", ["own"], { awaits: true })]);
+  await elapse(1000);
+  await app.push("/front");
+  await elapse(100);
+  await act(async () => move());
+  expect((await shownFor(app, 3000)).join()).not.toContain("Mina's");
+});
