@@ -3,7 +3,6 @@ import {
   BreakpointWatch,
   debugFrame,
   type Location,
-  RouteDefinition,
   router,
   type RouteRender,
   ScreenBreakpoint,
@@ -41,6 +40,7 @@ import { CsrPageErrors } from "./CsrPageErrors";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
+import { argsKeyOf, entryPathOf, placeKeyOf } from "./layerArgs";
 import { RenderFailure } from "./RenderFailure";
 import { RouteRun } from "./RouteRun";
 import { staysDrawn } from "./staysDrawn";
@@ -69,6 +69,8 @@ export interface RenderedRoute {
   entryId: string | undefined;
   render: RouteRender["render"];
   argsKey: string;
+  /** Alike for two addresses it draws one thing for, whatever their query says. */
+  placeKey: string;
   result: ReactNode | Promise<ReactNode>;
   record: ReturnType<typeof CsrFrameDump.track> | null;
   /** A redirect was issued while the render ran, or it failed as the visitor left, so what it drew is not the page. */
@@ -111,6 +113,8 @@ export interface RenderedRoute {
   breakpoints: ReturnType<typeof ScreenBreakpoint.drawnOf>;
   /** The last run that drew the same, while this one is on its way. */
   standing: RenderedRoute | null;
+  /** What its layer shows until it has drawn, which a layer it is handed to shows as well. */
+  shown: RenderedRoute | null;
   /** Started ahead of its layer: its failure is logged only once a layer has taken it. */
   owned: boolean;
   onFailure: (() => void) | null;
@@ -199,10 +203,10 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   useRunsAhead(props.isAhead ? location?.entryId : undefined, index, renderedRef);
   const children = layersUnder(props, renderedRef.current?.prestartedBelow ?? inherited, decided);
   const stays = !!location && CsrInstances.stays(location);
-  const argsKeyNow = () => argsKeyOf(routeRender, params, searchParams);
-  const isOfPage = ({ entryId, argsKey }: RenderedRoute) => entryId === location?.entryId || argsKey === argsKeyNow();
+  const placeNow = () => placeKeyOf(routeRender, params, searchParams);
+  const isOfPage = ({ entryId, placeKey }: RenderedRoute) => entryId === location?.entryId || placeKey === placeNow();
   const { value, fulfilled } = useDrawn(renderedRef.current, stays ? isOfPage : null);
-  const placed = usePlacedLayer(routeRender && props.until === undefined ? location : undefined, argsKeyNow);
+  const placed = usePlacedLayer(routeRender && props.until === undefined ? location : undefined, placeNow);
   useDelivered(renderedRef.current?.record ?? null, fulfilled);
   const isSyncDrawn = !isAsyncRender && (!guarded || isSyncAdmitted);
   const failure = useShownFailure(
@@ -342,18 +346,6 @@ interface LayerRunInput {
   above: () => Promise<void>;
 }
 
-function argsKeyOf(
-  routeRender: RouteRender,
-  params: Record<string, string>,
-  searchParams: Record<string, string | string[]>,
-): string {
-  return RouteDefinition.renderArgsKey(
-    routeRender.render,
-    { params, searchParams },
-    { isPage: routeRender.kind === "page", paramNames: routeRender.paramNames },
-  );
-}
-
 function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   const { routeRender, index, params, searchParams, isAsyncRender, guarded, guardKey, locationId } = input;
   const seat = { isShown: input.isShown, isOnScreen: input.isOnScreen, above: input.above };
@@ -489,6 +481,7 @@ function runOf(input: LayerRunInput, { layer, ...started }: StartedRun): Rendere
     render: input.routeRender.render,
     entryId: input.location?.entryId,
     argsKey: input.argsKey,
+    placeKey: placeKeyOf(input.routeRender, input.params, input.searchParams),
     record: isThenable(result) ? CsrFrameDump.track(layer, result as Promise<ReactNode>) : null,
     redirected: false,
     isEmptied: false,
@@ -504,6 +497,7 @@ function runOf(input: LayerRunInput, { layer, ...started }: StartedRun): Rendere
     wasKept: false,
     asker: askerOfNow(),
     standing: null,
+    shown: null,
     isDrawn: !isThenable(result),
     afterRefusal: false,
     passedOver: false,
@@ -559,6 +553,8 @@ const useDrawn = (run: RenderedRoute | null, isOfPage: ((run: RenderedRoute) => 
   const settled = useFetch(run?.result ?? null, { keepPrevious: true });
   const fulfilled = settled.fulfilled || (!!run?.isHanded && run.isDrawn);
   if (fulfilled) lastRef.current = run;
+  else if (run?.isHanded && run.shown) lastRef.current = run.shown;
+  else if (run) run.shown = lastRef.current;
   if (!isOfPage) return settled;
   const { current: last } = lastRef;
   return { fulfilled, value: last && isOfPage(last) ? last.drawn : null };
@@ -775,12 +771,6 @@ function traceRender(result: ReactNode | Promise<ReactNode>, layer: string): Rea
       debugFrame("layer.fail", { layer, message: error instanceof Error ? error.message : String(error) }),
   );
   return result;
-}
-
-//? window.location.pathname is percent-encoded while a pushed href may arrive raw.
-function entryPathOf(pathname: string | undefined): string | undefined {
-  if (!pathname) return pathname;
-  return new URL(`http://localhost${pathname}`).pathname;
 }
 
 function composeLoadingFallback(renders: RouteRender[], params: Record<string, string>): ReactNode {

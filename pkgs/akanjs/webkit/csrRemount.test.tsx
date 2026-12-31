@@ -649,6 +649,76 @@ describe("what stays around a page that stays mounted", () => {
     logged.mockRestore();
   });
 
+  describe("a layout over it that reads a query", () => {
+    let shells = 0;
+    const Shell = ({ pane, children }: { pane: string | null; children: ReactNode }) => {
+      const [shell] = useState(() => (shells += 1));
+      return (
+        <section>
+          {`shell ${shell} pane ${pane} `}
+          {children}
+        </section>
+      );
+    };
+    const openUnder = (ms: { [pane: string]: number }, room: Parameters<typeof roomOf>[0] = {}, isOfRoom = false) => {
+      shells = 0;
+      const layout = client.layout();
+      const mod = ((isOfRoom ? layout.param("id", String) : layout) as typeof layout)
+        .search("pane", String)
+        .render(async ({ children, pane }) => {
+          await wait(ms[pane ?? ""] ?? 20);
+          return <Shell pane={pane ?? null}>{children}</Shell>;
+        })
+        .toRouteModule();
+      const shell = { kind: "layout", isAsync: true, paramNames: ["lang"], render: mod.default };
+      return openAt("/en/room/a", roomOf(room, { layouts: [shell] }));
+    };
+    const seenWithin = async (text: () => string | null | undefined, ms: number) => {
+      const seen = [text()];
+      for (let waited = 0; waited < ms; waited += 5) {
+        await drawnWithin(5);
+        if (seen.at(-1) !== text()) seen.push(text());
+      }
+      return seen;
+    };
+
+    const [roomA, roomB] = ["room a mount 1 presses 0 draft 0", "room b mount 1 presses 0 draft 0"];
+    test("stays by a `push` that writes it while the room is on its way, and turns with the room", async () => {
+      const { text } = await openUnder({ one: 400 });
+      await pressLink("/room/b");
+      await drawnWithin(50);
+      await pressLink("/room/b?pane=one");
+      expect(await seenWithin(text, 800)).toEqual([`shell 1 pane null ${roomA}`, `shell 1 pane one ${roomB}`]);
+    });
+
+    test.each<[string, boolean]>([
+      ["the query alone", false],
+      ["the room as well", true],
+    ])("stays by a `replace` that writes it meanwhile, where it reads %s", async (_name, isOfRoom) => {
+      const { text } = await openUnder({ one: 400 }, {}, isOfRoom);
+      await pressLink("/room/b");
+      await drawnWithin(50);
+      await press(() => client.router.replace("/room/b?pane=one", { shallow: true }));
+      expect(await seenWithin(text, 800)).toEqual([
+        `shell 1 pane null ${roomA}`,
+        `shell 1 pane null ${roomB}`,
+        `shell 1 pane one ${roomB}`,
+      ]);
+    });
+
+    test("stays through a room that has taken longer than the one before it may stay", async () => {
+      const { text } = await openUnder({ one: 6000 }, { ms: { b: 5000 } });
+      await pressLink("/room/b?pane=one");
+      const seen = await seenWithin(text, 8000);
+      expect(seen).toEqual([
+        `shell 1 pane null ${roomA}`,
+        "shell 1 pane null loading",
+        "shell 1 pane null room b mount 2 presses 0 draft 0",
+        "shell 1 pane one room b mount 2 presses 0 draft 0",
+      ]);
+    });
+  });
+
   test("a refresh of the room on screen takes nothing from the one on its way", async () => {
     const { text } = await openAt("/en/room/a", roomOf({ ms: { b: 300 } }));
     await pressLink("/room/b");
