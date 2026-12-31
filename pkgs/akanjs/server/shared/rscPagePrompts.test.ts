@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { AkanError, ID } from "akanjs/base";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { layout, page } from "../../client/route/routeBuilders";
 import { OutsideRefusal } from "../../common/outsideRefusal";
 import { AppScope } from "../../fetch/appScope";
@@ -17,6 +17,8 @@ import { RouteTreeBuilder } from "../worker/routeTreeBuilder";
 import { RscPagePrompts } from "./rscPagePrompts";
 
 const itemId = "507f1f77bcf86cd799439011";
+const View = (_: { views: Promise<unknown>[] }) => null;
+const Viewed = (_: { view: Promise<unknown>; error?: ReactNode }) => null;
 const originalFetch = globalThis.fetch;
 
 const record = (key: string, args: Record<string, unknown>, value: Promise<unknown>, modelType?: string) =>
@@ -101,7 +103,12 @@ describe("RscPagePrompts", () => {
       returns: { refName: "item", modelType: "full" },
       value: { id: itemId },
     });
-    expect(run.records[2]).toMatchObject({ key: "tagsOf", args: { tags: ["a", "b"] }, error: "nope" });
+    expect(run.records[2]).toMatchObject({
+      key: "tagsOf",
+      args: { tags: ["a", "b"] },
+      error: "nope",
+      refusal: "error",
+    });
     expect("value" in run.records[2]).toBe(false);
   });
 
@@ -423,6 +430,166 @@ describe("RscPagePrompts apps", () => {
     const prompt = await appPrompts.run({ name: "briefItem", arguments: { itemId }, headers: [] });
     expect(trail).toEqual(["layout guard in no app", "layout", "app", "render"]);
     expect(prompt.ok && prompt.records.map((entry) => entry.key)).toEqual(["self", "item"]);
+  });
+
+  test("refuses a screen none of whose unawaited reads answered, as it does one whose awaited read threw", async () => {
+    const missing = () => restoreRemoteError({ error: "base.error.documentNotFound", statusCode: 404 }, 404);
+    const failing = (name: string, errors: Error[], loaded: string[] = []) =>
+      page()
+        .app(name, "Show one item.", () => {
+          const reads = errors.map((error) => Promise.reject<unknown>(error));
+          for (const read of reads) record("item", { itemId }, read, "full");
+          for (const key of loaded) record(key, {}, Promise.resolve(key));
+          return createElement("section", null, createElement(View, { views: reads }));
+        })
+        .render(() => null);
+    const unread = new RouteTreeBuilder({
+      "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
+      "./missing.tsx": async () => ({ default: failing("missing", [missing()]) }),
+      "./refused.tsx": async () => ({
+        default: failing("refused", [restoreRemoteError({ error: "Access denied by guard", statusCode: 403 }, 403)]),
+      }),
+      "./broken.tsx": async () => ({ default: failing("broken", [new Error("disk full")]) }),
+      "./partly.tsx": async () => ({ default: failing("partly", [missing()], ["notes"]) }),
+    }).build();
+    const source = new RscPagePrompts({
+      routes: () => unread,
+      run: (request, _routeId, fn) => {
+        if (!requestStorage) throw new Error("no request storage");
+        return requestStorage.run(createRequestStore(request), fn);
+      },
+      defaultLocale: () => "en",
+    });
+    const run = (name: string) => source.run({ name, arguments: {}, headers: [] });
+    expect(await run("missing")).toMatchObject({ ok: false, reason: "not-found" });
+    expect(await run("refused")).toMatchObject({ ok: false, reason: "forbidden" });
+    expect(await run("broken")).toEqual({ ok: false, reason: "error", message: "disk full" });
+    const partly = await run("partly");
+    expect(partly.ok && partly.records.map(({ key, refusal }) => [key, refusal])).toEqual([
+      ["item", "not-found"],
+      ["notes", undefined],
+    ]);
+  });
+
+  test("answers a screen that says itself what it draws for its one missing read", async () => {
+    const missing = () => {
+      const read = Promise.reject<unknown>(
+        restoreRemoteError({ error: "base.error.documentNotFound", statusCode: 404 }, 404),
+      );
+      record("item", { itemId }, read, "full");
+      return read;
+    };
+    const caught = new RouteTreeBuilder({
+      "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
+      "./awaited.tsx": async () => ({
+        default: page()
+          .app("awaited", "Show one item.", async () => {
+            const view = await missing().catch(() => null);
+            return createElement("p", null, view ? "here" : "nothing here");
+          })
+          .render(() => null),
+      }),
+      "./handed.tsx": async () => ({
+        default: page()
+          .prompt("handed", "Show one item.")
+          .render(() => createElement(View, { views: [missing().catch(() => null)] })),
+      }),
+      "./worded.tsx": async () => ({
+        default: page()
+          .app("worded", "Show one item.", () => createElement(Viewed, { view: missing(), error: "nothing here" }))
+          .render(() => null),
+      }),
+      "./held.tsx": async () => ({
+        default: page()
+          .app("held", "Show one item.", () => createElement(Viewed, { view: missing(), error: null }))
+          .render(() => null),
+      }),
+    }).build();
+    const source = new RscPagePrompts({
+      routes: () => caught,
+      run: (request, _routeId, fn) => {
+        if (!requestStorage) throw new Error("no request storage");
+        return requestStorage.run(createRequestStore(request), fn);
+      },
+      defaultLocale: () => "en",
+    });
+    for (const name of ["awaited", "handed", "worded", "held"]) {
+      const run = await source.run({ name, arguments: {}, headers: [] });
+      expect([name, run.ok && run.records.map(({ refusal }) => refusal)]).toEqual([name, ["not-found"]]);
+    }
+  });
+
+  test("answers a screen whose own reads were all caught, whatever else it or its layout hands on", async () => {
+    const refusedRead = (key: string, statusCode: number) => {
+      const read = Promise.reject<unknown>(
+        restoreRemoteError({ error: "base.error.documentNotFound", statusCode }, statusCode),
+      );
+      record(key, {}, read);
+      return read;
+    };
+    const forecast = Promise.reject<unknown>(new Error("no forecast"));
+    void forecast.catch(() => undefined);
+    const nested = Array.from({ length: 50_000 }).reduce<ReactNode>((inner) => createElement("div", null, inner), null);
+    const unreadable = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error("unreadable");
+        },
+      },
+    );
+    const Props = (_: Record<string, unknown>) => null;
+    const caught = (name: string, drawn: () => ReactNode) =>
+      page()
+        .app(name, "Show one ticket.", async () => {
+          await refusedRead("ticket", 404).catch(() => null);
+          return drawn();
+        })
+        .render(() => null);
+    const open = new RouteTreeBuilder({
+      "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
+      "./shop/_layout.tsx": async () => ({
+        default: layout().render(({ children }) => [
+          createElement(View, { views: [refusedRead("self", 401)], key: "who" }),
+          children,
+        ]),
+      }),
+      "./shop/about.tsx": async () => ({
+        default: page()
+          .prompt("about", "About the shop.")
+          .render(() => "Open 9 to 6"),
+      }),
+      "./forecast.tsx": async () => ({
+        default: caught("forecast", () => createElement(View, { views: [forecast] })),
+      }),
+      "./nested.tsx": async () => ({ default: caught("nested", () => nested) }),
+      "./unreadable.tsx": async () => ({
+        default: caught("unreadable", () => createElement(Props, { value: unreadable })),
+      }),
+    }).build();
+    const source = new RscPagePrompts({
+      routes: () => open,
+      run: (request, _routeId, fn) => {
+        if (!requestStorage) throw new Error("no request storage");
+        return requestStorage.run(createRequestStore(request), fn);
+      },
+      defaultLocale: () => "en",
+    });
+    const names = ["about", "forecast", "nested", "unreadable"];
+    const answers = await Promise.all(
+      names.map((name) =>
+        source.run({ name, arguments: {}, headers: [] }).then(
+          (run) => (run.ok ? "answered" : run.reason),
+          () => "threw",
+        ),
+      ),
+    );
+    expect(Object.fromEntries(names.map((name, idx) => [name, answers[idx]]))).toEqual({
+      about: "answered",
+      forecast: "answered",
+      nested: "answered",
+      unreadable: "answered",
+    });
   });
 
   test("answers a load that writes as the page failing, before the write leaves", async () => {

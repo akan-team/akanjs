@@ -8,10 +8,12 @@ import { OutsideRefusal } from "../../common/outsideRefusal";
 import type {
   PagePromptEntry,
   PagePromptRecord,
+  PagePromptRefusal,
   PagePromptRun,
   PagePromptRunInput,
   PagePromptVisibleInput,
 } from "../../signal/mcp/pagePrompt";
+import { HandedReads } from "./HandedReads";
 
 export interface PagePromptDrawInput {
   element: ReactNode;
@@ -103,23 +105,31 @@ export class RscPagePrompts {
       const renders = RscPagePrompts.#rendersOf(route);
       //? A guard's own reads decide who may see the screen and are no part of it, so the records start after them.
       let guardReads = 0;
-      let element: ReactNode = null;
+      const returned: ReactNode[] = [];
       try {
         await RscPagePrompts.#scoped(entry, () => RouteGuards.run(renders, props));
         guardReads = getRequestStore()?.queryLog.length ?? 0;
         //? An app runs its load alone: no layout body and no `.render()`, so the snapshot holds only what it draws.
         if (entry.kind === "app")
-          element = await (definition as PageDefinition).loadApp(entry.name, { lang, ...resolved });
-        else for (const render of renders) await render.render({ ...props, children: null });
+          returned.push(await (definition as PageDefinition).loadApp(entry.name, { lang, ...resolved }));
+        else for (const render of renders) returned.push(await render.render({ ...props, children: null }));
       } catch (error) {
         return refused(RscPagePrompts.#refusal(error));
       }
-      const records = await Promise.all(
-        (getRequestStore()?.queryLog ?? []).slice(guardReads).map(RscPagePrompts.#settle),
-      );
+      const reads = (getRequestStore()?.queryLog ?? []).slice(guardReads);
+      const records = await Promise.all(reads.map(RscPagePrompts.#settle));
+      //? A load hands its reads over unawaited, so one that failed threw nowhere: a screen with nothing read is refused,
+      //? unless it caught the failure itself, to draw what it says of one. What a layout hands on is no part of the page.
+      if (records.length && records.every((record) => record.refusal)) {
+        const failures = new Set(
+          (await Promise.allSettled(reads.map(({ value }) => value))).map(RscPagePrompts.#reasonOf),
+        );
+        const failure = await new HandedReads(returned.at(-1)).findFailure(failures);
+        if (failure) return refused({ ok: false, ...RscPagePrompts.#refusalOf(failure.error) });
+      }
       const run: PagePromptRun = { ok: true, url, records, route: props };
       if (!draw || entry.kind !== "app" || !entry.static) return { run, drawn: null };
-      return { run, drawn: await RscPagePrompts.#drawn(entry, () => draw({ element, route, url, lang })) };
+      return { run, drawn: await RscPagePrompts.#drawn(entry, () => draw({ element: returned[0], route, url, lang })) };
     });
   }
 
@@ -223,6 +233,10 @@ export class RscPagePrompts {
     return `http://127.0.0.1${pathname}${query ? `?${query}` : ""}`;
   }
 
+  static #reasonOf(settled: PromiseSettledResult<unknown>): unknown {
+    return settled.status === "rejected" ? settled.reason : undefined;
+  }
+
   static async #settle(record: {
     key: string;
     args: Record<string, unknown>;
@@ -233,37 +247,42 @@ export class RscPagePrompts {
     try {
       return { key, args, returns, value: await record.value };
     } catch (error) {
-      return { key, args, returns, error: error instanceof Error ? error.message : String(error) };
+      const message = error instanceof Error ? error.message : String(error);
+      return { key, args, returns, error: message, refusal: RscPagePrompts.#refusalOf(error).reason };
     }
   }
 
-  // By digest, not instanceof: the pages bundle carries its own copy of `AkanRedirectError`.
   static #refusal(error: unknown): PagePromptRun {
+    const refusal = RscPagePrompts.#refusalOf(error);
+    if (refusal.reason === "error")
+      RscPagePrompts.logger.warn(
+        `page prompt body threw: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
+      );
+    return { ok: false, ...refusal };
+  }
+
+  // By digest, not instanceof: the pages bundle carries its own copy of `AkanRedirectError`.
+  static #refusalOf(error: unknown): { reason: PagePromptRefusal; message: string } {
     const digest = typeof error === "object" && error !== null ? (error as { digest?: unknown }).digest : undefined;
     if (digest === "AKAN_REDIRECT") {
       const location = String((error as { location?: unknown }).location ?? "");
       return {
-        ok: false,
         reason: "redirect",
         message: `The page redirects to ${location}: the token's account may not view it, or a sign-in is required.`,
       };
     }
     if (digest === "AKAN_NOT_FOUND")
-      return { ok: false, reason: "not-found", message: "The page answers not-found for these arguments." };
+      return { reason: "not-found", message: "The page answers not-found for these arguments." };
     // A guard's refusal (or a miss) of an awaited `fetch.*` arrives as the remote `Err` with its `statusCode`. A 403
     // the server kept is the screen failing, not the caller's credential.
     if (isGuardRefusal(error))
       return {
-        ok: false,
         reason: "forbidden",
         message: `A query the screen makes refused the caller (${error.statusCode}).`,
       };
     const status = (error as { statusCode?: unknown } | null)?.statusCode;
     if (status === 404 && !OutsideRefusal.is(error))
-      return { ok: false, reason: "not-found", message: "A document the screen reads does not exist." };
-    RscPagePrompts.logger.warn(
-      `page prompt body threw: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
-    );
-    return { ok: false, reason: "error", message: OutsideRefusal.messageOf(error) };
+      return { reason: "not-found", message: "A document the screen reads does not exist." };
+    return { reason: "error", message: OutsideRefusal.messageOf(error) };
   }
 }
