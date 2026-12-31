@@ -6,6 +6,7 @@ import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { usePageTool, useScreenScope } from "akanjs/webkit";
 import { memo, type ReactNode, type RefObject, useLayoutEffect, useMemo, useState } from "react";
+import { accountOfNow } from "../../webkit/askerOfNow";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { More } from "../More";
@@ -13,8 +14,9 @@ import { namedStore } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { UiError } from "../uiError";
 import { LoadingMark } from "./LoadingMark";
+import type { SliceClaim } from "./sliceClaim";
 import Stream from "./Stream";
-import type { StreamError } from "./StreamBoundary";
+import { noticeOf, type StreamError } from "./StreamBoundary";
 import type { useSlicePaging } from "./useSlicePaging";
 import { useUnitsSlice } from "./useUnitsSlice";
 
@@ -71,11 +73,13 @@ interface UnitsProps<RefName extends string, Light extends { id: string }> exten
 
 interface RenderProps<RefName extends string, Light extends { id: string }> {
   init: ServerInit<RefName, Light>;
+  asker: string | undefined;
   props: DefaultProps<Light>;
 }
 
 const useMoreProps = (
   { total, page, limit, hasMore }: ReturnType<typeof useSlicePaging>,
+  claim: Pick<SliceClaim, "isElsewhere">,
   loadMore: () => Promise<void>,
   setPage: (page: number) => Promise<void>,
   reverse: boolean | undefined,
@@ -87,9 +91,10 @@ const useMoreProps = (
       itemsPerPage: limit || total,
       hasMore,
       onLoadMore: async () => {
-        await loadMore();
+        if (!claim.isElsewhere) await loadMore();
       },
       onPageSelect: (page: number, option?: { scrollToTop?: boolean }) => {
+        if (claim.isElsewhere) return;
         void setPage(page);
         if (option?.scrollToTop !== false) {
           router.postPathChange({ page });
@@ -98,10 +103,14 @@ const useMoreProps = (
       },
       reverse,
     }),
-    [total, page, limit, hasMore, reverse, loadMore, setPage],
+    [total, page, limit, hasMore, claim, reverse, loadMore, setPage],
   );
 
-function Render<RefName extends string, Light extends { id: string }>({ init, props }: RenderProps<RefName, Light>) {
+function Render<RefName extends string, Light extends { id: string }>({
+  init,
+  asker,
+  props,
+}: RenderProps<RefName, Light>) {
   const {
     containerRef,
     className,
@@ -130,12 +139,14 @@ function Render<RefName extends string, Light extends { id: string }>({ init, pr
   const cnst = ConstantRegistry.getDatabase(refName);
   const { namesOfSlice } = sliceNamesOf(modelName, sliceName);
   const { loadMoreOfModel, setPageOfModel } = namesOfSlice;
-  const { paging, modelList, modelListLoading, isRefreshing, modelInitList } = useUnitsSlice(init, staleTime);
+  const slice = useUnitsSlice(init, asker, staleTime);
+  const { claim, paging, shownList, isKept, modelListLoading, isRefreshing, unread } = slice;
   const { loaded, page, total } = paging;
 
-  const moreProps = useMoreProps(paging, namedStore.do[loadMoreOfModel], namedStore.do[setPageOfModel], reverse);
+  const { [loadMoreOfModel]: loadMore, [setPageOfModel]: setPage } = namedStore.do;
+  const moreProps = useMoreProps(paging, claim, loadMore, setPage, reverse);
   usePageTool({
-    name: pagination && paging.paged ? namesOfSlice.setPageOfModel : null,
+    name: pagination && !isKept && paging.paged ? namesOfSlice.setPageOfModel : null,
     model: modelName,
     page,
     lastPage: paging.lastPage,
@@ -143,7 +154,6 @@ function Render<RefName extends string, Light extends { id: string }>({ init, pr
     onSelect: (page) => moreProps.onPageSelect(page, { scrollToTop: false }),
   });
 
-  const shownList = loaded ? modelList : modelInitList;
   const count = useRowsCount(shownList);
   const modelDataList = useMemo(() => shownList.filter(filter).sort(sort), [shownList, filter, sort]);
   const orderedList = useMemo(() => (reverse ? [...modelDataList].reverse() : modelDataList), [modelDataList, reverse]);
@@ -156,7 +166,10 @@ function Render<RefName extends string, Light extends { id: string }>({ init, pr
         return { id: item.id, ...(label ? { label } : {}) };
       }),
   });
-  const reloadMark = loaded && modelListLoading ? <LoadingMark>{isRefreshing ? null : loading}</LoadingMark> : null;
+  if (unread?.failure) return noticeOf(props.error, unread.failure, unread.retry);
+  if (unread) return isKept ? loading : <LoadingMark>{loading}</LoadingMark>;
+  const reloadMark =
+    loaded && !isKept && modelListLoading ? <LoadingMark>{isRefreshing ? null : loading}</LoadingMark> : null;
   if (renderList)
     return (
       <>
@@ -227,6 +240,11 @@ export default function Units<RefName extends string, Light extends { id: string
   pagination = true,
   ...props
 }: UnitsProps<RefName, Light>) {
+  //? Taken as the read is handed over: its rows may land once somebody else is signed in.
+  const asker = useMemo(
+    () => (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined),
+    [props.init],
+  );
   return (
     <Stream
       of={props.init}
@@ -243,7 +261,7 @@ export default function Units<RefName extends string, Light extends { id: string
     >
       {(serverInit) =>
         serverInit ? (
-          <Render init={serverInit} props={{ ...props, noDiv, renderEmpty, pagination }} />
+          <Render init={serverInit} asker={asker} props={{ ...props, noDiv, renderEmpty, pagination }} />
         ) : props.empty !== undefined ? (
           props.empty
         ) : renderEmpty ? (

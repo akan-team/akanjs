@@ -5,6 +5,18 @@ import type { SliceMeta } from "akanjs/fetch";
 import { useRef } from "react";
 import { modelStateNow, useModelState } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
+import type { SliceWindow } from "./sliceWindow";
+
+/** The page numbers of a window that is not the one in the slice. */
+export const pagingOf = ({
+  page,
+  limit,
+  counted,
+  hasMore,
+}: Pick<SliceWindow, "page" | "limit" | "counted" | "hasMore">) => {
+  const lastPage = lastPageOf(counted.count, limit);
+  return { page, limit, total: counted.count, lastPage, paged: lastPage > 1, hasMore };
+};
 
 const lastPageOf = (total: number, limit: number) => (limit > 0 ? Math.max(Math.ceil(total / limit), 1) : 1);
 

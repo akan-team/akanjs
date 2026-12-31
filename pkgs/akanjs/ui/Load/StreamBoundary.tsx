@@ -41,18 +41,18 @@ export class StreamBoundary extends Component<StreamBoundaryProps, StreamBoundar
     return (
       <>
         {process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? <AskOnReturn /> : null}
-        {this.#notice(failure.error)}
+        {noticeOf(this.props.error, failure.error, retry)}
       </>
     );
   }
-
-  #notice(failure: unknown) {
-    const { error } = this.props;
-    if (typeof error === "function") return error(failure, retry);
-    if (error !== undefined) return error;
-    return <LoadFailed error={failure} onRetry={isMcpView() ? undefined : retry} />;
-  }
 }
+
+/** What stands in place of a list that could not be read. */
+export const noticeOf = (error: StreamError | undefined, failure: unknown, retry: () => void) => {
+  if (typeof error === "function") return error(failure, retry);
+  if (error !== undefined) return error;
+  return <LoadFailed error={failure} onRetry={isMcpView() ? undefined : retry} />;
+};
 
 const retry = () => router.refresh();
 
