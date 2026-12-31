@@ -21,7 +21,6 @@ describe("framework objects on the server", () => {
         "pkgs/akanjs/ui/Field/index.tsx#Field",
         "pkgs/akanjs/ui/Layout/Header.tsx#Header",
         "pkgs/akanjs/ui/Model/View.tsx#default",
-        "pkgs/akanjs/webkit/LateCodeHold.tsx#LateCodeHold",
       ],
       errors: [],
     });

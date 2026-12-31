@@ -1,4 +1,3 @@
-"use client";
 import * as React from "react";
 import type { PageActivityState } from "../client/csrTypes";
 import { sharedContextKey } from "../client/sharedContextKey";

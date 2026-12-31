@@ -4,6 +4,7 @@ import type { ComponentType, ReactNode } from "react";
 import * as React from "react";
 import { forwardRef } from "react";
 import { LateCodeHold } from "./LateCodeHold";
+import { LateCodeHoldReference } from "./lateCodeHoldReference";
 import { LazyCode } from "./lazyCode";
 import { LazyPart } from "./lazyPart";
 import { needsBrowser } from "./needsBrowser";
@@ -11,15 +12,12 @@ import { needsBrowser } from "./needsBrowser";
 const isServer = typeof window === "undefined";
 const hasHooks = "useSyncExternalStore" in React;
 
-//? From a server page it is a client part of its own, whose code must not hold up the fallback it stands beside.
-const holdOf = (): ReactNode =>
-  hasHooks ? (
-    <LateCodeHold />
-  ) : (
-    <React.Suspense fallback={null}>
-      <LateCodeHold />
-    </React.Suspense>
-  );
+//? From a server page it is a client reference whose code the page has: one still to load would hold up the fallback it
+//? stands beside, and in a boundary of its own React shows it 300 ms after, when `navigate` has answered.
+const holdOf = (): ReactNode => {
+  const Hold = hasHooks ? LateCodeHold : LateCodeHoldReference.current;
+  return Hold ? <Hold /> : null;
+};
 
 /** `suspense`: a late chunk suspends only itself, not the route. Opt-in: under streaming the boundary's subtree
  * leaves the shell, which SEO snapshots, prerendering and pre-hydration E2E read. */
