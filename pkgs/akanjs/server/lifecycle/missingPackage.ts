@@ -7,7 +7,7 @@ import path from "node:path";
 /** @internal */
 export class MissingPackage {
   static readonly #named =
-    /(?:Could not resolve: "|Cannot find (?:package|module) ')((?:@[a-z\d][\w.-]*\/)?[a-z\d][\w.-]*)(?=["'/])/gi;
+    /(?:Could not resolve: "|Cannot find (?:package|module) '|failed to resolve stylesheet import ")((?:@[a-z\d][\w.-]*\/)?[a-z\d][\w.-]*)(?=["'/])/gi;
   static readonly #aliases = ["@apps/", "@libs/"];
 
   /** The packages whose import failed a build or a boot, installed or not. */
