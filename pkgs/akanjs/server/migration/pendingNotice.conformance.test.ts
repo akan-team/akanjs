@@ -125,6 +125,18 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await told(server, entries)).toEqual([]);
     });
 
+    test("`akan start` finds an older row whose id sorts after a newer one's", async () => {
+      const server = await open([
+        { id: "a1", createdAt: writtenAt + hour },
+        { id: "a2", createdAt: writtenAt - hour },
+        { id: "a3", createdAt: writtenAt + hour },
+      ]);
+      developing({ [heading]: writtenAt - 2 * hour, [priority]: writtenAt });
+      expect(await told(server, [entryOf(heading), entryOf(priority)])).toEqual([
+        expect.stringContaining(`1 migration is not applied to this database: ${priority}.`),
+      ]);
+    });
+
     test("`akan start` says nothing over an empty database, rows newer than every migration, or a second time", async () => {
       developing({ [heading]: writtenAt });
       expect(await told(await open([]), [entryOf(heading)])).toEqual([]);
