@@ -250,6 +250,10 @@ export class SqlDocumentStore {
     return this.update(id, { removedAt: dayjs() }, { runSaveHooks: false, crudType: "remove" });
   }
 
+  async removeMany(ids: string[]) {
+    return await this.#writer.removeMany(ids);
+  }
+
   /** Up to `limit` stored rows after the id `after`, in id order and removed ones included. */
   exportRows(after: string, limit: number): Promise<TransferRow[]> {
     return this.#reader.exportRows(after, limit);

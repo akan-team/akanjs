@@ -152,6 +152,7 @@ interface RemovalModel {
 }
 interface RemovalService {
   __remove(id: string): Promise<StoredRow>;
+  __removeByIds(ids: string[]): Promise<StoredRow[]>;
   __removeMany(query: object, options?: { batches: boolean }): Promise<{ modifiedCount: number }>;
   __databaseModel: RemovalModel;
 }
@@ -386,6 +387,49 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect((await part.__removeMany({ name: "p1" }, { batches: true })).modifiedCount).toBe(1);
       expect(await live()).toEqual({ ...everything, parts: ["p2", "p3"] });
       expect(ran).toEqual([]);
+    });
+
+    test("several removed by id go with what each owns, a row and one it owns named together once each", async () => {
+      const { part, note, parts, live, ran, ranOf } = await setupOf(driver);
+      const [p0 = "", p1 = "", p2 = ""] = parts;
+      const top = await note.__databaseModel.__create({ name: "top", part: p2 });
+      const under = await note.__databaseModel.__create({ name: "under", part: p2, over: top.id });
+      expect((await note.__removeByIds([top.id, under.id])).map(({ name }) => name)).toEqual(["top", "under"]);
+      expect([ranOf("pre", "removalNote"), ranOf("post", "removalNote")]).toEqual([2, 2]);
+      ran.length = 0;
+      expect((await part.__removeByIds([p1, p0, p1])).map(({ name }) => name)).toEqual(["p1", "p0"]);
+      expect(await live()).toEqual({ ...everything, parts: ["p2", "p3"], notes: ["note of p2", "note of p3"] });
+      expect(ran.slice(0, 4)).toEqual([
+        `pre removalPart ${p1}`,
+        `pre removalPart ${p0}`,
+        "post removalPart p1",
+        "post removalPart p0",
+      ]);
+      expect([ranOf("pre", "removalNote"), ranOf("post", "removalNote")]).toEqual([2, 2]);
+      expect(await part.__removeByIds([])).toEqual([]);
+    });
+
+    test("several removed by id are all live again when one is gone, a hook throws or a cascade does", async () => {
+      const { part, note, parts, failing, live } = await setupOf(driver);
+      const [p0 = "", p1 = "", p2 = "", p3 = ""] = parts;
+      await note.__remove(String((await note.__databaseModel.__list({ part: p3 })).at(0)?.id));
+      await part.__remove(p3);
+      const left = { ...everything, parts: ["p0", "p1", "p2"], notes: ["note of p0", "note of p1", "note of p2"] };
+      const refusal = (await errorOf(part.__removeByIds([p0, p3, p1]))) as NoDocumentError;
+      expect(refusal.lookup).toEqual({ refName: "removalPart", id: p3 });
+      expect(await live()).toEqual(left);
+      const failure = new Error("held");
+      for (const at of ["post removalPart p2", "post removalNote note of p1"]) {
+        failing.clear();
+        failing.set(at, () => {
+          throw failure;
+        });
+        expect(await errorOf(part.__removeByIds([p0, p1, p2]))).toBe(failure);
+        expect(await live()).toEqual(left);
+      }
+      failing.clear();
+      await part.__removeByIds([p0, p1, p2]);
+      expect(await live()).toEqual({ ...everything, parts: [], notes: [] });
     });
 
     test("a document that never was, and one that owns nothing, answer as before", async () => {

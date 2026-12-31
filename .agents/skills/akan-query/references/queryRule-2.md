@@ -58,8 +58,8 @@ shape, so `cascade` never means "related" — it means one of exactly these:
 - A `removeWith` declaration **auto-creates its index** (`{ removedAt, fk }`, or `{ removedAt, typeKey, fk }` when
   polymorphic); every non-base field lives in the `_doc` JSON column, so the lookup would otherwise scan the table.
 - **Query-level removes fire no hooks and therefore no cascade** — `removeManyByQuery` / `updateManyByQuery`, the
-  generated `remove<Filter>` / `update<Filter>`, and the facade's `removeById` / `updateById`. Remove one document
-  at a time when it cascades.
+  generated `remove<Filter>` / `update<Filter>`, and the facade's `removeById` / `updateById`. When it
+  cascades, `remove<Model>(id)`, or `remove<Model>Many(ids)`: one transaction, all or none.
 - Cascades are **idempotent**: `removedAt IS NULL` is ANDed into every query-level write, and a remove never takes
   `{ withRemoved: true }`, so an already-removed row keeps its original `removedAt`. Every document a cascade
   removes one at a time joins a visited set carried down the whole chain (a bulk target never does), so a target held

@@ -87,6 +87,8 @@ export interface DocumentStore {
   /** Saves what `change` changes on the stored document and returns, with no other write to it in between. */
   change?(id: string, change: (doc: any) => unknown): Promise<any>;
   remove(id: string): Promise<any>;
+  /** Removes each of `ids` as `remove` does one, all or none, and answers in their order. */
+  removeMany?(ids: string[]): Promise<any[]>;
   updateOneByQuery(
     query: DocumentQuery,
     update: DocumentUpdateInput,

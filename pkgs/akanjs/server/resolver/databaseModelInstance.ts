@@ -83,6 +83,13 @@ const throwFailedLoad = <Loaded>(loaded: Loaded[]) => {
   return loaded;
 };
 
+type LaterWrite = "change" | "removeMany";
+const rowsWriteOf = <Write extends LaterWrite>(store: DocumentStore, name: Write) => {
+  const write = store[name];
+  if (!write) throw new DocumentStoreError("invalidQuery", `This document store has no \`${name}\``);
+  return write.bind(store) as NonNullable<DocumentStore[Write]>;
+};
+
 export const databaseModelInstanceOf = (
   constant: ConstantModel,
   database: DatabaseModel,
@@ -113,8 +120,7 @@ export const databaseModelInstanceOf = (
       const copy = (doc: Record<string, unknown> | null) => (doc ? this.__store.rehydrate(doc) : doc);
       this.__loader = idLoaderOf(this, names.modelLoader, copy);
       Object.assign(this, { [className]: this.__model, [names.modelLoader]: this.__loader });
-      const kept = addDeclaredLoaders(this, getLoaderInfos(database.model), copy).filter((one) => one.loaderInfo.cache);
-      if (kept.length) this.#stopForgetting = this.__store.onWrite?.(forgetWritten(kept)) ?? this.#stopForgetting;
+      this.#stopForgetting = forgetWritten(this, addDeclaredLoaders(this, getLoaderInfos(database.model), copy));
     }
 
     override onDestroy() {
@@ -201,12 +207,13 @@ export const databaseModelInstanceOf = (
       return this.__update(id, data);
     }
     async __change(id: string, change: (doc: any) => unknown) {
-      const store = this.__store;
-      if (!store.change) throw new DocumentStoreError("invalidQuery", "This document store cannot change a row alone");
-      return await timedQuery(modelName, "change", async () => (await store.change?.(id, change)) as unknown);
+      return await timedQuery(modelName, "change", () => rowsWriteOf(this.__store, "change")(id, change));
     }
     async __remove(id: string) {
       return await timedQuery(modelName, "remove", () => this.__store.remove(id));
+    }
+    async __removeByIds(ids: string[]) {
+      return await timedQuery(modelName, "removeByIds", () => rowsWriteOf(this.__store, "removeMany")(ids));
     }
     async __removeMany(query: QueryOf<any>, ...options: [DocumentBatchOptions?]) {
       return await timedQuery(modelName, "removeMany", () => this.__store.removeManyByQuery(query, ...options));
