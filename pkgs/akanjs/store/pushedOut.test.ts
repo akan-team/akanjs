@@ -27,8 +27,15 @@ const constant = ConstantRegistry.buildModel(
 const serializedSignal: SerializedSignal = {
   prefix: "pushedItem",
   endpoint: {},
-  slice: { inRoom: { args: [{ type: "search", name: "room", refName: "String", nullable: true }] } },
+  slice: {
+    inRoom: {
+      args: [{ type: "search", name: "room", refName: "String", nullable: true }],
+      live: { sort: ["latest", "oldest"] },
+    },
+  },
 };
+const { live: _live, ...still } = serializedSignal.slice.inRoom;
+const stillSignal: SerializedSignal = { ...serializedSignal, slice: { inRoom: still } };
 
 interface PushedState {
   pushedItemListInRoom: DataList<{ id: string; title: string }>;
@@ -42,8 +49,12 @@ const upTo = (count: number, from = 0) => Array.from({ length: count }, (_, idx)
 
 let roots = 0;
 /** A room of `count` rows, the newest first, whose page has loaded `held` of them. */
-const roomOf = async (count: number, held: number, { grown = true, sort = "latest" } = {}) => {
-  const signal = stubSignal("pushedItem", constant, serializedSignal) as ClientSignal<"pushedItem">;
+const roomOf = async (count: number, held: number, { grown = true, sort = "latest", live = true } = {}) => {
+  const signal = stubSignal(
+    "pushedItem",
+    constant,
+    live ? serializedSignal : stillSignal,
+  ) as ClientSignal<"pushedItem">;
   const server = { rows: upTo(count), asked: [] as [number, number][], during: [] as ((() => void) | undefined)[] };
   Object.assign(signal.fetch, {
     pushedItemListInRoom: async (_room: string, skip: number, take: number, order: string, option: FetchOption) => {
@@ -176,6 +187,25 @@ describe("a list that has loaded more rows, read again after others came", () =>
     expect(server.asked).toEqual([[0, 30]]);
   });
 
+  test("does not grow by itself where it is not live, however often it is read again", async () => {
+    const { server, shown, refresh, write } = await roomOf(100, 30, { live: false });
+    for (let turn = 0; turn < 5; turn += 1) {
+      write(10);
+      await refresh();
+    }
+    expect(shown()).toEqual(newest(150, 30));
+    expect(server.asked).toHaveLength(5);
+  });
+
+  test("shows the first answer where two more do not bring the rest", async () => {
+    const { server, shown, refresh, write } = await roomOf(300, 60);
+    write(30);
+    server.during = [() => write(10), () => write(5), () => write(5)];
+    await refresh();
+    expect(server.asked).toHaveLength(3);
+    expect(shown()).toEqual(newest(330, 60));
+  });
+
   test("asks at most once more where none of its rows is left", async () => {
     const { server, refresh } = await roomOf(300, 40);
     server.rows = upTo(301, 300);
@@ -193,7 +223,7 @@ describe("a list that has loaded more rows, read again after others came", () =>
     expect(shown()).toEqual(newest(110, 15));
   });
 
-  test("stays as it was where the second answer fails, as where the first one does", async () => {
+  test("shows the first answer where the second one fails", async () => {
     const { server, shown, write, refresh } = await roomOf(100, 30);
     write(10);
     server.during = [
@@ -202,9 +232,7 @@ describe("a list that has loaded more rows, read again after others came", () =>
         throw new Error("network gone");
       },
     ];
-    expect(await refresh().catch((error: Error) => error.message)).toBe("network gone");
-    expect(shown()).toEqual(newest(100, 30));
     await refresh();
-    expect(shown()).toEqual(newest(110, 40));
+    expect(shown()).toEqual(newest(110, 30));
   });
 });

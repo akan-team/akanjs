@@ -47,6 +47,9 @@ const readLoaded = async (read: (skip: number, take: number) => Promise<Light[]>
   return rows;
 };
 
+/** For what the rows in hand are held back for: it is not waited for as the first answer is. */
+const secondRead = { untilAnswered: false, timeout: 10_000 } satisfies FetchPolicy;
+
 /** Reads which rows are on screen, and of which arguments. */
 const shownListOf = ({ state: names }: SliceEntry["keys"], roomArgsOf: (queryArgs: unknown[]) => unknown[]) => {
   const queryArgsIn = (self: SetGet) => (self.get() as { [key: string]: any })[names.queryArgsOfModel] as object[];
@@ -123,9 +126,9 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     const asked = { window: next, over: queryArgsIn(self), counts: countsRows };
     const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal, asked);
     const { rows: held, count: heldCount } = shownIn(self);
-    const read = (from: number, take: number) => {
+    const read = (from: number, take: number, policy: FetchPolicy = {}) => {
       const skip = (next.page - 1) * next.limit + from;
-      return fetchList(next.queryArgs, skip, take, next.sort, { ...options, signal });
+      return fetchList(next.queryArgs, skip, take, next.sort, { ...options, ...policy, signal });
     };
     try {
       for (let round = 0; round < 2; round += 1) {
@@ -150,8 +153,8 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         const isFull = answer.length >= (loadedLength || servedOf(next.limit));
         const grownBy = counted ? counted.count - heldCount : 0;
         const { rows, hasMore } =
-          isFull && isRefresh && loadedLength
-            ? await withPushedOut(answer, { held, grownBy, read })
+          isFull && isRefresh && loadedLength && slice.live
+            ? await withPushedOut(answer, { held, grownBy, read: (from, take) => read(from, take, secondRead) })
             : { rows: answer, hasMore: isFull };
         if (isOver()) return;
         const modelList = new DataList(rows);
