@@ -52,3 +52,12 @@ test("one nothing draws ahead, under a layout that keeps and has not drawn, is n
   draw();
   unmount();
 });
+
+test("nor is one whose layout stops drawing as it is waited for", () => {
+  const { unmount } = turnBack();
+  expect(CsrInstances.turn?.to).toBe(a);
+  const draw = CsrPageReadiness.holdUndrawn("turn-b");
+  expect(CsrInstances.turn).toBeNull();
+  draw();
+  unmount();
+});

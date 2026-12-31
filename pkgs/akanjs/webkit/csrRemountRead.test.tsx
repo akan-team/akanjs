@@ -231,4 +231,31 @@ describe.each(each)("a room %s", (_, config) => {
     expect(seen.at(-1)).toBe("room c");
     expect(seen).not.toContain("room a");
   });
+
+  test("makes way under a layout that keeps, its guard running again as another room's sends the visitor on", async () => {
+    let isShut = false;
+    const guard = async ({ id }: { id: string }) => {
+      await wait(isShut && id === "c" ? 200 : 20);
+      if (isShut && id === "b") client.router.redirect("/home");
+    };
+    const stays: PageConfig = { ...config, previousPageStays: "untilDrawn" };
+    const shell = {
+      ...{ kind: "layout", keep: true, paramNames: [], isDrawn: true },
+      render: ({ children }: { children: ReactNode }) => <section>{children}</section>,
+    };
+    const screen = { config: stays, guard: guard as never, layouts: [shell] };
+    const { text, seen } = await openAt("/en/room/a", roomOf({ a: 600 }, screen));
+    for (const href of ["/room/b", "/room/c"]) {
+      await pressLink(href);
+      await drawnWithin(500);
+    }
+    isShut = true;
+    await go(() => client.router.refresh());
+    await back();
+    await drawnWithin(25);
+    expect(seen.latest?.phase).toBe("preparing");
+    await back();
+    await drawnWithin(2000);
+    expect(text()).toBe("room a");
+  });
 });

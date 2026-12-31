@@ -36,11 +36,12 @@ export const useCsrTurn = ({ setLocationState }: CsrLocationState) => {
       CsrInstances.finishTurn();
       setLocationState((current) => ({ ...current }));
     };
-    if (CsrPageReadiness.isShutOut(to)) return finish();
+    const unwatch = CsrPageReadiness.onceShutOut(to, finish);
     const drop = to.entryId ? CsrPageReadiness.onceDrawn(to.entryId, finish) : undefined;
     const staysMs = startedAt + previousPageStaysMs(to) - Date.now();
     const timer = Number.isFinite(staysMs) ? setTimeout(finish, staysMs) : undefined;
     return () => {
+      unwatch();
       drop?.();
       clearTimeout(timer);
     };

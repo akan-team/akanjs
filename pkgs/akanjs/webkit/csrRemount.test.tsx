@@ -514,6 +514,24 @@ describe("the way back between two addresses of a page that stays mounted", () =
     expect([text().slice(0, 6), scroller.scrollTop]).toEqual(["room b", 40]);
   });
 
+  test("takes no address the room left writes for itself meanwhile, but one of its own", async () => {
+    const { text, stack } = await openAt("/en/room/a", roomOf({ ms: { a: 300 } }));
+    await pressLink("/room/b");
+    await drawnWithin(500);
+    await press(() => client.router.back());
+    await drawnWithin(100);
+    for (const [written, query] of [
+      ["/room/b?tab=1", ""],
+      ["/room/a?tab=1", "?tab=1"],
+    ]) {
+      await go(() => client.router.replace(written, { shallow: true }));
+      await drawnWithin(50);
+      expect([text().slice(0, 6), stack(), window.location.search]).toEqual(["room b", ["/en/room/a"], query]);
+    }
+    await drawnWithin(500);
+    expect([text().slice(0, 6), isInStep()]).toEqual(["room a", true]);
+  });
+
   test("shows the loading view once the one before has stayed its time", async () => {
     const ms: { [id: string]: number } = {};
     const { text, scroller } = await scrolled(roomOf({ ms }, { config: { ...inPlace, previousPageStays: 500 } }));

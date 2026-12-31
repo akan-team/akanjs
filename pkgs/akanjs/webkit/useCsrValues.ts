@@ -223,8 +223,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       if ((history.current.account?.server ?? null) !== CsrServer.active)
         CsrStack.redrawFor(history.current, location, getAuthToken() ?? null);
       const leaving = refs.leave.current;
-      const target = leaving ? getLocation(href) : null;
-      if (target && leaving?.hasLeft(target, location, options)) return;
+      const target = leaving || CsrInstances.turn ? getLocation(href) : null;
+      if (target && (leaving?.hasLeft(target, location, options) || CsrInstances.hasLeft(target, options))) return;
       if (target && leaving?.holds(history.current, target, options, isPressed))
         return waitToLand({ refs, nav, navigation }, { kind, href, options, press }, target);
       if (rewriteUnder(href, options)) return;

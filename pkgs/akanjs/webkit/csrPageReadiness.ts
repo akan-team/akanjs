@@ -45,12 +45,26 @@ export class CsrPageReadiness {
   }
 
   static readonly #undrawnLayouts = new Set<string>();
+  static readonly #shutOutChecks = new Set<() => void>();
 
   /** Told by a layout that keeps, under the entry it stands for, until it draws or is gone. */
   static holdUndrawn(entryId: string): () => void {
     CsrPageReadiness.#undrawnLayouts.add(entryId);
+    for (const check of CsrPageReadiness.#shutOutChecks) check();
     return () => {
       CsrPageReadiness.#undrawnLayouts.delete(entryId);
+    };
+  }
+
+  /** Calls `run` where nothing draws the page ahead, now or once a layout around it stops drawing. */
+  static onceShutOut(location: Location, run: () => void): () => void {
+    const check = () => {
+      if (CsrPageReadiness.isShutOut(location)) run();
+    };
+    CsrPageReadiness.#shutOutChecks.add(check);
+    check();
+    return () => {
+      CsrPageReadiness.#shutOutChecks.delete(check);
     };
   }
 

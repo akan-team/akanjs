@@ -227,7 +227,7 @@ const walk = async (seed: number) => {
     did.push(does === "push" || does === "replace" ? `${does} ${to}` : does);
     window.dispatchEvent(new Event("pointerdown"));
     const { router } = client;
-    const here = window.location.pathname.replace(/^\/en/, "");
+    const here = `/${seen.latest?.location.pathname.split("/").slice(2).join("/")}`;
     if (does === "narrow" || does === "wide") turnTo(does === "narrow" ? 400 : 1200);
     else if (does === "list down") failRead(tooSlow());
     else if (does === "list out") holdRead();
@@ -254,7 +254,9 @@ const walk = async (seed: number) => {
 
   const main = front()?.querySelector<HTMLElement>("main[data-id]");
   const isLeft = main?.dataset.id !== kept;
-  if (at.id in projectOf && !isOut[at.id] && !main && !front()?.querySelector("[role=alert]"))
+  //? A read that fails with a move under way waits for that move before it says so.
+  const isAtRest = seen.latest?.phase === "idle";
+  if (isAtRest && at.id in projectOf && !isOut[at.id] && !main && !front()?.querySelector("[role=alert]"))
     faults.push(`nothing is drawn of ${at.id}, though nothing of it is still read`);
   if (main && isLeft && main.dataset.asker !== (client.getAuthToken() ?? ""))
     faults.push(`${main.dataset.id} is ${main.dataset.asker}'s`);

@@ -1,4 +1,5 @@
-import type { CsrStackEntry, Location } from "akanjs/client";
+import type { CsrStackEntry, Location, RouteOptions } from "akanjs/client";
+import { isSamePath } from "../client/routePath";
 import { keepRecent } from "../common/keepRecent";
 
 /** A back or a forward that has landed on `to`, while the instance on screen still shows `from`. */
@@ -48,6 +49,13 @@ export class CsrInstances {
   /** The address on screen while the visitor is on `location`: the one before it until the page has turned. */
   static shownAt(location: Location): Location {
     return CsrInstances.isTurningTo(location) ? (CsrInstances.#turn?.from ?? location) : location;
+  }
+
+  /** Whether `target` is the address the page being left writes for itself, which is not that of the one gone back to. */
+  static hasLeft({ pathname }: Location, options: RouteOptions | undefined): boolean {
+    const { from, to } = CsrInstances.#turn ?? {};
+    if (!from || !to || !options?.shallow) return false;
+    return isSamePath(pathname, from.pathname) && !isSamePath(pathname, to.pathname);
   }
 
   /** Whether no instance shows the address: its own went on to another, or none was drawn for it yet. */
