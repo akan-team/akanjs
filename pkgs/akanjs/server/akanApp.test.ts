@@ -1023,6 +1023,29 @@ describe("AkanApp", () => {
     }
   }, 20_000);
 
+  test("under akan start tells which sync mends a replica that a left list keeps from booting", async () => {
+    const { root, serverPath, runtimeDir } = await makeRoot("left-list");
+    const list = path.join(root, "apps/shop/lib/cnst.ts");
+    await Bun.write(list, 'export * as post from "./post/post.constant";\n');
+    const message = `Cannot find module './post/post.constant' imported from ${list}`;
+    await Bun.write(serverPath, `throw new Error(${JSON.stringify(message)});`);
+    const cwd = spyOn(process, "cwd").mockReturnValue(root);
+    const app = withEnvSet(
+      { AKAN_COMMAND_TYPE: "start" },
+      () => new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 }),
+    );
+    const running = app.start();
+    try {
+      const port = await portOf(app);
+      const said = await waitFor(async () => (await readHealth(port))?.children[0]?.lastErrorMessage ?? null);
+      expect(said).toContain("which is gone: run `akan sync shop`.");
+    } finally {
+      cwd.mockRestore();
+      await app.stop();
+      await Promise.race([running, wait(1_000)]);
+    }
+  }, 20_000);
+
   test("holds a request until a booting replica reports ready", async () => {
     const { serverPath, runtimeDir } = await makeRoot("akan-app-boot-wait-");
 

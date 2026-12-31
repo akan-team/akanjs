@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
+import fs from "node:fs";
 import path from "node:path";
 import type { BuilderMessage, ChangeBatch, DevBuildStatus } from "akanjs/server/buildContract";
 import { IncrementalBuilderHost } from "../incrementalBuilder";
@@ -1211,13 +1212,20 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     type: "build-status",
     data: { ...status(1, false), message: "Cannot find package 'slugify' imported from /app/lib/a.ts" },
   } as const;
+  const pagesLack = (specifier: string) =>
+    ({
+      type: "build-status",
+      data: {
+        ...status(3, false),
+        message: `Bundle failed\n  Could not resolve: "${specifier}". Maybe you need to "bun install"?`,
+      },
+    }) as const;
 
   test("a boot build that lacked a package is built again, beside a new backend, once the package is installed", async () => {
     installPolledFast();
     const { dev, starting } = await building();
     expect(await until(() => dev.backends.length === 1)).toBe(true);
-    const message = 'Boot build failed: Could not resolve: "slugify". Maybe you need to "bun install"?';
-    dev.builder().toHost({ type: "build-status", data: { ...status(1, false), message } });
+    dev.builder().toHost(pagesLack("slugify"));
     dev.builder().ready();
     await starting;
     readyBackend(dev);
@@ -1252,12 +1260,62 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     dev.builder().toHost({ type: "build-status", data: status(1, true) });
     await installSlugify(dev);
 
-    const message = 'Bundle failed\n  Could not resolve: "slugify/indx". Maybe you need to "bun install"?';
-    dev.builder().toHost({ type: "build-status", data: { ...status(2, false), message } });
+    dev.builder().toHost(pagesLack("slugify/indx"));
     expect(await until(() => dev.logged("slugify/indx"))).toBe(true);
     await quiet();
 
     expect([dev.builders.length, dev.backends.length, dev.logged("can be found now")]).toEqual([1, 1, false]);
+  });
+
+  test("a first build that mistypes a path into a package installed before the start restarts nothing", async () => {
+    installPolledFast();
+    const dev = await devHost(["hold"]);
+    await installSlugify(dev);
+    const { ctimeMs } = fs.statSync(path.join(dev.root, "node_modules/slugify"));
+    expect(await until(() => Date.now() > ctimeMs)).toBe(true);
+    const starting = dev.host.start();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+
+    dev.builder().toHost(pagesLack("slugify/indx"));
+    dev.builder().ready();
+    await starting;
+    await quiet();
+
+    expect([dev.builders.length, dev.logged("slugify/indx"), dev.logged("can be found now")]).toEqual([1, true, false]);
+  });
+
+  test("the first build after a config change waits for a package as the one at the start does", async () => {
+    installPolledFast();
+    const dev = await startedHost(["ready", "hold"]);
+    dev.builder().toHost({ type: "build-status", data: status(1, true) });
+    dev.builder().toHost(invalidate(2, ["restart-dev-host"], [path.join(dev.root, "apps/demo/akan.config.ts")]));
+    expect(await until(() => dev.builders.length === 2)).toBe(true);
+
+    dev.builder().toHost(pagesLack("slugify"));
+    dev.builder().ready();
+    expect(await until(() => dev.logged("Not installed: slugify."))).toBe(true);
+    await installSlugify(dev);
+
+    expect(await until(() => dev.builders.length === 3)).toBe(true);
+  });
+
+  test("a host that is stopped while it waits for a package restarts nothing", async () => {
+    installPolledFast();
+    const { dev, starting } = await building();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+    dev.builder().toHost(pagesLack("slugify"));
+    dev.builder().ready();
+    await starting;
+    await dev.host.stop();
+
+    await installSlugify(dev);
+    await quiet();
+
+    expect([dev.builders.length, dev.logged("Not installed"), dev.logged("can be found now")]).toEqual([
+      1,
+      true,
+      false,
+    ]);
   });
 
   test("a config that mistypes a path into a package added under a running server is tried once", async () => {

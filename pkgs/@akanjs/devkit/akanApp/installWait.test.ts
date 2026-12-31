@@ -147,6 +147,18 @@ describe("InstallWait", () => {
     expect([installed, kept]).toEqual([[["pretty-ms"]], [true]]);
   });
 
+  test("says nothing and waits for nothing once it was stopped", async () => {
+    const { wait, installed, lines, install } = await waiting();
+    wait.note(unresolved("slugify"));
+    wait.stop();
+    await install("slugify");
+    poll();
+    wait.note(unresolved("pretty-ms"));
+    await install("pretty-ms");
+    poll();
+    expect([installed, lines.length]).toEqual([[], 1]);
+  });
+
   test("forgets a package whose import was taken out, and any other failure", async () => {
     const { wait, installed, lines, install } = await waiting();
     wait.note(failed("Unexpected token"));
