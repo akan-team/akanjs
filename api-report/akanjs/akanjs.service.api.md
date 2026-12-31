@@ -3334,6 +3334,13 @@ interface PostgresSessionLink {
     isAhead?: boolean;
 }
 
+declare class PostgresWaves {
+    static readonly size = 100;
+    enter(): Promise<void> | null;
+    leave(): void;
+    allSent(): Promise<void>;
+}
+
 type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
 
 interface PrepareOptions {
@@ -3645,7 +3652,7 @@ interface SqliteWriteLineOptions {
     onLongWait?: (waitedMs: number) => void;
 }
 
-type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>) | undefined;
+type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed" | "undone">>) | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;
@@ -3670,6 +3677,7 @@ interface TransactionContext {
         readonly error: unknown;
     };
     line?: PostgresLine;
+    waves?: PostgresWaves;
     held?: HeldWrites;
     root?: TransactionContext;
 }
