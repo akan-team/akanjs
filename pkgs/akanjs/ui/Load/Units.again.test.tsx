@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { act } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import {
   counts,
   drawnOn,
@@ -10,6 +12,7 @@ import {
   lab,
   listOf,
   open,
+  PageOf,
   rowsOf,
   setUpKeptUnits,
 } from "./keptUnits.fixture";
@@ -272,3 +275,41 @@ test.each(["a page pushed over them", "a drawer over them"])(
     expect(on("a")).toEqual(["Three"]);
   },
 );
+
+test("a page of two lists that is back and left again at once takes nothing from the page in front, nor from itself", async () => {
+  lab.db.p1 = rowsOf("One", "Two", "Three");
+  const lists = [
+    <div key="first">{listOf("a", "p1", { limit: 1 })}</div>,
+    <div key="last">{listOf("a", "p1", { limit: 1, page: 3 })}</div>,
+  ];
+  const b = listOf("b", "p2");
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const pages = (inFront: "a" | "b") => (
+    <>
+      <PageOf pageKey="a" activity={inFront === "a" ? "current" : "prev"}>
+        {lists}
+      </PageOf>
+      <PageOf pageKey="b" activity={inFront === "b" ? "current" : "prev"}>
+        {b}
+      </PageOf>
+    </>
+  );
+  const show = (...inFront: ("a" | "b")[]) =>
+    act(async () => {
+      for (const page of inFront) flushSync(() => root.render(pages(page)));
+      await Bun.sleep(1);
+    });
+  const on = (id: string) => [...container.querySelectorAll(`#${id} p`)].map((row) => row.textContent);
+  await show("a");
+  await show("b");
+  await show("a", "b");
+  const between = on("b");
+  await show("a");
+  const back = on("a");
+  await act(async () => root.unmount());
+  expect([between, back]).toEqual([
+    ["Two", "Shared"],
+    ["Three", "Three"],
+  ]);
+});
