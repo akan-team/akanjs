@@ -2,6 +2,7 @@ import type { TransactionSql } from "postgres";
 import { PostgresFailure } from "./driver/postgresFailure";
 import type { PostgresLine } from "./driver/postgresLine";
 import type { PostgresPool, PostgresWork } from "./driver/postgresPool";
+import { PostgresWaves } from "./driver/postgresWaves";
 import { StatementProbe } from "./statementProbe";
 import type { TransactionContext } from "./types";
 import { UniqueKeys } from "./UniqueKeys";
@@ -26,6 +27,8 @@ export class PostgresTransaction {
     const worked = async (transaction: TransactionSql, line: PostgresLine) => {
       try {
         const value = await work(transaction);
+        //? A write nobody awaited goes with the COMMIT, and behind it would be stored alone.
+        await context.waves?.allSent();
         committedFrom = performance.now();
         return value;
       } catch (error) {
@@ -43,6 +46,7 @@ export class PostgresTransaction {
           taken();
           line.heard();
           context.line = line;
+          context.waves = new PostgresWaves();
           StatementProbe.sent(PostgresTransaction.#begin, [], 0, performance.now() - askedAt, 0);
           return await PostgresTransaction.whileOpen(context, async () => await worked(transaction, line));
         });
