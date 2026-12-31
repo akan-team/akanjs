@@ -110,6 +110,44 @@ describe("MarkdownBlocks", () => {
     expect(MarkdownBlocks.of("a | b\n---")).toEqual([{ kind: "para", text: "a | b" }, { kind: "rule" }]);
   });
 
+  test("reads a text that grows as it reads the whole, whatever its last line turns into", () => {
+    const pieces = [
+      "a",
+      "b | c",
+      "|",
+      "| --- |",
+      "-",
+      "---",
+      "- x",
+      "  - y",
+      "**b**",
+      "***",
+      "#",
+      "# h",
+      "> q",
+      "1. n",
+    ];
+    const parts = [...pieces, "```", "```ts", "\n", "\n", "\n", "\n\n", "\r\n", "\r", " ", "  z"];
+    let seed = 7;
+    const pick = () => parts[(seed = (seed * 48271) % 2147483647) % parts.length] ?? "";
+    for (let text = 0; text < 400; text += 1) {
+      let source = "";
+      let grown = new MarkdownBlocks(source);
+      for (let at = 0; at < 30; at += 1) {
+        source += pick();
+        grown = grown.grown(source);
+        expect({ source, blocks: grown.blocks }).toEqual({ source, blocks: MarkdownBlocks.of(source) });
+      }
+    }
+  });
+
+  test("keeps the blocks that a longer text can no longer change, and starts over for another text", () => {
+    const first = new MarkdownBlocks("# Orders\n\n```\ncode\n```\n\nThe first");
+    const longer = first.grown("# Orders\n\n```\ncode\n```\n\nThe first is due");
+    expect(longer.blocks.map((block, at) => block === first.blocks[at])).toEqual([true, true, false]);
+    expect(longer.grown("Nothing.").blocks).toEqual([{ kind: "para", text: "Nothing." }]);
+  });
+
   test("normalizes CRLF and yields nothing for blank input", () => {
     expect(MarkdownBlocks.of("a\r\nb")).toEqual([{ kind: "para", text: "a b" }]);
     expect(MarkdownBlocks.of("   \n\n ")).toEqual([]);

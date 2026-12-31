@@ -150,10 +150,14 @@ export class AgentSession {
    * A surface tool of this name shadows it, like any other built-in.
    */
   static readonly askUserTool: PublishedTool = askUserTool;
+  static readonly #frameMs = 16;
 
   readonly #surface: SurfaceView;
   readonly #options: AgentSessionOptions;
-  readonly #transcript = new SessionTranscript(() => this.#notify());
+  readonly #transcript = new SessionTranscript(
+    () => this.#notify(),
+    () => this.#notifyInFrame(),
+  );
   readonly #references = new SessionReferences(() => this.#announce());
   readonly #questions = new SessionQuestion(() => this.#notify());
   readonly #approval = new ParkedCall<PendingApproval, true | string>(() => this.#notify());
@@ -167,6 +171,7 @@ export class AgentSession {
   #controller: AbortController | null = null;
   #active: Promise<void> | null = null;
   #version = 0;
+  #frame: ReturnType<typeof setTimeout> | null = null;
   #listeners = new Set<() => void>();
 
   constructor(surface: SurfaceView, runner: AgentRunner, options: AgentSessionOptions = {}) {
@@ -504,11 +509,19 @@ export class AgentSession {
     this.#saved.save(saveInMs);
   }
 
+  //? A provider's stream arrives in bursts of hundreds of pieces, each a redraw of the whole answer where a listener
+  //? draws at once. A timer, as a hidden tab gives no animation frame; any other change tells of what is owed.
+  #notifyInFrame() {
+    this.#frame ??= setTimeout(() => this.#notify(), AgentSession.#frameMs);
+  }
+
   /**
    * A change that is not the transcript's. Staged references live beside the messages rather than in them, so
    * announcing one has to redraw the composer without scheduling a save of messages nothing touched.
    */
   #announce() {
+    if (this.#frame) clearTimeout(this.#frame);
+    this.#frame = null;
     this.#version += 1;
     for (const listener of this.#listeners) listener();
   }

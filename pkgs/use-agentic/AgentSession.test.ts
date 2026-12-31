@@ -92,6 +92,18 @@ describe("AgentSession", () => {
     expect(requests[0].messages.map((message) => message.role)).toEqual(["user"]);
   });
 
+  test("a burst of an answer's pieces is told of once a frame, its first at once and all of it by the end", async () => {
+    const pieces = Array.from({ length: 300 }, (_, at) => ({ type: "text" as const, delta: `${at} ` }));
+    const { runner } = scripted([...pieces, { type: "done", stop: "end" }]);
+    const session = new AgentSession(new AgenticSurface(), runner);
+    const told: string[] = [];
+    session.subscribe(() => void told.push(session.messages.at(-1)?.text ?? ""));
+    await session.send("count");
+    expect(told).toContain("0 ");
+    expect(told.at(-1)).toEndWith("299 ");
+    expect(told.length).toBeLessThan(20);
+  });
+
   test("a turn the provider cut off is recorded as incomplete, not read as a final answer", async () => {
     const surface = new AgenticSurface();
     const { runner } = scripted([

@@ -105,7 +105,7 @@ export class TurnLoop {
       if (signal.aborted) break;
       if (event.type === "text") {
         text += event.delta;
-        transcript.patch({ text });
+        transcript.write(text);
       } else if (event.type === "toolCall") toolCalls.push(ToolRunner.requested(event));
       else if (event.type === "done") {
         stop = toolCalls.some((call) => call.argsError) ? "toolUse" : event.stop;

@@ -580,7 +580,9 @@ export type MarkdownBlock = TableBlock | {
 /** @internal */
 export declare class MarkdownBlocks {
     static of(source: string): MarkdownBlock[];
-    constructor(source: string);
+    constructor(source: string, before?: MarkdownBlocks);
+    get blocks(): MarkdownBlock[];
+    grown(source: string): MarkdownBlocks;
 }
 
 /** @internal */
