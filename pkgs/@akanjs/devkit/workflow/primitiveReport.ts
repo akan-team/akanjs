@@ -37,6 +37,7 @@ export const createPrimitiveWriteReport = ({
   validationCommands = [],
   diagnostics = [],
   nextActions = [],
+  notes = [],
 }: Omit<PrimitiveWriteReport, "schemaVersion" | "status"> & {
   status?: PrimitiveWriteReport["status"];
 }): PrimitiveWriteReport => ({
@@ -48,6 +49,7 @@ export const createPrimitiveWriteReport = ({
   validationCommands,
   diagnostics,
   nextActions,
+  ...(notes.length ? { notes } : {}),
 });
 
 export const createPassedPrimitiveReport = ({
@@ -56,12 +58,14 @@ export const createPassedPrimitiveReport = ({
   generatedFiles,
   target,
   nextActions,
+  notes,
 }: {
   command: string;
   changedFiles: PrimitiveChangedFile[];
   generatedFiles?: PrimitiveGeneratedFile[];
   target: string;
   nextActions?: PrimitiveNextAction[];
+  notes?: string[];
 }) =>
   createPrimitiveWriteReport({
     command,
@@ -70,6 +74,7 @@ export const createPassedPrimitiveReport = ({
     validationCommands: validationCommandsForTarget(target),
     diagnostics: [],
     nextActions: nextActions ?? nextActionsForTarget(target),
+    notes,
   });
 
 export const scalarChangedFiles = (sys: Sys, scalarName: string, files: PrimitiveFileMap) =>

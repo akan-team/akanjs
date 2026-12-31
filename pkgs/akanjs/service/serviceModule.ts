@@ -165,6 +165,9 @@ export class ServiceModel<
       async [names.removeModel](this: DatabaseService, id: string): Promise<Doc> {
         return this.__remove(id);
       },
+      async [names.removeModelMany](this: DatabaseService, ids: string[]): Promise<Doc[]> {
+        return this.__removeByIds(ids);
+      },
     };
     return dbServiceMethods;
   }

@@ -1490,6 +1490,22 @@ export default page()
         }),
       },
     ];
+    const ownMethodRows = [
+      {
+        name: l.trans({ en: "Your own remove<Model>Many on a service", ko: "service에 직접 만든 remove<Model>Many" }),
+        desc: l.trans({
+          en: "It fails the typecheck: `remove<Model>Many(ids)` is generated now. Rename yours; it runs until then.",
+          ko: "`remove<Model>Many(ids)`가 생성되므로 typecheck가 실패합니다. 이름을 바꾸세요. 그때까지는 그대로 동작합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A save a transaction did not await", ko: "transaction이 await하지 않은 저장" }),
+        desc: l.trans({
+          en: "Once the transaction throws, it is refused with `transactionUndone`. Record a failure in the caller's `catch`.",
+          ko: "transaction이 에러를 던진 뒤에는 `transactionUndone`으로 거부됩니다. 실패 기록은 호출한 쪽의 `catch`에서 저장하세요.",
+        }),
+      },
+    ];
     const readRows = [
       {
         name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
@@ -1668,6 +1684,10 @@ export default page()
               {" · "}
               <Link href="#from-4-0-7" className="text-primary">
                 4.0.7
+              </Link>
+              {" · "}
+              <Link href="#from-4-0-8" className="text-primary">
+                4.0.8
               </Link>
             </div>
             <Docs.IntroTable
@@ -2473,6 +2493,39 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
               items={newlyRefusedRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-8" title={l.trans({ en: "From 4.0.8 To 4.0.9", ko: "4.0.8에서 4.0.9로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.8 To 4.0.9", ko: "4.0.8에서 4.0.9로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.9"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "Nothing in your code has to change, unless a service of yours has its own `remove<Model>Many` (see the table).",
+                ko: "service에 직접 만든 `remove<Model>Many`가 있다면 아래 표를 확인하세요. 그 밖에 고칠 코드는 없습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "To go back to 4.0.8, `git revert` the commit of the update, run `bun install` and build again.",
+                ko: "4.0.8로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
+              items={ownMethodRows}
             />
           </Docs.Description>
         </Scroll.Slide>

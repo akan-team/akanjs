@@ -43,6 +43,9 @@ export class SqliteStatistics {
   static readonly #assumedMatches = 10;
   //? Sorting fewer for one page costs about two milliseconds at most, whatever index was taken.
   static readonly #filledRows = 1000;
+  //? Measured: told that a table holds eight rows or fewer, SQLite reads all of it again for each match of a search, and
+  //? goes on so for up to a minute after an import filled it. So one of a few rows is told of as an empty one is.
+  static readonly #fewRows = 10;
   static readonly #countedEntries = 1000;
   static readonly #grownTimes = 10;
   //? Measured: a count through an index gets dearer than one through the table at 14 % of its rows or later. So an index
@@ -105,15 +108,23 @@ export class SqliteStatistics {
       db,
       `SELECT DISTINCT "tbl_name" AS "name" FROM "sqlite_master" WHERE "type" = 'index'`,
     ).map(({ name }) => name);
-    const counted = new Set([...indexed, ...SqliteStatistics.#keyedOf(db)]);
+    const keyed = new Set(SqliteStatistics.#keyedOf(db));
+    const counted = new Set([...indexed, ...keyed]);
     if (Bun.semver.order(version, "3.46.0") < 0) return [...counted];
-    const unmarked = SqliteStatistics.#read(db).filter(
+    const told = SqliteStatistics.#read(db);
+    const unmarked = told.filter(
       (index) => SqliteStatistics.#leadsWithRemoval(index) && !SqliteStatistics.#isMarked(index),
+    );
+    const sizes = SqliteStatistics.#rowsOf(told.filter(({ stat }) => !SqliteStatistics.#assumed.test(stat)));
+    const scant = [...sizes].flatMap(([table, rows]) =>
+      rows < SqliteStatistics.#fewRows && !keyed.has(table) ? [table] : [],
     );
     const due = SqliteStatistics.#all<{ optimize: string }>(db, "PRAGMA optimize = 0x10003").map(({ optimize }) =>
       optimize.replace(/^ANALYZE "main"\."(.*)"$/, "$1").replaceAll('""', '"'),
     );
-    return [...new Set([...unmarked.map(({ table }) => table), ...due])].filter((name) => counted.has(name));
+    return [...new Set([...unmarked.map(({ table }) => table), ...scant, ...due])].filter(
+      (name) => counted.has(name) && (sizes.has(name) || keyed.has(name) || !SqliteStatistics.#holdsFew(db, name)),
+    );
   }
 
   /** Counts `tables` in short reads, between which `read` lets others go first; `write` takes what comes of it. */
@@ -123,7 +134,7 @@ export class SqliteStatistics {
     const figures: TableFigures[] = [];
     for (const table of tables) if (!keyed.has(table)) figures.push(await sampler.figuresOf(table));
     const unread = figures.flatMap((table) =>
-      table.rows
+      table.rows >= SqliteStatistics.#fewRows
         ? table.unread.flatMap((index) => (SqliteStatistics.#leadsWithRemoval(index) ? [] : [index.name]))
         : [],
     );
@@ -178,7 +189,11 @@ export class SqliteStatistics {
   //? Another process may drop an index while its table is counted. SQLite would take what is told of it for the table.
   static #tell(db: Database, { table, rows, live, indexes, unread }: TableFigures, kept: ReadonlySet<string>) {
     db.run(`DELETE FROM "sqlite_stat1" WHERE "tbl" = ?`, [table]);
-    if (!rows) return;
+    if (rows < SqliteStatistics.#fewRows) {
+      for (const index of [...indexes, ...unread])
+        if (kept.has(index.name) && SqliteStatistics.#leadsWithRemoval(index)) SqliteStatistics.#assumeOf(db, index);
+      return;
+    }
     const page = SqliteStatistics.#pageCost(live ?? rows);
     //? Of the columns it is told nothing of, SQLite expects what it does without statistics.
     const removals = unread.flatMap((index) =>
@@ -194,27 +209,35 @@ export class SqliteStatistics {
     }
   }
 
-  /** Whether a filled `table` has an index with none, a new one: SQLite expects ten rows of it, whatever is asked. */
+  /** Whether a `table` of many rows has an index with none, a new one: SQLite expects ten rows of it, whatever is asked. */
   isMissing(db: Database, table: string): boolean {
     const known = new Set(
       SqliteStatistics.#read(db, table).flatMap(({ name, stat }) =>
         SqliteStatistics.#assumed.test(stat) ? [] : [name],
       ),
     );
+    if (SqliteStatistics.#holdsFew(db, table)) return false;
     return SqliteStatistics.#all<{ name: string }>(
       db,
-      `SELECT "name" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ? AND EXISTS (SELECT 1 FROM ${quoteIdent(table)})`,
+      `SELECT "name" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ?`,
       table,
     ).some(({ name }) => !known.has(name));
   }
 
-  /** The tables told of while they were empty that hold rows by now. */
+  /** The tables told of while they held few rows or none that are filled by now. */
   filledOf(db: Database): string[] {
     const assumed = SqliteStatistics.#read(db).filter(({ stat }) => SqliteStatistics.#assumed.test(stat));
-    return [...new Set(assumed.map(({ table }) => table))].filter((table) => {
-      const reached = `SELECT 1 FROM ${quoteIdent(table)} LIMIT 1 OFFSET ${SqliteStatistics.#filledRows - 1}`;
-      return SqliteStatistics.#all(db, reached).length > 0;
-    });
+    return [...new Set(assumed.map(({ table }) => table))].filter((table) =>
+      SqliteStatistics.#holds(db, table, SqliteStatistics.#filledRows),
+    );
+  }
+
+  static #holds(db: Database, table: string, rows: number) {
+    return SqliteStatistics.#all(db, `SELECT 1 FROM ${quoteIdent(table)} LIMIT 1 OFFSET ${rows - 1}`).length > 0;
+  }
+
+  static #holdsFew(db: Database, table: string) {
+    return !SqliteStatistics.#holds(db, table, SqliteStatistics.#fewRows);
   }
 
   fullOf(db: Database): FullIndex[] {
@@ -293,7 +316,7 @@ export class SqliteStatistics {
   }
 
   /**
-   * The indexes that lead with `removedAt` on the empty tables, or on `table` alone, which nothing was told of. A table
+   * The indexes that lead with `removedAt` on the tables of few rows, or on `table` alone, which nothing was told of. One
    * filled since the boot has no statistics until the next ones are gathered, and SQLite then takes `"removedAt" IS NULL`
    * for ten rows and reads every tenant's through the index of the sort.
    */
@@ -304,27 +327,27 @@ export class SqliteStatistics {
       `SELECT "tbl_name" AS "table", "name", "sql" AS "definition" FROM "sqlite_master" WHERE "type" = 'index'${table ? ` AND "tbl_name" = ?` : ""}`,
       ...(table ? [table] : []),
     ).filter((index) => !told.has(index.name) && SqliteStatistics.#leadsWithRemoval(index));
-    const empty = new Set(
-      [...new Set(indexes.map((index) => index.table))].filter(
-        (name) => !SqliteStatistics.#all(db, `SELECT 1 FROM ${quoteIdent(name)} LIMIT 1`).length,
-      ),
+    const scant = new Set(
+      [...new Set(indexes.map((index) => index.table))].filter((name) => SqliteStatistics.#holdsFew(db, name)),
     );
-    return indexes.filter((index) => empty.has(index.table));
+    return indexes.filter((index) => scant.has(index.table));
   }
 
   assume(db: Database, indexes: SqliteIndex[]) {
     if (!indexes.length) return;
-    const rows = SqliteStatistics.#assumedRows;
     db.transaction(() => {
       if (!SqliteStatistics.#exists(db)) db.run("ANALYZE sqlite_schema");
-      for (const { table, name, definition } of indexes) {
-        const columns = SqliteIndexKey.of(table, definition ?? "")?.columns ?? [];
-        const matches = columns.slice(1).map(() => SqliteStatistics.#assumedMatches);
-        const stat = `${rows} ${[SqliteStatistics.#pageCost(rows), ...matches].join(" ")} assumed`;
-        db.run(`INSERT INTO "sqlite_stat1" ("tbl", "idx", "stat") VALUES (?, ?, ?)`, [table, name, stat]);
-      }
+      for (const index of indexes) SqliteStatistics.#assumeOf(db, index);
       db.run("ANALYZE sqlite_schema");
     })();
+  }
+
+  static #assumeOf(db: Database, { table, name, definition }: SqliteIndex) {
+    const rows = SqliteStatistics.#assumedRows;
+    const columns = SqliteIndexKey.of(table, definition ?? "")?.columns ?? [];
+    const matches = columns.slice(1).map(() => SqliteStatistics.#assumedMatches);
+    const stat = `${rows} ${[SqliteStatistics.#pageCost(rows), ...matches].join(" ")} assumed`;
+    db.run(`INSERT INTO "sqlite_stat1" ("tbl", "idx", "stat") VALUES (?, ?, ?)`, [table, name, stat]);
   }
 
   static #pageCost(live: number) {

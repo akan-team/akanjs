@@ -5,7 +5,7 @@ import type { ImgHTMLAttributes } from "react";
 import { preload as preloadResource } from "react-dom";
 
 import { CsrImage } from "./CsrImage";
-import { EMPTY_IMAGE, optimizedImageAttrs } from "./optimizedImage";
+import { emptyImageOf, optimizedImageAttrs } from "./optimizedImage";
 
 type ImageLikeFile = ProtoLightFile | { url: string; imageSize: [number, number]; abstractData?: string | null } | null;
 
@@ -63,7 +63,7 @@ export const Image = (
 
   const optimized = url
     ? optimizedImageAttrs({ src: url, width, height, sizes: props.sizes, quality, unoptimized })
-    : { src: EMPTY_IMAGE };
+    : { src: emptyImageOf(width, height) };
 
   if (isPriority && url) {
     preloadResource(optimized.src, {

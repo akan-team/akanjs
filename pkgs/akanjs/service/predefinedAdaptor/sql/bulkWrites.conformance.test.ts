@@ -245,6 +245,21 @@ const describeSqlite = ({ open, bootOn, planOf, opened }: Bench) => {
     expect(await planOf(other, otherStore)).toContain(ownerIndex);
   });
 
+  test("a search right after an import finds each match's row by its key, however few rows were counted", async () => {
+    const { driver, store } = await open();
+    await store.importRows(rowsOf(1));
+    await (driver.database as SqliteDatabase).analyze();
+    await store.importRows(rowsOf(rowNum, 1));
+    for (const query of [q.search("row"), q.all({ phase: "open" }, q.search("row"))])
+      for (const read of [() => store.findIds(query, { limit: 20 }), () => store.count(query)]) {
+        const sent = await sentQueries(driver, read);
+        const plan = await queryPlanOf(driver, sent[sent.length - 1]);
+        expect(plan).toMatch(/^SCAN search_fts/);
+        expect(plan).toContain("SEARCH d USING INTEGER PRIMARY KEY (rowid=?)");
+        expect(plan).not.toMatch(/SEARCH bulkRow USING .*\(removedAt=\?\)$/m);
+      }
+  });
+
   test("a table ten times the size it was counted at is counted again within a minute, and once", async () => {
     const { booted, look } = await everyMinuteOf(open);
     const { driver, store } = booted;

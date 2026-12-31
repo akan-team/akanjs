@@ -62,6 +62,9 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
     ) {
       const currentState = this.get() as { [key: string]: any };
       const modelList = currentState[namesOfSlice.modelList] as DataList<Light>;
+      const modelSelection = currentState[namesOfSlice.modelSelection] as DataList<Light>;
+      if (event.op === "leave" && modelSelection.has(event.id))
+        this.set({ [namesOfSlice.modelSelection]: new DataList(modelSelection).delete(event.id) });
       const staleAt = { [namesOfSlice.modelStaleAt]: new Date() };
       const readAgain = () => {
         this.set(staleAt);

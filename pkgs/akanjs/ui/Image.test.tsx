@@ -42,6 +42,19 @@ describe("Image", () => {
     }
   });
 
+  test("holds the box of a picture that is missing in the shape it was given", async () => {
+    for (const Picture of [Image, CsrImage]) {
+      const src = attributeOf(await renderToText(<Picture file={null} width={160} height="90" />), "src") ?? "";
+      const svg = await (await fetch(src)).text();
+      expect({ type: src.slice(0, 18), svg }).toEqual({
+        type: "data:image/svg+xml",
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"/>',
+      });
+      for (const box of [{ width: 160 }, { width: "50%", height: 90 }, { width: 0, height: 0 }])
+        expect(attributeOf(await renderToText(<Picture file={null} {...box} />), "src")).toStartWith("data:image/gif;");
+    }
+  });
+
   test("cuts a picture to its box in the phone app as on the web, unless its class says otherwise", async () => {
     const file = { url: "/photo.png", imageSize: [100, 20] as [number, number] };
     for (const Picture of [Image, CsrImage]) {

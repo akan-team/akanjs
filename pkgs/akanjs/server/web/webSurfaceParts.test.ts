@@ -74,6 +74,33 @@ describe("WebSurfaceParts", () => {
     expect(Object.keys(parts.wellKnownRoutes() ?? {}).every((route) => route.startsWith("/.well-known/"))).toBe(true);
   });
 
+  test("answers a well-known address from the app's public files, and plainly where there is none", async () => {
+    const wellKnown = path.join(root, "public", ".well-known");
+    await mkdir(wellKnown, { recursive: true });
+    const files = {
+      "security.txt": "Contact: mailto:security@example.com\n",
+      "apple-developer-merchantid-domain-association": "7B2270",
+      "assetlinks.json": "[]\n",
+    };
+    for (const [name, text] of Object.entries(files)) await Bun.write(path.join(wellKnown, name), text);
+    const routes = partsOf().parts.wellKnownRoutes() as Record<string, (req: Request) => Response | Promise<Response>>;
+    const ask = async (name: string) => {
+      const pathname = `/.well-known/${name}`;
+      return await (routes[pathname] ?? routes["/.well-known/*"])?.(new Request(`http://localhost${pathname}`));
+    };
+
+    for (const [name, text] of Object.entries(files)) {
+      const response = await ask(name);
+      expect([name, response?.status, await response?.text()]).toEqual([name, 200, text]);
+      expect(response?.headers.get("Cache-Control")).toContain("max-age=300");
+    }
+    for (const name of ["com.chrome.devtools.json", "apple-app-site-association", "%2e%2e/%2e%2e/artifact"]) {
+      const response = await ask(name);
+      expect([name, response?.status, await response?.text()]).toEqual([name, 404, "Not Found"]);
+      expect(response?.headers.get("Cache-Control")).toBe("no-store");
+    }
+  });
+
   test("a route its prebuilt cache lacks fails as a missing artifact, in the surface's own words", async () => {
     const cache = WebSurfaceParts.prebuiltRoutes((routeId) => `no build of ${routeId}`);
 

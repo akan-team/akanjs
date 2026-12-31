@@ -72,7 +72,11 @@ export class WebSurfaceParts {
   }
 
   wellKnownRoutes(): HttpRoutes {
-    return WellKnownRoutes.build(this.#context.artifact, this.#context.prodMode);
+    const { artifact, prodMode } = this.#context;
+    return WellKnownRoutes.build(artifact, {
+      prodMode,
+      publicFile: async (req, url) => await this.siteFiles.publicFile(req, url),
+    });
   }
 
   /** What the server answers ahead of the site's own files and pages. */

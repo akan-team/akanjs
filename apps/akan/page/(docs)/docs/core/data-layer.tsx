@@ -432,8 +432,8 @@ export class ProductService extends serve(db.product, ({ use, service }) => ({})
             />
             <Docs.Alert type="warning">
               {l.trans({
-                en: "Reach for the five writes only on a model whose removal carries no side effect. A model with a cascade, a _postRemove that deletes a stored file, or a live list watching it must be removed one document at a time through remove<Model>(id) — a query-level write cannot run any of that.",
-                ko: "이 다섯 개의 쓰기는 삭제에 부수 효과가 없는 모델에만 씁니다. cascade가 있거나, 저장된 파일을 지우는 _postRemove가 있거나, 실시간 목록이 지켜보고 있는 모델은 remove<Model>(id)로 한 건씩 삭제해야 합니다. 쿼리 단위 쓰기로는 그중 무엇도 실행할 수 없습니다.",
+                en: "Reach for the five writes only on a model whose removal carries no side effect. A model with a cascade, a _postRemove that deletes a stored file, or a live list watching it must be removed through remove<Model>(id), or remove<Model>Many(ids) for several — a query-level write cannot run any of that.",
+                ko: "이 다섯 개의 쓰기는 삭제에 부수 효과가 없는 모델에만 씁니다. cascade가 있거나, 저장된 파일을 지우는 _postRemove가 있거나, 실시간 목록이 지켜보고 있는 모델은 remove<Model>(id)로, 여러 건이면 remove<Model>Many(ids)로 삭제해야 합니다. 쿼리 단위 쓰기로는 그중 무엇도 실행할 수 없습니다.",
               })}
             </Docs.Alert>
             <div>

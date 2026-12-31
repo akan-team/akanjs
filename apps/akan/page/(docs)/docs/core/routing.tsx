@@ -844,6 +844,12 @@ export default rootLayout()
                 ko: "모든 페이지는 서버에서 렌더링되고, 검색엔진·AI 크롤러·링크 미리보기 같은 크롤러는 모든 섹션이 제자리에 들어간 완성된 페이지를 받습니다. 크롤러가 찾는 파일 두 개도 함께 제공됩니다.",
               })}
             </div>
+            <div>
+              {l.trans({
+                en: "The default `robots.txt` also opens the files uploaded to the app, not pictures alone: a document linked from a public page may turn up in a search.",
+                ko: "기본 `robots.txt`는 이미지뿐 아니라 앱에 업로드한 파일도 모두 열어 둡니다. 공개 페이지에 링크한 문서는 검색 결과에 나올 수 있습니다.",
+              })}
+            </div>
           </Docs.Description>
           <Docs.IntroTable
             type={l.trans({ en: "Path", ko: "경로" })}
@@ -856,7 +862,7 @@ export default rootLayout()
             code={`User-agent: *
 Allow: /
 Allow: /_akan/client/
-# … styles, fonts and images the same way
+# … styles, fonts, images and uploaded files the same way
 Disallow: /api/
 Disallow: /_akan/
 Disallow: /en/admin$
@@ -875,7 +881,7 @@ Sitemap: https://example.com/sitemap.xml`}
                   <Link href="/conventions/module/signal#endpoint-signal" className="text-primary">
                     Serving a fixed path
                   </Link>
-                  .
+                  . Your own sitemap lists the static pages too: nothing is added to it.
                 </span>
               ),
               ko: (
@@ -885,11 +891,51 @@ Sitemap: https://example.com/sitemap.xml`}
                   <Link href="/conventions/module/signal#endpoint-signal" className="text-primary">
                     고정 경로로 제공하기
                   </Link>
-                  처럼 endpoint에서 만들 수 있습니다.
+                  처럼 endpoint에서 만들 수 있습니다. 직접 만든 sitemap에는 아무것도 더해지지 않으므로 정적 페이지도
+                  함께 적습니다.
                 </span>
               ),
             })}
           </Docs.Alert>
+          <Docs.SubSubTitle>{l.trans({ en: "Structured data", ko: "구조화된 데이터" })}</Docs.SubSubTitle>
+          <div>
+            {l.trans({
+              en: (
+                <span>
+                  JSON-LD goes into <code>.head()</code> as the text of a <code>{"<script>"}</code>. Write{" "}
+                  <code>{"<"}</code> as <code>\u003c</code>: a text that holds <code>{"<script"}</code> would otherwise
+                  differ between the server and the browser, which then draws the page anew.
+                </span>
+              ),
+              ko: (
+                <span>
+                  JSON-LD는 <code>.head()</code>에 <code>{"<script>"}</code>의 텍스트로 넣습니다. <code>{"<"}</code>는{" "}
+                  <code>\u003c</code>로 바꿔 씁니다. 그러지 않으면 <code>{"<script"}</code>가 든 글에서 서버와
+                  브라우저의 텍스트가 달라져, 브라우저가 페이지를 처음부터 다시 그립니다.
+                </span>
+              ),
+            })}
+          </div>
+          <Code.Snippet
+            className="w-full"
+            title="page/story/scripts.tsx"
+            code={`import { page } from "akanjs/client";
+
+const story = {
+  "@context": "https://schema.org",
+  "@type": "Article",
+  headline: "How a <script> loads",
+};
+
+export default page()
+  .head(
+    <>
+      <title>{story.headline}</title>
+      <script type="application/ld+json">{JSON.stringify(story).replaceAll("<", "\\\\u003c")}</script>
+    </>,
+  )
+  .render(() => <h1>{story.headline}</h1>);`}
+          />
         </Scroll.Slide>
         <Divider />
 

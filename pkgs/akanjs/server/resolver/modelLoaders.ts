@@ -80,7 +80,7 @@ interface KeptLoader {
 }
 
 // A write by query names no document, so every kept key goes. Another process keeps its own keys until they expire.
-export const forgetWritten =
+const forgetterOf =
   (kept: KeptLoader[]): DocumentWriteListener =>
   (written) => {
     for (const { loaderInfo, loader } of kept) {
@@ -90,6 +90,11 @@ export const forgetWritten =
           for (const answered of answeredKeysOf(loaderInfo, doc)) loader.clear(answered);
     }
   };
+
+export const forgetWritten = (host: StoreHost, loaders: KeptLoader[]): (() => void) => {
+  const kept = loaders.filter(({ loaderInfo }) => loaderInfo.cache);
+  return (kept.length ? host.__store.onWrite?.(forgetterOf(kept)) : undefined) ?? (() => {});
+};
 
 export const addDeclaredLoaders = (host: StoreHost, loaders: Record<string, LoaderInfo>, copy: DocumentCopy) =>
   Object.entries(loaders).map(([key, loaderInfo]) => {

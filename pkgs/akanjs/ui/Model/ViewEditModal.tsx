@@ -11,6 +11,7 @@ import { modelStateAt } from "../../store/modelState";
 import { servedEndpointOf } from "../../store/servedEndpointOf";
 import { agentAttrs } from "../agentAttrs";
 import { buttonRecipe } from "../Button";
+import { dictLabel } from "../Data/dataText";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Dropdown } from "../Dropdown";
 import { Modal } from "../Modal";
@@ -138,6 +139,7 @@ export default function ViewEditModal({
       className={modalClassName}
       presentation={presentation}
       placement={placement}
+      aria-label={renderTitle ? undefined : dictLabel(l._, `${refName}.modelName`, refName)}
       title={
         <div className="flex w-full items-center justify-between">
           <Title />
@@ -146,6 +148,7 @@ export default function ViewEditModal({
             : (menu ?? (
                 <Dropdown
                   buttonClassName="m-1 size-10 px-0"
+                  aria-label={l("base.more")}
                   value={<BiDotsVertical />}
                   content={
                     model ? (

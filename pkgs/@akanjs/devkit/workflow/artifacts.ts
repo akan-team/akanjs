@@ -74,6 +74,7 @@ export const createWorkflowApplyReport = ({
   postApplyChecks = [],
   recommendations = [],
   nextActions = [],
+  notes = [],
   plan,
 }: Omit<
   WorkflowApplyReport,
@@ -131,6 +132,7 @@ export const createWorkflowApplyReport = ({
     postApplyChecks,
     recommendations: uniqueBy(recommendations, (recommendation) => `${recommendation.kind}:${recommendation.code}`),
     nextActions: orderedNextActions.slice(0, 3),
+    ...(notes.length ? { notes } : {}),
     plan,
   };
 };

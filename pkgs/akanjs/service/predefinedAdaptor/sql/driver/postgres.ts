@@ -8,6 +8,7 @@ const bindings = (params: unknown[] | Record<string, unknown>) => {
 
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
+import { TransactionScope } from "../TransactionScope";
 import type { AkanSqlClient, AkanSqlStatement, TransactionContext } from "../types";
 import { toPostgresSql } from "../values";
 import { WriteConflicts } from "../WriteConflicts";
@@ -63,13 +64,25 @@ const sentOnce = async <T extends readonly MaybeRow[]>(
     });
     return await query;
   };
-  const inSession = async ({ session, transaction: { line, held }, isAhead }: PostgresSessionLink) => {
+  const inSession = async ({ session, transaction, isAhead }: PostgresSessionLink) => {
+    const { line, held, waves } = transaction;
     if (held && !isAhead) await held.send();
-    line?.sent();
+    const turn = waves?.enter();
+    if (turn) await turn;
     try {
-      return await answered(session, undefined, line);
+      TransactionScope.assertStands(transaction);
+      line?.sent();
+      try {
+        return await answered(session, undefined, line);
+      } catch (error) {
+        //? Before the wave is left: postgres.js writes the next one to a socket that is gone, which throws in no promise.
+        if (PostgresFailure.isCut(error)) transaction.failure = PostgresFailure.of(error);
+        throw error;
+      } finally {
+        line?.heard();
+      }
     } finally {
-      line?.heard();
+      waves?.leave();
     }
   };
   try {
@@ -77,10 +90,7 @@ const sentOnce = async <T extends readonly MaybeRow[]>(
     rows = result.count ?? result.length;
     return result;
   } catch (error) {
-    const inTransaction = "transaction" in link;
-    const failure = PostgresFailure.of(error, !inTransaction && !!takenAt && writes);
-    if (inTransaction && PostgresFailure.isCut(error)) link.transaction.failure = failure;
-    throw failure;
+    throw PostgresFailure.of(error, "pool" in link && !!takenAt && writes);
   } finally {
     const from = takenAt || sentAt;
     StatementProbe.sent(statement, params, performance.now() - from, from - sentAt, rows);
