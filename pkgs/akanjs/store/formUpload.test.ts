@@ -533,6 +533,23 @@ describe("upload status poll", () => {
     expect(state().upPostForm.images[0].status).toBe("active");
   });
 
+  test("asks soon, since a small file is ready within a moment, and then every three seconds", async () => {
+    jest.useFakeTimers();
+    const { instance, uploads, reads, fileStatus } = makeInstance();
+    fileStatus.set("f1", "uploading");
+    const done = instance.do.uploadImageOnUpPost(picked);
+    uploads[0]?.resolve([fileOf("f1", "uploading")]);
+    await done;
+    const askedAt: number[] = [];
+    for (let at = 100; at <= 10_300; at += 100) {
+      const before = reads.length;
+      jest.advanceTimersByTime(100);
+      await flush();
+      if (reads.length > before) askedAt.push(at);
+    }
+    expect(askedAt).toEqual([300, 1300, 4300, 7300, 10_300]);
+  });
+
   test("asks again after a read that failed, and gives up only with its last attempt", async () => {
     jest.useFakeTimers();
     const warn = spyOn(Logger, "warn").mockImplementation(() => undefined);
@@ -559,7 +576,7 @@ describe("upload status poll", () => {
         jest.advanceTimersByTime(3000);
         await flush();
       }
-      expect(reads.filter((id) => id === "f2")).toHaveLength(40);
+      expect(reads.filter((id) => id === "f2")).toHaveLength(41);
       expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       warn.mockRestore();
