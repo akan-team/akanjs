@@ -1,20 +1,32 @@
 import { MissingPackage } from "../lifecycle/missingPackage";
 import { StaleModuleLists } from "../lifecycle/staleModuleLists";
+import { hasFileExtension } from "../shared/fileExtension";
+import { ArtifactRouting } from "../web/artifactRouting";
+import type { GatewayConfig } from "./gatewayConfig";
 import type { GatewayPageTexts } from "./gatewayPage.dictionary";
 
 /** What the gateway of `akan start` tells of a build or a boot that failed. */
 export class DevBuildAnswers {
+  readonly #config: Pick<GatewayConfig, "artifactDir" | "prefix">;
+  #hasPages = false;
   #failedBuild: string | null = null;
 
-  noteBuild({ phase, ok, message }: { phase: string; ok: boolean; message?: string }) {
-    if (phase === "pages") this.#failedBuild = ok ? null : (message ?? "The build failed");
+  constructor(config: Pick<GatewayConfig, "artifactDir" | "prefix">) {
+    this.#config = config;
   }
 
-  //? A replica that booted while the first build failed mounts no page, and its empty 404 leaves a browser blank.
+  noteBuild({ phase, ok, message }: { phase: string; ok: boolean; message?: string }) {
+    if (phase !== "pages") return;
+    //? A first build that is good sends no status: its artifact alone tells of it.
+    this.#hasPages ||= ok || ArtifactRouting.written(this.#config.artifactDir);
+    this.#failedBuild = this.#hasPages ? null : (message ?? "The build failed");
+  }
+
+  //? A replica that booted while the first build failed mounts no page, and its empty 404 leaves a browser blank. A 404
+  //? the app gave itself names its content type.
   pageInPlaceOf(req: Request, response: Response): GatewayPageTexts | null {
-    if (this.#failedBuild === null || response.status !== 404) return null;
-    if (!req.headers.get("accept")?.includes("text/html")) return null;
-    if (response.headers.get("content-type")?.includes("text/html")) return null;
+    if (this.#failedBuild === null || response.status !== 404 || response.headers.has("content-type")) return null;
+    if (!req.headers.get("accept")?.includes("text/html") || !this.#isPagePath(new URL(req.url).pathname)) return null;
     return {
       heading: ["The app did not build", "앱을 빌드하지 못했습니다"],
       detail: [this.#failedBuild, this.#failedBuild],
@@ -23,6 +35,11 @@ export class DevBuildAnswers {
         "오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.",
       ],
     };
+  }
+
+  #isPagePath(pathname: string): boolean {
+    const { prefix } = this.#config;
+    return !hasFileExtension(pathname) && !(prefix && `${pathname}/`.startsWith(`${prefix}/`));
   }
 
   installNote(message: string): GatewayPageTexts["note"] | null {

@@ -180,7 +180,7 @@ export class AkanApp {
     //? By a name a build replaces, so that a production bundle leaves the import out.
     if (process.env.NODE_ENV !== "production" && this.#config.devHosted) {
       const { DevBuildAnswers } = await import("./gateway/devBuildAnswers");
-      this.#answers.dev = new DevBuildAnswers();
+      this.#answers.dev = new DevBuildAnswers(this.#config);
     }
     await this.#supervisor.prepareRuntimeDir();
     await this.#logging.start();
