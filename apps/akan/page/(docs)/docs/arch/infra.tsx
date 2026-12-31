@@ -708,15 +708,15 @@ akan dbup --mode cluster   # Redis and Postgres 18`}
                 en: (
                   <span>
                     <code>multiple</code> is not a chart mode; it runs on one host with docker compose. Every replica
-                    opens the same SQLite file on a host volume and shares one Redis, and a reverse proxy in front
-                    balances them:
+                    opens the same SQLite file on a host volume and shares one Redis and one <code>JWT_SECRET</code>,
+                    and a reverse proxy in front balances them:
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>multiple</code>은 차트 모드가 아니며, 호스트 한 대에서 docker compose로 실행합니다. 모든
-                    replica가 호스트 볼륨의 같은 SQLite 파일을 열고 Redis 하나를 함께 쓰며, 앞단의 리버스 프록시가
-                    replica들에 요청을 나눕니다:
+                    replica가 호스트 볼륨의 같은 SQLite 파일을 열고 Redis 하나와 <code>JWT_SECRET</code> 하나를 함께
+                    쓰며, 앞단의 리버스 프록시가 replica들에 요청을 나눕니다:
                   </span>
                 ),
               })}
@@ -743,6 +743,7 @@ akan dbup --mode cluster   # Redis and Postgres 18`}
       REDIS_URI: redis://redis:6379
       SQLITE_DATABASE_PATH: /workspace/sqlite/app.db
       AKAN_STORAGE_SHARED: "true"
+      JWT_SECRET: \${JWT_SECRET}
     volumes:
       - app-data:/workspace/sqlite
       - app-files:/workspace/local
