@@ -48,6 +48,19 @@ describe("GatewayAnswers", () => {
     expect([plain.status, await plain.text()]).toEqual([503, "No healthy federation child is ready"]);
   });
 
+  test("a boot that lacks a package names the install, and any other failed boot the save", async () => {
+    const pageOf = async (crashDetail: string) =>
+      await answersOf()
+        .answers.noReplica(asking("text/html"), { crashLoopDetail: () => crashDetail })
+        .text();
+
+    const missing = await pageOf("Cannot find package 'pretty-ms' imported from /srv/app/lib/task/task.service.ts");
+    expect(missing).toContain("Run `bun install`, or `bun add pretty-ms` if no package.json lists it.");
+    expect(missing).not.toContain("Fix the error and save");
+    for (const other of ["Unexpected token", "Cannot find module 'react/zz' imported from /srv/app/lib/a.ts"])
+      expect(await pageOf(other)).toContain("Fix the error and save");
+  });
+
   describe("a page", () => {
     const pageAt = (path: string, headers: Record<string, string> = {}) =>
       new Request(`http://localhost${path}`, { headers: { accept: "text/html", ...headers } });

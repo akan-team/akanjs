@@ -204,6 +204,11 @@
       "types": "./server/lifecycle/fetchCap.ts",
       "default": "./server/lifecycle/fetchCap.ts"
     },
+    "./server/lifecycle/missingPackage": {
+      "import": "./server/lifecycle/missingPackage.ts",
+      "types": "./server/lifecycle/missingPackage.ts",
+      "default": "./server/lifecycle/missingPackage.ts"
+    },
     "./server/lifecycle/envProfile": {
       "import": "./server/lifecycle/envProfile.ts",
       "types": "./server/lifecycle/envProfile.ts",

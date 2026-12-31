@@ -1,6 +1,7 @@
 import type { Logger } from "akanjs/common";
 import type { AkanMetricFamily } from "akanjs/service";
 import { frameworkLanguageOf, frameworkTextIn } from "../../common/frameworkText";
+import { MissingPackage } from "../lifecycle/missingPackage";
 import { VisitorLocale } from "../proxy/visitorLocale";
 import { ServerLimits } from "../routing/serverLimits";
 import type { ChildSupervisor } from "./childSupervisor";
@@ -136,15 +137,25 @@ export class GatewayAnswers {
             {
               heading: ["Backend failed to start", "서버를 시작하지 못했습니다"],
               detail: [crashDetail, crashDetail],
-              note: [
-                `The dev server stopped retrying after ${attempts} failed boots. Fix the error and save — this page reloads automatically.`,
-                `개발 서버가 시작에 ${attempts}번 실패해 재시도를 멈췄습니다. 오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.`,
-              ],
+              note: GatewayAnswers.#crashNote(crashDetail, attempts),
             },
             `Backend failed to start after ${attempts} boot attempts: ${crashDetail}`,
           )
         : GatewayAnswers.#answer(req, 503, gatewayPageTexts.starting),
     );
+  }
+
+  static #crashNote(crashDetail: string, attempts: number): GatewayPageTexts["note"] {
+    const [missing] = MissingPackage.in(crashDetail, process.cwd());
+    if (missing)
+      return [
+        `Run \`bun install\`, or \`bun add ${missing}\` if no package.json lists it. The dev server then restarts and this page reloads on their own.`,
+        `\`bun install\`을 실행하세요. package.json에 없는 패키지라면 \`bun add ${missing}\`를 실행하세요. 그러면 개발 서버가 다시 시작하고 이 페이지도 저절로 새로고침됩니다.`,
+      ];
+    return [
+      `The dev server stopped retrying after ${attempts} failed boots. Fix the error and save — this page reloads automatically.`,
+      `개발 서버가 시작에 ${attempts}번 실패해 재시도를 멈췄습니다. 오류를 고쳐 저장하면 이 페이지가 저절로 새로고침됩니다.`,
+    ];
   }
 
   // JSON callers get the payload `HttpClient` restores into an `Err`; bare text would surface as a JSON parse error.

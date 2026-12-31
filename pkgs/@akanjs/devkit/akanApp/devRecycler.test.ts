@@ -10,6 +10,7 @@ import type { DevBuilder } from "./devBuilder";
 import type { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import type { DevMetadataRestart } from "./devMetadataRestart";
 import { DevRecycler } from "./devRecycler";
+import type { InstallWait } from "./installWait";
 
 const logger = { verbose: () => undefined, warn: () => undefined, info: () => undefined } as unknown as Logger;
 
@@ -57,6 +58,7 @@ describe("DevRecycler", () => {
       gap: {} as BuilderGap,
       rss: { rearm: () => undefined } as unknown as BuilderRssRecycler,
       metadata: { defers: () => false } as unknown as DevMetadataRestart,
+      installs: {} as InstallWait,
     });
 
     await recycler.handleInvalidate(restartDevHost);
@@ -102,6 +104,7 @@ describe("DevRecycler", () => {
         gap: {} as BuilderGap,
         rss: { rearm: () => undefined } as unknown as BuilderRssRecycler,
         metadata: { defers: () => false } as unknown as DevMetadataRestart,
+        installs: {} as InstallWait,
       });
       await recycler.handleInvalidate(message);
       return calls;
