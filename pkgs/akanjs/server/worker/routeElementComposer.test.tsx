@@ -6,7 +6,7 @@ import { routeLoadingAtPressMarker } from "../../client/route/RouteDefinition";
 import { AkanNotFoundError } from "../../client/router";
 import { RouteElementComposer, type RouteNotFoundInPlace } from "./routeElementComposer";
 import { RouteLevelRuns } from "./routeLevelRuns";
-import { AkanBreakpointWatchReference } from "./rscSegmentOutletReference";
+import { AkanBreakpointWatchReference, AkanPageAddressReference } from "./rscSegmentOutletReference";
 
 function createDeferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -147,6 +147,30 @@ describe("RouteElementComposer navigation keying", () => {
 
     expect(partsAt("/en/room/a", { remount: false })).toEqual([null, "akan-loading:/en/room/a"]);
     expect(partsAt("/en/room/a", {})).toEqual(["akan-loading:/en/room/a", null]);
+  });
+
+  test("tells the page alone which address it is at, where its route says it stays mounted", () => {
+    const Loading = () => <i>loading</i>;
+    const addressesAt = (pageState: object) => {
+      const addresses: string[] = [];
+      const Layout = ({ children }: { children: ReactNode }) => <section>{children}</section>;
+      const layout = { render: Layout as RouteRender["render"], Loading };
+      const find = (node: unknown): void => {
+        if (Array.isArray(node)) for (const part of node) find(part);
+        if (!isValidElement<{ address?: string; [prop: string]: unknown }>(node)) return;
+        if (node.type === AkanPageAddressReference) addresses.push(`page of ${node.props.address}`);
+        for (const prop of Object.values(node.props)) find(prop);
+      };
+      find(
+        RouteElementComposer.composeRenders({
+          renders: [layout, { render: (() => <p>room</p>) as RouteRender["render"], Loading }],
+          page: { path: "/:lang/room/:id", pageState: pageState as PathRoute["pageState"] },
+          ...{ params: {}, searchParams: {}, navKey: "/en/room/a" },
+        }),
+      );
+      return addresses;
+    };
+    expect([addressesAt({ remount: false }), addressesAt({})]).toEqual([["page of /en/room/a"], []]);
   });
 
   test("does not key when navKey is absent", () => {

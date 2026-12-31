@@ -80,9 +80,9 @@ export interface PageConfig {
    * the next draws the next in the same instance, once its render for that address is ready. What both draw keeps its
    * state, a video playing or a list scrolled, so what belongs to one address alone (typed text, a scroll place of its
    * own, an open sheet, a timer) takes a `key` that names it. `Load.Units` and `Load.Edit` follow the address by
-   * themselves. Back to an address the instance has left reads it again, the one on screen staying meanwhile for
-   * `previousPageStays`, two seconds at most: with the server out of reach that ends in a notice, where a page without
-   * this comes back from memory.
+   * themselves, and those of a layout that does not read it stay as they are. Back to an address the instance has left
+   * reads it again, the one on screen staying meanwhile for `previousPageStays`, two seconds at most: with the server
+   * out of reach that ends in a notice, where a page without this comes back from memory.
    *
    * In the app (CSR) it counts where the page turns in place (`transition: "none"`); one that slides in, or is opened
    * from another page, is an instance of its own, and a `cache` page is one instance already. On the web a page stays

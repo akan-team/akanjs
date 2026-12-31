@@ -54,6 +54,8 @@ interface FrameOption {
   stackOn?: { [segment: string]: string };
   /** Draws the stack in place of the frame's own containers, in the document, and hands the router over itself. */
   draws?: (values: CsrContextType) => ReactNode;
+  /** Told of what React has drawn right at a second try, which it reports as an error of the page otherwise. */
+  onRecoverableError?: (error: unknown) => void;
 }
 
 /** The CSR page stack under the real router, drawn as `CSR.Wrapper` draws it, on a clock the test moves. */
@@ -219,7 +221,11 @@ export const loadCsrFrame = async () => {
   let unmountFrame: (() => void) | null = null;
 
   //? Draws each stack entry's page through RenderLayer as CSR.tsx does, so a pending page's guard runs and moves the router.
-  const mountFrame = (path: string, screens: Screen[], { tabBarOn, stackOn = {}, draws }: FrameOption = {}) => {
+  const mountFrame = (
+    path: string,
+    screens: Screen[],
+    { tabBarOn, stackOn = {}, draws, onRecoverableError }: FrameOption = {},
+  ) => {
     (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`http://localhost${path}`);
     const tabLayout = { render: () => null };
     const drawnRoutes = screens
@@ -304,7 +310,7 @@ export const loadCsrFrame = async () => {
     };
     const container = document.createElement("div");
     if (draws) document.body.append(container);
-    const root = createRoot(container);
+    const root = createRoot(container, { onRecoverableError });
     act(() => root.render(<Frame />));
     unmountFrame = () => {
       act(() => root.unmount());

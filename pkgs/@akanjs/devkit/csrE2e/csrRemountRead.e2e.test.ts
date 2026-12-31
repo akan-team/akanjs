@@ -172,6 +172,41 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
     }, 60_000);
   }
 
+  const set = async (values: { __e2eMs?: { [id: string]: number }; __e2eWritesMs?: number }) =>
+    await csr.evaluate((given: object) => void Object.assign(globalThis, given), values);
+
+  test.each([100, 2_600])(
+    "a room most of which comes late is back where it was left, read again in %i ms",
+    async (readMs) => {
+      await csr.open("/e2e/stay/growing/a");
+      await csr.waitForText(`${CURRENT} [data-e2e="item-id"]`, ["a"], { timeout: 10_000 });
+      await Bun.sleep(400);
+      await place(3000);
+      await csr.navigate("/e2e/stay/growing/b", "push", { settleMs: 1_000 });
+      expect(await place()).toBe(0);
+      await set({ __e2eMs: { a: readMs } });
+      expect((await seenOver([[0, null]], readMs + 1_500)).at(-1)).toBe("a: a");
+      expect(await place()).toBe(3000);
+    },
+    60_000,
+  );
+
+  test("a room that writes its own address as it is gone back from takes no other's", async () => {
+    const ends: string[] = [];
+    for (let round = 0; round < 20; round += 1) {
+      await csr.open("/e2e/stay/growing/a");
+      await csr.waitForText(`${CURRENT} [data-e2e="item-id"]`, ["a"], { timeout: 10_000 });
+      await set({ __e2eWritesMs: 15 });
+      await csr.navigate("/e2e/stay/growing/b", "push", { settleMs: 300 });
+      await set({ __e2eMs: { a: 60 + round }, __e2eWritesMs: 0 });
+      //? The browser's own: a `back` of the app's calls off a write of the room it finds on its way, on any page.
+      await csr.evaluate(() => history.back());
+      await Bun.sleep(500);
+      ends.push(`${await csr.currentPath()} ${await csr.text(`${CURRENT} [data-e2e="item-id"]`)}`);
+    }
+    expect(ends.filter((end) => !/growing\/a\b.* a$/.test(end))).toEqual([]);
+  }, 180_000);
+
   test("goes on through a reload and a link", async () => {
     await csr.open("/e2e/stay/room/a");
     await csr.navigate(HOME);

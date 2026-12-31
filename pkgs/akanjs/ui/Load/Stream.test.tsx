@@ -1,6 +1,6 @@
 import "../../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { type PageActivity, pageActivityContext, pathContext, router } from "akanjs/client";
+import { type PageActivity, pageActivityContext, PageAddress, router } from "akanjs/client";
 import { Err } from "akanjs/common";
 import { act, type ReactNode, StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
@@ -157,11 +157,11 @@ describe("Load.Stream", () => {
 
   describe("in a CSR bundle, on a page that stays mounted from one address to the next (`remount: false`)", () => {
     const at = (pathname: string, of: Promise<{ label: string }>) => (
-      <pathContext.Provider value={{ location: { pathname, pathRoute: { pageState: { remount: false } } } } as never}>
+      <PageAddress address={pathname}>
         <Stream of={of} fallback={<span>pending</span>}>
           {(value) => <span>{value.label}</span>}
         </Stream>
-      </pathContext.Provider>
+      </PageAddress>
     );
     const shown = (container: HTMLElement) =>
       [...container.querySelectorAll("span")].filter((span) => span.style.display !== "none").map((s) => s.textContent);

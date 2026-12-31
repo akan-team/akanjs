@@ -48,6 +48,7 @@ import { useEmptiedInFront } from "./useEmptiedInFront";
 import { useFetch } from "./useFetch";
 import { useOnScreen } from "./useOnScreen";
 import { usePageActivity } from "./usePageActivity";
+import { usePlacedLayer } from "./usePlacedLayer";
 import { useRunsAhead } from "./useRunsAhead";
 import { useShownFailure } from "./useShownFailure";
 import { useUnanswered } from "./useUnanswered";
@@ -84,6 +85,8 @@ export interface RenderedRoute {
   drawn: ReactNode;
   /** Where it is drawn, which the layer that takes it over moves to itself. */
   seat: Pick<LayerRunInput, "isShown" | "isOnScreen" | "above">;
+  /** Started before its layer, which has it now. A layout that keeps holds it on. */
+  isTaken: boolean;
   /** Made ahead, and taken over by the page's instance on screen. */
   isHanded: boolean;
   /** The render rejected while its page stayed: what the layer draws instead, with a retry. */
@@ -196,18 +199,11 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   useRunsAhead(props.isAhead ? location?.entryId : undefined, index, renderedRef);
   const children = layersUnder(props, renderedRef.current?.prestartedBelow ?? inherited, decided);
   const stays = !!location && CsrInstances.stays(location);
-  const isOfPage = ({ entryId, argsKey }: RenderedRoute) =>
-    entryId === location?.entryId || argsKey === argsKeyOf(routeRender, params, searchParams);
+  const argsKeyNow = () => argsKeyOf(routeRender, params, searchParams);
+  const isOfPage = ({ entryId, argsKey }: RenderedRoute) => entryId === location?.entryId || argsKey === argsKeyNow();
   const { value, fulfilled } = useDrawn(renderedRef.current, stays ? isOfPage : null);
-  const record = renderedRef.current?.record ?? null;
-  if (record && fulfilled) record.delivered = true;
-  useEffect(() => {
-    if (!record) return;
-    record.subscribed = true;
-    return () => {
-      record.subscribed = false;
-    };
-  }, [record]);
+  const placed = usePlacedLayer(routeRender && props.until === undefined ? location : undefined, argsKeyNow);
+  useDelivered(renderedRef.current?.record ?? null, fulfilled);
   const isSyncDrawn = !isAsyncRender && (!guarded || isSyncAdmitted);
   const failure = useShownFailure(
     renderedRef.current?.failure ?? (fulfilled ? null : renderedRef.current?.retried),
@@ -241,7 +237,8 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   if (!routeRender) return null;
   if (props.isAhead) return children;
   if (isUndrawn) return Translator.renderAt(renderPath, () => composeLoadingFallback(renders.slice(index), params));
-  if (isSyncDrawn) return createElement(routeRender.render as never, { children, params, searchParams } as never);
+  if (isSyncDrawn)
+    return placed(createElement(routeRender.render as never, { children, params, searchParams } as never));
   if (failure || isUnanswered)
     return (
       <RenderFailure
@@ -256,7 +253,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
         }}
       />
     );
-  if (drawn) return createElement(routeRender.render as never, { children, ...drawn } as never);
+  if (drawn) return placed(createElement(routeRender.render as never, { children, ...drawn } as never));
   if (!value || !isAsyncRender || isRefused)
     return (
       <>
@@ -266,15 +263,26 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       </>
     );
   const breakpoints = renderedRef.current?.breakpoints;
-  return (
+  return placed(
     <layerChildContext.Provider value={children}>
       {value}
       {breakpoints ? (
         <BreakpointWatch drawn={breakpoints} scope={routeRender.kind === "page" ? "page" : "all"} />
       ) : null}
-    </layerChildContext.Provider>
+    </layerChildContext.Provider>,
   );
 });
+
+const useDelivered = (record: RenderedRoute["record"], fulfilled: boolean) => {
+  if (record && fulfilled) record.delivered = true;
+  useEffect(() => {
+    if (!record) return;
+    record.subscribed = true;
+    return () => {
+      record.subscribed = false;
+    };
+  }, [record]);
+};
 
 //? Only the page in front asks. React still renders a parked page, whose effects are stopped, and a page under the
 //? current one (`prev`) is not the one the visitor is on: a guard run for either would move the router off it. The page
@@ -487,6 +495,7 @@ function runOf(input: LayerRunInput, { layer, ...started }: StartedRun): Rendere
     refusedAt: null,
     admittedKey: null,
     drawn: isThenable(result) ? null : (result as ReactNode),
+    isTaken: false,
     isHanded: false,
     failure: null,
     retried: null,
@@ -513,9 +522,10 @@ function logFailure(layer: string, run: RenderedRoute, error: unknown) {
   else if (run.owned) Logger.error(`render of ${layer} failed: ${errorStackOf(error)}`);
 }
 
-//? Under a cut several pages take from one map, and the run was started for one of them, or for its last entry.
-const isStartedFor = ({ entryId }: RenderedRoute, { location }: LayerRunInput) =>
-  !entryId || entryId === location?.entryId;
+//? Under a cut several pages take from one map, and the run was started for one of them, or for its last entry. A page
+//? that stays mounted (`remount: false`) is read again as it is gone back to, where the map holds what it had before.
+const isStartedFor = ({ entryId, isTaken }: RenderedRoute, { location }: LayerRunInput) =>
+  (!entryId || entryId === location?.entryId) && !(isTaken && location && CsrInstances.stays(location));
 
 //? One that settled refused, redirected or failed is left: the layer asks again, as it would have mounted on its own.
 function takePrestart(inherited: Map<number, RenderedRoute> | null, input: LayerRunInput): RenderedRoute | null {
@@ -525,6 +535,7 @@ function takePrestart(inherited: Map<number, RenderedRoute> | null, input: Layer
   const isSame = run.argsKey === input.argsKey && run.refreshEpoch === input.refreshEpoch;
   if (!isSame || run.refusedAt || run.redirected || run.failure || run.passedOver) return null;
   run.owned = true;
+  run.isTaken = true;
   return run;
 }
 

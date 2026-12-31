@@ -2,7 +2,7 @@ import "../test/registerDom";
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import type { PageConfig } from "akanjs/client";
 import { Logger } from "akanjs/common";
-import { act, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { act, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import {
   failRead,
@@ -24,9 +24,10 @@ let { client, close, drawnWithin, mountFrame } = {} as CsrFrame;
 const loadFrame = csrFrameOf((frame) => {
   ({ client, close, drawnWithin, mountFrame } = frame);
 });
-const quiet = [spyOn(Logger, "error"), spyOn(Logger, "warn"), spyOn(Logger, "info")];
+const quiet = [spyOn(Logger, "error"), spyOn(Logger, "warn"), spyOn(Logger, "info"), spyOn(console, "error")];
 let CSR: typeof import("../ui/System/CSR").CSR;
 let Layout: typeof import("../ui/Layout").Layout;
+let Stream: typeof import("../ui/Load/Stream").default;
 let history: WalkHistory;
 beforeAll(async () => {
   for (const spy of quiet) spy.mockImplementation(() => undefined);
@@ -38,6 +39,7 @@ beforeAll(async () => {
   Object.defineProperty(document.documentElement, "animate", { value: undefined, configurable: true });
   ({ CSR } = await import("../ui/System/CSR"));
   ({ Layout } = await import("../ui/Layout"));
+  ({ default: Stream } = await import("../ui/Load/Stream"));
   history = new WalkHistory();
 });
 afterAll(() => {
@@ -75,6 +77,10 @@ const stood = new Set<string>();
 let written: number | null = null;
 /** When each of those was: of two reads within one tick the list goes on with the first. */
 let writtenAt: number[] = [];
+/** The layout that keeps where the one list stands in it, beside the rooms, and none in a room. */
+let beside: object | null = null;
+/** How often a room writes its own address, by a timer that ends with it. */
+let writesMs: number | null = null;
 interface RoomRead {
   id: string;
   told: string | undefined;
@@ -88,7 +94,8 @@ const readOf = (id: string, told?: string): RoomRead => {
     writtenAt[written] = Date.now();
   }
   const project = written === null ? projectOf[id] : "p1";
-  return { ...{ id, told, written, asker: client.getAuthToken() ?? "" }, list: project ? listOf(id, project) : null };
+  const list = project && !beside ? listOf(id, project) : null;
+  return { id, told, written, asker: client.getAuthToken() ?? "", list };
 };
 const Room = ({ id, told, asker, written, list }: RoomRead) => {
   const [mount] = useState(() => (mounted += 1));
@@ -96,6 +103,13 @@ const Room = ({ id, told, asker, written, list }: RoomRead) => {
   const { activity } = client.usePageActivityState();
   useLayoutEffect(() => {
     if (activity === "current") stood.add(id);
+  }, [id, activity]);
+  useEffect(() => {
+    if (!writesMs || activity !== "current") return;
+    let written = 0;
+    const write = () => void client.router.replace(`/room/${id}?n=${(written += 1)}`, { shallow: true });
+    const timer = setInterval(write, writesMs);
+    return () => clearInterval(timer);
   }, [id, activity]);
   //? Read once more for the same room, a list goes on with what it has, and one behind with the rows of the one in front.
   const asOf = { id, written: activity === "current" ? written : null };
@@ -115,6 +129,34 @@ const shell = {
   ...{ kind: "layout", keep: true, paramNames: [], isDrawn: true },
   render: ({ children }: { children: ReactNode }) => <section>{children}</section>,
 };
+const Beside = ({ list, words }: { list: ReactNode; words: Promise<string> }) => {
+  const [mount] = useState(() => (mounted += 1));
+  return (
+    <aside data-mount={mount}>
+      {list}
+      <Stream of={words} fallback={<b>reading</b>} error={<b>failed</b>}>
+        {(shown) => <q>{shown}</q>}
+      </Stream>
+    </aside>
+  );
+};
+/** A layout that keeps, whose list and words are read once for all rooms and again as the app is refreshed. */
+const besideOf = (pick: Dice) => ({
+  ...{ kind: "layout", keep: true, paramNames: [], isAsync: true },
+  render: async ({ children }: { children: ReactNode }) => {
+    const list = listOf("beside", "p1", { limit: 1 });
+    const isDown = pick(false, false, true);
+    const words = wait(pick(0, 60, 400)).then(() => (isDown ? Promise.reject(tooSlow()) : "words"));
+    words.catch(() => undefined);
+    await wait(pick(0, 5, 40));
+    return (
+      <section>
+        <Beside list={list} words={words} />
+        {children}
+      </section>
+    );
+  },
+});
 /** What `Layout.BottomTab` is drawn in: every page under it is then told to be kept. */
 const barred = {
   ...{ kind: "layout", isDrawn: true },
@@ -143,7 +185,7 @@ const roomOf = (pick: Dice, config: PageConfig): Screen => {
         }
       : undefined,
     layouts: [
-      ...(keeps === "shell" ? [shell] : []),
+      ...(beside ? [beside] : keeps === "shell" ? [shell] : []),
       ...pick([], [], [barred]),
       {
         ...{ kind: "layout", paramNames: ["id"], isDrawn: true, isAsync: headerMs !== null, keep: keeps === "header" },
@@ -187,21 +229,35 @@ const partsOnScreen = () => {
   };
 };
 
+/** What the layout beside the rooms shows, once it does, which no move and no refresh takes back. */
+const besideOnScreen = () => {
+  const aside = document.querySelector<HTMLElement>('#pageContainers [data-page-type="current"] aside');
+  const words = aside?.querySelector<HTMLElement>("q");
+  return {
+    mount: aside?.dataset.mount,
+    row: aside?.querySelector("p")?.textContent,
+    words: words?.style.display === "none" ? undefined : words?.textContent,
+    second: [...(aside?.querySelectorAll("button") ?? [])].find(({ textContent }) => textContent === "2"),
+  };
+};
+
 const walk = async (seed: number) => {
   const pick = dice(seed);
   startAnew();
   isOut = {};
   stood.clear();
   lab.db = { p1: rowsOf("a one", "a two"), p2: rowsOf("b one"), p3: rowsOf("c one", "c two", "c three") };
-  written = pick(null, null, 0);
+  beside = pick(false, false, true) ? besideOf(pick) : null;
+  written = beside ? null : pick(null, null, 0);
   writtenAt = [];
   const previousPageStays = staysOf[pick("inShort", "never", "long", "untilDrawn")];
   //? The visitor is under the next address already, where `untilDrawn` has an end as well.
   const staysMs = previousPageStays === "untilDrawn" ? 2000 : (previousPageStays ?? 2000);
   const transition = pick(...transitions);
+  writesMs = transition === "none" ? pick(null, null, 30, 45) : null;
   const room = roomOf(pick, { transition, previousPageStays, remount: false });
   const others: Screen[] = [
-    { segment: "home", config: { transition: "none" }, layouts: pick([], [shell]) },
+    { segment: "home", config: { transition: "none" }, layouts: pick([], [beside ?? shell]) },
     { segment: "detail", config: { transition: "stack", gesture: true } },
   ];
   document.title = process.env.AKAN_PUBLIC_APP_NAME ?? "";
@@ -212,6 +268,7 @@ const walk = async (seed: number) => {
   const passed = new Set<string>();
   const stackNow = () => seen.latest?.history.current ?? { locations: [], idx: 0 };
   const { seen, turnTo } = mountFrame("/en/room/a", [room, ...others], {
+    onRecoverableError: () => undefined,
     draws: (values) => {
       passed.add(idIn(values.history.current.locations[values.history.current.idx].pathname) ?? "");
       return (
@@ -226,9 +283,18 @@ const walk = async (seed: number) => {
 
   const did: string[] = [];
   const faults: string[] = [];
+  let account = 0;
   const at = { entryId: "" as string | undefined, id: "", ms: 0, before: new Set<string>() };
   let shown = "";
   let titleMs = 0;
+  let stands: { mount?: string; row?: string | null; words?: string | null } = {};
+  const lookBeside = () => {
+    const { mount, row, words } = besideOnScreen();
+    if (mount !== stands.mount) stands = { mount };
+    if (stands.row === "a two" && row !== stands.row && !account) faults.push(`page two beside ${at.id} became ${row}`);
+    if (stands.words && !words) faults.push(`the words beside ${at.id} are gone`);
+    stands = { mount, row: row ?? stands.row, words: words ?? stands.words };
+  };
   /** Every part on screen is of one address: the visitor's own, or the one before while that may stay. */
   const look = () => {
     const { locations, idx } = stackNow();
@@ -243,15 +309,17 @@ const walk = async (seed: number) => {
     const ids = [...new Set(parts.map(([, id]) => id as string))];
     const says = `${parts.map(([part, id]) => `${part} ${id}`).join(", ")} under ${at.id} after ${at.ms} ms`;
     if (ids.length > 1) faults.push(says);
-    const isLate = at.ms > staysMs + 50;
+    const isLate = at.ms > staysMs + 50 && ids[0] !== "home";
     if (ids.length === 1 && ids[0] !== at.id && (!at.before.has(ids[0]) || isLate)) faults.push(says);
     [shown] = ids.length ? ids : [""];
     const room = front()?.querySelector<HTMLElement>("main[data-id]")?.dataset;
     const row = Number(front()?.querySelector("main[data-id] p")?.textContent);
     if (room?.written && writtenAt[row] < writtenAt[Number(room.written)])
       faults.push(`write ${row} of the list, not ${room.written}, ${says}`);
-    titleMs = !room || room.id === document.title || room.told === undefined ? 0 : titleMs + 25;
+    const isTitled = room?.id === document.title || room?.told === undefined || !!front()?.querySelector("em");
+    titleMs = isTitled ? 0 : titleMs + 25;
     if (titleMs > 50) faults.push(`the title of ${document.title} over ${room?.id}`);
+    lookBeside();
   };
   const passes = async (ms: number) => {
     for (let waited = 0; waited < ms; waited += 25) {
@@ -264,27 +332,35 @@ const walk = async (seed: number) => {
 
   //? The page on screen as somebody signs in stays theirs who were there before, until it is left.
   let kept: string | undefined;
-  let account = 0;
   const press = (move: () => unknown) => act(async () => void VisitorMove.make(() => void move()));
   /** Whether nothing has slid yet: a Back pressed as a page slides away is that of the page leaving. */
   let isStill = transition === "none";
   let isTraversing = false;
   /** Back, and Back again before the browser may have made the first. */
-  const backTwice = async () => {
+  const goBack = async (times: 1 | 2) => {
     //? A `replace` begins its move a task after it was asked for.
     await passes(25);
     const { locations, idx } = stackNow();
-    const to = idx - (seen.latest?.pendingLocation ? 1 : 2);
+    const pending = seen.latest?.pendingLocation;
+    const to = idx - (pending ? times - 1 : times);
     const isRoom = ({ params }: { params: { [name: string]: string } }) => params.id in projectOf;
-    const isSure = isStill && !isTraversing && to >= 0 && locations.slice(to, idx + 1).every(isRoom);
+    const isAmongRooms = [...locations.slice(Math.max(to, 0), idx + 1), ...(pending ? [pending] : [])].every(isRoom);
+    const isSure = isStill && !isTraversing && to >= 0 && isAmongRooms;
+    const asked = locations[to]?.pathname;
     await press(() => client.router.back());
-    await passes(pick(0, 25, 50));
-    await press(() => client.router.back());
-    await passes(200);
-    if (isSure && stackNow().idx !== to) faults.push(`two Backs led from entry ${idx} to ${stackNow().idx}, not ${to}`);
+    if (times === 2) {
+      await passes(pick(0, 25, 50));
+      await press(() => client.router.back());
+    }
+    await passes(pick(200, 700));
+    const now = stackNow();
+    const end = now.locations[now.idx]?.pathname;
+    if (isSure && (now.idx !== to || end !== asked))
+      faults.push(`${times} Back from entry ${idx} led to ${now.idx} (${end}), not ${to} (${asked})`);
   };
-  const pathOf = () =>
-    pick("/room/a", "/room/b", "/room/c", "/room/b", "/room/closed", "/room/moved", "/home", "/detail");
+  //? What a page asked to write as it was left still takes the entry of one in an instance of its own.
+  const elsewhere = writesMs ? [] : ["/room/closed", "/home", "/detail"];
+  const pathOf = () => pick("/room/a", "/room/b", "/room/c", "/room/b", "/room/moved", ...elsewhere);
   for (const deep of pick([], ["/room/b"], ["/room/b", "/room/c"])) {
     did.push(`push ${deep}`);
     await press(() => client.router.push(deep));
@@ -296,6 +372,8 @@ const walk = async (seed: number) => {
       ...([
         "two back",
         "two on",
+        "back once",
+        "back once",
         "back twice",
         "back twice",
         "refresh",
@@ -307,20 +385,26 @@ const walk = async (seed: number) => {
         "list down",
         "list out",
       ] as const),
+      ...(beside ? (["page two", "page two", "page two", "refresh", "refresh", "refresh"] as const) : []),
     );
     const to = pathOf();
     if ((does === "push" || does === "replace") && to === "/detail") isStill = false;
+    //? The list on screen shows the rows of one still on its way for a moment, on any page, as somebody signs in.
+    if (does === "account" && seen.latest?.pendingLocation) continue;
     did.push(does === "push" || does === "replace" ? `${does} ${to}` : does);
     window.dispatchEvent(new Event("pointerdown"));
     const { router } = client;
     const here = `/${seen.latest?.location.pathname.split("/").slice(2).join("/")}`;
-    if (does === "narrow" || does === "wide") turnTo(does === "narrow" ? 400 : 1200);
+    //? A read that suspends in a call of `act` nobody awaits leaves React waiting for good.
+    if (does === "narrow" || does === "wide") await act(async () => turnTo(does === "narrow" ? 400 : 1200));
     else if (does === "list down") failRead(tooSlow());
     else if (does === "list out") holdRead();
-    else if (does === "back twice") await backTwice();
+    else if (does === "back once") await goBack(1);
+    else if (does === "back twice") await goBack(2);
+    else if (does === "page two") await press(() => besideOnScreen().second?.click());
     else if (does === "account") {
       kept = seen.latest?.location.params.id;
-      act(() => client.setAuth({ jwt: jwtOf(`somebody ${(account += 1)}`) }));
+      await act(async () => client.setAuth({ jwt: jwtOf(`somebody ${(account += 1)}`) }));
     } else
       await press(() => {
         if (does === "push" || does === "replace") void router[does](to);

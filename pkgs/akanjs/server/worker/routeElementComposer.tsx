@@ -27,6 +27,7 @@ import { RouteLevelRuns } from "./routeLevelRuns";
 import { RouteShellGate } from "./routeShellGate";
 import {
   AkanBreakpointWatchReference,
+  AkanPageAddressReference,
   AkanPressLoadingReference,
   AkanSegmentOutletReference,
 } from "./rscSegmentOutletReference";
@@ -449,10 +450,12 @@ export class RouteElementComposer {
           {element}
         </RouteElementComposer.AsyncRender>
       );
+      const isPlaced = staysMounted && navKey && i === renders.length - 1;
+      const placed = isPlaced ? <AkanPageAddressReference address={navKey}>{level}</AkanPageAddressReference> : level;
       //? Even with no fallback, the boundary is where React client-renders a level that failed SSR or hydration.
       element = (
         <Suspense key={staysMounted ? undefined : loadingKey} fallback={loadingFallback}>
-          {Boundary ? <Boundary>{level}</Boundary> : level}
+          {Boundary ? <Boundary>{placed}</Boundary> : placed}
           {page && pressDelayMs !== undefined ? (
             <AkanPressLoadingReference
               key={staysMounted ? loadingKey : undefined}

@@ -587,14 +587,16 @@ export default page()
                     <>
                       <strong>Component state outlives the move.</strong> What belongs to one address takes a{" "}
                       <code>key</code> that names it: typed text, a scroll place of its own, an open sheet, a timer.{" "}
-                      <code>Load.Units</code> and <code>Load.Edit</code> follow by themselves.
+                      <code>Load.Units</code> and <code>Load.Edit</code> follow by themselves, and those of a layout
+                      that does not read the address stay as they are.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>컴포넌트 상태가 이동 뒤에도 남습니다.</strong> 입력 중인 글, 따로 가진 스크롤 위치, 열린
                       시트, 타이머처럼 주소 하나에만 속하는 것에는 그 주소를 가리키는 <code>key</code>를 주세요.{" "}
-                      <code>Load.Units</code>와 <code>Load.Edit</code>는 알아서 따라갑니다.
+                      <code>Load.Units</code>와 <code>Load.Edit</code>는 알아서 따라가고, 주소를 읽지 않는 레이아웃에
+                      있는 것은 그대로 남습니다.
                     </>
                   ),
                 })}

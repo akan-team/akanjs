@@ -610,6 +610,12 @@ export interface PageActivityState {
     focused: boolean;
 }
 
+/** @internal */
+export declare const PageAddress: ({ address, children }: {
+    address: string;
+    children: ReactNode;
+}) => import("react").JSX.Element;
+
 export interface PageCacheConfig {
     ttl?: number;
     tags?: readonly string[];
@@ -1579,6 +1585,9 @@ export declare const page: () => PageDefinition<Record<never, never>, Record<nev
 
 /** @internal */
 export declare const pageActivityContext: import("react").Context<PageActivityState>;
+
+/** @internal */
+export declare const pageAddressContext: import("react").Context<string | undefined>;
 
 /** @internal */
 export declare const pathContext: import("react").Context<PathContextType>;

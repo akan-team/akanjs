@@ -4,13 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PendingNavigation } from "../client/pendingNavigation";
 import { CsrInstances } from "./CsrInstances";
 import { CsrLaidPages } from "./CsrLaidPages";
-import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
-import { isScrolledHere } from "./csrTurn";
 import { FragmentLanding } from "./FragmentLanding";
 import { NativeIncoming } from "./nativeIncoming";
 import { type NativeBackProgress, NativeNavigation } from "./nativeNavigation";
@@ -45,22 +43,16 @@ export const useCsrStackLifecycle = ({
   useEffect(() => {
     const [content, under] = [pageContentRef.current, prevPageContentRef.current];
     const scrollTop = getScrollTop(location);
-    const scrollTo = (top: number) => {
-      if (pageContentRef.current) pageContentRef.current.scrollTop = top;
-    };
     if (scrollTop === null) FragmentLanding.start(location, () => pageContentRef.current);
     else if (content) content.scrollTop = scrollTop;
-    //? Read again, a page that stays mounted (`remount: false`) is too short for the place it was left at until then.
-    const { entryId } = location;
-    const isRead = !!scrollTop && !!entryId && !isScrolledHere(location);
-    const drop = isRead ? CsrPageReadiness.onceDrawn(entryId, () => scrollTo(scrollTop)) : undefined;
+    //? Read again, a page that stays mounted (`remount: false`) is too short for the place it was left at until it is
+    //? drawn, or a late part of it is.
+    const isRead = !!scrollTop && CsrInstances.stays(location);
+    if (isRead) FragmentLanding.start(location, () => pageContentRef.current, scrollTop);
     const underTop = prevLocation ? getScrollTop(prevLocation) : 0;
     if (under && underTop !== null) under.scrollTop = underTop;
     else if (under && prevLocation) FragmentLanding.scrollTo(under, prevLocation.hash);
-    return () => {
-      drop?.();
-      FragmentLanding.end();
-    };
+    return FragmentLanding.end;
   }, [location.href]);
 
   useEffect(() => CsrInstances.drew(stackEntries));

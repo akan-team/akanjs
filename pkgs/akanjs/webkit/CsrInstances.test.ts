@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, jest, test } from "bun:test";
 import type { Location } from "akanjs/client";
 import { CsrInstances } from "./CsrInstances";
 
 const at = (entryId: string, pageState: object = { remount: false }, path = "/room/:id") =>
-  ({ href: `${path}?at=${entryId}`, entryId, pathRoute: { path, pageState } }) as unknown as Location;
+  ({
+    ...{ href: `${path}?at=${entryId}`, pathname: path.replace(":id", entryId) },
+    ...{ entryId, pathRoute: { path, pageState } },
+  }) as unknown as Location;
 const drew = (...locations: Location[]) => CsrInstances.drew(locations.map((location) => ({ location })));
 const drawnInPlace = { isInPlace: true, isDrawn: true };
 const undrawnInPlace = { isInPlace: true, isDrawn: false };
@@ -62,6 +65,35 @@ describe("the address an instance shows, on a page that stays mounted (`remount:
     CsrInstances.land(b, a, undrawnInPlace);
     CsrInstances.land(a, home, slid);
     expect([CsrInstances.turn, CsrInstances.isVacant(a), CsrInstances.keyOf(b)]).toEqual([null, true, a.entryId]);
+  });
+
+  test("lets the one gone back from write its own address nowhere, until all it asked for has come", () => {
+    jest.useFakeTimers();
+    const writes = [
+      [b, { shallow: true }, true],
+      [b, { shallow: true }, false],
+      [b, undefined, true],
+      [b, undefined, false],
+      [a, { shallow: true }, true],
+      [c, undefined, true],
+    ] as const;
+    const refused = () =>
+      writes.map(([to, options, isReplacedBySelf]) => CsrInstances.hasLeft(to, { options, isReplacedBySelf }));
+    const own = [true, true, true, false, false, false];
+    CsrInstances.land(a, b, drawnInPlace);
+    drew(b);
+    jest.advanceTimersByTime(50);
+    CsrInstances.land(b, a, undrawnInPlace);
+    expect([refused(), CsrInstances.isLeaving]).toEqual([own, true]);
+    CsrInstances.finishTurn();
+    drew(a, b);
+    jest.advanceTimersByTime(50);
+    expect([refused(), CsrInstances.isLeaving]).toEqual([own, true]);
+    drew(a);
+    expect([refused(), CsrInstances.isLeaving]).toEqual([own, true]);
+    jest.advanceTimersByTime(50);
+    expect([refused(), CsrInstances.isLeaving]).toEqual([writes.map(() => false), false]);
+    jest.useRealTimers();
   });
 
   test("does not change with a page that slides, nor with one that has an instance of its own", () => {

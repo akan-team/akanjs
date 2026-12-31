@@ -1,11 +1,14 @@
 import "../test/registerDom";
 import { afterEach, expect, test } from "bun:test";
 import type { Location } from "akanjs/client";
+import { act, useState } from "react";
 import { mount } from "../ui/testHelpers.fixture";
 import { CsrInstances } from "./CsrInstances";
 import { CsrPageReadiness } from "./csrPageReadiness";
-import { useCsrTurn } from "./csrTurn";
+import { useCsrPlace, useCsrTurn } from "./csrTurn";
+import { FragmentLanding } from "./FragmentLanding";
 import type { CsrLocationState } from "./useCsrLocationState";
+import type { CsrRefs } from "./useCsrRefs";
 
 const pathRoute = {
   path: "/room/:id",
@@ -59,5 +62,26 @@ test("nor is one whose layout stops drawing as it is waited for", () => {
   const draw = CsrPageReadiness.holdUndrawn("turn-b");
   expect(CsrInstances.turn).toBeNull();
   draw();
+  unmount();
+});
+
+test("the next address is at its own place at once, and is not drawn on to that of the one before", () => {
+  const scroller = document.createElement("div");
+  const pageContentRef = { current: scroller };
+  let show: (location: Location) => void = () => undefined;
+  const Place = () => {
+    const [location, setLocation] = useState(a);
+    show = setLocation;
+    useCsrPlace(
+      { pageContentRef } as CsrRefs,
+      { location, getScrollTop: ({ entryId }) => (entryId === "turn-b" ? 40 : 700) } as CsrLocationState,
+    );
+    return null;
+  };
+  const { unmount } = mount(<Place />);
+  FragmentLanding.start(a, () => scroller, 700);
+  expect([scroller.scrollTop, FragmentLanding.isShort(a)]).toEqual([700, true]);
+  act(() => show(b));
+  expect([scroller.scrollTop, FragmentLanding.isShort(a)]).toEqual([40, false]);
   unmount();
 });

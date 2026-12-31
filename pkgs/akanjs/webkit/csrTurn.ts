@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect } from "react";
 import { CsrInstances } from "./CsrInstances";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrSlide } from "./csrSlide";
+import { FragmentLanding } from "./FragmentLanding";
 import { previousPageStaysLandedMs } from "./previousPageStays";
 import type { CsrLocationState } from "./useCsrLocationState";
 import type { CsrRefs } from "./useCsrRefs";
@@ -25,7 +26,7 @@ export const landInstance = (from: Location, to: Location, { isBack, isDrawnAhea
 
 /** Whether the page of `location` is what the visitor has scrolled, and not the one before it or its loading view. */
 export const isScrolledHere = (location: Location) =>
-  !CsrInstances.stays(location) || CsrPageReadiness.isOnScreen(location);
+  !CsrInstances.stays(location) || (CsrPageReadiness.isOnScreen(location) && !FragmentLanding.isShort(location));
 
 /** Turns the page on screen to the address gone back to, once it is drawn or the one before has stayed long enough. */
 export const useCsrTurn = ({ setLocationState }: CsrLocationState) => {
@@ -52,7 +53,8 @@ export const useCsrTurn = ({ setLocationState }: CsrLocationState) => {
 /** Puts an address at its own place before it is painted: the one before it was scrolled in the very same scroller. */
 export const useCsrPlace = ({ pageContentRef }: CsrRefs, { location, getScrollTop }: CsrLocationState) => {
   useLayoutEffect(() => {
-    if (pageContentRef.current && CsrInstances.stays(location))
-      pageContentRef.current.scrollTop = getScrollTop(location) ?? 0;
+    if (!CsrInstances.stays(location)) return;
+    FragmentLanding.end();
+    if (pageContentRef.current) pageContentRef.current.scrollTop = getScrollTop(location) ?? 0;
   }, [location.href]);
 };

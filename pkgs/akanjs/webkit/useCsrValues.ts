@@ -223,8 +223,9 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       if ((history.current.account?.server ?? null) !== CsrServer.active)
         CsrStack.redrawFor(history.current, location, getAuthToken() ?? null);
       const leaving = refs.leave.current;
-      const target = leaving || CsrInstances.turn ? getLocation(href) : null;
-      if (target && (leaving?.hasLeft(target, location, options) || CsrInstances.hasLeft(target, options))) return;
+      const target = leaving || CsrInstances.isLeaving ? getLocation(href) : null;
+      const write = { options, isReplacedBySelf: kind === "replace" && !isPressed };
+      if (target && (leaving?.hasLeft(target, location, options) || CsrInstances.hasLeft(target, write))) return;
       if (target && leaving?.holds(history.current, target, options, isPressed))
         return waitToLand({ refs, nav, navigation }, { kind, href, options, press }, target);
       if (rewriteUnder(href, options)) return;
@@ -339,7 +340,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
     prefetch: (href, priority) => currentRouter(latestRouter).prefetch?.(href, priority),
     back: (routeOptions) => currentRouter(latestRouter).back(routeOptions),
     refresh: (options) => currentRouter(latestRouter).refresh(options),
-    shownHref: () => getCurrentLocation().href,
+    shownHref: () => CsrInstances.shownAt(getCurrentLocation()).href,
     ...RouteRun.routerHooks,
   }));
   return router;

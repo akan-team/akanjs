@@ -488,7 +488,7 @@ describe("what a visitor hears of a move between two addresses of a page that st
 describe("the way back between two addresses of a page that stays mounted", () => {
   const scrolled = async (room: Screen) => {
     const frame = await openAt("/en/room/a", room);
-    const scroller = { scrollTop: 0 } as HTMLDivElement;
+    const scroller = document.createElement("div");
     if (frame.seen.latest) frame.seen.latest.pageContentRef.current = scroller;
     scroller.scrollTop = 700;
     await pressLink("/room/b");
@@ -566,6 +566,24 @@ describe("the way back between two addresses of a page that stays mounted", () =
     expect(text()).toBe("loading");
     await drawnWithin(200);
     expect(text()).toStartWith("room a");
+  });
+
+  test("puts it back once the room is long enough, and keeps it where the visitor moves on before that", async () => {
+    const { text, scroller } = await scrolled(roomOf());
+    let [top, furthest] = [scroller.scrollTop, 300];
+    Object.defineProperty(scroller, "scrollTop", { get: () => top, set: (to) => (top = Math.min(to, furthest)) });
+    await press(() => client.router.back());
+    await drawnWithin(300);
+    expect([text().slice(0, 6), top]).toEqual(["room a", 300]);
+    await pressLink("/room/c");
+    await drawnWithin(300);
+    await press(() => client.router.back());
+    await drawnWithin(300);
+    expect([text().slice(0, 6), top]).toEqual(["room a", 300]);
+    furthest = 2000;
+    document.body.appendChild(document.createElement("i")).remove();
+    await drawnWithin(25);
+    expect(top).toBe(700);
   });
 
   test("two Backs in a row end on the first, where it was left", async () => {

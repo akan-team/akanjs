@@ -93,16 +93,16 @@ describe("Load.Edit", () => {
   describe("on a page that stays mounted from one address to the next (`remount: false`)", () => {
     const type = (title: string) =>
       act(async () => (st.do as unknown as Record<string, (title: string) => void>).setTitleOnLoadEditTestItem(title));
-    const at = (pathname: string, edit: unknown, pageState: object = { remount: false }) => {
+    const at = (pathname: string, edit: unknown, staysMounted = true) => {
       path = pathname;
       return (
-        <client.pathContext.Provider value={{ location: { pathname, pathRoute: { pageState } } } as never}>
+        <client.pageAddressContext.Provider value={staysMounted ? pathname : undefined}>
           <AgentProvider surface={new AgenticSurface()}>
             <Edit slice={slice} type="form" edit={edit as never}>
               <p>item form</p>
             </Edit>
           </AgentProvider>
-        </client.pathContext.Provider>
+        </client.pageAddressContext.Provider>
       );
     };
     const openAt = async (node: ReactNode) => {
@@ -148,9 +148,9 @@ describe("Load.Edit", () => {
     });
 
     test("any other page keeps a new form as it is, whatever its address", async () => {
-      const show = await openAt(at("/room/a", { title: "" }, {}));
+      const show = await openAt(at("/room/a", { title: "" }, false));
       await type("words for a");
-      await show(at("/room/b", { title: "" }, {}));
+      await show(at("/room/b", { title: "" }, false));
       expect(formOf().title).toBe("words for a");
     });
   });

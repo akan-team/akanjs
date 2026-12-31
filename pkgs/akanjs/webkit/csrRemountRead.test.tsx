@@ -122,6 +122,22 @@ test("a room that stays mounted is at its own place by the time the browser may 
   expect(places).toEqual(["a at 0", "b at 0", "a at 700"]);
 });
 
+test("a room that stays mounted is read again at each Back, whatever layouts were read with it at first", async () => {
+  const layout = {
+    ...{ kind: "layout", isAsync: true, paramNames: ["id"] },
+    render: async ({ children }: { children: ReactNode }) => <section>{children}</section>,
+  };
+  const layouts = [{ ...layout, keep: true, paramNames: [] }, layout];
+  const { text } = await openAt("/en/room/a", roomOf({}, { layouts }));
+  for (const reads of [2, 3]) {
+    await pressLink("/room/b");
+    await drawnWithin(500);
+    await back();
+    await drawnWithin(500);
+    expect([text(), asked.filter((id) => id === "a").length]).toEqual(["room a", reads]);
+  }
+});
+
 describe.each(each)("a room %s", (_, config) => {
   /** Room b over `between` over room a, as it is once room b is read. */
   const openBoth = async (between: string, ms: { [id: string]: number }, screen: Partial<Screen> = {}) => {

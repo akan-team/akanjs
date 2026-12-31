@@ -1,8 +1,8 @@
 import "../test/registerDom";
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import type { PageConfig } from "akanjs/client";
+import type { PageConfig, RouteOptions } from "akanjs/client";
 import { Logger } from "akanjs/common";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, useEffect } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import { l } from "../ui/testHelpers.fixture";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
@@ -279,4 +279,63 @@ test("a room that stays mounted is read again as it is gone back to: with the se
   answers.a = "down";
   await back();
   expect(await passes(500)).toEqual(["b: b", "a: b", "a: notice"]);
+});
+
+describe("an address that a room which stays mounted writes on a timer", () => {
+  const openWriter = async (answers: Answers, options?: RouteOptions) => {
+    const Writer = ({ id }: { id: string }) => {
+      useEffect(() => {
+        if (id !== "b") return;
+        let written = 0;
+        const timer = setInterval(() => void client.router.replace(`/room/b?n=${(written += 1)}`, options), 50);
+        return () => clearInterval(timer);
+      }, [id]);
+      return <main>{id}</main>;
+    };
+    const draw = async ({ id }: { id: string }) => {
+      await wait(Number(answers[id] ?? 20));
+      return <Writer id={id} />;
+    };
+    const opened = await openAt("/en/room/a", roomOf(staysMounted, answers, { draw: draw as Screen["draw"] }));
+    await push("/room/b");
+    await opened.passes(120);
+    return opened;
+  };
+
+  test("never takes the entry of the one gone back to, whenever that takes over", async () => {
+    const answers: Answers = {};
+    const { passes, stack } = await openWriter(answers, { shallow: true });
+    const ends: string[] = [];
+    for (let round = 0; round < 25; round += 1) {
+      answers.a = 60 + round * 2;
+      await back();
+      ends.push((await passes(400)).at(-1) ?? "", ...stack());
+      await push("/room/b");
+      await passes(120);
+    }
+    expect([...new Set(ends)]).toEqual(["a: a", "/en/room/a"]);
+  });
+
+  test("does not either where that address is to be read anew", async () => {
+    const answers: Answers = { a: 225 };
+    const { passes, stack } = await openWriter(answers);
+    await back();
+    await passes(20);
+    expect((await passes(600)).at(-1)).toBe("a: a");
+    expect(stack()).toEqual(["/en/room/a"]);
+  });
+});
+
+test("a room gone back to that sends the visitor to the one they left by a `replace` is gone from once", async () => {
+  let asked = 0;
+  const guard = async ({ id }: { id: string }) => {
+    await wait(30);
+    if (id === "a" && (asked += 1) > 1) void client.router.replace("/room/b");
+  };
+  const { passes, stack } = await openAt("/en/room/a", roomOf(staysMounted, {}, { guard }));
+  await push("/room/b");
+  await passes(400);
+  await back();
+  expect((await passes(1500)).at(-1)).toBe("b: b");
+  expect([asked, stack()]).toEqual([2, ["/en/room/b"]]);
 });
