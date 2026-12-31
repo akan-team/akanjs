@@ -341,6 +341,56 @@ describe("Agent.Chat", () => {
     }
   });
 
+  test("of two chats on one session, the one an answer was given in keeps the focus", async () => {
+    const surface = new lib.AgenticSurface();
+    surface.registerTool([], { name: "removeThing", confirm: true, run: () => "removed" });
+    const remove = (id: string) => ({ toolCall: { id, name: "removeThing", args: {} } });
+    const ask = (id: string) => ({ toolCall: { id, name: "askUser", args: { question: "Which?", choices: ["One"] } } });
+    const calls = [remove("c1"), remove("c2"), remove("c3"), ask("c4"), ask("c5"), ask("c6"), ask("c7")];
+    const session = new lib.AgentSession(surface, scripted(...calls, { text: "Done." }));
+    const { container, unmount } = mount(
+      <lib.AgentProvider session={session}>
+        <DefaultChat defaultOpen />
+        <DefaultChat defaultOpen />
+      </lib.AgentProvider>,
+    );
+    const panels = [...container.querySelectorAll("aside")];
+    const waiting = () => (session.pendingApproval ?? session.pendingQuestion)?.callId;
+    let sendDone: Promise<void> = Promise.resolve();
+    const answerIn = async (id: string, panel: HTMLElement, isFocused: boolean) => {
+      await act(() => untilFlushed(() => waiting() === id));
+      const isAnswer = ({ textContent }: Element) => /base\.approve|One/.test(textContent ?? "");
+      const button = [...panel.querySelectorAll("button")].find(isAnswer);
+      act(() => (isFocused ? button?.focus() : (document.activeElement as HTMLElement | null)?.blur()));
+      act(() => button?.click());
+      await act(() => untilFlushed(() => waiting() !== id));
+    };
+    try {
+      expect(panels).toHaveLength(2);
+      act(() => void (sendDone = session.send("remove them")));
+      const answers = calls.slice(0, 6).map(({ toolCall }, idx) => ({
+        id: toolCall.id,
+        panel: panels[idx % 2],
+        isFocused: idx > 1,
+      }));
+      for (const { id, panel, isFocused } of answers) {
+        await answerIn(id, panel, isFocused);
+        expect(document.activeElement).toBe(panel.querySelector("textarea"));
+      }
+      const close = [...panels[1].querySelectorAll("button")].find(
+        (b) => b.getAttribute("aria-label") === "base.cancel",
+      );
+      act(() => close?.click());
+      expect(panels[1].isConnected).toBe(false);
+      act(() => session.pendingQuestion?.answer("One"));
+      expect(document.activeElement).toBe(panels[0].querySelector("textarea"));
+      await act(() => sendDone);
+    } finally {
+      session.abort();
+      unmount();
+    }
+  });
+
   test("gates a confirmed tool behind the approval card and runs it on approve", async () => {
     let ran = 0;
     const surface = new lib.AgenticSurface();
