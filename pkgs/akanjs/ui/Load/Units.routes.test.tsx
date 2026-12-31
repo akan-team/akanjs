@@ -295,3 +295,13 @@ test("a row ticked on another page of the list is ticked again once a drawer ove
   expect(app.seen().rows).toEqual(["a latest 2"]);
   expect(ticked()).toEqual(["a latest 1"]);
 });
+
+test("going back to a page of the list shows it, after another query and a filter of the reader's own", async () => {
+  const app = open();
+  const second = initOf({ page: 2 });
+  await app.show(second);
+  await app.show(initOf({ shop: "b" }));
+  await act(async () => await slice.do.setQueryArgsOfRoutedItem("a"));
+  await app.show(second, { isKept: true });
+  expect(app.seen()).toEqual({ rows: ["a latest 2"], page: "2" });
+});
