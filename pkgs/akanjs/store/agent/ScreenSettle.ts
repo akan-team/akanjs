@@ -1,3 +1,5 @@
+import { LateCode } from "../../client/lateCode";
+
 export interface ScreenSettleOptions {
   /** How long the DOM must hold still before the screen counts as settled. */
   quietMs?: number;
@@ -37,7 +39,10 @@ export class ScreenSettle {
     return !!body && ScreenSettle.#loading(body);
   }
 
-  /** Resolves once no load on a page in view is pending, each `Load.*` fallback marking itself; `false` when none was. */
+  /**
+   * Resolves once no load on a page in view is pending: a `Load.*` fallback marks itself, and a piece of `lazy()` counts
+   * itself in. `false` when none was.
+   */
   static loaded({ timeoutMs = 5000 }: { timeoutMs?: number } = {}): Promise<boolean> {
     const body = typeof document === "undefined" ? null : (document.body ?? document.documentElement);
     if (!body || typeof MutationObserver === "undefined" || !ScreenSettle.#loading(body)) return Promise.resolve(false);
@@ -45,11 +50,15 @@ export class ScreenSettle {
       const done = () => {
         clearTimeout(deadline);
         observer.disconnect();
+        leave();
         resolve(true);
       };
-      const observer = new MutationObserver(() => {
+      const look = () => {
         if (!ScreenSettle.#loading(body)) done();
-      });
+      };
+      const observer = new MutationObserver(look);
+      //? Once React is through, as one piece may leave for another that is late.
+      const leave = LateCode.subscribe(() => queueMicrotask(look));
       const deadline = setTimeout(done, timeoutMs);
       observer.observe(body, { attributes: true, childList: true, subtree: true });
     });
@@ -58,6 +67,7 @@ export class ScreenSettle {
   //? A parked page keeps its pending loads mounted, hidden; a `<template>` itself never reads as visible, nor does a
   //? `display: contents` wrapper, which has no box of its own, so the first holder with one is asked.
   static #loading(body: HTMLElement) {
+    if (LateCode.isAwaited) return true;
     for (const mark of body.querySelectorAll("template[data-akan-loading]")) {
       let holder = mark.parentElement;
       while (holder && holder !== body && getComputedStyle(holder).display === "contents")

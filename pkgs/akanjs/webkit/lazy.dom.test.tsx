@@ -1,8 +1,10 @@
 import "../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
-import { act, type ReactNode, Suspense, useEffect, useState } from "react";
+import { act, type ReactNode, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
+import { type PageActivity, pageActivityContext } from "../client/csrTypes";
+import { LateCode } from "../client/lateCode";
 import { ScreenSettle } from "../store/agent/ScreenSettle";
 import { lazy } from "./lazy";
 
@@ -57,6 +59,46 @@ describe("lazy in a browser", () => {
       expect([box.textContent, ScreenSettle.isLoading()]).toEqual(["body 1", false]);
       await act(async () => root?.unmount());
     }
+  });
+
+  test("a piece on its way draws nothing but its own fallback, and is counted once under StrictMode", async () => {
+    const box = container();
+    const { release, load } = lateBody();
+    const Piece = lazy(load, { suspense: true });
+    await act(async () => {
+      root = createRoot(box);
+      root.render(
+        <StrictMode>
+          <Piece num={1} />
+        </StrictMode>,
+      );
+    });
+    expect([box.childNodes.length, ScreenSettle.isLoading()]).toEqual([0, true]);
+    const settled = ScreenSettle.loaded({ timeoutMs: 60_000 });
+    await act(async () => release());
+    expect([await settled, box.innerHTML, ScreenSettle.isLoading()]).toEqual([true, "<p>body 1</p>", false]);
+  });
+
+  test("a piece on its way is waited for while its page is in front, and once nobody draws it no more", async () => {
+    const { load } = lateBody();
+    const Piece = lazy(load, { suspense: true });
+    const show = async (activity: PageActivity) => {
+      await act(async () =>
+        root?.render(
+          <pageActivityContext.Provider value={{ activity, focused: activity === "current" }}>
+            <Piece num={1} />
+          </pageActivityContext.Provider>,
+        ),
+      );
+      return ScreenSettle.isLoading();
+    };
+    root = createRoot(container());
+    expect([await show("current"), await show("prev"), await show("current")]).toEqual([true, false, true]);
+    const copy = `${import.meta.dir}/../client/lateCode.ts?another-bundle`;
+    const { LateCode: Copy } = (await import(copy)) as typeof import("../client/lateCode");
+    expect([Copy === LateCode, Copy.isAwaited]).toEqual([false, true]);
+    await act(async () => root?.unmount());
+    expect(ScreenSettle.isLoading()).toBe(false);
   });
 
   test("the server's HTML stays until the code is in, whatever its props become meanwhile", async () => {
