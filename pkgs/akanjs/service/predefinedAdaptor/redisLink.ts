@@ -1,5 +1,6 @@
 import type { Logger } from "akanjs/common";
 import type { Redis } from "ioredis";
+import { errorMessageOf } from "../../common/errorMessageOf";
 import { DatabaseUnavailableError } from "../databaseUnavailableError";
 
 interface Wait {
@@ -43,8 +44,8 @@ export class RedisLink {
     } catch (error) {
       client.disconnect();
       const { path, host, port } = client.options;
-      const cause = reason ?? (error as Error);
-      const text = `Redis cannot be reached at ${path ?? `${host}:${port}`}. Check REDIS_URI, and that Redis runs there and lets this server in: ${cause.message}`;
+      const cause = reason ?? error;
+      const text = `Redis cannot be reached at ${path ?? `${host}:${port}`}. Check REDIS_URI, and that Redis runs there and lets this server in: ${errorMessageOf(cause)}`;
       throw new DatabaseUnavailableError("databaseUnreachable", text, { cause });
     } finally {
       client.off("error", hear);

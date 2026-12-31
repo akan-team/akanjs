@@ -26,6 +26,14 @@ describe("a start whose Postgres cannot be reached", () => {
     const refusal = (await database.onInit().catch((error: unknown) => error)) as Error;
 
     expect(refusal.message).toMatch(/lets this server in: \S/);
+    const refused = ["::1", "127.0.0.1"].map((host) => new Error(`connect ECONNREFUSED ${host}:1`));
+    const both = Object.assign(new AggregateError(refused), { code: "ECONNREFUSED" });
+    expect((PostgresFailure.atStart(both, "localhost:1") as Error).message).toEndWith(
+      `${check}: connect ECONNREFUSED ::1:1, connect ECONNREFUSED 127.0.0.1:1`,
+    );
+    expect((PostgresFailure.of(both) as Error).message).toEndWith(
+      "reached: connect ECONNREFUSED ::1:1, connect ECONNREFUSED 127.0.0.1:1",
+    );
   });
 
   test("says the same of a login or a database Postgres does not know, and leaves other answers as they are", () => {

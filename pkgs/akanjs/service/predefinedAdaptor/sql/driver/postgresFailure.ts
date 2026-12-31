@@ -1,4 +1,5 @@
 import { AkanError } from "akanjs/base";
+import { errorMessageOf } from "../../../../common/errorMessageOf";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { DocumentStoreError } from "../../../documentStoreError";
 import type { DuplicateKey, LongValue } from "../types";
@@ -130,7 +131,7 @@ export class PostgresFailure {
   /** `error` as the refusal it stands for, or itself. `mayHaveWritten`: it was sent, outside an open transaction. */
   static of(error: unknown, mayHaveWritten = false): unknown {
     const code = PostgresFailure.#codeOf(error);
-    const text = error instanceof Error ? error.message : String(error);
+    const text = errorMessageOf(error);
     if (code === PostgresFailure.#lockTimeout)
       return new DatabaseUnavailableError("databaseLocked", `The database is locked: ${text}`, { cause: error });
     if (PostgresFailure.#conflicts.has(code))
@@ -164,8 +165,7 @@ export class PostgresFailure {
     const refusal = PostgresFailure.of(error);
     const isKeptOut = PostgresFailure.#keptOut.test(String(PostgresFailure.#codeOf(error)));
     if (!isKeptOut && !DatabaseUnavailableError.is(refusal, "databaseUnreachable")) return refusal;
-    const why = error instanceof Error ? error.message : String(error);
-    const text = `Postgres cannot be reached at ${address}. Check POSTGRES_URL, and that Postgres runs there and lets this server in: ${why}`;
+    const text = `Postgres cannot be reached at ${address}. Check POSTGRES_URL, and that Postgres runs there and lets this server in: ${errorMessageOf(error)}`;
     return new DatabaseUnavailableError("databaseUnreachable", text, { cause: error });
   }
 

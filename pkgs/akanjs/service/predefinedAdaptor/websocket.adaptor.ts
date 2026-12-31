@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { getEnv } from "akanjs/base";
+import { errorMessageOf } from "../../common/errorMessageOf";
 import { adapt } from "../adapt";
 import { RedisCache } from "./cache.adaptor";
 import { OnceAMinute } from "./onceAMinute";
@@ -187,7 +188,8 @@ export class WebSocketRedisAdaptor
       ["Subscriber", this.subscriber],
     ] as const)
       client.on("error", (err: Error) => {
-        if (this.#logs.allows(`${link}:${err.message}`)) this.logger.warn(`${link} error: ${err.message}`);
+        const why = errorMessageOf(err);
+        if (this.#logs.allows(`${link}:${why}`)) this.logger.warn(`${link} error: ${why}`);
       });
 
     //* Off, so the `ready` loop below alone decides what is subscribed: ioredis would also restore a channel whose
