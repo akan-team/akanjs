@@ -139,6 +139,14 @@ describe("the port of akan start", () => {
     });
   });
 
+  test("is refused to an app that runs on another one in an environment whose server names no checkout", async () => {
+    const checkout = await makeRoot();
+    const { port } = devServer({ appName: "shop", environment: "debug", operationMode: "cloud" });
+    await portOf(port).rememberFor(shopIn(checkout));
+
+    expect(await refusalOf(freePort(), checkout)).toMatchObject({ exitCode: 4 });
+  });
+
   test("waits for a dev server that is stopping to let the port go", async () => {
     const leaving = devServer({ appName: "shop", workspaceRoot: root }, "stopping");
     setTimeout(() => leaving.stop(true), 300);
