@@ -41,6 +41,39 @@ describe("ToolRunner approval", () => {
     expect(result.error).toContain("approval");
   });
 
+  test("asks for no approval of a call its guard refuses, and asks the guard again once approved", async () => {
+    let ready = false;
+    let ran = 0;
+    const asked: string[] = [];
+    const surface = new AgenticSurface();
+    surface.registerTool([], { name: "fillTask", run: () => Bun.sleep(5).then(() => void (ready = true)) });
+    surface.registerTool([], {
+      name: "submitTask",
+      confirm: true,
+      guard: () => ready || "The task form is not ready to submit.",
+      run: () => void (ran += 1),
+    });
+    const runner = new ToolRunner(surface, {
+      approve: async ({ name }) => {
+        asked.push(name);
+        ready = asked.length === 1;
+        return true;
+      },
+    });
+    const { signal } = new AbortController();
+    const refused = { error: "The task form is not ready to submit." };
+    expect(await runner.run(call("submitTask"), signal)).toMatchObject(refused);
+    expect([asked, ran]).toEqual([[], 0]);
+    const [, submitted] = await Promise.all([
+      runner.run(call("fillTask"), signal),
+      runner.run(call("submitTask"), signal),
+    ]);
+    expect(submitted.error).toBeUndefined();
+    expect([asked, ran]).toEqual([["submitTask"], 1]);
+    expect(await runner.run(call("submitTask"), signal)).toMatchObject(refused);
+    expect([asked.length, ran]).toEqual([2, 1]);
+  });
+
   test("an approved call runs and a refused one becomes the tool's error result", async () => {
     let ran = 0;
     const surface = surfaceWith({
