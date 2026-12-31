@@ -12,7 +12,7 @@ export const wordedFailure = async (error: unknown): Promise<unknown> => {
   await Translator.ready(pageLocale(), key);
   const text = actionErrorMessageOf(error);
   if (text === error.message) return error;
-  //? A new one, not one made over `error`: a class that keeps its code in a private field throws when read through that.
-  const code = failureCodeOf(error);
-  return Object.assign(new Error(text, { cause: error }), { error: code, code });
+  //? The code by value, as a class that keeps its own in a private field throws when it is read through another object.
+  const code = { value: failureCodeOf(error) };
+  return Object.create(error, { message: { value: text }, error: code, code });
 };
