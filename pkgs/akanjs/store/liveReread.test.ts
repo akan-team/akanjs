@@ -426,8 +426,26 @@ describe("a live list whose rows the page cannot place", () => {
     expect(names()).toEqual(["Bread", "Cheese", "Dates", "Eggs"]);
     release();
     await pass(5);
-    expect(names()).toEqual(["Apples", "Bread", "Cheese", "Dates"]);
-    expect((instance.get() as { [key: string]: unknown }).hasMoreOfRereadItemInGroup).toBe(true);
+    expect(names()).toEqual(["Apples", "Bread", "Cheese", "Dates", "Eggs"]);
+    expect((instance.get() as { [key: string]: unknown }).hasMoreOfRereadItemInGroup).toBe(false);
+  });
+
+  test("is read again on return where it was left while it asked for its pushed-out rows", async () => {
+    const rows = Array.from({ length: 6 }, (_, idx) => rowOf(`Item ${idx}`, 0, idx + 1));
+    const { act, listOf, names, resync, server } = await arrange("latest", rows, { limit: 3 });
+    await act.loadMoreOfRereadItemInGroup();
+    server.rows.push(rowOf("Missed", 0, 10));
+    listOf.mockClear();
+    server.slowMs = 100;
+    resync();
+    await pass(150);
+    expect(listOf).toHaveBeenCalledTimes(2);
+    await act.watchLiveRereadItemInGroup(null);
+    await pass(500);
+    server.rows.push(rowOf("Written meanwhile", 0, 11));
+    await act.watchLiveRereadItemInGroup(["a"]);
+    await pass(10_000);
+    expect(names().slice(0, 2)).toEqual(["Written meanwhile", "Missed"]);
   });
 
   test("reads one after another while events outrun a slow server, and ends on every row", async () => {
