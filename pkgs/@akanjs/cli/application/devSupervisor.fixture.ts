@@ -10,7 +10,8 @@ export type SupervisorScenario =
   | "restartQueued"
   | "restartWedged"
   | "shareEnds"
-  | "oneRunsAlready";
+  | "oneRunsAlready"
+  | "oneIsTakenOver";
 
 export interface SupervisorOutcome {
   running: { [app: string]: number };
@@ -19,6 +20,7 @@ export interface SupervisorOutcome {
   shareUrls: (string | null)[];
   notes: string[];
   logs: string[];
+  readyLines: boolean[];
 }
 
 const [, , command = "", name = ""] = process.argv;
@@ -66,16 +68,18 @@ const runSession = async (scenario: SupervisorScenario) => {
     Object.defineProperty(DevSupervisor, "shutdownGraceMs", { value: 500 });
   }
   const appOf = (app: string) => ({ name: app, workspace: { workspaceRoot: root }, getDevPort: async () => 9_990 });
-  const names = scenario === "restartQueued" || scenario === "oneRunsAlready" ? ["one", "two"] : ["one"];
+  const oneRuns = scenario === "oneRunsAlready" || scenario === "oneIsTakenOver";
+  const names = scenario === "restartQueued" || oneRuns ? ["one", "two"] : ["one"];
   const runtimeOf = (app: string) => path.join(root, "local/apps", app, "runtime");
-  if (scenario === "oneRunsAlready") {
-    const { port } = Bun.serve({
+  let otherSession: Bun.Server<undefined> | undefined;
+  if (oneRuns) {
+    otherSession = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
       fetch: () => Response.json({ status: "running", pid: 4242, appName: "one", workspaceRoot: root }),
     });
     for (const app of names) await Bun.write(path.join(runtimeOf(app), "dev.log"), `the last session of ${app}`);
-    await Bun.write(path.join(runtimeOf("one"), "dev.port"), String(port));
+    await Bun.write(path.join(runtimeOf("one"), "dev.port"), String(otherSession.port));
   }
   const apps = names.map((app) => appOf(app) as unknown as App);
   const { promise: quit, resolve: pressQuit } = Promise.withResolvers<void>();
@@ -105,7 +109,10 @@ const runSession = async (scenario: SupervisorScenario) => {
   else if (scenario === "restartTwice") await Promise.all([supervisor.restart("one"), supervisor.restart("one")]);
   else if (scenario === "restartThenQuit") void supervisor.restart("one");
   else if (scenario === "shareEnds") shares.ended("one", "Tunnel closed by the gateway: expired");
-  else await supervisor.restart("one");
+  else {
+    if (scenario === "oneIsTakenOver") await otherSession?.stop(true);
+    await supervisor.restart("one");
+  }
   if (scenario !== "restartThenQuit") await count();
   pressQuit();
   await session;
@@ -117,6 +124,9 @@ const runSession = async (scenario: SupervisorScenario) => {
     shareUrls,
     notes,
     logs: names.map((app) => readFileSync(path.join(runtimeOf(app), "dev.log"), "utf8").split("\n")[0] ?? ""),
+    readyLines: names.map((app) =>
+      /one ready|two ready/.test(readFileSync(path.join(runtimeOf(app), "dev.log"), "utf8")),
+    ),
   };
   for (const [, pid] of left) process.kill(Number(pid), "SIGKILL");
   process.stdout.write(`${JSON.stringify(outcome)}\n`);

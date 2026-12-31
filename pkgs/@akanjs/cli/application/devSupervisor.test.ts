@@ -43,6 +43,12 @@ describe("DevSupervisor beside a session that runs one of its apps", () => {
     const { logs } = await outcomeOf("oneRunsAlready");
     expect(logs).toEqual(["the last session of one", expect.stringMatching(/^── akan start · two · /)]);
   }, 30_000);
+
+  test("writes the log of that app from the moment it runs it itself", async () => {
+    const { running, readyLines } = await outcomeOf("oneIsTakenOver");
+    expect(running).toEqual({ one: 1, two: 1 });
+    expect(readyLines).toEqual([true, true]);
+  }, 30_000);
 });
 
 describe("DevSupervisor with a shared app", () => {
