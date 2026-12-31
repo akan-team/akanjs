@@ -4,7 +4,7 @@ import { type PageActivity, router } from "akanjs/client";
 import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
-import { askingPeople } from "../../client/sessionIdentity";
+import { askingPeople, hasPassedOn } from "../../client/sessionIdentity";
 import { havePeopleMoved } from "../../common/signedInPeople";
 import { type OwedRead, owedRead } from "../../store/owedRead";
 import { RowChanges } from "../../store/rowChanges";
@@ -424,7 +424,7 @@ export class SliceClaim {
     if (signatureOf(view) === this.#holder()?.restoring) return;
     const isOther = !isQueryEqual(viewOfStore(this.slice).queryArgs, view.queryArgs);
     st.set({ [this.names.isCumulativeOfModel]: false });
-    const isFormers = isOfAnother(own);
+    const isFormers = isOfAnother(own) && hasPassedOn(own.people ?? null, askingPeople());
     if (isOther || isFormers) st.set({ [this.names.modelSelection]: new DataList() });
     this.#read(view, null, isOther && !isFormers ? own.left : undefined);
   }
@@ -455,7 +455,10 @@ export class SliceClaim {
         if (left && this.#holder() === holder && isAskers) this.#tickAgain(left);
         if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && this.#own === holder && isAskers) {
           const hasLanded = modelStateNow(this.names, "modelInitAt") !== initAt && !putBackOf(this.#listNow);
-          if (hasLanded && this.holds) this.#ask();
+          if (hasLanded && this.holds) {
+            this.#ask();
+            holder.people = askingPeople();
+          }
         }
       } catch (error) {
         if (putBack) putBack.failure = error;
@@ -521,6 +524,7 @@ export class SliceClaim {
       queryArgs,
       restoring: null,
       asker: before?.asker,
+      people: before?.people,
     };
     const window = windowOfStore(this.slice);
     if (before) before.left = { ...window, mark: RowChanges.mark() };
