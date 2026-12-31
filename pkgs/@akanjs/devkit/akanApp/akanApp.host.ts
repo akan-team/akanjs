@@ -177,6 +177,7 @@ export class AkanAppHost {
       gap: this.#gap,
       rss: this.#rss,
       metadata: this.#metadata,
+      installs: this.#installs,
     });
   }
   #emitDevEvent(state: DevHostState, detail?: string) {
@@ -191,6 +192,7 @@ export class AkanAppHost {
     const port = new DevPort(this.env);
     if (!port.isFree) await port.whenFreeFor(this.app);
     this.#timeline.begin();
+    this.#installs.begin();
     const artifactFile = path.join(BuildTarget.artifactDirOf(this.app.cwdPath), "base-artifact.json");
     //? Beside the build only when nothing is on disk: the backend would boot on an artifact an earlier start left.
     this.#firstArtifact = fs.existsSync(artifactFile) ? "settled" : "pending";

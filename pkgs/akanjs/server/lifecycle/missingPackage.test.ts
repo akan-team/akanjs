@@ -1,26 +1,67 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import path from "node:path";
+import { TestFolders } from "akanjs/test/testFolders";
 import { MissingPackage } from "./missingPackage";
 
+const folders: ReturnType<typeof TestFolders.make>[] = [];
+afterEach(async () => {
+  await Promise.all(folders.splice(0).map((folder) => folder.remove()));
+});
+
+const workspaceWith = async (...packages: string[]) => {
+  const folder = TestFolders.make("akan-missing-package");
+  folders.push(folder);
+  for (const file of packages) await Bun.write(path.join(folder.dir, file, "package.json"), "{}\n");
+  return folder.dir;
+};
+
 describe("MissingPackage", () => {
-  test("names what Bun's bundler and its runtime could not find, a scope kept and a subpath dropped", () => {
+  test("names a package that is not there, a scope kept and a subpath dropped", async () => {
+    const root = await workspaceWith();
     const messages = [
       'Could not resolve: "slugify". Maybe you need to "bun install"?',
       "Cannot find package 'pretty-ms' imported from /srv/app/apps/shop/lib/task/task.service.ts",
-      "Cannot find package '@scope/kit' imported from /srv/a.ts\nCould not resolve: \"@scope/kit/deep.js\"",
+      "Cannot find module 'pretty-ms/x' imported from /srv/app/apps/shop/lib/task/task.service.ts",
+      "Cannot find module '@scope/kit' imported from /srv/a.ts\nCould not resolve: \"@scope/kit/deep.js\"",
     ];
-    expect(messages.map(MissingPackage.namesIn)).toEqual([["slugify"], ["pretty-ms"], ["@scope/kit"]]);
+    expect(messages.map((message) => MissingPackage.in(message, root))).toEqual([
+      ["slugify"],
+      ["pretty-ms"],
+      ["pretty-ms"],
+      ["@scope/kit"],
+    ]);
   });
 
-  test("names no file, alias or builtin, which no install brings", () => {
+  test("names none for a wrong path into a package that is there, in the workspace, around it, in one scope or as source", async () => {
+    const root = await workspaceWith(
+      "node_modules/akanjs",
+      "node_modules/@scope/kit",
+      "shop/libs/shared/node_modules/react-icons",
+      "shop/pkgs/@shop/kit",
+    );
+    const messages = [
+      'Could not resolve: "akanjs/uii"',
+      "Cannot find module 'akanjs/uii' imported from /srv/a.ts",
+      'Could not resolve: "@scope/kit/zz". Maybe you need to "bun install"?',
+      'Could not resolve: "react-icons/zz"',
+      'Could not resolve: "@shop/kit/zz"',
+    ];
+    expect(messages.flatMap((message) => MissingPackage.in(message, path.join(root, "shop")))).toEqual([]);
+  });
+
+  test("names no file, alias or built-in, which no install brings", async () => {
+    const root = await workspaceWith();
     const messages = [
       "Cannot find module './post/post.constant' imported from /srv/app/apps/shop/lib/cnst.ts",
       'Could not resolve: "../ui/Card"',
       "Cannot find module '/srv/app/apps/shop/gone.ts' imported from /srv/a.ts",
       'Could not resolve: "@apps/shop/ui"',
       "Cannot find package '@libs/billing' imported from /srv/a.ts",
-      'Could not resolve: "node:fsx"',
+      'Could not resolve: "node:fsx". Maybe you need to "bun install"?',
+      "Cannot find package 'bun:sqlit' imported from /srv/a.ts",
+      "Cannot find module 'fs/promisess' imported from /srv/a.ts",
       "Unexpected token",
     ];
-    expect(messages.flatMap(MissingPackage.namesIn)).toEqual([]);
+    expect(messages.flatMap((message) => MissingPackage.in(message, root))).toEqual([]);
   });
 });

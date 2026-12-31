@@ -6,5 +6,7 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 /** @internal */
 export declare class MissingPackage {
     static namesIn(message: string): string[];
+    static in(message: string, workspaceRoot: string): string[];
+    static isInstalled(name: string, workspaceRoot: string): boolean;
 }
 ```

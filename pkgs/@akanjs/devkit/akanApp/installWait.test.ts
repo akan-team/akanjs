@@ -32,7 +32,12 @@ const waiting = async () => {
   waits.push(wait);
   const install = async (name: string, dir = ".") =>
     await writeText(path.join(root, dir, "node_modules", name, "package.json"), "{}\n");
-  return { wait, installed, lines, install };
+  const list = async (...names: string[]) =>
+    await writeText(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "repo", dependencies: Object.fromEntries(names.map((name) => [name, "1.0.0"])) }),
+    );
+  return { wait, installed, lines, list, install };
 };
 
 const poll = () => jest.advanceTimersByTime(InstallWait.pollMs * 3);
@@ -66,12 +71,30 @@ describe("InstallWait", () => {
     expect(installed).toEqual([["slugify", "@scope/kit"]]);
   });
 
-  test("asks once for a package that is there and still fails, and again only after it went", async () => {
-    const { wait, installed, install } = await waiting();
+  test("says nothing of a wrong path into a package that was there all along, and restarts nothing", async () => {
+    const { wait, installed, lines, list, install } = await waiting();
+    await list("akanjs", "react-icons");
+    await install("akanjs");
+    await install("react-icons");
+    wait.begin();
+
+    wait.note(failed('Could not resolve: "akanjs/uii"'));
+    wait.note(failed("Cannot find module 'react-icons/zz' imported from /srv/a.ts", "backend"));
+    poll();
+    expect([installed, lines]).toEqual([[], []]);
+  });
+
+  test("takes in a package that came while the build that lacked it ran, once", async () => {
+    const { wait, installed, lines, list, install } = await waiting();
+    await list("slugify");
+    wait.begin();
     await install("slugify");
+
     wait.note(unresolved("slugify"));
     poll();
+    expect([installed, lines]).toEqual([[["slugify"]], []]);
 
+    wait.begin();
     wait.note(unresolved("slugify"));
     poll();
     expect(installed).toHaveLength(1);

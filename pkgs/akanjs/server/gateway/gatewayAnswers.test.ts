@@ -57,7 +57,8 @@ describe("GatewayAnswers", () => {
     const missing = await pageOf("Cannot find package 'pretty-ms' imported from /srv/app/lib/task/task.service.ts");
     expect(missing).toContain("Run `bun install`, or `bun add pretty-ms` if no package.json lists it.");
     expect(missing).not.toContain("Fix the error and save");
-    expect(await pageOf("Unexpected token")).toContain("Fix the error and save");
+    for (const other of ["Unexpected token", "Cannot find module 'react/zz' imported from /srv/app/lib/a.ts"])
+      expect(await pageOf(other)).toContain("Fix the error and save");
   });
 
   describe("a page", () => {

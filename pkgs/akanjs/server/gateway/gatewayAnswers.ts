@@ -146,7 +146,7 @@ export class GatewayAnswers {
   }
 
   static #crashNote(crashDetail: string, attempts: number): GatewayPageTexts["note"] {
-    const [missing] = MissingPackage.namesIn(crashDetail);
+    const [missing] = MissingPackage.in(crashDetail, process.cwd());
     if (missing)
       return [
         `Run \`bun install\`, or \`bun add ${missing}\` if no package.json lists it. The dev server then restarts and this page reloads on their own.`,
