@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/pr
 import os from "node:os";
 import path from "node:path";
 import { TestFolders } from "../../../akanjs/test/testFolders";
+import { noInstall } from "../util/noInstall";
 
 export { TestFolders };
 
@@ -195,7 +196,7 @@ export const writeJson = async (filePath: string, value: object) => {
 };
 
 export const printedInOwnProcess = async (script: string, cwd: string): Promise<unknown> => {
-  const proc = Bun.spawn([process.execPath, "--eval", script], { cwd, stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn([process.execPath, noInstall, "--eval", script], { cwd, stdout: "pipe", stderr: "pipe" });
   const [code, stdout, stderr] = await Promise.all([
     proc.exited,
     new Response(proc.stdout).text(),

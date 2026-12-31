@@ -6,6 +6,7 @@ import type { RootDictionary } from "akanjs/dictionary";
 import { DictionaryTree, type LocaleCoverage } from "akanjs/dictionary/dictionaryTree";
 import { CliError } from "../util/cliError";
 import { nearestName } from "../util/nearestName";
+import { noInstall } from "../util/noInstall";
 import { LocaleFiles, type LocaleTextsByLang } from "./localeFiles";
 
 /** The texts under one key, by language. */
@@ -64,7 +65,7 @@ export class DictionaryTexts {
 const root = {};
 for (const [refName, { dict }] of Object.entries(dictionary)) dict._registerToRoot(refName, root);
 await Bun.write(Bun.stdout, "\\n" + JSON.stringify(root));`;
-    const child = Bun.spawn([process.execPath, "--no-env-file", "--eval", script], {
+    const child = Bun.spawn([process.execPath, "--no-env-file", noInstall, "--eval", script], {
       cwd: workspaceRoot,
       stdout: "pipe",
       stderr: "pipe",
