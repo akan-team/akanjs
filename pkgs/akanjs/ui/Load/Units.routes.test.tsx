@@ -1,0 +1,148 @@
+import "../../test/registerDom";
+import { afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import type { ServerInit } from "akanjs/fetch";
+import { act, type ReactNode, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import { itemFixtureOf, l, setTestEnv } from "../testHelpers.fixture";
+
+interface Item {
+  id: string;
+  title: string;
+}
+interface View {
+  shop?: string;
+  page?: number;
+  sort?: string;
+}
+type Init = ServerInit<"routedItem", Item>;
+
+let Units: typeof import("./Units").default;
+let Pagination: typeof import("./Pagination").default;
+let makeStore: () => void;
+let slice: {
+  get: () => Record<string, unknown>;
+  do: Record<string, (...args: unknown[]) => Promise<void>>;
+};
+let held: (() => void)[] | null = null;
+let isReplayed = false;
+let answeredAt = Date.now() - 60_000;
+
+const rowOf = ({ shop = "a", page = 1, sort = "latest" }: View): Item => {
+  const title = `${shop} ${sort} ${page}`;
+  return { id: Buffer.from(title).toString("hex").padEnd(24, "0").slice(-24), title };
+};
+const initOf = (view: View = {}): Init => ({
+  refName: "routedItem",
+  sliceName: "routedItem",
+  argLength: 1,
+  routedItemObjList: [rowOf(view)],
+  routedItemObjInsight: { count: 3 },
+  pageOfRoutedItem: view.page ?? 1,
+  lastPageOfRoutedItem: 3,
+  limitOfRoutedItem: 1,
+  hasMoreOfRoutedItem: (view.page ?? 1) < 3,
+  queryArgsOfRoutedItem: [view.shop ?? "a"],
+  sortOfRoutedItem: view.sort ?? "latest",
+  routedItemInitAt: new Date((answeredAt += 1000)),
+});
+
+beforeAll(async () => {
+  setTestEnv("routedtest");
+  const { Light, Insight, storeMaker } = await itemFixtureOf("routedItem");
+  const client = await import("akanjs/client");
+  const { st } = await import("akanjs/store");
+  slice = st as unknown as typeof slice;
+  client.registerClientRuntime({
+    usePage: () => ({ path: "/", lang: "en", l }),
+    fetch: { sortKeyMap: new Map([["routedItem", ["latest"]]]), filterQueryMap: new Map([["routedItem", {}]]) },
+  } as never);
+  globalThis.__AKAN_RSC_IS_FROM_CACHE__ = () => isReplayed;
+  const calls = {
+    sortValueMap: Object.assign(mock(), { get: () => undefined }),
+    routedItemList: mock(async (shop: string, skip: number, _limit: number, sort: string) => {
+      if (held) await new Promise<void>((resolve) => held?.push(resolve));
+      return [new Light(rowOf({ shop, page: skip + 1, sort }))];
+    }),
+    routedItemInsight: mock(async () => new Insight({ count: 3 })),
+  };
+  const sliceArgs = [{ type: "param", name: "shop", refName: "String" }];
+  makeStore = storeMaker({ root: "routedRoot", calls, sliceArgs });
+  ({ default: Units } = await import("./Units"));
+  ({ default: Pagination } = await import("./Pagination"));
+});
+beforeEach(() => {
+  globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
+  isReplayed = false;
+  held = null;
+  makeStore();
+});
+let close = async () => {};
+afterEach(async () => await close());
+
+const listOf = (init: Init, staleTime?: number) => (
+  <Units<"routedItem", Item>
+    init={init}
+    staleTime={staleTime}
+    pagination={false}
+    renderItem={(item) => <p>{item.title}</p>}
+  />
+);
+const open = () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  close = async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  };
+  const draw = (page: ReactNode) => act(async () => root.render(<Suspense>{page}</Suspense>));
+  return {
+    /** The page of the list, as the server answered the address or, `isKept`, as the browser kept it. */
+    show: async (
+      init: Init,
+      { isKept = false, staleTime = undefined as number | undefined, beside = null as ReactNode } = {},
+    ) => {
+      isReplayed = isKept;
+      await draw(
+        <main key="list">
+          <section>{listOf(init, staleTime)}</section>
+          <Pagination init={init} />
+          {beside}
+        </main>,
+      );
+    },
+    leave: () => draw(<main key="detail" />),
+    press: (page: string) =>
+      act(async () => {
+        const buttons = [...container.querySelectorAll<HTMLButtonElement>("main > div button")];
+        buttons.find((button) => button.textContent === page)?.click();
+      }),
+    seen: () => ({
+      rows: [...container.querySelectorAll("section p")].map((row) => row.textContent),
+      page: container.querySelector('[aria-current="page"]')?.textContent,
+    }),
+  };
+};
+const holdReads = () => {
+  held = [];
+  return () =>
+    act(async () => {
+      const answers = held ?? [];
+      held = null;
+      for (const answer of answers) answer();
+      await Bun.sleep(1);
+    });
+};
+
+test.each([
+  ["page", { page: 2 }],
+  ["sort", { sort: "oldest" }],
+])("a link back to the list's first address shows it, after another %s and a detail page", async (_, view) => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await app.show(initOf(view));
+  await app.leave();
+  await app.show(first, { isKept: true });
+  expect(app.seen()).toEqual({ rows: ["a latest 1"], page: "1" });
+});
