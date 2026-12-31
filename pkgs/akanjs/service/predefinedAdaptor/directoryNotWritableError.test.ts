@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TestFolders } from "../../test/testFolders";
@@ -105,6 +105,25 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
     const { message } = new DirectoryNotWritableError("/", 0, 995, 995);
     expect(message).toEndWith("cannot write /, which uid 0 owns. Choose a folder inside of it.");
   });
+
+  test.each(["my shop", "o'neil", "a$HOME"])(
+    "each command it prints makes the folder %s, and nothing beside it",
+    (name) => {
+      const asked = path.join(dir, name, "data");
+      const { message } = new DirectoryNotWritableError(asked, 0, uid ?? 0, process.getgid?.() ?? 0, dir);
+      const [, plain] = /Run `(.+?)` once as root/.exec(message) ?? [];
+      const [, docker] = /<container> <image> (.+?)`; Compose/.exec(message) ?? [];
+      const cwd = path.join(dir, "cwd");
+      mkdirSync(cwd);
+      for (const command of [plain, docker]) {
+        Bun.spawnSync(["sh", "-c", command ?? ""], { cwd, stderr: "ignore" });
+        expect(readdirSync(cwd)).toEqual([]);
+        expect(readdirSync(dir).toSorted()).toEqual(["cwd", name, "sqlite"].toSorted());
+        expect(readdirSync(path.join(dir, name))).toEqual(["data"]);
+        TestFolders.removeNow(path.join(dir, name));
+      }
+    },
+  );
 
   test("a folder that is there and closed to the server itself is opened, not given up for another place", async () => {
     chmodSync(readOnly, 0o600);
