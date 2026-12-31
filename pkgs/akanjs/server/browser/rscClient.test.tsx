@@ -2120,6 +2120,49 @@ describe("rscClient patch cache", () => {
     expect(fetchCountOf("/drawer/b")).toBe(2);
   });
 
+  test.each<[string, (later: () => Promise<void>) => Promise<unknown>]>([
+    ["read again alone", async (shownAgain) => await later(16_000, shownAgain)],
+    ["asked for as a patch", async (moved) => await moved()],
+  ])("a page %s as somebody else signs in is asked for as them, and not laid before", async (kind, ask) => {
+    const at = `/${kind.replaceAll(" ", "-")}`;
+    let who = "mina";
+    for (const page of ["a", "b"]) framed(`${at}/${page}`, at);
+    if (kind === "read again alone") await navigate(`${at}/b`);
+    await navigate(`${at}/a`);
+    const before = fetchCountOf(`${at}/b`);
+    const answer = Promise.withResolvers<void>();
+    served.set(`${at}/b`, async (headers) => {
+      const text = `${who} at ${at}/b`;
+      if (who === "mina") await answer.promise;
+      const isPartial = headers.has(AKAN_RSC_CURRENT_STATE_HEADER);
+      const state = stateOf(`${at}/b`, `${at} layouts`);
+      return isPartial ? patchResponseOf(`${at}/b`, state, text) : wholeResponseOf(`${at}/b`, at, state, text);
+    });
+    globalThis.__AKAN_PAGE_ASKED__ = () => {
+      const asker = who;
+      return { people: asker, signOuts: 0, isFormers: () => who !== asker };
+    };
+    const drawn: (string | null | undefined)[] = [];
+    try {
+      await ask(async () => {
+        let moving: Promise<void> | undefined;
+        await act(async () => {
+          moving = globalThis.__AKAN_RSC_NAVIGATE__?.(`${at}/b`);
+          await sleep(30);
+        });
+        who = "joon";
+        answer.resolve();
+        await waitFor(() => drawn[drawn.push(shown()) - 1] === `joon at ${at}/b`);
+        await act(async () => await moving);
+      });
+    } finally {
+      globalThis.__AKAN_PAGE_ASKED__ = undefined;
+    }
+    expect(drawn.join()).not.toContain("mina");
+    expect(fetchCountOf(`${at}/b`) - before).toBe(2);
+    expect(window.location.pathname).toBe(`${at}/b`);
+  });
+
   //? A document whose head holds a script has no route head, and is drawn from memory before the answer comes.
   test("a page read again alone needs no route head on screen: it brings the page it goes under", async () => {
     const state = stateOf("/porch/a", "porch layouts");

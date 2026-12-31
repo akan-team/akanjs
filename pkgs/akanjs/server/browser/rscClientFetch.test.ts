@@ -334,7 +334,7 @@ test("the page's own bundle is told of each answer once its cookies are in", asy
 
 test("the page's own bundle is told who asked for the page that is to be shown, and of no other", async () => {
   const told: unknown[] = [];
-  const asker = { people: "mina", signOuts: 0 };
+  const asker = { people: "mina", signOuts: 0, isFormers: () => false };
   const left = new AbortController();
   globalThis.fetch = (async (input: string | URL | Request) => {
     if (String(input).includes("left")) left.abort(new DOMException("left", "AbortError"));

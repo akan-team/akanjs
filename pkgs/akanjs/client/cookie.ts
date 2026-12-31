@@ -21,7 +21,7 @@ import { havePeopleMoved, signedInPeople } from "../common/signedInPeople";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import type { GrowingPause } from "../fetch/client/growingPause";
 import { isClientRuntimeRegistered, waitingJwt } from "./clientRuntime";
-import { lastSignedIn, noteShownFor, noteSignedIn } from "./pagePeople";
+import { hasPassedOn, lastSignedIn, noteShownFor, noteSignedIn } from "./pagePeople";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
 import { documentsDatabase, signedOutKeyOf, signOutsKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
@@ -206,6 +206,8 @@ export interface AuthEventDetail {
 export interface PageAsker {
   people: string | null;
   signOuts: number;
+  /** Whether the tab, and not a cookie of the answer, has moved to somebody else by now, or signed them out. */
+  isFormers: () => boolean;
 }
 declare global {
   interface WindowEventMap {
@@ -520,7 +522,11 @@ export const followTabAccount = (onMoved: () => void): (() => void) => {
     if (!sent && !isSocketUp()) return;
     if (hasEnded(sent ?? socket.claims) && !hasEnded(getSessionClaims())) adopt("renewed");
   };
-  globalThis.__AKAN_PAGE_ASKED__ = () => ({ people: peopleInJar(), signOuts: signOuts() });
+  globalThis.__AKAN_PAGE_ASKED__ = () => {
+    const acting = signedInPeople(actingToken);
+    const isFormers = () => hasPassedOn(acting, signedInPeople(actingToken));
+    return { people: peopleInJar(), signOuts: signOuts(), isFormers };
+  };
   globalThis.__AKAN_PAGE_ANSWERED__ = hearAnswer;
   if (isOfFormer()) adopt("drawn");
   tellFound();

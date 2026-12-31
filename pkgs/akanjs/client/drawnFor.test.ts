@@ -402,6 +402,44 @@ describe("a page and whom the server drew it for", () => {
     expect(shownFor()).toBe(signedInPeople(sessionOf(ann)));
   });
 
+  test.each<[string, (origin: Origin) => unknown, boolean]>([
+    ["somebody else is signed in on it", () => setAuth({ jwt: sessionOf(bob) }), true],
+    [
+      "the person is signed out on it",
+      (origin) => {
+        origin.redirect(null);
+        resetAuth();
+      },
+      true,
+    ],
+    ["the person has another session", () => setAuth({ jwt: sessionOf({ ...ann, sid: "nine" }) }), false],
+    ["the person has another role", () => setAuth({ jwt: sessionOf({ ...ann, roles: ["admin"] }) }), false],
+    ["an admin is signed in beside them", () => setAuth({ jwt: sessionOf({ ...ann, ...admin }) }), false],
+    [
+      "their session ended by itself",
+      (origin) => {
+        origin.redirect(null);
+        resetAuth({ sessionEnded: true });
+      },
+      false,
+    ],
+    ["the answer itself signs somebody else in", (origin) => origin.redirect(bob), false],
+  ])("is known for that of a former person once %s", async (_, change, isFormers) => {
+    using origin = new Origin();
+    await origin.load(ann);
+    const asked = globalThis.__AKAN_PAGE_ASKED__?.();
+    change(origin);
+    expect(asked?.isFormers()).toBe(isFormers);
+  });
+
+  test("asked for with nobody signed in is nobody's before", async () => {
+    using origin = new Origin();
+    await origin.load(null);
+    const asked = globalThis.__AKAN_PAGE_ASKED__?.();
+    setAuth({ jwt: sessionOf(ann) });
+    expect(asked?.isFormers()).toBe(false);
+  });
+
   test("is drawn once more by Back where the page that signs out is the first to read the session", async () => {
     using origin = new Origin();
     origin.redirect(null);
