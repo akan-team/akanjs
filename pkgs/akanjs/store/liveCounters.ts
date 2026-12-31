@@ -1,4 +1,5 @@
 import type { BaseInsight } from "akanjs/constant";
+import { askingToken, isOfFormerPerson } from "../client/sessionIdentity";
 import type { SliceListContext } from "./sliceListActions";
 import type { SetGet } from "./types";
 
@@ -16,13 +17,14 @@ export const readLiveCounters = async (list: SliceListContext, self: SetGet, rea
   const before = shown();
   if (!before.isCounted || signal.aborted) return;
   const queryArgs = queryArgsIn(self);
+  const asker = askingToken();
   const answer = await fetchInsight(queryArgs, { untilAnswered: true, signal }).catch((error: unknown) => {
     if (signal.aborted) return null;
     throw error;
   });
   const { insight, isCounted, limit } = shown();
   const isOutdated = signal.aborted || requests.counters.hasReadSince(read) || queryArgsIn(self) !== queryArgs;
-  if (!answer || isOutdated || !isCounted) return;
+  if (!answer || isOutdated || !isCounted || isOfFormerPerson(asker)) return;
   // An event moved `count` meanwhile, which the answer may be older than; the read that event asked for settles it.
   const count = insight.count === before.insight.count ? answer.count : insight.count;
   self.set({

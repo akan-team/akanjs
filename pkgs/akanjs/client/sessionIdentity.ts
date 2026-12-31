@@ -1,6 +1,8 @@
 import { decodeJwtPayload, isRecord } from "akanjs/common";
+import { havePeopleMoved, signedInPeople } from "../common/signedInPeople";
 import { hash8, stableStringify } from "../common/stableHash";
-import { heldToken } from "./cookie";
+import { lastSignedIn } from "./clientRuntime";
+import { heldToken, sentAuthToken } from "./cookie";
 
 //? Rewritten by every silent token refresh, which would make one account look like another.
 const volatileClaims = ["iat", "exp", "nbf", "jti"] as const;
@@ -31,6 +33,18 @@ export const sessionOwner = (): string => ownerOf(pageToken());
 
 const pageToken = () => (typeof window === "undefined" ? undefined : heldToken());
 
+/** The token that a request sent now is answered for. */
+export const askingToken = () => (typeof window === "undefined" ? undefined : (sentAuthToken() ?? heldToken()));
+
+/** Whether what was asked for with `asked` is about somebody this page no longer acts for. */
+export const isOfFormerPerson = (asked: string | undefined): boolean => {
+  const now = askingToken();
+  if (!asked || asked === now) return false;
+  //? Nobody signed out where a cookie lapsed or a session ended by itself: the one before counts until another is.
+  const present = now ? signedInPeople(now) : lastSignedIn();
+  return present === "" || havePeopleMoved(signedInPeople(asked), present);
+};
+
 export const identityOf = (jwt: string | undefined): string => markOf(jwt, (payload) => payload);
 
 /** Who a token names: a claim that carries an `id` counts by it alone, as a new nickname or role leaves the person. */
@@ -57,10 +71,7 @@ const hasId = (value: unknown): value is { id: unknown } => isRecord(value) && "
 const idsOf = (payload: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(payload).map(([claim, value]) => [claim, hasId(value) ? value.id : value]));
 
-const markOf = (
-  jwt: string | undefined,
-  read: (payload: Record<string, unknown>) => Record<string, unknown>,
-): string => {
+export const markOf = (jwt: string | undefined, read: (payload: Record<string, unknown>) => unknown): string => {
   if (!jwt) return "anon";
   try {
     const payload = decodeJwtPayload<Record<string, unknown>>(jwt);

@@ -16,13 +16,14 @@ import {
 } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
-import { readPageCookies, writePageCookie } from "../common/pageStorage";
+import { pageStorage, readPageCookies, writePageCookie } from "../common/pageStorage";
+import { havePeopleMoved, signedInPeople } from "../common/signedInPeople";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import type { GrowingPause } from "../fetch/client/growingPause";
-import { isClientRuntimeRegistered, waitingJwt } from "./clientRuntime";
+import { isClientRuntimeRegistered, lastSignedIn, noteSignedIn, waitingJwt } from "./clientRuntime";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
-import { documentsDatabase, signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
+import { documentsDatabase, signedOutKeyOf, signOutsKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
 
 interface CookieOptions {
@@ -206,15 +207,26 @@ declare global {
   }
   /** Called by the RSC client, a bundle of its own, once the server answered for a page: its cookies are in the jar. */
   var __AKAN_PAGE_ANSWERED__: (() => void) | undefined;
+  /** `signedInPeople` of the session that this document was asked for with, and the `signOutsKeyOf` count sent with it. */
+  var __AKAN_DRAWN_FOR__: string | undefined;
+  var __AKAN_SIGN_OUTS__: number | undefined;
 }
 //? Kept, not read back when needed: another tab's sign-out has already changed the cookies this tab would read.
 let actingToken: string | undefined;
+let actingSince = 0;
 let isSigningOut = false;
+//? A page that no server drew has a session of its own, which none of these sign-outs ends.
+const signOuts = () => (isCsrClient() ? 0 : Number(getCookie(signOutsKeyOf(getEnv().appName))) || 0);
 export const heldToken = () => getAuthToken() ?? getSessionClaims();
+const actAsHeld = (hasSignedOut?: boolean) => {
+  actingToken = heldToken();
+  actingSince = signOuts();
+  if (actingToken || hasSignedOut) noteSignedIn(signedInPeople(actingToken));
+};
 export const announceAuth = (detail: AuthEventDetail = { fromTab: false }) => {
   if (typeof window === "undefined") return;
-  actingToken = heldToken();
   const signedOut = isSigningOut;
+  actAsHeld(signedOut || (detail.fromTab && signOuts() > actingSince));
   isSigningOut = false;
   window.dispatchEvent(new CustomEvent("akan:auth", { detail: { ...detail, ...(signedOut ? { signedOut } : {}) } }));
 };
@@ -305,7 +317,7 @@ export const initAuth = ({ jwt }: InitAuthOption = {}) => {
     //? Not written back: rewriting a parent-domain copy as host-only would keep it after its writer clears it.
     fetch.setJwt(token);
     announceAuth();
-  } else actingToken = heldToken();
+  } else actAsHeld();
   // Whether, never which: a record at this level reaches the rotating log file and every live subscriber.
   Logger.verbose(`JWT ${token ? "restored" : "not found"}`);
 };
@@ -342,6 +354,7 @@ export const resetAuth = ({ sessionEnded = false }: ResetAuthOption = {}) => {
 export const noteSignOut = () => {
   if (typeof window === "undefined") return;
   isSigningOut = true;
+  if (!isCsrClient()) setCookie(signOutsKeyOf(getEnv().appName), String(signOuts() + 1));
   try {
     localStorage.setItem(signedOutKeyOf(getEnv().appName), "1");
     //? Security: a kept handle opens a file of theirs. Deleted by name, as the page they sign out on may not have loaded
@@ -353,18 +366,75 @@ export const noteSignOut = () => {
 };
 
 const tabsKey = () => `akan:account:${storedAuthTokenKey()}`;
+const foundKey = () => `akan:found:${storedAuthTokenKey()}`;
+//? A `storage` event rather than a `BroadcastChannel`, which keeps a page out of the back/forward cache.
+const ringTabs = (key: string, tidings = "1") => {
+  localStorage.setItem(key, tidings);
+  localStorage.removeItem(key);
+};
+//? Of a page that is the first of its tab, and so cannot say that nobody was signed in before.
+const unsureTidings = "unsure";
+const ownKey = () => `akan:acts-for:${storedAuthTokenKey()}`;
+/** Whom this tab last knew to be signed in: empty for nobody, `null` where it shows its first page. */
+const ownPeople = () => pageStorage("sessionStorage")?.getItem(ownKey()) ?? null;
+//? Security: in the tab's own storage, as a device that several people use must not say who was signed in before.
+const keepOwn = (people: string | null) => {
+  if (isCsrClient()) return;
+  try {
+    if (people === null) pageStorage("sessionStorage")?.removeItem(ownKey());
+    else pageStorage("sessionStorage")?.setItem(ownKey(), people);
+  } catch {
+    //? A page that keeps nothing tells the other tabs as the first of its tab does.
+  }
+};
+const peopleInJar = () => {
+  const jar = cookieJar();
+  //? Of two copies none counts, which leaves whom they name unknown rather than nobody signed in.
+  if ([SessionCookie.claimsKey(), authTokenKey()].some((key) => jar.read(key).count > 1)) return null;
+  //? The claims first: a token the page was handed beside them stays as the server renews the session.
+  return signedInPeople(getSessionClaims() ?? heldToken());
+};
+/**
+ * Whether a page of `before` is another person's by now, `since` being the sign-outs there had been by then. A session that
+ * is gone without one may have ended by itself, or be where no script reads it: that is no move.
+ */
+const isMovedFrom = (before: string | null, since: number) => {
+  const now = peopleInJar();
+  if (now === "") return !!before && signOuts() > since;
+  return before === "" ? !!now : havePeopleMoved(before, now);
+};
 
-//? A `storage` event rather than a `BroadcastChannel`, which keeps a page out of the back/forward cache. Told once the
-//? token is stored, since the tab hearing it reads the store.
+//? Told once the token is stored, since the tab hearing it reads the store.
 export const tellTabs = async (stored: Promise<unknown> | null) => {
+  //? The page moved the account itself, maybe before it began to follow the others: whom it was drawn for tells nothing.
+  globalThis.__AKAN_DRAWN_FOR__ = undefined;
   try {
     await stored;
-    localStorage.setItem(tabsKey(), "1");
-    localStorage.removeItem(tabsKey());
+    keepOwn(peopleInJar());
+    ringTabs(tabsKey());
   } catch {
     //? A page refused storage shares none with another tab.
   }
 };
+
+//? No tab is told of a move by redirect: the page it leads to finds whom, or that nobody, is signed in by now.
+const tellFound = () => {
+  const [before, people] = [ownPeople(), isCsrClient() ? null : peopleInJar()];
+  if (people === null || people === before) return;
+  keepOwn(people);
+  if (!people && before === null) return;
+  try {
+    ringTabs(foundKey(), before === null ? unsureTidings : undefined);
+  } catch {
+    //? A page refused storage shares none with another tab.
+  }
+};
+
+/**
+ * What tells a tab of another account, where no other tab moved it: whom the server drew the page for, as it starts or as
+ * Back shows it `kept`; what a page `found` that a redirect led to; or the session that the server renewed with an answer.
+ */
+export type TabMove = "drawn" | "kept" | "found" | "renewed";
 
 /** The socket of a tab that follows the others, which open it again at the first renewal, then after a pause. */
 export interface FollowingSocket extends GrowingPause {
@@ -394,26 +464,56 @@ export const followTabAccount = (onMoved: () => void): (() => void) => {
         socket.claims = getSessionClaims();
       },
     });
+  const { __AKAN_DRAWN_FOR__: drawnFor } = globalThis;
+  globalThis.__AKAN_DRAWN_FOR__ = undefined;
+  let shown: string | null | undefined = drawnFor;
+  let shownSince = globalThis.__AKAN_SIGN_OUTS__ ?? 0;
+  let takenOver: string | null = null;
   //? Loaded when a tab first tells: most pages close without one.
-  const adopt = () =>
+  const adopt = (by?: TabMove) =>
     void import("./tabAccount")
       .then(
-        ({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken, socket, adopt),
+        ({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken, socket, () => adopt(by), by),
         () => false,
       )
-      .then((moved) => moved && onMoved());
+      .then((moved) => {
+        if (!moved) return;
+        takenOver = by === "drawn" || by === "found" ? signedInPeople(actingToken) : null;
+        onMoved();
+      });
+  const look = (isSure = true) => {
+    const acting = signedInPeople(actingToken);
+    //? Where nobody signed out, the person of this tab may be back whose session had ended by itself.
+    if (!isSure && !acting && lastSignedIn() !== "") return;
+    //? Whoever a redirect signed in may be signed out by one: a tab that was told of the first in no other way goes back.
+    if (isMovedFrom(acting, actingSince) || (acting && acting === takenOver && peopleInJar() === "")) adopt("found");
+  };
+  const isOfFormer = () => !!shown && isMovedFrom(shown, shownSince);
   const hear = (event: StorageEvent | PageTransitionEvent) => {
     //? A page in the back/forward cache is sent no storage event while it is away.
-    if ("persisted" in event ? event.persisted : event.key === tabsKey() && event.newValue) adopt();
+    if ("persisted" in event) {
+      if (!event.persisted) return;
+      adopt(isOfFormer() ? "kept" : undefined);
+    } else if (event.newValue && event.key === tabsKey()) adopt();
+    else if (event.newValue && event.key === foundKey()) look(event.newValue !== unsureTidings);
+    else return;
+    keepOwn(peopleInJar());
   };
   //? The server may renew the session as it renders a page, by a Set-Cookie that no script is told of.
   const hearAnswer = () => {
+    shown = peopleInJar();
+    shownSince = signOuts();
     const sent = sentAuthToken();
     //? A tab that sends no token and has no socket acts by the cookies alone, so nothing of its own can have ended.
     if (!sent && !isSocketUp()) return;
-    if (hasEnded(sent ?? socket.claims) && !hasEnded(getSessionClaims())) adopt();
+    if (hasEnded(sent ?? socket.claims) && !hasEnded(getSessionClaims())) adopt("renewed");
   };
   globalThis.__AKAN_PAGE_ANSWERED__ = hearAnswer;
+  if (isOfFormer()) adopt("drawn");
+  tellFound();
+  //? A page drawn ahead is told of what other tabs stored only once it is shown, if at all.
+  if ((document as { prerendering?: boolean }).prerendering)
+    document.addEventListener("prerenderingchange", () => look(), { once: true });
   window.addEventListener("storage", hear);
   window.addEventListener("pageshow", hear);
   return () => {

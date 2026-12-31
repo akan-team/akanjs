@@ -1,5 +1,9 @@
+import { HttpPeer } from "../../signal/httpPeer";
+
 /** The headers web proxies that let a request through put on its answer. */
 export class ProxiedAnswer {
+  static readonly #sharedByNone = /(?:^|,)\s*(?:private|no-store)\s*(?:,|$)/i;
+  static readonly #announced = new WeakMap<Request, Headers>();
   static readonly #added = new Set(["set-cookie", "vary"]);
   //? They describe the bytes of a body no proxy has seen: another value breaks the answer for every client.
   static readonly #ofTheBody = new Set(["content-encoding", "content-length", "transfer-encoding"]);
@@ -10,6 +14,17 @@ export class ProxiedAnswer {
       else if (!ProxiedAnswer.#ofTheBody.has(name)) headers.set(name, value);
     }
     return headers;
+  }
+
+  /** Known before the answer to `req` is made, so that a page can be drawn for the caches that may keep it. */
+  static announce(req: Request, headers: Headers) {
+    ProxiedAnswer.#announced.set(HttpPeer.sourceOf(req), headers);
+  }
+
+  /** Whether no shared cache may keep the answer to `req`, which has `cacheControl` as it is made. */
+  static isPrivate(req: Request, cacheControl: string | null): boolean {
+    const sent = ProxiedAnswer.#announced.get(HttpPeer.sourceOf(req))?.get("cache-control") ?? cacheControl;
+    return ProxiedAnswer.#sharedByNone.test(sent ?? "");
   }
 
   static withHeaders(response: Response, headers: Headers): Response {
@@ -31,7 +46,7 @@ export class ProxiedAnswer {
 
   //? Security: a shared cache that keeps the answer hands one visitor's cookie to every other.
   static #keepPrivate(headers: Headers) {
-    if (!/(?:^|,)\s*(?:private|no-store)\s*(?:,|$)/i.test(headers.get("cache-control") ?? ""))
+    if (!ProxiedAnswer.#sharedByNone.test(headers.get("cache-control") ?? ""))
       headers.set("cache-control", "private, no-store");
   }
 

@@ -1,4 +1,5 @@
 import { AbortSignals } from "akanjs/common";
+import { askingToken, isOfFormerPerson } from "../client/sessionIdentity";
 import { actionErrorDataOf, actionErrorTextKey } from "./actionErrorMessage";
 import type { ErrorReportOption } from "./actionOption";
 import { modelStateAt } from "./modelState";
@@ -11,6 +12,7 @@ interface WriteGuardNames {
   modelForm: string;
   modelModal: string;
   modelLoading: string;
+  modelViewAt: string;
 }
 
 export const makeModelWriteGuard = (names: WriteGuardNames) => {
@@ -38,7 +40,8 @@ export const makeModelWriteGuard = (names: WriteGuardNames) => {
       failed?: () => StateRecord;
       onError?: ErrorReportOption["onError"];
       request: () => Promise<T>;
-      land: (answer: T, ownsFlag: boolean) => void;
+      /** `undefined` for an answer about somebody whom the page no longer acts for, which is not to be shown. */
+      land: (answer: T | undefined, ownsFlag: boolean) => void;
     },
   ) => {
     const owner = {};
@@ -50,9 +53,10 @@ export const makeModelWriteGuard = (names: WriteGuardNames) => {
         flagOwners.set(ctx, owners.set(flag.key, owner));
       }
       if (flag || Object.keys(opening).length) ctx.set({ ...opening, ...(flag ? { [flag.key]: flag.value } : {}) });
+      const asker = askingToken();
       const answer = await request();
       answered = true;
-      land(answer, ownsFlag());
+      land(isOfFormerPerson(asker) ? undefined : answer, ownsFlag());
       return answer;
     } catch (error) {
       const released = { ...(flag && ownsFlag() ? { [flag.key]: false } : {}), ...failed?.() };
@@ -67,14 +71,29 @@ export const makeModelWriteGuard = (names: WriteGuardNames) => {
     isOvertaken(ctx, seen) || modelStateAt(ctx.get(), { model: shownKey }, "model")?.id === id
       ? {}
       : { [names.modelModal]: null };
+  const createdModelPatchOf = (model: object | undefined, modal: string | null | undefined) =>
+    model !== undefined
+      ? { [names.model]: model, [names.modelViewAt]: new Date(), [names.modelModal]: modal ?? null }
+      : { [names.modelModal]: null };
   const openModelPatchOf = (
     latest: StateRecord,
-    updatedModel: { id: string },
+    updatedModel: { id: string } | undefined,
     ownsFlag: boolean,
     opened: StateRecord = {},
   ) => ({
-    ...(modelStateAt(latest, names, "model")?.id === updatedModel.id ? { [names.model]: updatedModel, ...opened } : {}),
+    ...(updatedModel !== undefined && modelStateAt(latest, names, "model")?.id === updatedModel.id
+      ? { [names.model]: updatedModel, ...opened }
+      : {}),
     ...(ownsFlag ? { [names.modelLoading]: false } : {}),
   });
-  return { openSeqOf, markOpened, isOvertaken, isSavedFormOpen, withFlag, closedUnlessShown, openModelPatchOf };
+  return {
+    openSeqOf,
+    markOpened,
+    isOvertaken,
+    isSavedFormOpen,
+    withFlag,
+    closedUnlessShown,
+    createdModelPatchOf,
+    openModelPatchOf,
+  };
 };

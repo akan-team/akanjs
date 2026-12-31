@@ -9,6 +9,7 @@ import { RequestTrace } from "../../signal/requestTrace";
 import { SpanExport } from "../../signal/spanExport";
 import { until } from "../../test/until";
 import { AkanResponse, WebProxyRunner } from "../proxy";
+import { ProxiedAnswer } from "../proxy/proxiedAnswer";
 import type { HttpRoutes, WebsocketRoutes } from "../routeTypes";
 import type { ApiRouter as ApiRouterType } from "./apiRouter";
 import type { AppWsData as AppWsDataType } from "./appWsData";
@@ -184,6 +185,27 @@ describe("ApiRouter.buildRoutes", () => {
     expect(await immutable.text()).toBe("fetched");
     expect(immutable.headers.getSetCookie()).toEqual(["akan-lang=en; path=/"]);
     expect((await (routes["/api/ping"] as RouteFn)(get("/api/ping"))).headers.has("set-cookie")).toBe(false);
+  });
+
+  test("lets a page know, as it is drawn, whether a web proxy leaves it to shared caches", async () => {
+    class SharedPagesProxy {
+      static refName = "sharedPagesProxy";
+      use(req: Request) {
+        const cacheControl = new URL(req.url).pathname === "/shared" ? "public, max-age=60" : "private";
+        const response = { headers: { "Cache-Control": cacheControl } };
+        return AkanResponse.rewrite("http://localhost/drawn", { response });
+      }
+    }
+    const routes = await buildRoutes({
+      renderEnvRoutes: {
+        "/*": (req: Request) => Response.json(["private", null].map((own) => ProxiedAnswer.isPrivate(req, own))),
+      } as HttpRoutes,
+      webProxyRunner: new WebProxyRunner([SharedPagesProxy]),
+    });
+    const catchAll = routes["/*"] as RouteFn;
+
+    expect(await (await catchAll(get("/shared"))).json()).toEqual([false, false]);
+    expect(await (await catchAll(get("/own"))).json()).toEqual([true, true]);
   });
 
   test("answers a path under the API prefix that names no endpoint with a JSON 404, not the page", async () => {

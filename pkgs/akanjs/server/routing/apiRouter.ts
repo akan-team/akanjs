@@ -366,6 +366,7 @@ export class ApiRouter {
           : ApiRouter.#mapRoute(route, (handler) => async (req) => {
               const result = await runner.run(req);
               if (result.response) return result.response;
+              if (result.responseHeaders) ProxiedAnswer.announce(req, result.responseHeaders);
               const response = await handler(copyBunRequestFields(result.request, req));
               if (!response || !result.responseHeaders) return response;
               return ProxiedAnswer.withHeaders(response, result.responseHeaders);

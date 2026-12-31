@@ -79,6 +79,7 @@ type RuntimeState = {
   runtime: ClientRuntime | null;
   scope: RuntimeScope | null;
   waitingJwt?: string;
+  lastSignedIn?: string | null;
 };
 
 const globalWithRuntime = globalThis as typeof globalThis & { [CLIENT_RUNTIME_KEY]?: RuntimeState };
@@ -123,6 +124,18 @@ export const signInClientRuntime = (jwt: string) => {
 
 /** @internal */
 export const waitingJwt = () => state.waitingJwt;
+
+/**
+ * `signedInPeople` of the token the page last acted with: empty once somebody signed out, left as it is by a session that
+ * ends by itself. Kept here, as the store's bundle holds a copy of `cookie.ts` that announces nobody.
+ * @internal
+ */
+export const lastSignedIn = () => state.lastSignedIn ?? null;
+
+/** @internal */
+export const noteSignedIn = (people: string | null) => {
+  state.lastSignedIn = people;
+};
 
 export const msg = /* @__PURE__ */ new Proxy({} as ClientRuntime["msg"], {
   get(_target, prop, receiver) {
