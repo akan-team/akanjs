@@ -555,6 +555,7 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
                   index={0}
                   params={location.params}
                   searchParams={location.searchParams}
+                  isAhead={lead.isAhead}
                   {...(node.kind === "kept"
                     ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> }
                     : {})}
@@ -584,7 +585,7 @@ interface KeptPageProps {
 }
 const KeptPage = ({ node, isLead, prefix }: KeptPageProps) => {
   const csr = useCsr();
-  const { location, pageType, key } = node.lead;
+  const { location, pageType, key, isAhead } = node.lead;
   const { pathRoute } = location;
   const renders = useMemo(() => rendersOf(pathRoute), [pathRoute.renderLayouts, pathRoute.renderPage]);
   const activity = activityOfNode(csr, node);
@@ -610,6 +611,7 @@ const KeptPage = ({ node, isLead, prefix }: KeptPageProps) => {
             index={node.from}
             params={location.params}
             searchParams={location.searchParams}
+            isAhead={isAhead}
             {...(node.kind === "kept" ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> } : {})}
           />
         </AgentActivity>

@@ -1,7 +1,8 @@
 import "../test/registerDom";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { defaultPageState } from "akanjs/client";
+import { defaultPageState, type Location, type PageConfig, resolvePageState } from "akanjs/client";
 import { CsrSlide, type CsrSlideFrame } from "./csrSlide";
+import { CsrStack } from "./CsrStack";
 
 interface Played {
   id: string;
@@ -54,6 +55,21 @@ const frame = (pageState: Partial<CsrSlideFrame["pageState"]>, prevPageState: Pa
   height: 800,
   pageState: { ...defaultPageState, ...pageState },
   prevPageState: { ...defaultPageState, ...prevPageState },
+});
+
+test("a page that stays mounted slides in at a narrow width, though another address of it is on screen in place", () => {
+  const configChain: PageConfig[] = [{ transition: { base: "stack", lg: "none" }, gesture: true, remount: false }];
+  const at = (entryId: string, width: number) => {
+    const path = "/:lang/room/:id";
+    const safeArea = { top: 0, bottom: 0 };
+    const pageState = resolvePageState({ configChain, path, platform: "web", deviceSafeArea: safeArea, width });
+    return { entryId, pathRoute: { path, pageState } } as unknown as Location;
+  };
+  const inPlace = at("a", 1200);
+  expect(CsrSlide.sharesLayout({ key: CsrStack.keyOf(inPlace), location: inPlace })).toBe(true);
+  expect(["a", "b"].map((entryId) => CsrSlide.motionOf(at(entryId, 400)))).toEqual(["none", "stack"]);
+  expect(["a", "b"].map((entryId) => CsrSlide.swipesBack(at(entryId, 400)))).toEqual([false, true]);
+  CsrSlide.seatOnly([]);
 });
 
 describe("CsrSlide", () => {

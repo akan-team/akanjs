@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { PathRoute, RouteRender } from "akanjs/client";
 import { isValidElement, type ReactElement, type ReactNode, Suspense } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
+import { routeLoadingAtPressMarker } from "../../client/route/RouteDefinition";
 import { AkanNotFoundError } from "../../client/router";
 import { RouteElementComposer, type RouteNotFoundInPlace } from "./routeElementComposer";
 import { RouteLevelRuns } from "./routeLevelRuns";
@@ -131,6 +132,21 @@ describe("RouteElementComposer navigation keying", () => {
 
     expect(keyOf("http://localhost/loadingtest/bbb?peek=board:1")).toBe(keyOf("http://localhost/loadingtest/bbb"));
     expect(keyOf("http://localhost/loadingtest/aaa?peek=board:1")).not.toBe(keyOf("http://localhost/loadingtest/bbb"));
+  });
+
+  test("keeps a page with a Loading mounted where its route says so, its press loading told of each address", () => {
+    const Loading = Object.assign(() => <i>loading</i>, { [routeLoadingAtPressMarker]: 0 });
+    const partsAt = (navKey: string, pageState: object) => {
+      const el = RouteElementComposer.composeRenders({
+        renders: [{ render: (() => <p>room</p>) as RouteRender["render"], Loading }],
+        page: { path: "/:lang/room/:id", pageState: pageState as PathRoute["pageState"] },
+        ...{ params: {}, searchParams: {}, navKey },
+      }) as ReactElement<{ children: (ReactElement | null)[] }>;
+      return [el.key, el.props.children[1]?.key];
+    };
+
+    expect(partsAt("/en/room/a", { remount: false })).toEqual([null, "akan-loading:/en/room/a"]);
+    expect(partsAt("/en/room/a", {})).toEqual(["akan-loading:/en/room/a", null]);
   });
 
   test("does not key when navKey is absent", () => {

@@ -15,6 +15,8 @@ import { setTestEnv } from "../ui/testHelpers.fixture";
 
 export interface Screen {
   segment: string;
+  /** A segment under it that names a param, which the page declares: `/room/:id`. */
+  param?: string;
   transition?: TransitionType;
   /** Takes what the page declares, its `search` name. */
   guard?: (args: never) => void | Promise<void>;
@@ -22,7 +24,8 @@ export interface Screen {
   body?: () => unknown;
   /** The page's own render, in place of its name. */
   draw?: (args: never) => ReactNode | Promise<ReactNode>;
-  layout?: () => Promise<void>;
+  /** A layout over it, which waits for this and draws what it answers. */
+  layout?: () => Promise<unknown>;
   /** A layout over the page that draws at once, as most do: what it wraps the page in. */
   wrap?: (page: ReactNode) => ReactNode;
   /** The guard of a layout over the page, which reads nothing of the address. */
@@ -83,10 +86,11 @@ export const loadCsrFrame = async () => {
     transition: TransitionType = "none",
     cache = false,
     gesture = defaultPageState.gesture,
+    param?: string,
   ): PathRoute =>
     ({
-      path: `/:lang/${segment}`,
-      pathSegments: ["/", "/:lang", `/${segment}`],
+      path: `/:lang/${segment}${param ? `/:${param}` : ""}`,
+      pathSegments: ["/", "/:lang", `/${segment}`, ...(param ? [`/:${param}`] : [])],
       pageState: { ...defaultPageState, transition, cache, gesture },
       renderPage: {},
       renderRootLayouts: [],
@@ -96,19 +100,27 @@ export const loadCsrFrame = async () => {
   const guideOf = (pathRoutes: PathRoute[]): RouteGuide => {
     const children = Object.fromEntries(
       pathRoutes.map((pathRoute) => {
-        const segment = pathRoute.pathSegments[2];
-        return [segment, { pathSegment: segment, pathRoute, children: {} }];
+        const [, , segment, param] = pathRoute.pathSegments;
+        if (!param) return [segment, { pathSegment: segment, pathRoute, children: {} }];
+        const children = { [param]: { pathSegment: param, pathRoute, children: {} } };
+        return [segment, { pathSegment: segment, children }];
       }),
     );
     return { pathSegment: "/", children: { "/:lang": { pathSegment: "/:lang", children } } };
   };
 
-  const layoutRenderOf = (load: () => Promise<void>) => ({
+  const layoutRenderOf = (load: () => Promise<unknown>) => ({
     kind: "layout",
     isAsync: true,
+    paramNames: ["lang"],
     render: async ({ children }: { children: ReactNode }) => {
-      await load();
-      return <section>{children}</section>;
+      const words = (await load()) as ReactNode;
+      return (
+        <section>
+          {words}
+          {children}
+        </section>
+      );
     },
   });
 
@@ -136,6 +148,7 @@ export const loadCsrFrame = async () => {
 
   const screenRouteOf = ({
     segment,
+    param,
     transition = "none",
     guard,
     body,
@@ -156,8 +169,8 @@ export const loadCsrFrame = async () => {
     const view = () => <main>{segment}</main>;
     if (sync)
       return {
-        ...pathRouteOf(segment, transition, cache, gesture),
-        renderPage: { kind: "page", render: view },
+        ...pathRouteOf(segment, transition, cache, gesture, param),
+        renderPage: { kind: "page", render: draw ?? view, guard },
       } as never;
     const slowView = async () => {
       await new Promise((resolve) => setTimeout(resolve, drawsAfterMs));
@@ -165,13 +178,14 @@ export const loadCsrFrame = async () => {
       return view();
     };
     const drawn = (draw ?? (drawsAfterMs || body ? slowView : view)) as () => ReactNode;
-    const chain = (search ? client.page().search(search, String) : client.page()) as ReturnType<typeof client.page>;
+    const page = (param ? client.page().param(param, String) : client.page()) as ReturnType<typeof client.page>;
+    const chain = (search ? page.search(search, String) : page) as ReturnType<typeof client.page>;
     const mod = (guard ? chain.guard(guard as () => void) : chain)
       .head(head as never)
       .render(drawn)
       .toRouteModule();
     return {
-      ...pathRouteOf(segment, transition, cache, gesture),
+      ...pathRouteOf(segment, transition, cache, gesture, param),
       renderPage: {
         kind: "page",
         isAsync: true,
@@ -258,13 +272,13 @@ export const loadCsrFrame = async () => {
       }, []);
       if (draws) return draws(values);
       if (!isLoaded) return null;
-      return values.stackEntries.map(({ key, location, pageType }) => {
+      return values.stackEntries.map(({ key, location, pageType, isAhead }) => {
         const activity = pageType === "cached" ? "hidden" : pageType;
         return (
           <Activity key={key} mode={activity === "hidden" ? "hidden" : "visible"}>
             <div data-page-type={pageType} inert={pageType !== "current"}>
               <client.pageActivityContext.Provider value={{ activity, focused: activity === "current" }}>
-                <client.pathContext.Provider value={{ location } as never}>
+                <client.pathContext.Provider value={{ location, pageKey: key } as never}>
                   <CsrPageBoundary location={location} isWanted={activity === "current" || activity === "pending"}>
                     <RenderLayer
                       renders={[
@@ -274,6 +288,7 @@ export const loadCsrFrame = async () => {
                       index={0}
                       params={location.params}
                       searchParams={location.searchParams}
+                      isAhead={isAhead}
                     />
                   </CsrPageBoundary>
                 </client.pathContext.Provider>

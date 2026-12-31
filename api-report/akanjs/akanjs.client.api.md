@@ -153,6 +153,7 @@ export interface CsrStackEntry {
     location: Location;
     pageType: CsrPageType;
     zIndex: number;
+    isAhead?: boolean;
 }
 
 export interface CsrState {
@@ -178,6 +179,7 @@ export interface CsrState {
     navbarMotion?: NavbarMotion;
     gesture: boolean;
     cache: boolean;
+    remount?: false;
     ssr: SsrRenderMode;
     topSafeAreaColor?: string;
     bottomSafeAreaColor?: string;
@@ -623,6 +625,7 @@ export interface PageConfig {
     navbarMotion?: NavbarMotion;
     gesture?: boolean;
     cache?: boolean;
+    remount?: boolean;
     keep?: boolean;
     ssr?: SsrRenderMode;
     rscPatchHeadSafe?: boolean;

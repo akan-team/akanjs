@@ -408,7 +408,7 @@ export class RouteElementComposer {
      * error boundary, so a level failing before the first byte still takes its `.error()`. */
     levelBoundary?: OwnedLevelBoundary;
     /** The route whose page is the last of `renders`, named so `.loading(…, { atPress })` knows its other paths. */
-    page?: Pick<PathRoute, "path" | "shadowedBy">;
+    page?: Pick<PathRoute, "path" | "shadowedBy"> & Partial<Pick<PathRoute, "pageState">>;
     params: Record<string, string>;
     searchParams: Record<string, string | string[]>;
     navKey?: string;
@@ -421,15 +421,16 @@ export class RouteElementComposer {
     //? The owner's System.Provider loads the dictionaries and starts the server router as it renders, before any level
     //? inside it: those start together, once the first of them does.
     const runs = new RouteLevelRuns({ params, searchParams, prestartFrom: ownerIndex + 1 });
+    const staysMounted = page?.pageState?.remount === false;
     let element: ReactNode = null;
     for (let i = renders.length - 1; i >= 0; i--) {
       const routeRender = renders[i];
       if (!routeRender) continue;
       runs.add(i, routeRender, element);
       const loadingFallback = RouteElementComposer.#composeLoadingFallback(renders.slice(i), params);
-      const suspenseKey =
+      const loadingKey =
         navKey && loadingFallback != null && i === renders.length - 1 ? `akan-loading:${navKey}` : undefined;
-      const pressDelayMs = suspenseKey && page ? RouteElementComposer.#loadingAtPressMsOf(routeRender) : undefined;
+      const pressDelayMs = loadingKey && page ? RouteElementComposer.#loadingAtPressMsOf(routeRender) : undefined;
       const levelGate = levelGates[i];
       //? The owner renders System.Provider, which starts the router, and a root `_overrides` level sits above it: a
       //? notice at or above the owner would have no router to retry. The owner bounds its own content inside the
@@ -450,10 +451,15 @@ export class RouteElementComposer {
       );
       //? Even with no fallback, the boundary is where React client-renders a level that failed SSR or hydration.
       element = (
-        <Suspense key={suspenseKey} fallback={loadingFallback}>
+        <Suspense key={staysMounted ? undefined : loadingKey} fallback={loadingFallback}>
           {Boundary ? <Boundary>{level}</Boundary> : level}
           {page && pressDelayMs !== undefined ? (
-            <AkanPressLoadingReference pattern={page.path} shadowedBy={page.shadowedBy ?? []} delayMs={pressDelayMs} />
+            <AkanPressLoadingReference
+              key={staysMounted ? loadingKey : undefined}
+              pattern={page.path}
+              shadowedBy={page.shadowedBy ?? []}
+              delayMs={pressDelayMs}
+            />
           ) : null}
           {routeRender.Loading && levelGate ? <RouteShellGate.Wait until={levelGate.opened} /> : null}
         </Suspense>

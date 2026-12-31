@@ -10,6 +10,7 @@ import {
 import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
 import { isSamePath } from "../client/routePath";
 import { sessionAccount } from "../client/sessionIdentity";
+import { keepRecent } from "../common/keepRecent";
 import { pageStorage } from "../common/pageStorage";
 import { BrowserEntry } from "./browserEntry";
 import { CsrGuards } from "./CsrGuards";
@@ -183,8 +184,43 @@ export class CsrStack {
     return `${CsrStack.#session}-${CsrStack.#seq}`;
   }
 
+  //? As many as a browser goes back over, and those ahead of them.
+  static readonly #keptShares = 200;
+  static readonly #shares = new Map<string, boolean>();
+  /** Whether the entry is drawn in the one instance of its page (`remount: false`), by the width it was first seen at. */
+  static sharesInstance({ entryId, pathRoute: { pageState } }: Location) {
+    if (pageState.remount !== false || pageState.cache) return false;
+    const isInPlace = pageState.transition === "none";
+    if (!entryId) return isInPlace;
+    const isShared = CsrStack.#shares.get(entryId) ?? isInPlace;
+    keepRecent(CsrStack.#shares, entryId, isShared, CsrStack.#keptShares);
+    return isShared;
+  }
+
+  /** Whether a page is drawn for `to` in the instance `from` is in, whose place it takes, at whatever width. */
+  static takesInstance(from: Location, to: Location) {
+    if (!to.entryId || !CsrStack.sharesInstance(from)) return false;
+    keepRecent(CsrStack.#shares, to.entryId, true, CsrStack.#keptShares);
+    return true;
+  }
+
+  /** What tells one entry from another, a `cache` route's all being the one page. */
+  static entryKeyOf({ entryId, href, pathRoute }: Location) {
+    return pathRoute.pageState.cache ? pathRoute.path : (entryId ?? href);
+  }
+
   static keyOf(location: Location) {
-    return location.pathRoute.pageState.cache ? location.pathRoute.path : (location.entryId ?? location.href);
+    return CsrStack.sharesInstance(location) ? location.pathRoute.path : CsrStack.entryKeyOf(location);
+  }
+
+  /** Whether `to` is another address of the page on screen, drawn where that page is. */
+  static #redraws(from: Location, to: Location) {
+    return CsrStack.sharesInstance(to) && from.entryId !== to.entryId && CsrStack.keyOf(from) === CsrStack.keyOf(to);
+  }
+
+  /** Whether the page the stack holds for `to` has nothing left to draw, `to` being `from` with another query or not. */
+  static isDrawn(from: Location, to: Location) {
+    return CsrStack.wasShown(to) && (from.entryId === to.entryId || !CsrStack.sharesInstance(to));
   }
 
   /**
@@ -206,9 +242,9 @@ export class CsrStack {
     const kept = account.leaving && CsrStack.#isLeaving(account.leaving, current) ? account.leaving : null;
     const leaving = kept ?? { key, generation: account.generation };
     history.account = { token, server, generation: account.generation + 1, leaving };
+    if (isMoved || CsrStack.sharesInstance(current)) leaving.entryId = current.entryId;
     if (!isMoved) return true;
     CsrServer.leave(current.entryId);
-    leaving.entryId = current.entryId;
     return true;
   }
 
@@ -299,7 +335,13 @@ export class CsrStack {
     };
     claim(location, "current", history.idx);
     //? Before the page under: a page its route keeps may be both, and stands for the entry it is drawn ahead for.
-    if (pendingLocation && phase === "preparing") claim(pendingLocation, "pending", history.idx + 1);
+    if (pendingLocation && phase === "preparing") {
+      const shared = CsrStack.#mountKeyOf(state, pendingLocation, "pending");
+      const key = `${shared} ahead ${pendingLocation.entryId}`;
+      if (CsrStack.#redraws(location, pendingLocation) && entries.has(shared))
+        entries.set(key, { key, location: pendingLocation, pageType: "pending", zIndex: history.idx, isAhead: true });
+      else claim(pendingLocation, "pending", history.idx + 1);
+    }
     if (prevLocation && !CsrLaidPages.has(prevLocation)) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
     const dormant = (kept: Location) => !!kept.entryId && !!history.dormant?.has(kept.entryId);
     let retained = 0;

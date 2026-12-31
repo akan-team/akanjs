@@ -115,6 +115,66 @@ describe("CsrStack", () => {
     expect(CsrStack.wasShown(at(tab, "t-visited"))).toBe(true);
   });
 
+  describe("a page that stays mounted from one address to the next (`remount: false`)", () => {
+    const roomAt = (entryId: string, pageState: object = { transition: "none" }) => {
+      const room = route("/room/:id");
+      Object.assign(room.pageState, { remount: false, ...pageState });
+      return at(room, entryId);
+    };
+
+    test("is one entry however many of its addresses were visited, and stands for the one in front", () => {
+      expect(stackOf([roomAt("a"), at(item, "i1"), roomAt("b"), roomAt("c")])).toEqual([
+        { key: "/room/:id", pageType: "current", zIndex: 3 },
+        { key: "i1", pageType: "cached", zIndex: 0 },
+      ]);
+    });
+
+    test("has the address being prepared beside it, under a key of its own, and takes it in as it is shown", () => {
+      const [a, b] = [roomAt("a"), roomAt("b")];
+      expect(stackOf([a], { pending: b, phase: "preparing" })).toEqual([
+        { key: "/room/:id", pageType: "current", zIndex: 0 },
+        { key: "/room/:id ahead b", pageType: "pending", zIndex: 0 },
+      ]);
+      expect(stackOf([a, b], { pending: b, phase: "transitioning" })).toEqual([
+        { key: "/room/:id", pageType: "current", zIndex: 1 },
+      ]);
+    });
+
+    test("holds nothing drawn for another address than the one it is on", () => {
+      const [a, b] = [roomAt("a"), roomAt("b")];
+      expect(CsrStack.isDrawn(at(item, "i1"), b)).toBe(false);
+      expect(CsrStack.isDrawn(a, b)).toBe(false);
+      expect(CsrStack.isDrawn(b, roomAt("b"))).toBe(true);
+      expect(CsrStack.isDrawn(a, at(item, "i1"))).toBe(true);
+    });
+
+    test("has an instance for each address where it slides in, and keeps the way it came as the width changes", () => {
+      expect(stackOf([roomAt("s1", { transition: "stack" }), roomAt("s2", { transition: "stack" })])).toEqual([
+        { key: "s1", pageType: "prev", zIndex: 0 },
+        { key: "s2", pageType: "current", zIndex: 1 },
+      ]);
+      expect(CsrStack.sharesInstance(roomAt("s2"))).toBe(false);
+      expect(CsrStack.sharesInstance(roomAt("n1"))).toBe(true);
+      expect(CsrStack.sharesInstance(roomAt("n1", { transition: "stack" }))).toBe(true);
+    });
+
+    test("remembers the way as many entries came as a browser goes back over, and no more", () => {
+      expect(CsrStack.sharesInstance(roomAt("first"))).toBe(true);
+      for (let idx = 0; idx < 199; idx += 1) CsrStack.sharesInstance(roomAt(`later-${idx}`));
+      expect(CsrStack.sharesInstance(roomAt("first", { transition: "stack" }))).toBe(true);
+      for (let idx = 0; idx < 200; idx += 1) CsrStack.sharesInstance(roomAt(`last-${idx}`));
+      expect(CsrStack.sharesInstance(roomAt("first", { transition: "stack" }))).toBe(false);
+    });
+
+    test("is a `cache` page like any other where it is one", () => {
+      const cached = (entryId: string) => roomAt(entryId, { transition: "none", cache: true });
+      expect(CsrStack.sharesInstance(cached("c1"))).toBe(false);
+      expect(stackOf([cached("c1")], { pending: cached("c2"), phase: "preparing" })).toEqual([
+        { key: "/room/:id", pageType: "current", zIndex: 0 },
+      ]);
+    });
+  });
+
   test("a location without an entry id falls back to its href", () => {
     const loose = { href: "/item?id=9", pathRoute: item } as unknown as Location;
     expect(CsrStack.keyOf(loose)).toBe("/item?id=9");

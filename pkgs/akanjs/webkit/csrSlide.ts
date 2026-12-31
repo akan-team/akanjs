@@ -1,5 +1,6 @@
 "use client";
 import type { CsrStackEntry, Location, PathRoute } from "akanjs/client";
+import { CsrStack } from "./CsrStack";
 import { prefersReducedMotion } from "./prefersReducedMotion";
 
 type FramePageState = PathRoute["pageState"];
@@ -128,7 +129,11 @@ export class CsrSlide {
     return key.replace(/^\d+:| \d+$/g, "");
   }
   //? A `cache` page is mounted under its path, whichever entry shows it.
-  static #isSeated({ entryId, pathRoute }: Location) {
+  static #isSeated(location: Location) {
+    const { entryId, pathRoute } = location;
+    const { remount, cache, responsiveTransition } = pathRoute.pageState;
+    //? Drawn in one instance, the addresses of a page cannot slide off one another as the window turns narrow.
+    if (remount === false && !cache) return !!responsiveTransition && CsrStack.sharesInstance(location);
     return ((entryId && CsrSlide.#seats.get(entryId)) || CsrSlide.#seats.get(pathRoute.path)) ?? false;
   }
   static #turnsInPlace(location: Location) {

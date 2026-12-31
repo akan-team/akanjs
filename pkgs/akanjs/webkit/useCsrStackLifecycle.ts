@@ -8,6 +8,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { CsrStandIn } from "./CsrStandIn";
 import { FragmentLanding } from "./FragmentLanding";
 import { NativeIncoming } from "./nativeIncoming";
 import { type NativeBackProgress, NativeNavigation } from "./nativeNavigation";
@@ -42,12 +43,21 @@ export const useCsrStackLifecycle = ({
   useEffect(() => {
     const [content, under] = [pageContentRef.current, prevPageContentRef.current];
     const scrollTop = getScrollTop(location);
+    //? Gone back to, a page mounted once for all its addresses shows the one left for a while, where that one was.
+    const land = () => {
+      const isHere = getCurrentLocation().entryId === location.entryId;
+      if (isHere && pageContentRef.current && scrollTop !== null) pageContentRef.current.scrollTop = scrollTop;
+    };
+    const drop = CsrStandIn.onceDrawn(location.entryId, land);
     if (scrollTop === null) FragmentLanding.start(location, () => pageContentRef.current);
-    else if (content) content.scrollTop = scrollTop;
+    else if (content && (!drop || history.current.type === "forward")) content.scrollTop = scrollTop;
     const underTop = prevLocation ? getScrollTop(prevLocation) : 0;
     if (under && underTop !== null) under.scrollTop = underTop;
     else if (under && prevLocation) FragmentLanding.scrollTo(under, prevLocation.hash);
-    return FragmentLanding.end;
+    return () => {
+      drop?.();
+      FragmentLanding.end();
+    };
   }, [location.href]);
 
   useEffect(() => {

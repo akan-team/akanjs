@@ -174,7 +174,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         toLocation,
       );
       const drawsLater = CsrPageReadiness.drawsLater(toLocation);
-      const isReady = navigationLocked.current || !drawsLater || (isHeld && CsrStack.wasShown(toLocation));
+      const isReady = navigationLocked.current || !drawsLater || (isHeld && CsrStack.isDrawn(fromLocation, toLocation));
       const isRewrite = toLocation.entryId === fromLocation.entryId;
       const isDrawnAtOnce = isReady && (isRewrite || !refs.leave.current?.isSplit);
       CsrPendingNavigation.begin(href, fromLocation, toLocation, slides ? drawsLater && !isHeld : !isDrawnAtOnce);
