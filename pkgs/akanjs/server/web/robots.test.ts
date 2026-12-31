@@ -48,6 +48,14 @@ describe("createDefaultRobotsTxt", () => {
       expect(`${path} ${isAllowed(robots, path)}`).toBe(`${path} true`);
   });
 
+  test("lets a link preview read an uploaded picture, under the configured api prefix", () => {
+    const picture = "/localFile/getBlob/article/cover/1.jpeg";
+    expect(isAllowed(createDefaultRobotsTxt({ i18n }), `/api${picture}`)).toBe(true);
+    expect(isAllowed(createDefaultRobotsTxt({ i18n }), "/api/localFile/other")).toBe(false);
+    process.env.AKAN_API_PREFIX = "/backend";
+    expect(isAllowed(createDefaultRobotsTxt({ i18n }), `/backend${picture}`)).toBe(true);
+  });
+
   test("names the sitemap when there is one", () => {
     expect(createDefaultRobotsTxt({ i18n })).not.toContain("Sitemap:");
     expect(createDefaultRobotsTxt({ i18n, sitemapUrl: "https://example.com/sitemap.xml" })).toEndWith(

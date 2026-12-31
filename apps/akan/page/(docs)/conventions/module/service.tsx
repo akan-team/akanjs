@@ -180,8 +180,8 @@ export default page()
           {
             name: "get<Model> … remove<Model>",
             desc: l.trans({
-              en: "The six CRUD methods listed under Generated Methods.",
-              ko: "자동 생성 메서드에 정리된 CRUD method 여섯 개.",
+              en: "The CRUD methods listed under Generated Methods.",
+              ko: "자동 생성 메서드에 정리된 CRUD method.",
             }),
             marks: databaseOnly,
           },
@@ -360,8 +360,8 @@ export default page()
       {
         name: "load<Model>Many(ids)",
         desc: l.trans({
-          en: "Loads several documents by id in one batch.",
-          ko: "여러 id의 document를 한 번에 묶어 불러옵니다.",
+          en: "Loads several documents by id in one batch, with `null` in the place of a missing or removed one.",
+          ko: "여러 id의 document를 한 번에 묶어 불러옵니다. 없거나 삭제된 것의 자리에는 `null`이 옵니다.",
         }),
         example: "const stories = await this.loadStoryMany(storyIds);",
       },
@@ -404,6 +404,14 @@ export default page()
           ko: "remove hook을 거쳐 soft remove(`removedAt` 설정)하고, 이어서 cascade를 실행합니다.",
         }),
         example: "await this.removeStory(storyId);",
+      },
+      {
+        name: "remove<Model>Many(ids)",
+        desc: l.trans({
+          en: "Removes each as `remove<Model>` does, all or none, and returns them in the order of `ids`.",
+          ko: "하나하나 `remove<Model>`처럼 삭제합니다. 모두 지우거나 하나도 안 지우고, `ids` 순서로 반환합니다.",
+        }),
+        example: "const stories = await this.removeStoryMany(storyIds);",
       },
     ];
 
@@ -1094,14 +1102,15 @@ export class StoryService extends serve(db.story, ({ service }) => ({
                   <span>
                     <strong>Query-level writes skip hooks and cascades.</strong> Each goes straight to the database, so
                     no <code>_postRemove</code> runs and no <code>cascade</code> follows. When a model has either,
-                    remove its documents one at a time with <code>{"remove<Model>(id)"}</code>.
+                    remove its documents with <code>{"remove<Model>(id)"}</code> or{" "}
+                    <code>{"remove<Model>Many(ids)"}</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>쿼리 단위 쓰기는 hook과 cascade를 건너뜁니다.</strong> 데이터베이스에 바로 가므로{" "}
                     <code>_postRemove</code>도 돌지 않고 <code>cascade</code>도 이어지지 않습니다. 둘 중 하나라도 있는
-                    모델은 <code>{"remove<Model>(id)"}</code>로 document를 하나씩 삭제하세요.
+                    모델은 <code>{"remove<Model>(id)"}</code>나 <code>{"remove<Model>Many(ids)"}</code>로 삭제하세요.
                   </span>
                 ),
               })}
@@ -1784,6 +1793,32 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Save many documents side by side.</strong>{" "}
+                      <code className="wrap-anywhere">
+                        {"await Promise.all(orders.map((order) => order.ship().save()))"}
+                      </code>{" "}
+                      sends them together to a Postgres it asks directly: 5,000 take about a second. Behind a pooler, or
+                      with one <code>await</code> per save, each waits for the network. When one is refused, none of
+                      them is stored.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>여러 document는 나란히 저장합니다.</strong>{" "}
+                      <code className="wrap-anywhere">
+                        {"await Promise.all(orders.map((order) => order.ship().save()))"}
+                      </code>
+                      는 직접 연결한 Postgres에 한꺼번에 보내 5,000건을 1초쯤에 저장합니다. pooler를 거치거나 하나씩{" "}
+                      <code>await</code>하면 저장마다 네트워크를 기다립니다. 하나라도 거부되면 아무것도 저장되지
+                      않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Catch a refused write outside the transaction.</strong> On Postgres, one refused write,
                       such as a duplicate, makes every later query of the transaction fail. SQLite goes on, so a{" "}
                       <code>catch</code> inside works in development and fails in cluster mode.
@@ -1794,6 +1829,26 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                       <strong>거부된 쓰기는 transaction 밖에서 잡습니다.</strong> Postgres에서는 중복처럼 쓰기 하나가
                       거부되면 그 transaction의 다음 query가 모두 실패합니다. SQLite는 계속되므로, 안에서{" "}
                       <code>catch</code>하면 개발 환경에서는 되고 cluster mode에서는 실패합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Record a failure after the transaction.</strong> Once it throws, nothing started inside it
+                      is stored, a save without <code>await</code> or in a timer included: that one is refused with{" "}
+                      <code>transactionUndone</code>, in the log if nobody awaits it. Save the record in the{" "}
+                      <code>catch</code> around <code>this.transaction()</code>, then throw the error on.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실패 기록은 transaction이 끝난 뒤에 저장합니다.</strong> transaction이 에러를 던지면 그
+                      안에서 시작한 것은 아무것도 저장되지 않습니다. <code>await</code>하지 않았거나 타이머로 미룬
+                      저장도 <code>transactionUndone</code>으로 거부되고, 기다리는 곳이 없으면 로그에 남습니다. 기록은{" "}
+                      <code>this.transaction()</code>을 감싼 <code>catch</code>에서 저장하고, 에러를 다시 던지세요.
                     </span>
                   ),
                 })}

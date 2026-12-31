@@ -1,8 +1,10 @@
 import "../../test/registerDom";
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mount, setTestEnv } from "../testHelpers.fixture";
 
 let Back: typeof import("./Action").Back;
+let Close: typeof import("./Action").Close;
+let Lang: typeof import("./Action").Lang;
 const calls: string[] = [];
 let canGoBack = true;
 
@@ -20,7 +22,7 @@ beforeAll(async () => {
       canGoBack: () => canGoBack,
     },
   });
-  ({ Back } = await import("./Action"));
+  ({ Back, Close, Lang } = await import("./Action"));
 });
 
 describe("Link.Back", () => {
@@ -45,5 +47,37 @@ describe("Link.Back", () => {
     expect(calls).toEqual(["replace /en/home"]);
     plain.unmount();
     withFallback.unmount();
+  });
+});
+
+describe("Link.Lang and Link.Close", () => {
+  test("are reached and pressed by the keyboard, once for each press", async () => {
+    const close = spyOn(window, "close").mockImplementation(() => void calls.push("close"));
+    const { container, unmount } = mount(
+      <>
+        <Lang lang="ko">한국어</Lang>
+        <Close>
+          close <button type="button">inner</button>
+        </Close>
+      </>,
+    );
+    const press = async (target: Element | null | undefined, key: string, repeat = false) => {
+      calls.length = 0;
+      const event = new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true });
+      target?.dispatchEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return [calls.map((call) => call.split(" ")[0]), event.defaultPrevented];
+    };
+    const [lang, shut] = container.querySelectorAll<HTMLElement>('[role="button"]');
+
+    expect([lang?.tabIndex, shut?.tabIndex]).toEqual([0, 0]);
+    expect(await press(lang, "Enter")).toEqual([["replace"], true]);
+    expect(await press(lang, " ")).toEqual([["replace"], true]);
+    expect(await press(lang, " ", true)).toEqual([[], true]);
+    expect(await press(lang, "a")).toEqual([[], false]);
+    expect(await press(shut, "Enter")).toEqual([["close"], true]);
+    expect(await press(container.querySelector("button"), "Enter")).toEqual([[], false]);
+    unmount();
+    close.mockRestore();
   });
 });

@@ -140,6 +140,28 @@ export class CascadeRunner {
     });
   }
 
+  /**
+   * Removes each of `ids` and what it owns, or nothing: the rows go together, after `_preRemove` ran for all of them,
+   * and `_postRemove` and the cascades run before the commit. One that is missing or already removed refuses them all.
+   */
+  async removeEach(refName: string, service: DatabaseService & Service, ids: string[]): Promise<Doc[]> {
+    const distinct = [...new Set(ids)];
+    if (!distinct.length) return [];
+    const remove = async () => {
+      for (const id of distinct) await service.__libsPreRemove(id);
+      const removed: Doc[] = [];
+      for (const doc of (await service.__databaseModel.__removeByIds(distinct)) as Doc[])
+        removed.push(await service.__libsPostRemove(doc));
+      for (let start = 0; start < removed.length; start += drainSize)
+        await this.#run(refName, removed.slice(start, start + drainSize));
+      return removed;
+    };
+    return await this.#hold(
+      distinct.map((id) => keyOf(refName, id)),
+      async () => await service.transaction(remove),
+    );
+  }
+
   // Another call of this process must not repeat a cascade that is still at work.
   async #hold<T>(keys: string[], work: () => Promise<T>): Promise<T> {
     const taken = keys.filter((key) => !this.#running.has(key));
@@ -174,7 +196,7 @@ export class CascadeRunner {
     await this.#run(refName, [doc]);
   }
 
-  /** `docs` is the document just removed, or in a repeat a page of ones that are gone already. */
+  /** `docs` are documents just removed, or in a repeat a page of ones that are gone already. */
   async #run(refName: string, docs: Record<string, unknown>[], { isRepeat = false }: { isRepeat?: boolean } = {}) {
     const plan = this.#plans.get(refName);
     if (!plan || !this.#owns(refName)) return;

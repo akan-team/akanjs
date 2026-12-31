@@ -237,6 +237,70 @@ describe("SqliteStatistics", () => {
     db.run(`UPDATE "sqlite_stat1" SET "stat" = replace("stat", 'share=', 'live=')`);
     expect(statistics.dueOf(db)).toEqual(["line"]);
   });
+
+  test("a table of few rows is told of as an empty one, also where an earlier release counted it", async () => {
+    fill(9);
+    const statistics = await gather();
+    const stats = () => db.query<{ stat: string }, []>(`SELECT "stat" FROM "sqlite_stat1"`).all();
+    //? Before 3.46 every table is counted at each start, so there it is told of by now.
+    expect(stats().filter(({ stat }) => !stat.endsWith(" assumed"))).toEqual([]);
+    statistics.assume(db, statistics.untoldOf(db));
+    const told = stats();
+    expect(told.map(({ stat }) => stat)).toEqual(Array(4).fill(expect.stringMatching(/^10000 .* assumed$/)));
+    expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
+    expect(statistics.isMissing(db, "line")).toBe(false);
+
+    db.run("ANALYZE");
+    expect(statistics.dueOf(db)).toEqual(["line"]);
+    await gather();
+    expect(stats()).toEqual(told);
+  });
+
+  test("a table counted while few rows were left in it is counted again once it is filled", async () => {
+    fill(5000);
+    const statistics = await gather();
+    db.run(`DELETE FROM "line" WHERE "createdAt" > 9`);
+    const count = async () => statistics.write(db, await statistics.gather(["line"], async (read) => read(db)));
+    await count();
+    expect(statOf("line_created")).toEndWith(" assumed");
+    expect(statistics.filledOf(db)).toEqual([]);
+    db.run(
+      `INSERT INTO "line" WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+       SELECT printf('%024x', i), i, NULL, '{}' FROM n`,
+    );
+    expect(statistics.filledOf(db)).toEqual(["line"]);
+    await count();
+    expect(statOf("line_created")).toStartWith("1000 ");
+  });
+
+  test("a small table with an index written by hand is not counted at every start", async () => {
+    fill(9);
+    db.run(`CREATE INDEX "by_hand" ON line(createdAt DESC, id)`);
+    db.run("ANALYZE");
+    const statistics = await gather();
+    expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
+  });
+
+  test("a join starts from the small table where that one is asked for a value of its own", async () => {
+    fill(30_000, { ownerOf: "'o' || (i % 20)" });
+    db.run(`CREATE TABLE "owner" ("id" TEXT PRIMARY KEY, "createdAt" INTEGER, "removedAt" INTEGER, "_doc" TEXT)`);
+    db.run(`CREATE INDEX "owner_kind" ON "owner" ("removedAt", ${field("kind")}, "createdAt")`);
+    db.run(`CREATE UNIQUE INDEX "owner_code" ON "owner" (${field("code")}) WHERE "removedAt" IS NULL`);
+    db.run(
+      `INSERT INTO "owner" WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 19)
+       SELECT 'id' || i, i, NULL, json_object('code', 'o' || i, 'kind', 'k' || (i % 10)) FROM n`,
+    );
+    const statistics = await gather();
+    statistics.assume(db, statistics.untoldOf(db));
+    const of = (table: string, name: string) => `json_extract(${table}."_doc", '$.${name}')`;
+    const [first] = db
+      .query<{ detail: string }, []>(
+        `EXPLAIN QUERY PLAN SELECT count(*) FROM "line" l JOIN "owner" o ON ${of("o", "code")} = ${of("l", "owner")}
+         WHERE l."removedAt" IS NULL AND o."removedAt" IS NULL AND ${of("o", "kind")} = 'k1'`,
+      )
+      .all();
+    expect(first?.detail).toContain("owner_kind");
+  });
 });
 
 describe("SqliteRunLengths", () => {

@@ -112,6 +112,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `ssrDevRegistryMissing`, `ssrDevScriptLoadFailed` | 500 | `SsrDevShimError` | no | yes | `server/hmr/browser/ssrDevShimError.ts` |
 | `stageFailed` | 500 | `StageFailedError` | no | yes | `server/di/stageFailedError.ts` |
 | `tooManyRequests` | 429 | `Exception` | yes | no | `signal/exception.ts` |
+| `transactionUndone` | 500 | `TransactionUndoneError` | no | yes | `service/predefinedAdaptor/sql/TransactionUndoneError.ts` |
 | `unauthorized` | 401 | `Exception.Unauthorized` | yes | no | `signal/exception.ts` |
 | `unixSocketPathTooLong` | 500 | `UnixSocketPathTooLongError` | no | yes | `server/lifecycle/unixSocketPath.ts` |
 | `unstorableValue` | 400 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |

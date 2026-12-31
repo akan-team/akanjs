@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from "bun:test";
 import { act } from "react";
-import { idOf, rowsOf, type StackedUnits, stackedUnits } from "./stackedUnits.fixture";
+import { idOf, jwtOf, refused, rowsOf, type StackedUnits, stackedUnits } from "./stackedUnits.fixture";
 
-let { lab, screenOf, besideOf, open, elapse, close } = {} as StackedUnits;
+let { lab, screenOf, besideOf, open, elapse, close, setAuth, resetAuth } = {} as StackedUnits;
 beforeAll(async () => {
-  ({ lab, screenOf, besideOf, open, elapse, close } = await stackedUnits());
+  ({ lab, screenOf, besideOf, open, elapse, close, setAuth, resetAuth } = await stackedUnits());
 });
 afterEach(async () => await close());
 afterAll(() => void jest.useRealTimers());
@@ -103,3 +103,29 @@ describe("a page drawn anew behind the one in front, on a phone", () => {
     expect(app.front()).toEqual([["b", "B1", "B2"]]);
   });
 });
+
+test.each([200, 800])(
+  "a list refused as they sign out says nothing while its page slides out %d ms later",
+  async (ms) => {
+    lab.db = { p1: rowsOf("One"), p2: rowsOf("Two") };
+    setAuth({ jwt: jwtOf("mina") });
+    const app = open("/a", [screenOf("a", ["p1"]), screenOf("b", ["p2"]), screenOf("signin", [])]);
+    await elapse(900);
+    await app.push("/b");
+    await elapse(1500);
+    lab.readMs = 700;
+    await app.back();
+    await elapse(500);
+    lab.readMs = 20;
+    lab.fails.push(refused());
+    await act(async () => resetAuth());
+    await elapse(ms);
+    await app.push("/signin");
+    const said: string[] = [];
+    for (let waited = 0; waited < 600; waited += 20) {
+      await elapse(20);
+      if (app.on("a").join().includes("base.loadFailed")) said.push(`${waited} ${app.state().phase}`);
+    }
+    expect(said).toEqual([]);
+  },
+);

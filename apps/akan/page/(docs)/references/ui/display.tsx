@@ -365,8 +365,8 @@ export default page()
         type: "DataTool[] | (list) => DataTool[]",
         default: "[]",
         desc: l.trans({
-          en: "Extra entries in the toolbar's more menu, beside CSV and JSON export.",
-          ko: "toolbar 더보기 메뉴에 CSV·JSON 내보내기와 함께 들어갈 항목입니다.",
+          en: "Extra entries in the more menu, beside CSV and JSON export of the loaded page (its dates in UTC).",
+          ko: "더보기 메뉴에 더할 항목입니다. 함께 있는 CSV·JSON 내보내기는 불러온 페이지만, 날짜는 UTC로 씁니다.",
         }),
       },
       {
@@ -632,7 +632,10 @@ export default page()
         key: "format",
         type: "string",
         default: '"YYYY-MM-DD HH:mm"',
-        desc: l.trans({ en: "A dayjs format, in the page's language.", ko: "dayjs 형식이며, 페이지의 언어로 씁니다." }),
+        desc: l.trans({
+          en: "A dayjs format, in the page's language. `LL` is a long date: `December 25, 2026`, or `2026년 12월 25일` in Korean.",
+          ko: "dayjs 형식이며, 페이지의 언어로 씁니다. `LL`은 긴 날짜입니다. 영어로 `December 25, 2026`, 한국어로 `2026년 12월 25일`입니다.",
+        }),
       },
       {
         key: "timeZone",

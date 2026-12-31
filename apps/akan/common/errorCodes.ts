@@ -1111,6 +1111,15 @@ export const errorCodes: ErrorCodeData = {
       file: "signal/exception.ts",
     },
     {
+      codes: ["transactionUndone"],
+      byStatus: false,
+      statusCode: 500,
+      error: "TransactionUndoneError",
+      forwarded: false,
+      wire: true,
+      file: "service/predefinedAdaptor/sql/TransactionUndoneError.ts",
+    },
+    {
       codes: ["unauthorized"],
       byStatus: false,
       statusCode: 401,

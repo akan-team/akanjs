@@ -9,6 +9,8 @@ export class TcpProxy {
   #frozen = false;
   #turningAway = false;
   port = 0;
+  /** How often a connection was asked anew after it had answered. */
+  turns = 0;
 
   private constructor(target: { host: string; port: number }) {
     this.#target = target;
@@ -45,6 +47,14 @@ export class TcpProxy {
           to.destroy();
         });
       }
+      let isAnswered = false;
+      upstream.on("data", () => {
+        isAnswered = true;
+      });
+      client.on("data", () => {
+        if (isAnswered) this.turns++;
+        isAnswered = false;
+      });
       if (this.#frozen) this.#hold(link);
     });
     await new Promise<void>((resolve) => server.listen(this.port, "127.0.0.1", resolve));

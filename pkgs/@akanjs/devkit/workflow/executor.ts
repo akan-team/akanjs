@@ -304,6 +304,7 @@ export class WorkflowExecutor {
     const postApplyChecks: WorkflowPostApplyCheck[] = [];
     const recommendations = [...plan.recommendations];
     const nextActions: PrimitiveNextAction[] = [];
+    const notes: string[] = [];
     const report = () =>
       createWorkflowApplyReport({
         workflow: plan.workflow,
@@ -315,6 +316,7 @@ export class WorkflowExecutor {
         postApplyChecks,
         recommendations,
         nextActions,
+        notes,
         plan,
       });
 
@@ -332,6 +334,7 @@ export class WorkflowExecutor {
       diagnostics.push(...(result.diagnostics ?? []));
       recommendations.push(...(result.recommendations ?? []));
       nextActions.push(...(result.nextActions ?? []));
+      notes.push(...(result.notes ?? []));
       if (diagnostics.some((diagnostic) => diagnostic.severity === "error")) break;
     }
 

@@ -7,6 +7,7 @@ import type { ConstantModel } from "akanjs/constant";
 import type { DatabaseModel, DocumentSchema, SchemaOf } from "akanjs/document";
 import { adapt } from "../../adapt";
 import { LoopTurn } from "../../loopTurn";
+import { OutlivingWork } from "../../outlivingWork";
 import { DirectoryNotWritableError } from "../directoryNotWritableError";
 import { ScheduleAdaptorRole } from "../role.adaptor";
 import { OPTIMIZE_CRON, OPTIMIZE_CRON_KEY, SearchIndex } from "../searchIndex";
@@ -148,7 +149,7 @@ export class SqliteDatabase
     this.#client = new BunSqliteClient(
       db,
       this.#line,
-      () => this.#transaction.getStore(),
+      () => TransactionScope.of(this.#transaction),
       () => this.#readerOf(),
       !this.#inMemory,
       this.#plans,
@@ -282,7 +283,7 @@ export class SqliteDatabase
   }
 
   async transaction<T>(fn: () => PromiseOrObject<T>): Promise<T> {
-    if (TransactionScope.live(this.#transaction)) return await fn();
+    if (TransactionScope.live(this.#transaction)) return await OutlivingWork.whole(fn);
     const turn = LoopTurn.before("write");
     if (turn) await turn;
     const askedAt = performance.now();
@@ -302,7 +303,7 @@ export class SqliteDatabase
           if (begun) await begun;
           StatementProbe.sent(SqliteDatabase.#begin, [], 0, performance.now() - askedAt, 0);
           try {
-            const value = await fn();
+            const value = await OutlivingWork.whole(fn);
             if (context.failure) throw context.failure;
             const committedFrom = performance.now();
             const committed = this.#line.run(() => this.#db.run("COMMIT"), { owner: context, askedAt: committedFrom });
@@ -311,8 +312,10 @@ export class SqliteDatabase
             StatementProbe.sent(SqliteDatabase.#commit, [], performance.now() - committedFrom, 0, 0);
             return value;
           } catch (err) {
+            const error = SqliteFailure.of(err);
+            context.undone = { error };
             if (this.#db.inTransaction) this.#db.run("ROLLBACK");
-            throw SqliteFailure.of(err);
+            throw error;
           }
         });
       } finally {
@@ -378,7 +381,7 @@ export class SqliteDatabase
   }
 
   #readerOf() {
-    if (!this.#line.turn(this.#transaction.getStore())) return null;
+    if (!this.#line.turn(TransactionScope.of(this.#transaction))) return null;
     if (this.#committed) {
       this.#reader = Database.deserialize(this.#committed, { readonly: true, strict: true });
       this.#dropBytes();

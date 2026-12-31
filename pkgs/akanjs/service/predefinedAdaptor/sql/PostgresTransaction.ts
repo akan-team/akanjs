@@ -2,6 +2,7 @@ import type { TransactionSql } from "postgres";
 import { PostgresFailure } from "./driver/postgresFailure";
 import type { PostgresLine } from "./driver/postgresLine";
 import type { PostgresPool, PostgresWork } from "./driver/postgresPool";
+import { PostgresWaves } from "./driver/postgresWaves";
 import { StatementProbe } from "./statementProbe";
 import type { TransactionContext } from "./types";
 import { UniqueKeys } from "./UniqueKeys";
@@ -26,10 +27,14 @@ export class PostgresTransaction {
     const worked = async (transaction: TransactionSql, line: PostgresLine) => {
       try {
         const value = await work(transaction);
+        //? A write nobody awaited goes with the COMMIT, and behind it would be stored alone.
+        await context.waves?.allSent();
         committedFrom = performance.now();
         return value;
       } catch (error) {
         thrown.push(error);
+        //? Before the ROLLBACK is sent: a statement behind it on the connection would be stored alone.
+        context.undone = { error };
         throw error;
       } finally {
         line.sent();
@@ -41,6 +46,7 @@ export class PostgresTransaction {
           taken();
           line.heard();
           context.line = line;
+          context.waves = new PostgresWaves();
           StatementProbe.sent(PostgresTransaction.#begin, [], 0, performance.now() - askedAt, 0);
           return await PostgresTransaction.whileOpen(context, async () => await worked(transaction, line));
         });
@@ -59,6 +65,7 @@ export class PostgresTransaction {
       if (thrown.includes(error)) throw error;
       const failure = PostgresFailure.of(error, committedFrom > 0);
       if (PostgresFailure.isCut(error)) context.failure ??= failure;
+      context.undone ??= { error: failure };
       context.closed = true;
       //? postgres.js ends work that caught a refusal with the driver's error of it, whose `detail` quotes the value.
       throw await UniqueKeys.told(failure);

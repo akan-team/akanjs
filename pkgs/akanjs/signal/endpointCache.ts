@@ -1,4 +1,13 @@
-import { type CacheAdaptor, CacheAdaptorRole, DatabaseUnavailableError, EndpointCacheKeys } from "akanjs/service";
+import { AkanError } from "akanjs/base";
+import {
+  type Adaptor,
+  type CacheAdaptor,
+  CacheAdaptorRole,
+  type DatabaseAdaptor,
+  DatabaseAdaptorRole,
+  DatabaseUnavailableError,
+  EndpointCacheKeys,
+} from "akanjs/service";
 import dayjs from "dayjs";
 import { AnswerShape } from "./answerShape";
 import { EndpointCacheBudget } from "./endpointCacheBudget";
@@ -33,7 +42,7 @@ export class EndpointCache {
   static async through(context: SignalContext, run: () => Promise<unknown>) {
     const ttl = context.endpointInfo.signalOption.cache;
     if (!ttl || !EndpointCache.declares(context.endpointInfo)) return await run();
-    if (!EndpointCache.#cacheable(context)) return await run();
+    if (!EndpointCache.#cacheable(context) || EndpointCache.#isInTransaction(context)) return await run();
     const cache = context.getAdaptor(CacheAdaptorRole) as unknown as CacheAdaptor;
     const callKey = await EndpointCache.#key(context, cache);
     if (callKey === undefined) return await run();
@@ -49,6 +58,15 @@ export class EndpointCache {
         ? await joined.run
         : await EndpointCache.#lead(context, cache, key, ttl, run);
     return EndpointCache.#own(context, outcome);
+  }
+  //? A call made in this process may read what a transaction has not stored yet, and may never store.
+  static #isInTransaction(context: SignalContext) {
+    try {
+      const database: Adaptor & Pick<DatabaseAdaptor, "transactionKey"> = context.getAdaptor(DatabaseAdaptorRole);
+      return !!database.transactionKey?.();
+    } catch (error) {
+      return AkanError.is(error, "transactionUndone") || DatabaseUnavailableError.is(error);
+    }
   }
   //? A run the Timeout middleware abandoned never settles, so one older than the deadline is no longer joined.
   static #joinable(context: SignalContext, flight: EndpointFlight) {

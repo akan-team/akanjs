@@ -974,6 +974,7 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
     __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
+    __removeByIds: (ids: string[]) => Promise<Doc[]>;
     __removeMany: (query: _QueryOfDoc, options?: DocumentBatchOptions) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
@@ -1020,6 +1021,8 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     [K in `change${_CapitalizedRefName}`]: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
 } & {
     [K in `remove${_CapitalizedRefName}`]: (id: string) => Promise<Doc>;
+} & {
+    [K in `remove${_CapitalizedRefName}Many`]: (ids: string[]) => Promise<Doc[]>;
 } & DatabaseQueryMethods<_Query, _Sort, Obj, Doc, Insight, _FindQueryOption, _ListQueryOption, _QueryOfDoc> & MixedLibServiceMethods<_MixedLibSrv, Doc, _DocObjectOfDoc>;
 
 export type DatabaseServiceForModel<Db extends DatabaseModel, LibSrvs extends Cls[] = [
@@ -1069,6 +1072,7 @@ export interface DocumentStore {
     update(id: string, patch: DocumentRecord): Promise<any>;
     change?(id: string, change: (doc: any) => unknown): Promise<any>;
     remove(id: string): Promise<any>;
+    removeMany?(ids: string[]): Promise<any[]>;
     updateOneByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentUpdateOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
@@ -2165,9 +2169,10 @@ export declare class SqlDocumentStore {
     upsertById(data: DocumentRecord & {
         id: string;
     }, { preserveTimestamps, where, withRemoved }?: UpsertByIdOptions): Promise<any>;
-    update(id: string, patch: DocumentRecord, options?: WriteHookOptions): Promise<any>;
+    update(id: string, patch: DocumentRecord, options?: WriteHookOptions): Promise<DocumentRecord>;
     change(id: string, change: (doc: DocumentRecord) => unknown): Promise<DocumentRecord>;
-    remove(id: string): Promise<any>;
+    remove(id: string): Promise<DocumentRecord>;
+    removeMany(ids: string[]): Promise<DocumentRecord[]>;
     exportRows(after: string, limit: number): Promise<TransferRow[]>;
     importRows(rows: TransferRow[]): Promise<void>;
     updateOneByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentUpdateOptions): Promise<{
@@ -3334,6 +3339,13 @@ interface PostgresSessionLink {
     isAhead?: boolean;
 }
 
+declare class PostgresWaves {
+    static readonly size = 100;
+    enter(): Promise<void> | null;
+    leave(): void;
+    allSent(): Promise<void>;
+}
+
 type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
 
 interface PrepareOptions {
@@ -3646,7 +3658,7 @@ interface SqliteWriteLineOptions {
     onLongWait?: (waitedMs: number) => void;
 }
 
-type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>) | undefined;
+type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed" | "undone">>) | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;
@@ -3667,7 +3679,11 @@ interface TransactionContext {
     first?: (() => PromiseOrObject<void>)[];
     closed?: boolean;
     failure?: unknown;
+    undone?: {
+        readonly error: unknown;
+    };
     line?: PostgresLine;
+    waves?: PostgresWaves;
     held?: HeldWrites;
     root?: TransactionContext;
 }
