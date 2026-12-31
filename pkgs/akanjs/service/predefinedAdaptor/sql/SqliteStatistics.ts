@@ -45,7 +45,7 @@ export class SqliteStatistics {
   static readonly #filledRows = 1000;
   //? Measured: told that a table holds eight rows or fewer, SQLite reads all of it again for each match of a search, and
   //? goes on so for up to a minute after an import filled it. So one of a few rows is told of as an empty one is.
-  static readonly #fewRows = 100;
+  static readonly #fewRows = 10;
   static readonly #countedEntries = 1000;
   static readonly #grownTimes = 10;
   //? Measured: a count through an index gets dearer than one through the table at 14 % of its rows or later. So an index
@@ -134,7 +134,7 @@ export class SqliteStatistics {
     const figures: TableFigures[] = [];
     for (const table of tables) if (!keyed.has(table)) figures.push(await sampler.figuresOf(table));
     const unread = figures.flatMap((table) =>
-      table.rows
+      table.rows >= SqliteStatistics.#fewRows
         ? table.unread.flatMap((index) => (SqliteStatistics.#leadsWithRemoval(index) ? [] : [index.name]))
         : [],
     );
