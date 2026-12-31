@@ -249,3 +249,26 @@ test("a page of two lists shows the one it showed at once, each time the page ov
   }
   expect(seen).toEqual(Array(4).fill(["Three", "Three"]));
 });
+
+test.each(["a page pushed over them", "a drawer over them"])(
+  "of two lists drawn from one init, the one that stays keeps the page the reader turned to after %s",
+  async (what) => {
+    lab.db.p1 = rowsOf("One", "Two", "Three");
+    const list = listOf("a", "p1", { limit: 1 });
+    const [wide, narrow] = [<div key="wide">{list}</div>, <div key="narrow">{list}</div>];
+    const { show, on } = await open([["a", "current", [wide, narrow]]]);
+    await show(
+      what === "a drawer over them"
+        ? [["a", "current", [wide, narrow, <aside key="drawer">{listOf("a", "p2")}</aside>]]]
+        : [
+            ["a", "hidden", [wide, narrow]],
+            ["b", "current", listOf("b", "p2")],
+          ],
+    );
+    await show([["a", "current", [wide, narrow]]]);
+    await act(async () => void lab.slice.do.setPageOfKeptItem(3));
+    expect(on("a")).toEqual(["Three", "Three"]);
+    await show([["a", "current", [narrow]]]);
+    expect(on("a")).toEqual(["Three"]);
+  },
+);
