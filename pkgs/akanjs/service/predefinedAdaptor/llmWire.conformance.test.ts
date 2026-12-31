@@ -272,12 +272,13 @@ describe("a slow provider", () => {
   test("that falls silent is given up after `timeoutMs`, and what it wrote is metered", async () => {
     const reports: AgentUsageReport[] = [];
     AgentMeter.use({ usage: (report) => void reports.push(report) });
-    for (const wire of ["deepseek", "anthropic"] as const) {
-      await using provider = fakeProvider(wire, [{ text: "slowly", everyMs: 400 }]);
-      const { last } = await runOf(llmOf(wire, provider.host, { timeoutMs: 100 }), { messages: [user("go")] });
-      expect(last).toMatchObject({ type: "error", message: "The model provider sent nothing for 0.1 s." });
+    const askOf = async (wire: WireName) => {
+      await using provider = fakeProvider(wire, [{ text: "slowly", everyMs: 5_000 }]);
+      const { last } = await runOf(llmOf(wire, provider.host, { timeoutMs: 1_000 }), { messages: [user("go")] });
+      expect(last).toMatchObject({ type: "error", message: "The model provider sent nothing for 1 s." });
       expect(provider.seen).toHaveLength(1);
-    }
+    };
+    await Promise.all([askOf("deepseek"), askOf("anthropic")]);
     await Bun.sleep(1);
     expect(reports.map(({ outcome, estimated }) => [outcome, estimated])).toEqual([
       ["failed", true],
