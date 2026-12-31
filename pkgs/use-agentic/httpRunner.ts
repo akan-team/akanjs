@@ -37,6 +37,12 @@ const parseFrame = (frame: string): RunnerEvent | null => {
   return bounded;
 };
 
+const lineLost = (error: unknown): RunnerEvent => ({
+  type: "error",
+  message: error instanceof Error ? error.message : String(error),
+  code: "connectionLost",
+});
+
 /**
  * A manual reader loop rather than for-await: ReadableStream async iteration is still missing from browsers the
  * chat runs in. Breaking out early cancels the stream so the connection is released.
@@ -65,12 +71,12 @@ async function* streamedEvents(body: ReadableStream<Uint8Array>, signal: AbortSi
     }
   } catch (error) {
     ended = true;
-    if (!signal.aborted) yield { type: "error", message: error instanceof Error ? error.message : String(error) };
+    if (!signal.aborted) yield lineLost(error);
     return;
   } finally {
     void reader.cancel().catch(() => undefined);
   }
-  if (!ended) yield { type: "error", message: "The turn stream ended without a done event." };
+  if (!ended) yield lineLost("The turn stream ended without a done event.");
 }
 
 /** Only a flat record of scalars is forwarded: what a coded message interpolates, never a nested payload. */
@@ -127,7 +133,7 @@ const turnError = async (response: Response): Promise<RunnerEvent> => {
  */
 export const httpRunner = ({ url, headers, fetcher }: HttpRunnerOptions): AgentRunner => ({
   async *run(request) {
-    const response = await (fetcher ?? fetch)(url, {
+    const init: RequestInit = {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -141,7 +147,15 @@ export const httpRunner = ({ url, headers, fetcher }: HttpRunnerOptions): AgentR
         ...(request.instructions ? { instructions: request.instructions } : {}),
       }),
       signal: request.signal,
-    });
+    };
+    let response: Response;
+    try {
+      response = await (fetcher ?? fetch)(url, init);
+    } catch (error) {
+      if (request.signal.aborted) throw error;
+      yield lineLost(error);
+      return;
+    }
     if (!response.ok) {
       yield await turnError(response);
       return;

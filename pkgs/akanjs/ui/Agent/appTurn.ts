@@ -1,8 +1,9 @@
 import { AkanError, getEnv } from "akanjs/base";
 import { fetch, Translator } from "akanjs/client";
 import { FailureCode } from "akanjs/common";
-import { httpRunner, type RunnerEvent, type RunnerRequest } from "use-agentic";
+import { httpRunner, type RunnerEvent, type RunnerRequest, ToolRunner } from "use-agentic";
 import { actionErrorTextKey } from "../../store/actionErrorMessage";
+import { unreachableTurn } from "./unreachableTurn";
 
 export interface AppTurnOptions {
   fetcher?: typeof globalThis.fetch;
@@ -10,6 +11,10 @@ export interface AppTurnOptions {
 
 // A domain `Err` travels as its `<refName>.error.<key>`: the endpoint has no language to resolve it in, the chat does.
 const errorKey = /^[a-zA-Z][A-Za-z0-9]*\.error\.[A-Za-z0-9_]+$/;
+
+//? A browser breaks off a page's requests as it leaves the page, milliseconds before the script stops too. Told at once,
+//? a lost line would be kept with the chat and stand there after every reload.
+const leavingMs = 200;
 
 type FailedEvent = Extract<RunnerEvent, { type: "error" }>;
 
@@ -51,6 +56,11 @@ export async function* appTurn(request: RunnerRequest, { fetcher }: AppTurnOptio
     ...(fetcher ? { fetcher } : {}),
   });
   for await (const event of runner.run(request)) {
+    if (event.type === "error" && event.code === "connectionLost") {
+      await ToolRunner.raced(new Promise((resolve) => setTimeout(resolve, leavingMs)), request.signal);
+      yield await unreachableTurn();
+      return;
+    }
     const key = event.type === "error" ? textKeyOf(event) : null;
     if (event.type !== "error" || !key) {
       yield event;
