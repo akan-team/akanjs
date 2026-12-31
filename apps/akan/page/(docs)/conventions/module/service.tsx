@@ -180,8 +180,8 @@ export default page()
           {
             name: "get<Model> … remove<Model>",
             desc: l.trans({
-              en: "The six CRUD methods listed under Generated Methods.",
-              ko: "자동 생성 메서드에 정리된 CRUD method 여섯 개.",
+              en: "The CRUD methods listed under Generated Methods.",
+              ko: "자동 생성 메서드에 정리된 CRUD method.",
             }),
             marks: databaseOnly,
           },
@@ -404,6 +404,14 @@ export default page()
           ko: "remove hook을 거쳐 soft remove(`removedAt` 설정)하고, 이어서 cascade를 실행합니다.",
         }),
         example: "await this.removeStory(storyId);",
+      },
+      {
+        name: "remove<Model>Many(ids)",
+        desc: l.trans({
+          en: "Removes each as `remove<Model>` does, all or none, and returns them in the order of `ids`.",
+          ko: "하나하나 `remove<Model>`처럼 삭제합니다. 모두 지우거나 하나도 안 지우고, `ids` 순서로 반환합니다.",
+        }),
+        example: "const stories = await this.removeStoryMany(storyIds);",
       },
     ];
 
@@ -1094,14 +1102,15 @@ export class StoryService extends serve(db.story, ({ service }) => ({
                   <span>
                     <strong>Query-level writes skip hooks and cascades.</strong> Each goes straight to the database, so
                     no <code>_postRemove</code> runs and no <code>cascade</code> follows. When a model has either,
-                    remove its documents one at a time with <code>{"remove<Model>(id)"}</code>.
+                    remove its documents with <code>{"remove<Model>(id)"}</code> or{" "}
+                    <code>{"remove<Model>Many(ids)"}</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>쿼리 단위 쓰기는 hook과 cascade를 건너뜁니다.</strong> 데이터베이스에 바로 가므로{" "}
                     <code>_postRemove</code>도 돌지 않고 <code>cascade</code>도 이어지지 않습니다. 둘 중 하나라도 있는
-                    모델은 <code>{"remove<Model>(id)"}</code>로 document를 하나씩 삭제하세요.
+                    모델은 <code>{"remove<Model>(id)"}</code>나 <code>{"remove<Model>Many(ids)"}</code>로 삭제하세요.
                   </span>
                 ),
               })}

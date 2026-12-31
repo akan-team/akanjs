@@ -1776,6 +1776,47 @@ describe("ServiceResolver declaration contracts", () => {
     }
   });
 
+  test("removes several documents through the service by id, and a service's own remove<Model>Many stays", async () => {
+    const driver = await ConformanceEnv.openSqlDriver("sqlite", { memory: true });
+    const resolved = <Service>(srvRef: Parameters<typeof ServiceResolver.resolveDatabaseService>[1]) => {
+      const cascade = new CascadeRunner();
+      cascade.register(serverResolverTestConstant, new DocumentSchema(), srvRef);
+      cascade.seal(() => null as never);
+      const ServiceRef = ServiceResolver.resolveDatabaseService(serverResolverTestDatabase, srvRef, cascade);
+      return new ServiceRef() as unknown as Service;
+    };
+    try {
+      const { instance } = await bootModel(driver.database as unknown as FakeSqliteDatabase);
+      class RemovingService extends serve(serverResolverTestDatabase, () => ({})) {
+        async clear(ids: string[]) {
+          return (await this.removeServerResolverTestItemMany(ids)).map(({ title }) => title);
+        }
+      }
+      const service = Object.assign(resolved<RemovingService>(RemovingService), { __databaseModel: instance });
+      Object.defineProperty(service, "__database", { value: driver.database });
+      const row = { ownerId: validId, category: "news", nested: { label: "n" }, secret: "s", resolvedLabel: "r" };
+      const ids: string[] = [];
+      for (const title of ["Alpha", "Beta", "Gamma"])
+        ids.push(((await service.__databaseModel.__create({ ...row, title } as never)) as { id: string }).id);
+      const [alpha = "", beta = "", gamma = ""] = ids;
+      expect(await service.clear([gamma, alpha, gamma])).toEqual(["Gamma", "Alpha"]);
+      await expect(service.clear([beta, alpha])).rejects.toBeInstanceOf(NoDocumentError);
+      expect(await instance.__count({})).toBe(1);
+
+      class OwnRemoveService extends serve(serverResolverTestDatabase, () => ({})) {
+        // @ts-expect-error A service written before the generated method takes its own arguments, and typechecks no more.
+        async removeServerResolverTestItemMany(title: string) {
+          return `own ${title}`;
+        }
+      }
+      expect(await resolved<OwnRemoveService>(OwnRemoveService).removeServerResolverTestItemMany("one")).toBe(
+        "own one",
+      );
+    } finally {
+      await driver.close();
+    }
+  });
+
   test("keeps a create<Model>Many a lib service declares, mixed in through serve()", async () => {
     class LibBatchService extends serve(serverResolverTestDatabase, () => ({})) {
       // @ts-expect-error A service written before the generated method takes its own arguments, and typechecks no more.

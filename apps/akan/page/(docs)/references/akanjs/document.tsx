@@ -799,13 +799,15 @@ export class StoryModel extends into(Story, StoryFilter, cnst.story, ({ byField 
                 en: (
                   <span>
                     <strong>A write by query runs no hook and no cascade.</strong> On a model whose removal also deletes
-                    a file or closes a child, remove one at a time with the service's <code>remove&lt;Model&gt;</code>.
+                    a file or closes a child, use the service's <code>remove&lt;Model&gt;</code> or{" "}
+                    <code>remove&lt;Model&gt;Many</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>쿼리로 쓰면 훅도 cascade도 실행되지 않습니다.</strong> 제거할 때 파일을 지우거나 하위 항목을
-                    닫아야 하는 모델이라면 서비스의 <code>remove&lt;Model&gt;</code>로 하나씩 제거하세요.
+                    닫아야 하는 모델이라면 서비스의 <code>remove&lt;Model&gt;</code>나{" "}
+                    <code>remove&lt;Model&gt;Many</code>로 제거하세요.
                   </span>
                 ),
               })}

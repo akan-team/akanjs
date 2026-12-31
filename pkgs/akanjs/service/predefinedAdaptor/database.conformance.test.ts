@@ -16,6 +16,7 @@ import {
   DocumentSchema,
   from,
   into,
+  NoDocumentError,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind, type SqlDriverOptions } from "../../test/conformance";
 import type { Adaptor, AdaptorCls } from "../adapt";
@@ -25,7 +26,7 @@ import { SqlDocumentStore } from "./database.adaptor";
 import { DatabaseAdaptorRole } from "./role.adaptor";
 import { PreparedStatements } from "./sql/PreparedStatements";
 import { evenPace } from "./sql/rowPace.fixture";
-import { queryPlanOf, sentQueries } from "./sql/sentStatements.fixture";
+import { queryPlanOf, sentQueries, sentStatements } from "./sql/sentStatements.fixture";
 import type { AkanSqlClient } from "./sql/types";
 import { descriptorHash } from "./sql/values";
 
@@ -2234,6 +2235,71 @@ const describeDriver = (kind: SqlDriverKind) => {
       const removed = await store.findOne({ id }, { withRemoved: true });
       expect(removed?.title).toBe("gone");
       expect(dayjs.isDayjs(removed?.removedAt)).toBe(true);
+    });
+
+    test("removing several by id runs the hooks of each, writes the rows together and answers in the order of the ids", async () => {
+      const ran: string[] = [];
+      const schema = new DocumentSchema();
+      const titleOf = (doc: unknown) => String((doc as { title: unknown }).title);
+      schema.pre("remove", function (this: unknown) {
+        ran.push(`pre ${titleOf(this)}`);
+        if (titleOf(this) === "b") Object.assign(this as object, { status: "let go" });
+      });
+      schema.post("remove", function (this: unknown) {
+        ran.push(`post ${titleOf(this)}`);
+      });
+      const hooked = await storeOf(driver, confConstant, confDatabase, schema);
+      const ids: string[] = [];
+      for (const title of ["a", "b", "c", "d"]) ids.push(String((await hooked.create({ title, status: "held" })).id));
+      const [a, b, c, d] = ids as [string, string, string, string];
+      const heard: string[] = [];
+      const stop = hooked.onWrite((written) => {
+        ran.push(`heard ${titleOf(written?.doc)}`);
+        heard.push(`${titleOf(written?.doc)} ${!!written?.previous?.removedAt} ${!!written?.doc.removedAt}`);
+      });
+      let removed: Record<string, unknown>[] = [];
+      const sent = await sentStatements(driver, async () => {
+        removed = await hooked.removeMany([c, a, b, c]);
+      });
+      stop();
+      expect(removed.map(({ id, status }) => [id, status])).toEqual([
+        [c, "held"],
+        [a, "held"],
+        [b, "let go"],
+      ]);
+      expect(ran).toEqual([
+        "pre c",
+        "pre a",
+        "pre b",
+        ...["c", "a", "b"].map((title) => `heard ${title}`),
+        "post c",
+        "post a",
+        "post b",
+      ]);
+      expect(heard).toEqual(["c false true", "a false true", "b false true"]);
+      expect(sent.filter((sql) => sql.startsWith("UPDATE"))).toHaveLength(2);
+      expect(titlesOf(await store.find({}))).toEqual(["d"]);
+      expect((await store.findOne({ id: b }, { withRemoved: true }))?.status).toBe("let go");
+      expect(await removedAtOf(a)).toBe((await removedAtOf(c)) as number);
+      expect(await store.removeMany([])).toEqual([]);
+
+      for (const missing of [a, "0123456789abcdef01234567"]) {
+        ran.length = 0;
+        const refusal = await store.removeMany([d, missing]).catch((error: unknown) => error);
+        expect(refusal).toBeInstanceOf(NoDocumentError);
+        expect((refusal as NoDocumentError).lookup).toEqual({ refName: store.table, id: missing });
+        expect(ran).toEqual([]);
+        expect(titlesOf(await store.find({}))).toEqual(["d"]);
+      }
+    });
+
+    test("two removals that share rows wait in line: one stores and the other finds them gone", async () => {
+      const ids = (await store.createMany(Array.from({ length: 40 }, () => ({ title: "shared" })))).map(({ id }) => id);
+      const both = await Promise.allSettled([store.removeMany(ids), store.removeMany([...ids].reverse())]);
+      expect(both.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+      const refused = both.find((one): one is PromiseRejectedResult => one.status === "rejected");
+      expect(refused?.reason).toBeInstanceOf(NoDocumentError);
+      expect(await store.count({})).toBe(0);
     });
 
     test("a removedAt window reads the rows removed inside it", async () => {
