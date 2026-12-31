@@ -168,6 +168,33 @@ describe("Select options", () => {
     unmount();
   });
 
+  test("takes the setter of a useState as it is, and refuses one of another type", async () => {
+    type Kind = "a" | "b";
+    const Page = () => {
+      const [kind, setKind] = useState<Kind>("a");
+      const [kinds, setKinds] = useState<Kind[]>([]);
+      const [maybe, setMaybe] = useState<Kind | null>(null);
+      return (
+        <>
+          <Select value={kind} options={["a", "b"]} onChange={setKind} />
+          <Select multiple value={kinds} options={["a", "b"]} onChange={setKinds} />
+          <Select nullable value={maybe} options={["a", "b"]} onChange={setMaybe} />
+          <output>{kind}</output>
+        </>
+      );
+    };
+    const setCount = (value: number) => void value;
+    // @ts-expect-error a setter of another type does not fit
+    const wrong = <Select value={"a" as Kind} options={["a", "b"]} onChange={setCount} />;
+    expect(wrong.props.value).toBe("a");
+
+    const { container, unmount } = await hydrate(<Page />);
+    await click(triggerOf(container));
+    await click(document.body.querySelector(':scope > [data-open="true"] > .group:last-child > *') ?? undefined);
+    expect(container.querySelector("output")?.textContent).toBe("b");
+    unmount();
+  });
+
   test("still reads a bare value list", async () => {
     const { unmount } = await hydrateOpen(field());
     expect(rowsOf().map((el) => el.textContent)).toEqual(["a", "b"]);
