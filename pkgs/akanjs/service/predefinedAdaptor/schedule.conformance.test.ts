@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, jest, setSystemTime, spyOn, test } from "bun:test";
 import { INJECT_META } from "akanjs/base";
 import type { ServiceModel } from "akanjs/service";
 import { internal } from "akanjs/signal";
@@ -83,6 +83,8 @@ for (const kind of kinds) {
         ticks.push(callback);
         return { cron: expression, stop: () => undefined, ref: () => undefined, unref: () => undefined };
       }) as unknown as typeof Bun.cron);
+      //* A tick counts for the nearest minute, so two of them part where the clock passes its thirtieth second between them.
+      setSystemTime(Math.round(Date.now() / 60_000) * 60_000);
       try {
         const key = ConformanceEnv.uniqueName("hourly");
         let runs = 0;
@@ -97,6 +99,7 @@ for (const kind of kinds) {
         expect(runs).toBe(1);
       } finally {
         cron.mockRestore();
+        setSystemTime();
       }
     });
 
