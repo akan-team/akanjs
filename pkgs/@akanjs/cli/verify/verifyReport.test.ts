@@ -32,9 +32,9 @@ describe("VerifyReport", () => {
     expect(VerifyReport.text(resultOf({}))).toBe("verify ok · minimal · lint 0.7s typecheck 5.0s build 2.0s · 5.8s");
   });
 
-  test("nothing changed is one line", () => {
+  test("nothing changed is one line, which says that nothing was checked and how to check what is committed", () => {
     expect(VerifyReport.text(resultOf({ targets: [], steps: [] }))).toBe(
-      "verify ok · nothing changed under apps/, libs/ or pkgs/",
+      "verify ok · nothing was checked: no uncommitted change under apps/, libs/ or pkgs/. To check committed work, name it: `akan verify <app-or-lib>`",
     );
   });
 
