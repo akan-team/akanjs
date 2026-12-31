@@ -31,7 +31,7 @@ export type BuiltinOption = boolean | AgentBuiltin[];
 
 export interface AgentSessionSetup {
   /** Read per call, so the session's own text follows a language switched mid-conversation. */
-  l: (key: string) => string;
+  l: (key: string, param?: Record<string, string | number>) => string;
   /** The zone's scope path, empty for the root agent; it picks both the surface view and the persistence key. */
   view?: string[];
   runner?: AgentRunner;
@@ -73,6 +73,7 @@ export const agentSessionOf = ({
     continueAsk: () => ({ question: l("base.agentContinue"), keep: l("base.agentKeepGoing") }),
     noAnswer: () => l("base.agentNoAnswer"),
     cutAnswer: (by) => l(by === "filter" ? "base.agentAnswerFiltered" : "base.agentAnswerCut"),
+    askText: (name, afterRead) => l(afterRead ? "base.agentAskAfterRead" : "base.agentAsk", { name }),
     ...(AgentConfirm.policy.afterScreenRead ? {} : { askAfterUntrusted: false }),
     ...(instructions ? { instructions } : {}),
     ...(maxTurns ? { maxTurns } : {}),

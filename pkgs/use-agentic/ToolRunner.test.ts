@@ -803,6 +803,29 @@ describe("ToolRunner after an untrusted read", () => {
     expect(ran).toEqual(["archiveDraft", "navigate", "archiveDraft", "publishDraft"]);
   });
 
+  test("a host words the questions a tool left plain, and a tool's own words stay", async () => {
+    const asked: string[] = [];
+    const surface = surfaceWith(
+      { name: "readScreen", settle: false, taint: "source", run: () => "the page" },
+      { name: "archiveDraft", confirm: false, run: () => "archived" },
+      { name: "wipe", confirm: true, run: () => "wiped" },
+      { name: "pay", confirm: () => "Pay 10,000 won?", run: () => "paid" },
+    );
+    const runner = new ToolRunner(surface, {
+      approve: async (request) => {
+        asked.push(request.message);
+        return true;
+      },
+      askText: (name, afterRead) => (afterRead ? `방금 읽은 뒤 ${name}?` : `${name} 실행?`),
+    });
+    const signal = new AbortController().signal;
+    await runner.run(call("wipe"), signal);
+    await runner.run(call("pay", {}, "c2"), signal);
+    await runner.run(call("readScreen", {}, "c3"), signal);
+    await runner.run(call("archiveDraft", {}, "c4"), signal);
+    expect(asked).toEqual(["wipe 실행?", "Pay 10,000 won?", "방금 읽은 뒤 archiveDraft?"]);
+  });
+
   test("a declined change stays asked about, and a host without a way to ask refuses it", async () => {
     const ran: string[] = [];
     const signal = new AbortController().signal;

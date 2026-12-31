@@ -57,6 +57,8 @@ export interface ToolRunnerHost {
   approve?: (request: ToolApprovalRequest, signal: AbortSignal) => Promise<true | string>;
   /** Omitted, the first change after a `taint: "source"` read asks the user; `false` leaves it to its `confirm`. */
   askAfterUntrusted?: boolean;
+  /** The question where a tool's `confirm` gives no words of its own; `afterRead`: asked only since the agent read the page. */
+  askText?: (name: string, afterRead: boolean) => string;
   /**
    * Parks the call until the user fills in the card its declaration named, and answers with what they submitted.
    *
@@ -181,7 +183,7 @@ export class ToolRunner {
     }
     if (entry.card) return await this.#carded(call, entry, signal);
     const message = ToolRunner.confirmMessage(call.name, entry, call.args);
-    const asked = message ?? this.#untrustedAsk(call.name, entry);
+    const asked = this.#asked(call.name, entry, message);
     if (asked) {
       const approve = this.#host.approve;
       if (!approve)
@@ -221,9 +223,18 @@ export class ToolRunner {
     return { error: error instanceof Error ? error.message : String(error), ...(code ? { code } : {}) };
   }
 
-  #untrustedAsk(name: string, entry: ToolEntry): string | null {
+  #asked(name: string, entry: ToolEntry, message: string | null): string | null {
+    const isPlain = message === ToolRunner.#plainAsk(name);
+    if (message !== null) return (isPlain && this.#host.askText?.(name, false)) || message;
     if (!this.#untrusted || this.#host.askAfterUntrusted === false || !ToolRunner.#changes(entry)) return null;
-    return `This comes right after the agent read the page. Run ${name}?`;
+    return (
+      this.#host.askText?.(name, true) ||
+      `This comes right after the agent read the page. ${ToolRunner.#plainAsk(name)}`
+    );
+  }
+
+  static #plainAsk(name: string) {
+    return `Run ${name}?`;
   }
 
   static #changes(entry: ToolEntry) {
@@ -369,6 +380,6 @@ export class ToolRunner {
     if (typeof confirm === "string") return confirm;
     const verdict = confirm === true ? true : confirm(args);
     if (verdict === false) return null;
-    return verdict === true ? `Run ${name}?` : verdict;
+    return verdict === true ? ToolRunner.#plainAsk(name) : verdict;
   }
 }

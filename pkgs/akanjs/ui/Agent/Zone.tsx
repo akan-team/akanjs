@@ -71,7 +71,7 @@ export const Zone = ({
   held.current ??=
     provided ??
     agentSessionOf({
-      l: (key) => translate.current(key),
+      l: (key, param) => translate.current(key, param),
       view: path,
       runner,
       maxTurns,

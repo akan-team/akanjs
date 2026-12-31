@@ -95,7 +95,7 @@ const useChatSession = (
   held.current ??=
     provided ??
     agentSessionOf({
-      l: (key) => translate.current(key),
+      l: (key, param) => translate.current(key, param),
       runner,
       instructions,
       maxTurns,
