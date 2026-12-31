@@ -6,6 +6,6 @@ A transaction that throws stores nothing of the work that was still running in i
 
 The same holds for a save that nobody awaits, or that a timer makes later, when the transaction it was started in has thrown: it was stored alone, and is now refused. It cannot be told from a save the transaction still works on. The log says so, and the process goes on. Store the record of a failure where the transaction's error is caught. A task the function left running when it returned still goes on by itself after the commit, as before.
 
-A job never runs in the transaction, or in the request, that queued it. On the default queue it did when its worker was idle.
+A job never runs in the transaction, or in the request, that queued it. On the default queue it did when its worker was idle. Nor does a cron, an interval or a timeout run in the one that registered it.
 
 API-compatible: `TransactionContext` holds one more optional field, which a transaction sets itself.

@@ -1,17 +1,15 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { AkanError } from "akanjs/base";
 import type { Logger } from "akanjs/common";
+import { outsideCallers } from "../../service/outsideCallers";
 import { ErrorReporting } from "../../signal/errorReporting";
 import { reportedTraceOf } from "../../signal/trace";
 import { ProcessExit } from "./processExit";
 
 export class ShutdownManager {
-  //? Bun runs a handler in the async context of what raised it: a start step's, where a stop would not wait, or that of
-  //? a transaction, which is undone by then and would refuse what an `onDestroy` stores.
-  static readonly #outsideCallers = AsyncLocalStorage.snapshot();
-
   static register(logger: Logger, onShutdown: (signal?: NodeJS.Signals) => Promise<void>): void {
-    const shutdown = (signal?: NodeJS.Signals) => ShutdownManager.#outsideCallers(() => onShutdown(signal));
+    //? Bun runs a handler in the async context of what raised it: a start step's, where a stop would not wait, or that of
+    //? a transaction, which is undone by then and would refuse what an `onDestroy` stores.
+    const shutdown = (signal?: NodeJS.Signals) => outsideCallers(() => onShutdown(signal));
     const signals: NodeJS.Signals[] = ["SIGTERM", "SIGINT"];
 
     for (const signal of signals) {
