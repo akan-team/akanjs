@@ -339,3 +339,38 @@ test("a room gone back to that sends the visitor to the one they left by a `repl
   expect((await passes(1500)).at(-1)).toBe("b: b");
   expect([asked, stack()]).toEqual([2, ["/en/room/b"]]);
 });
+
+describe("a room that stays mounted and sends the visitor on by a `replace` as it comes on screen", () => {
+  const openSender = async (sends: (id: string) => string | null) => {
+    const Sender = ({ id }: { id: string }) => {
+      useEffect(() => {
+        const href = sends(id);
+        if (href) void client.router.replace(href);
+      }, [id]);
+      return <main>{id}</main>;
+    };
+    const draw = async ({ id }: { id: string }) => {
+      await wait(20);
+      return <Sender id={id} />;
+    };
+    return await openAt("/en/room/a", roomOf(staysMounted, {}, { draw: draw as Screen["draw"] }));
+  };
+
+  test("takes them back to the one it was opened from", async () => {
+    const { passes, stack } = await openSender((id) => (id === "b" ? "/room/a" : null));
+    await push("/room/b");
+    expect((await passes(600)).at(-1)).toBe("a: a");
+    expect(stack()).not.toContain("/en/room/b");
+  });
+
+  test("or to the one gone back from", async () => {
+    let isClosed = false;
+    const { passes, stack } = await openSender((id) => (id === "a" && isClosed ? "/room/b" : null));
+    await push("/room/b");
+    await passes(400);
+    isClosed = true;
+    await back();
+    expect((await passes(600)).at(-1)).toBe("b: b");
+    expect(stack()).toEqual(["/en/room/b"]);
+  });
+});

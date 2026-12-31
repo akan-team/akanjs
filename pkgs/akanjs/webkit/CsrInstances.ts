@@ -40,6 +40,9 @@ export class CsrInstances {
   static #turn: CsrTurn | null = null;
   /** The address the instance was handed on from, until nothing its parts have asked for is on its way. */
   static #left: Pick<CsrTurn, "from" | "to"> | null = null;
+  /** The entry whose page is on screen, told before the effects of that page run. */
+  static #shown: string | undefined;
+  static readonly #askedAt = new WeakMap<RouteOptions, string | undefined>();
 
   static get turn(): CsrTurn | null {
     return CsrInstances.#turn;
@@ -68,13 +71,24 @@ export class CsrInstances {
     return CsrInstances.isTurningTo(location) ? (CsrInstances.#turn?.from ?? location) : location;
   }
 
+  /** Told of the entry on screen, as it comes there. */
+  static show({ entryId }: Location) {
+    CsrInstances.#shown = entryId;
+  }
+
+  /** Told of a move as it is asked for, which begins only a timer turn later: by then another page may be on screen. */
+  static asked(options: RouteOptions | undefined) {
+    if (options) CsrInstances.#askedAt.set(options, CsrInstances.#shown);
+  }
+
   /** Whether `target` is the address the page being left writes for itself, which is not that of the one gone back to. */
   static hasLeft({ pathname }: Location, { options, isReplacedBySelf }: CsrWrite): boolean {
     const { from, to } = CsrInstances.#turn ?? CsrInstances.#left ?? {};
     if (!from || !to || !isSamePath(pathname, from.pathname) || isSamePath(pathname, to.pathname)) return false;
     //? The page gone back to may send the visitor there itself.
     const isSentOn = isRedirectMove(options) || RouteRun.askerOf(options) === to.entryId;
-    return !!options?.shallow || (isReplacedBySelf && !isSentOn);
+    const isOfLeft = !!options && CsrInstances.#askedAt.get(options) === from.entryId;
+    return !!options?.shallow || (isReplacedBySelf && isOfLeft && !isSentOn);
   }
 
   /** Whether no instance shows the address: its own went on to another, or none was drawn for it yet. */

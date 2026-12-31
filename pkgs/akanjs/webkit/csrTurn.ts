@@ -52,6 +52,7 @@ export const useCsrTurn = ({ setLocationState }: CsrLocationState) => {
 
 /** Puts an address at its own place before it is painted: the one before it was scrolled in the very same scroller. */
 export const useCsrPlace = ({ pageContentRef }: CsrRefs, { location, getScrollTop }: CsrLocationState) => {
+  useLayoutEffect(() => CsrInstances.show(location), [location.entryId]);
   useLayoutEffect(() => {
     if (!CsrInstances.stays(location)) return;
     FragmentLanding.end();

@@ -342,6 +342,10 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
     refresh: (options) => currentRouter(latestRouter).refresh(options),
     shownHref: () => CsrInstances.shownAt(getCurrentLocation()).href,
     ...RouteRun.routerHooks,
+    noteMove: (options) => {
+      CsrInstances.asked(options);
+      RouteRun.routerHooks.noteMove(options);
+    },
   }));
   return router;
 };

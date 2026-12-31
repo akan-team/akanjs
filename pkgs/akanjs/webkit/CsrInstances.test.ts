@@ -72,18 +72,23 @@ describe("the address an instance shows, on a page that stays mounted (`remount:
     const writes = [
       [b, { shallow: true }, true],
       [b, { shallow: true }, false],
-      [b, undefined, true],
-      [b, undefined, false],
+      [b, {}, true],
+      [b, {}, false],
       [a, { shallow: true }, true],
-      [c, undefined, true],
+      [c, {}, true],
     ] as const;
+    const ask = () => {
+      for (const [, options] of writes) CsrInstances.asked(options);
+    };
     const refused = () =>
       writes.map(([to, options, isReplacedBySelf]) => CsrInstances.hasLeft(to, { options, isReplacedBySelf }));
     const own = [true, true, true, false, false, false];
     CsrInstances.land(a, b, drawnInPlace);
     drew(b);
+    CsrInstances.show(b);
     jest.advanceTimersByTime(50);
     CsrInstances.land(b, a, undrawnInPlace);
+    ask();
     expect([refused(), CsrInstances.isLeaving]).toEqual([own, true]);
     CsrInstances.finishTurn();
     drew(a, b);
@@ -91,6 +96,10 @@ describe("the address an instance shows, on a page that stays mounted (`remount:
     expect([refused(), CsrInstances.isLeaving]).toEqual([own, true]);
     drew(a);
     expect([refused(), CsrInstances.isLeaving]).toEqual([own, true]);
+    //? What the one gone back to asks for by a `replace` is its own to ask.
+    CsrInstances.show(a);
+    ask();
+    expect(refused()).toEqual([true, true, false, false, false, false]);
     jest.advanceTimersByTime(50);
     expect([refused(), CsrInstances.isLeaving]).toEqual([writes.map(() => false), false]);
     jest.useRealTimers();
