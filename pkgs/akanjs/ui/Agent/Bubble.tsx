@@ -94,7 +94,17 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
   );
 };
 
-/** Memoized on prop identity; a component bound to the `AgentBubble` slot replaces it and carries its own `memo`. */
-export const DefaultBubble = /* @__PURE__ */ memo(Content);
+//? Each change of the transcript makes a new map and each report a new progress; a bubble draws its own calls alone.
+const isSame = (shown: BubbleProps, next: BubbleProps) =>
+  shown.message === next.message &&
+  shown.className === next.className &&
+  (next.message.toolCalls ?? []).every(
+    ({ id }) =>
+      shown.results?.get(id) === next.results?.get(id) &&
+      (shown.progress === next.progress || (shown.progress?.callId !== id && next.progress?.callId !== id)),
+  );
+
+/** A component bound to the `AgentBubble` slot replaces it and carries its own `memo`. */
+export const DefaultBubble = /* @__PURE__ */ memo(Content, isSame);
 
 export default createOverridable("AgentBubble", DefaultBubble);

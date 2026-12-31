@@ -1,7 +1,8 @@
-import { getEnv } from "akanjs/base";
+import { AkanError, getEnv } from "akanjs/base";
 import { fetch, Translator } from "akanjs/client";
 import { FailureCode } from "akanjs/common";
 import { httpRunner, type RunnerEvent, type RunnerRequest } from "use-agentic";
+import { actionErrorTextKey } from "../../store/actionErrorMessage";
 
 export interface AppTurnOptions {
   fetcher?: typeof globalThis.fetch;
@@ -10,11 +11,21 @@ export interface AppTurnOptions {
 // A domain `Err` travels as its `<refName>.error.<key>`: the endpoint has no language to resolve it in, the chat does.
 const errorKey = /^[a-zA-Z][A-Za-z0-9]*\.error\.[A-Za-z0-9_]+$/;
 
+type FailedEvent = Extract<RunnerEvent, { type: "error" }>;
+
+//? What a page's own message says of a failure the server hides and of a guard's refusal, both English on the wire.
+const textKeyOf = ({ message, code }: FailedEvent): string | null => {
+  if (errorKey.test(message)) return message;
+  const hidden = [500, 502, 503, 504].find((status) => AkanError.reasonOf(status) === message);
+  const statusCode = hidden ?? (code === AkanError.codeOfStatus(403) ? 403 : undefined);
+  const key = actionErrorTextKey({ message, statusCode });
+  return key === message ? null : key;
+};
+
 //? The key goes on as `code` once the text replaces it, so a host still branches on it; an older server sends none.
-const readable = (event: RunnerEvent): RunnerEvent => {
-  if (event.type !== "error" || !errorKey.test(event.message)) return event;
-  const text = Translator.translateByLocale(Translator.getActiveLocale() ?? "en", event.message, event.data);
-  if (text === event.message) return event;
+const readable = (event: FailedEvent, key: string): RunnerEvent => {
+  const text = Translator.translateByLocale(Translator.getActiveLocale() ?? "en", key, event.data);
+  if (text === key) return event;
   const code = event.code ?? (FailureCode.isKey(event.message) ? event.message : undefined);
   return {
     type: "error",
@@ -40,8 +51,12 @@ export async function* appTurn(request: RunnerRequest, { fetcher }: AppTurnOptio
     ...(fetcher ? { fetcher } : {}),
   });
   for await (const event of runner.run(request)) {
-    if (event.type === "error" && errorKey.test(event.message))
-      await Translator.ready(Translator.getActiveLocale() ?? "en", event.message);
-    yield readable(event);
+    const key = event.type === "error" ? textKeyOf(event) : null;
+    if (event.type !== "error" || !key) {
+      yield event;
+      continue;
+    }
+    await Translator.ready(Translator.getActiveLocale() ?? "en", key);
+    yield readable(event, key);
   }
 }

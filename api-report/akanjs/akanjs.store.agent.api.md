@@ -27,6 +27,7 @@ export declare class AgentContext {
     static of(): AgentContext;
     static routePath(pathname: string): string;
     static reported(view: SurfaceView): SurfaceView;
+    static worded(view: SurfaceView): SurfaceView;
     constructor(instance: StoreInstance, bridge: AgentBridge);
     blocks(surface: SurfaceView, view?: string[]): ContextBlock[];
 }

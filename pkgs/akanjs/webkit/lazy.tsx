@@ -3,12 +3,21 @@ import type { ComponentType, ReactNode } from "react";
 // import crashes RSC worker evaluation, so they are read off the namespace only when a wrapper using them renders.
 import * as React from "react";
 import { forwardRef } from "react";
+import { LateCodeHold } from "./LateCodeHold";
+import { LateCodeHoldReference } from "./lateCodeHoldReference";
 import { LazyCode } from "./lazyCode";
 import { LazyPart } from "./lazyPart";
 import { needsBrowser } from "./needsBrowser";
 
 const isServer = typeof window === "undefined";
 const hasHooks = "useSyncExternalStore" in React;
+
+//? From a server page it is a client reference whose code the page has: one still to load would hold up the fallback it
+//? stands beside, and in a boundary of its own React shows it 300 ms after, when `navigate` has answered.
+const holdOf = (): ReactNode => {
+  const Hold = hasHooks ? LateCodeHold : LateCodeHoldReference.current;
+  return Hold ? <Hold /> : null;
+};
 
 /** `suspense`: a late chunk suspends only itself, not the route. Opt-in: under streaming the boundary's subtree
  * leaves the shell, which SEO snapshots, prerendering and pre-hydration E2E read. */
@@ -44,8 +53,14 @@ export const lazy = <Loaded,>(loader: () => Promise<Loaded>, option?: LazyOption
   const code = new LazyCode(async () => normalizeLazyModule(await loader()));
   const { Part } = new LazyPart(code, renderFallback);
   const bareOf = (props: LazyProps, ref: unknown) => React.createElement(Part, { ...props, ref } as LazyProps);
+  const waiting = () => (
+    <>
+      {renderFallback()}
+      {holdOf()}
+    </>
+  );
   const boundaryOf = (props: LazyProps, ref: unknown) => (
-    <React.Suspense fallback={renderFallback()}>{bareOf(props, ref)}</React.Suspense>
+    <React.Suspense fallback={waiting()}>{bareOf(props, ref)}</React.Suspense>
   );
 
   if (!ssrFalse) {

@@ -41,6 +41,106 @@ describe("ToolRunner approval", () => {
     expect(result.error).toContain("approval");
   });
 
+  test("asks for no approval of a call its guard refuses, and asks the guard again once approved", async () => {
+    let ready = false;
+    let ran = 0;
+    const asked: string[] = [];
+    const surface = new AgenticSurface();
+    surface.registerTool([], { name: "fillTask", run: () => Bun.sleep(5).then(() => void (ready = true)) });
+    surface.registerTool([], {
+      name: "submitTask",
+      confirm: true,
+      guard: () => ready || "The task form is not ready to submit.",
+      run: () => void (ran += 1),
+    });
+    const runner = new ToolRunner(surface, {
+      approve: async ({ name }) => {
+        asked.push(name);
+        ready = asked.length === 1;
+        return true;
+      },
+    });
+    const { signal } = new AbortController();
+    const refused = { error: "The task form is not ready to submit." };
+    expect(await runner.run(call("submitTask"), signal)).toMatchObject(refused);
+    expect([asked, ran]).toEqual([[], 0]);
+    const [, submitted] = await Promise.all([
+      runner.run(call("fillTask"), signal),
+      runner.run(call("submitTask"), signal),
+    ]);
+    expect(submitted.error).toBeUndefined();
+    expect([asked, ran]).toEqual([["submitTask"], 1]);
+    expect(await runner.run(call("submitTask"), signal)).toMatchObject(refused);
+    expect([asked.length, ran]).toEqual([2, 1]);
+  });
+
+  test("a card of a tool with a guard waits for no other agent's call, and Stop ends it", async () => {
+    const long = Promise.withResolvers<void>();
+    const surface = new AgenticSurface();
+    surface.registerTool([], { name: "buildReport", run: () => long.promise });
+    surface.registerTool([], { name: "submitTask", confirm: true, guard: () => true, run: () => "sent" });
+    const building = new ToolRunner(surface).run(call("buildReport"), new AbortController().signal);
+    await tick();
+    let cards = 0;
+    const stop = new AbortController();
+    const runner = new ToolRunner(surface, {
+      approve: ({ name }, signal) => {
+        cards += 1;
+        return ToolRunner.raced(new Promise<true>(() => undefined), signal).catch(() => `${name} was stopped.`);
+      },
+    });
+    let told: string | undefined;
+    void runner.run(call("submitTask"), stop.signal).then(({ error }) => void (told = error));
+    await tick();
+    const shown = cards;
+    stop.abort();
+    await tick();
+    const ended = told;
+    long.resolve();
+    await building;
+    await tick();
+    expect({ shown, ended }).toEqual({ shown: 1, ended: "submitTask was stopped." });
+  });
+
+  test("Stop ends a call whose guard is still to be asked again, and no card comes up after it", async () => {
+    const long = Promise.withResolvers<void>();
+    const surface = new AgenticSurface();
+    let ready = false;
+    surface.registerTool([], { name: "buildReport", run: () => long.promise });
+    surface.registerTool([], { name: "submitTask", confirm: true, guard: () => ready || "Not ready.", run: () => "" });
+    const building = new ToolRunner(surface).run(call("buildReport"), new AbortController().signal);
+    await tick();
+    let cards = 0;
+    const stop = new AbortController();
+    const approve = async () => {
+      cards += 1;
+      return true as const;
+    };
+    let isOver = false;
+    const submitting = new ToolRunner(surface, { approve }).run(call("submitTask"), stop.signal);
+    void submitting.then(() => void (isOver = true));
+    await tick();
+    stop.abort();
+    await tick();
+    const wasOver = isOver;
+    ready = true;
+    long.resolve();
+    await Promise.all([building, submitting]);
+    expect({ wasOver, cards }).toEqual({ wasOver: true, cards: 0 });
+  });
+
+  test("a guard that throws tells its words and its code, asked about or not", async () => {
+    const guard = () => {
+      throw Object.assign(new Error("task.error.closed"), { error: "task.error.closed" });
+    };
+    const surface = surfaceWith({ name: "openTask", guard }, { name: "submitTask", confirm: true, guard });
+    const runner = new ToolRunner(surface, { approve: async () => true });
+    for (const name of ["openTask", "submitTask"]) {
+      const { error, code } = await runner.run(call(name), new AbortController().signal);
+      expect({ name, error, code }).toEqual({ name, error: "task.error.closed", code: "task.error.closed" });
+    }
+  });
+
   test("an approved call runs and a refused one becomes the tool's error result", async () => {
     let ran = 0;
     const surface = surfaceWith({

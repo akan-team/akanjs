@@ -39,10 +39,8 @@ export interface AgentClientToolDefinition extends PublishedTool {
     readOnly: false;
 }
 
-export declare class AgentClientTools {
+export declare class AgentClientTools extends LentTools {
     constructor(surface?: SurfaceView, host?: ToolRunnerHost);
-    list(): AgentClientToolDefinition[];
-    run(call: ToolCallRequest, signal?: AbortSignal): Promise<ToolCallResult>;
 }
 
 export interface AgentHistoryProps {
@@ -148,6 +146,7 @@ export interface AgentSessionOptions {
         keep: string;
     };
     noAnswer?: () => string;
+    cutAnswer?: (by?: "filter") => string;
     compact?: CompactOptions;
     onCompact?: (replaced: readonly ChatMessage[], summary: ChatMessage) => void;
     onActivity?: (event: ToolActivity) => Promise<void> | void;
@@ -810,6 +809,7 @@ export type RunnerEvent = ({
 } & ToolCallRequest) | {
     type: "done";
     stop: TurnStop;
+    cutBy?: "filter";
     usage?: TurnUsage;
     limits?: TurnLimits;
     kept?: string;
@@ -1252,6 +1252,12 @@ interface AgentCall {
     args: Record<string, unknown>;
     at: Date;
     error?: string;
+}
+
+declare class AgentClientTools {
+    constructor(surface?: SurfaceView, host?: ToolRunnerHost);
+    list(): AgentClientToolDefinition[];
+    run(call: ToolCallRequest, signal?: AbortSignal): Promise<ToolCallResult>;
 }
 
 declare class AgentGate {

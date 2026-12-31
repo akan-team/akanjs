@@ -68,8 +68,9 @@ export class LlmOverflow {
   }
 
   /**
-   * A model that declined on a successful response (Anthropic's `stop_reason: "refusal"`), its partial answer
-   * discarded. `category` is the provider's policy class, kept for an app to branch on; `explanation` stays here.
+   * A model that declined on a successful response (Anthropic's `stop_reason: "refusal"`, OpenAI's `refusal`), its
+   * partial answer discarded. `category` is the provider's policy class, kept for an app to branch on; `explanation`
+   * stays here.
    */
   static declined(host: string, category?: unknown, explanation?: unknown): Error {
     const provider = llmProviderOf(host);

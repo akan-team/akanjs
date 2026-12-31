@@ -2,7 +2,7 @@
 import { cn } from "akanjs/client";
 import type { Align, MarkdownBlock, MarkdownItem, MarkdownSpan, TableBlock } from "akanjs/common";
 import { MarkdownBlocks, MarkdownSpans } from "akanjs/common";
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useRef } from "react";
 import { createOverridable } from "../UiOverride";
 
 const spans = (text: string): ReactNode[] => MarkdownSpans.of(text).map((span, at) => node(span, at));
@@ -130,7 +130,7 @@ interface BlockProps {
   block: MarkdownBlock;
 }
 
-const Block = ({ block }: BlockProps) => {
+const BlockContent = ({ block }: BlockProps) => {
   switch (block.kind) {
     case "code":
       return <Code lang={block.lang} text={block.text} />;
@@ -152,18 +152,24 @@ const Block = ({ block }: BlockProps) => {
   }
 };
 
+const Block = /* @__PURE__ */ memo(BlockContent);
+
 export interface MarkdownProps {
   className?: string;
   children: string;
 }
 
 /** React elements, never `dangerouslySetInnerHTML`; not `Bun.markdown`, which is undefined in the browser. */
-export const DefaultMarkdown = ({ className, children }: MarkdownProps) => (
-  <div className={cn("flex flex-col gap-2 break-words", className)}>
-    {MarkdownBlocks.of(children).map((block, idx) => (
-      <Block block={block} key={idx} />
-    ))}
-  </div>
-);
+export const DefaultMarkdown = ({ className, children }: MarkdownProps) => {
+  const parsed = useRef<MarkdownBlocks | null>(null);
+  parsed.current = parsed.current?.grown(children) ?? new MarkdownBlocks(children);
+  return (
+    <div className={cn("flex flex-col gap-2 break-words", className)}>
+      {parsed.current.blocks.map((block, idx) => (
+        <Block block={block} key={idx} />
+      ))}
+    </div>
+  );
+};
 
 export default createOverridable("AgentMarkdown", DefaultMarkdown);

@@ -76,6 +76,38 @@ describe("AgentSession", () => {
     expect(seen).toEqual([]);
   });
 
+  test("a turn stopped before its approval was asked for ends, though another agent's call held it up", async () => {
+    const long = Promise.withResolvers<void>();
+    const surface = new AgenticSurface();
+    surface.registerTool([], { name: "buildReport", run: () => long.promise });
+    surface.registerTool([], { name: "submitTask", confirm: true, guard: () => true, run: () => "sent" });
+    const calling = (name: string) =>
+      scripted(
+        [
+          { type: "toolCall", id: name, name, args: {} },
+          { type: "done", stop: "toolUse" },
+        ],
+        [
+          { type: "text", delta: "done" },
+          { type: "done", stop: "end" },
+        ],
+      ).runner;
+    const zone = new AgentSession(surface, calling("buildReport"));
+    const chat = new AgentSession(surface, calling("submitTask"));
+    const building = zone.send("build it");
+    await tick();
+    void chat.send("send it");
+    await tick();
+    chat.abort();
+    long.resolve();
+    await building;
+    await tick();
+    expect({ isRunning: chat.isRunning, asked: chat.pendingApproval?.name ?? null }).toEqual({
+      isRunning: false,
+      asked: null,
+    });
+  });
+
   test("a text-only turn lands as one streamed assistant message", async () => {
     const surface = new AgenticSurface();
     const { runner, requests } = scripted([
@@ -92,6 +124,18 @@ describe("AgentSession", () => {
     expect(requests[0].messages.map((message) => message.role)).toEqual(["user"]);
   });
 
+  test("a burst of an answer's pieces is told of once a frame, its first at once and all of it by the end", async () => {
+    const pieces = Array.from({ length: 300 }, (_, at) => ({ type: "text" as const, delta: `${at} ` }));
+    const { runner } = scripted([...pieces, { type: "done", stop: "end" }]);
+    const session = new AgentSession(new AgenticSurface(), runner);
+    const told: string[] = [];
+    session.subscribe(() => void told.push(session.messages.at(-1)?.text ?? ""));
+    await session.send("count");
+    expect(told).toContain("0 ");
+    expect(told.at(-1)).toEndWith("299 ");
+    expect(told.length).toBeLessThan(20);
+  });
+
   test("a turn the provider cut off is recorded as incomplete, not read as a final answer", async () => {
     const surface = new AgenticSurface();
     const { runner } = scripted([
@@ -103,6 +147,19 @@ describe("AgentSession", () => {
     expect(session.messages[1].text).toBe("Half a sen");
     expect(session.messages[1].error).toContain("ran out of room mid-answer");
     expect(session.isRunning).toBe(false);
+  });
+
+  test("a turn a filter cut says so, in the host's words where it gives them", async () => {
+    const cut = [
+      { type: "text" as const, delta: "Half a sen" },
+      { type: "done" as const, stop: "length" as const, cutBy: "filter" as const },
+    ];
+    const plain = new AgentSession(new AgenticSurface(), scripted(cut).runner);
+    await plain.send("summarize this");
+    expect(plain.messages[1]).toMatchObject({ text: "Half a sen", error: expect.stringContaining("content filter") });
+    const told = new AgentSession(new AgenticSurface(), scripted(cut).runner, { cutAnswer: (by) => `잘림: ${by}` });
+    await told.send("summarize this");
+    expect(told.messages[1].error).toBe("잘림: filter");
   });
 
   test("a turn that ends with neither text nor a call says the model gave no answer, in the host's words", async () => {

@@ -87,6 +87,18 @@ describe("ScreenSettle", () => {
     section.remove();
   });
 
+  test("loaded waits for late code no element stands for, past one piece's leaving, and no longer than its timeout", async () => {
+    const root = document.documentElement;
+    root.setAttribute("data-akan-late-code", "2");
+    setTimeout(() => root.setAttribute("data-akan-late-code", "1"), 30);
+    setTimeout(() => root.removeAttribute("data-akan-late-code"), 80);
+    expect(await elapsed(async () => void (await ScreenSettle.loaded({ timeoutMs: 2000 })))).toBe(80);
+    root.setAttribute("data-akan-late-code", "1");
+    expect(await elapsed(async () => void (await ScreenSettle.loaded({ timeoutMs: 150 })))).toBe(150);
+    root.removeAttribute("data-akan-late-code");
+    expect(ScreenSettle.isLoading()).toBe(false);
+  });
+
   test("a screen that never holds still is bounded by the timeout", async () => {
     const node = document.createElement("div");
     document.body.appendChild(node);

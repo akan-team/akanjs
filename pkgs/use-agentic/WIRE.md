@@ -118,7 +118,8 @@ turn it rides.
 {
   "text": "Trimmed. Anything else?",                                  // optional
   "toolCalls": [{ "id": "c2", "name": "renderProject", "args": {} }], // optional
-  "stop": "end",                                                      // "end" | "toolUse"; defaults from toolCalls
+  "stop": "end",                                                      // "end" | "toolUse" | "length"; defaults from toolCalls
+  "cutBy": "filter",                                                  // optional: a "length" stop that a content filter made
   "usage": { "input": 18230, "output": 41 },                          // optional
   "limits": { "window": 128000, "output": 8192 },                     // optional
   "kept": "…"                                                         // optional, returned on this answer's message

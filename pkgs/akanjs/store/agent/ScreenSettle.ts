@@ -8,6 +8,9 @@ export interface ScreenSettleOptions {
 
 /** Resolves once the DOM stops mutating, always bounded; no single router or store signal says "settled". */
 export class ScreenSettle {
+  //? How many pieces of `lazy()` on the page in front wait for their code, kept on the root element by the pieces.
+  static readonly #lateCode = "data-akan-late-code";
+
   static wait({ quietMs = 120, appearMs = 0, timeoutMs = 3000 }: ScreenSettleOptions = {}): Promise<void> {
     const body = typeof document === "undefined" ? null : (document.body ?? document.documentElement);
     if (!body || typeof MutationObserver === "undefined") return Promise.resolve();
@@ -37,7 +40,10 @@ export class ScreenSettle {
     return !!body && ScreenSettle.#loading(body);
   }
 
-  /** Resolves once no load on a page in view is pending, each `Load.*` fallback marking itself; `false` when none was. */
+  /**
+   * Resolves once no load on a page in view is pending: a `Load.*` fallback marks itself, and a piece of `lazy()` counts
+   * itself in. `false` when none was.
+   */
   static loaded({ timeoutMs = 5000 }: { timeoutMs?: number } = {}): Promise<boolean> {
     const body = typeof document === "undefined" ? null : (document.body ?? document.documentElement);
     if (!body || typeof MutationObserver === "undefined" || !ScreenSettle.#loading(body)) return Promise.resolve(false);
@@ -52,12 +58,14 @@ export class ScreenSettle {
       });
       const deadline = setTimeout(done, timeoutMs);
       observer.observe(body, { attributes: true, childList: true, subtree: true });
+      observer.observe(document.documentElement, { attributeFilter: [ScreenSettle.#lateCode] });
     });
   }
 
   //? A parked page keeps its pending loads mounted, hidden; a `<template>` itself never reads as visible, nor does a
   //? `display: contents` wrapper, which has no box of its own, so the first holder with one is asked.
   static #loading(body: HTMLElement) {
+    if (document.documentElement.hasAttribute(ScreenSettle.#lateCode)) return true;
     for (const mark of body.querySelectorAll("template[data-akan-loading]")) {
       let holder = mark.parentElement;
       while (holder && holder !== body && getComputedStyle(holder).display === "contents")

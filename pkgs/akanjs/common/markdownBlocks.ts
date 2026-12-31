@@ -29,15 +29,41 @@ const lazyLine = /^\s+\S/;
 /** @internal */
 export class MarkdownBlocks {
   static of(source: string): MarkdownBlock[] {
-    return new MarkdownBlocks(source).#run();
+    return new MarkdownBlocks(source).blocks;
   }
 
+  readonly #source: string;
   readonly #lines: string[];
   readonly #blocks: MarkdownBlock[] = [];
+  /** The line after each block. */
+  readonly #ends: number[] = [];
   #at = 0;
 
-  constructor(source: string) {
+  constructor(source: string, before?: MarkdownBlocks) {
+    this.#source = source;
     this.#lines = source.replace(/\r\n?/g, "\n").split("\n");
+    if (before && source.startsWith(before.#source)) this.#keep(before);
+    this.#run();
+  }
+
+  get blocks(): MarkdownBlock[] {
+    return this.#blocks;
+  }
+
+  /** The same source grown at its end: a block it can no longer change stays the same object. */
+  grown(source: string): MarkdownBlocks {
+    return source === this.#source ? this : new MarkdownBlocks(source, this);
+  }
+
+  //? A block ends by the look of the line after it, and where that may be a table's head, of the one below too. Both
+  //? must have been whole: the last line may still turn from a rule into bold text, or from a table's dashes into words.
+  #keep(before: MarkdownBlocks) {
+    const open = before.#lines.length - 1;
+    const isSettled = (end: number) => end < open && (end + 1 < open || !before.#lines[end].includes("|"));
+    const count = before.#ends.findLastIndex(isSettled) + 1;
+    this.#blocks.push(...before.#blocks.slice(0, count));
+    this.#ends.push(...before.#ends.slice(0, count));
+    this.#at = this.#ends.at(-1) ?? 0;
   }
 
   #run() {
@@ -57,8 +83,8 @@ export class MarkdownBlocks {
         this.#blocks.push(table.block);
         this.#at = table.next;
       } else this.#para();
+      if (this.#blocks.length > this.#ends.length) this.#ends.push(this.#at);
     }
-    return this.#blocks;
   }
 
   #take(block: MarkdownBlock) {

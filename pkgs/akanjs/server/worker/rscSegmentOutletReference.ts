@@ -1,6 +1,8 @@
 import { AkanError } from "akanjs/base";
+import { LateCodeHoldReference } from "../../webkit/lateCodeHoldReference";
 import type {
   AkanBreakpointWatch,
+  AkanLateCodeHold,
   AkanPageAddress,
   AkanPressLoading,
   AkanRouteHead,
@@ -37,3 +39,6 @@ export const AkanPressLoadingReference = resolveAkanSegmentOutletReference<typeo
 export const AkanBreakpointWatchReference =
   resolveAkanSegmentOutletReference<typeof AkanBreakpointWatch>("AkanBreakpointWatch");
 export const AkanPageAddressReference = resolveAkanSegmentOutletReference<typeof AkanPageAddress>("AkanPageAddress");
+
+//? Read off the global by `lazy()` in the pages bundle: a module every page has loaded, so nothing waits for its code.
+LateCodeHoldReference.set(resolveAkanSegmentOutletReference<typeof AkanLateCodeHold>("AkanLateCodeHold"));

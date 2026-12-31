@@ -471,6 +471,21 @@ describe("an answer cut short", () => {
     expect((await ended("deepseek", broken)).last).toMatchObject({ stop: "length" });
   });
 
+  test("is not what a model that declined gives: the run ends with the decline, on either wire", async () => {
+    const shown = [{ role: "assistant", text: "First,", cut: true }];
+    const declining: [WireName, WireStep, unknown[]][] = [
+      ["deepseek", { refusal: "I can't help with that." }, []],
+      ["deepseek", { text: "First,", refusal: "I can't help with that." }, shown],
+      ["deepseek", { text: "First,", stop: "refusal" }, shown],
+      ["anthropic", { text: "First,", stop: "refusal" }, shown],
+    ];
+    for (const [wire, step, kept] of declining) {
+      const { last, stored } = await ended(wire, step);
+      expect(last).toMatchObject({ type: "error", message: "agent.error.llmDeclined" });
+      expect(stored).toEqual(kept as never);
+    }
+  });
+
   test("by a full context before a word was written is an overflow, which a run compacts and asks again", async () => {
     const full: WireStep = { think: "So much to", stop: "model_context_window_exceeded" };
     expect((await ended("anthropic", full)).last).toMatchObject({

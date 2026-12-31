@@ -604,9 +604,9 @@ export const ChatBody = ({
     dismiss: onDismiss,
     overlaid: layers.overlaid,
   });
-  // Per transcript change, not per render: the bubbles are memoized on identity, so the maps must stay the same.
+  // Per transcript change, not per render: the composer re-renders on every keystroke.
   const bubbles = useMemo(() => transcriptOf(session), [version]);
-  // The estimate walks every message, and the composer re-renders on every keystroke.
+  // The estimate walks every message.
   const context = useMemo(() => session.context, [version]);
   const unread = open ? 0 : Math.max(0, session.messages.length - read.current);
   useLayoutEffect(() => onUnread(unread), [unread]);

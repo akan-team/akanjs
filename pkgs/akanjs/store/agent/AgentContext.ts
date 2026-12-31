@@ -6,6 +6,7 @@ import { StoreRegistry } from "../storeRegistry";
 import { AgentBridge } from "./AgentBridge";
 import { AgentInline } from "./AgentInline";
 import { ensureStoreSurface } from "./StoreSurfaceSource";
+import { wordedFailure } from "./wordedFailure";
 
 /** A turn's default context: route, on-screen scopes, and live keys (one-token values inline, the rest by name). */
 export class AgentContext {
@@ -27,11 +28,25 @@ export class AgentContext {
   //? Security: a change report follows the screen block's rule, or one write hands the model the free text it left out.
   static reported(view: SurfaceView): SurfaceView {
     return {
+      ...AgentContext.worded(view),
+      diffSince: (before) => AgentContext.#changes(view.diffSince(before), view.snapshot().scopes),
+    };
+  }
+
+  /** `view` with a tool's failure told as the page itself would tell it. */
+  static worded(view: SurfaceView): SurfaceView {
+    return {
       snapshot: () => view.snapshot(),
       tool: (name) => view.tool(name),
-      call: (name, args) => view.call(name, args),
+      call: async (name, args) => {
+        try {
+          return await view.call(name, args);
+        } catch (error) {
+          throw await wordedFailure(error);
+        }
+      },
       read: (name) => view.read(name),
-      diffSince: (before) => AgentContext.#changes(view.diffSince(before), view.snapshot().scopes),
+      diffSince: (before) => view.diffSince(before),
       subscribe: (listener) => view.subscribe(listener),
     };
   }

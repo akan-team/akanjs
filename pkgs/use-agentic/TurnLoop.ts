@@ -9,7 +9,7 @@ import { ToolOutput } from "./wire/ToolOutput";
 import { Transcript } from "./wire/Transcript";
 
 interface TurnLoopParts {
-  options: Pick<AgentSessionOptions, "maxTurns" | "continueAsk" | "noAnswer">;
+  options: Pick<AgentSessionOptions, "maxTurns" | "continueAsk" | "noAnswer" | "cutAnswer">;
   runner: AgentRunner;
   transcript: SessionTranscript;
   frame: TurnFrame;
@@ -17,6 +17,13 @@ interface TurnLoopParts {
   compaction: SessionCompaction;
   questions: SessionQuestion;
 }
+
+type FailedTurn = Extract<RunnerEvent, { type: "error" }>;
+
+const cutText = {
+  ceiling: "The model ran out of room mid-answer, so this turn is incomplete. Ask again, or raise the answer limit.",
+  filter: "The provider's content filter ended this answer early, so it is incomplete. Try asking in other words.",
+};
 
 export class TurnLoop {
   readonly #parts: TurnLoopParts;
@@ -44,7 +51,7 @@ export class TurnLoop {
         budget = turn + maxTurns;
       }
       await compaction.beforeTurn(signal);
-      const { toolCalls, stop, failure } = await this.#assistantTurn(signal);
+      const { toolCalls, stop, cutBy, failure } = await this.#assistantTurn(signal);
       // Stop can land after the calls were recorded and before any of them ran. They are answered rather than
       // dropped: an unanswered call is the one shape every provider dialect refuses, and the transcript this
       // turn leaves behind is what the next one posts.
@@ -67,9 +74,7 @@ export class TurnLoop {
       if (stop === "length") {
         // Marked before the calls are closed, so the error lands on the assistant draft that was cut off rather
         // than opening a second assistant turn after the tool message.
-        transcript.fail(
-          "The model ran out of room mid-answer, so this turn is incomplete. Ask again, or raise the answer limit.",
-        );
+        transcript.fail(options.cutAnswer?.(cutBy) ?? cutText[cutBy ?? "ceiling"]);
         transcript.close(toolCalls);
         return;
       }
@@ -91,7 +96,7 @@ export class TurnLoop {
 
   async #assistantTurn(
     signal: AbortSignal,
-  ): Promise<{ toolCalls: ToolCallRequest[]; stop: TurnStop; failure?: Extract<RunnerEvent, { type: "error" }> }> {
+  ): Promise<{ toolCalls: ToolCallRequest[]; stop: TurnStop; cutBy?: "filter"; failure?: FailedTurn }> {
     const { runner, transcript, frame, tools, compaction } = this.#parts;
     const content = frame.handOver();
     compaction.measure(content);
@@ -100,22 +105,24 @@ export class TurnLoop {
     let text = "";
     const toolCalls: ToolCallRequest[] = [];
     let stop: TurnStop = "end";
+    let cutBy: "filter" | undefined;
     let given: Pick<ChatMessage, "usage" | "kept"> = {};
     for await (const event of runner.run(request)) {
       if (signal.aborted) break;
       if (event.type === "text") {
         text += event.delta;
-        transcript.patch({ text });
+        transcript.write(text);
       } else if (event.type === "toolCall") toolCalls.push(ToolRunner.requested(event));
       else if (event.type === "done") {
         stop = toolCalls.some((call) => call.argsError) ? "toolUse" : event.stop;
+        cutBy = event.cutBy;
         given = { ...(event.usage ? { usage: event.usage } : {}), ...(event.kept ? { kept: event.kept } : {}) };
         if (event.limits) compaction.learn(event.limits);
       } else return { toolCalls: [], stop: "end", failure: event };
     }
     if (toolCalls.length || given.usage || given.kept)
       transcript.patch({ ...(toolCalls.length ? { toolCalls } : {}), ...given });
-    return { toolCalls, stop };
+    return { toolCalls, stop, cutBy };
   }
 
   /** `null` when the user declined or no ask is configured: both mean stop and record why. */
