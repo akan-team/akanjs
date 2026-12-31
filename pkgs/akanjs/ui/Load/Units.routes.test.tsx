@@ -2,7 +2,7 @@ import "../../test/registerDom";
 import { afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { DataList } from "akanjs/base";
 import type { ServerInit } from "akanjs/fetch";
-import { act, type ReactNode, Suspense } from "react";
+import { act, Activity, type ReactNode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { itemFixtureOf, l, setTestEnv } from "../testHelpers.fixture";
 
@@ -356,4 +356,74 @@ test("of two lists drawn from one init, the one that stays keeps the page the re
   await app.press("2");
   await app.show(first);
   expect(app.seen()).toEqual({ rows: ["a latest 2"], page: "2" });
+});
+
+test("a list in a tab that is shown again has its own rows, where the other tab sorts the same query another way", async () => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  close = async () => await act(async () => root.unmount());
+  const [latest, oldest] = [listOf(initOf()), listOf(initOf({ sort: "oldest" }))];
+  const showTab = (name: "latest" | "oldest") =>
+    act(async () => {
+      root.render(
+        <>
+          <Activity mode={name === "latest" ? "visible" : "hidden"}>
+            <section id="latest">{latest}</section>
+          </Activity>
+          <Activity mode={name === "oldest" ? "visible" : "hidden"}>
+            <section id="oldest">{oldest}</section>
+          </Activity>
+        </>,
+      );
+      await Bun.sleep(1);
+    });
+  await showTab("latest");
+  await showTab("oldest");
+  expect(container.querySelector("#oldest p")?.textContent).toBe("a oldest 1");
+  await showTab("latest");
+  expect(container.querySelector("#latest p")?.textContent).toBe("a latest 1");
+});
+
+test("a ticked row of a list that loaded more stays ticked once a drawer over it is closed", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  await act(async () => await slice.do.loadMoreOfRoutedItem());
+  await tickAll();
+  expect(ticked()).toEqual(["a latest 1", "a latest 2"]);
+  await app.show(first, { beside: <aside>{listOf(initOf({ shop: "b" }))}</aside> });
+  await app.show(first);
+  expect(ticked()).toEqual(["a latest 1", "a latest 2"]);
+});
+
+test("what is ticked in two lists of one query is ticked again once a drawer over them is closed", async () => {
+  const app = open();
+  const [first, last] = [initOf(), initOf({ sort: "oldest" })];
+  const under = (drawer?: ReactNode) => (
+    <>
+      <aside>{listOf(last)}</aside>
+      {drawer}
+    </>
+  );
+  await app.show(first, { beside: under() });
+  await act(async () => await slice.do.setSortOfRoutedItem("latest"));
+  await tickAll();
+  const before = ticked();
+  await app.show(first, { beside: under(listOf(initOf({ shop: "b" }))) });
+  await app.show(first, { beside: under() });
+  expect([before, ticked()]).toEqual([["a latest 1"], ["a latest 1"]]);
+});
+
+test("going back to a page of the list shows it, though a drawer that is closed had that page too", async () => {
+  const app = open();
+  const first = initOf();
+  await app.show(first);
+  const second = initOf({ page: 2 });
+  await app.show(second);
+  await app.press("1");
+  await app.show(second, { beside: <aside>{listOf(initOf())}</aside> });
+  await app.show(second);
+  await app.press("3");
+  await app.show(first, { isKept: true });
+  expect(app.seen()).toEqual({ rows: ["a latest 1"], page: "1" });
 });

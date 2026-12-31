@@ -42,7 +42,7 @@ interface SliceHolder {
   /** The arguments, page, limit and sort that a route gave last to each list of the page. */
   routed?: unknown[][];
   /** What it had as another list took the slice, for the ticks on it. */
-  left?: Pick<KeptWindow, "list" | "chosen" | "mark">;
+  left?: Pick<KeptWindow, "list" | "chosen" | "isCumulative" | "mark">;
 }
 
 //? Closures, as a page drawn by the next release brings a second copy of this module, and no copy can read the
@@ -52,6 +52,7 @@ interface ShownList {
   reclaim: () => void;
   redraw?: () => void;
   routedOn?: (pageKey: string | undefined) => unknown[] | null;
+  epoch?: () => number;
 }
 
 interface ClaimRegistry {
@@ -123,6 +124,8 @@ export class SliceClaim {
   #routed: unknown[] | null = null;
   #seen = "";
   #hidden: boolean = false;
+  /** Whether it is in front again and lets the list that had the slice last take it back first. */
+  #isGivingWay: boolean = false;
   #activity: PageActivity = "current";
   #owed: OwedRead | null = null;
 
@@ -146,8 +149,7 @@ export class SliceClaim {
 
   #noteRouted() {
     if (!this.#own || !this.#routed) return;
-    const beside = SliceClaim.#listsOf(this.sliceName).map((list) => list.routedOn?.(this.pageKey));
-    this.#own.routed = [this.#routed, ...beside.filter((routed) => !!routed)];
+    this.#own.routed = [this.#routed, ...SliceClaim.#routedOn(this.sliceName, this.pageKey)];
   }
 
   /** The rows of `list` that are ticked in the one it follows here; none under another list or page. */
@@ -214,6 +216,7 @@ export class SliceClaim {
       },
       redraw,
       routedOn: (pageKey) => (pageKey === this.pageKey ? this.#routed : null),
+      epoch: () => this.#own?.epoch ?? 0,
     };
     lists.add(list);
     const unfollow =
@@ -277,10 +280,20 @@ export class SliceClaim {
     return shown.filter((list): list is ShownList => "holds" in list);
   }
 
+  static #routedOn(sliceName: string, pageKey: string | undefined) {
+    const routed = SliceClaim.#listsOf(sliceName).map((list) => list.routedOn?.(pageKey));
+    return routed.filter((view) => !!view);
+  }
+
   static #settle(sliceName: string) {
     const holder = SliceClaim.#registry.holders.get(sliceName);
-    if (!holder || SliceClaim.#isHeld(sliceName, holder)) return;
-    for (const list of SliceClaim.#listsOf(sliceName)) list.reclaim();
+    if (!holder) return;
+    const routed = SliceClaim.#routedOn(sliceName, holder.pageKey);
+    if (routed.length > 0) holder.routed = routed;
+    if (SliceClaim.#isHeld(sliceName, holder)) return;
+    // The list that had the slice last is first, and the others of its page leave it to that one.
+    const lists = SliceClaim.#listsOf(sliceName).sort((a, b) => (b.epoch?.() ?? 0) - (a.epoch?.() ?? 0));
+    for (const list of lists) list.reclaim();
     SliceClaim.#redraw(sliceName);
   }
 
@@ -308,19 +321,23 @@ export class SliceClaim {
 
   #takeBack(orphaned: boolean) {
     const [shown, own, holder] = [this.#shown, this.#own, this.#holder()];
+    const hasGivenWay = this.#isGivingWay;
+    this.#isGivingWay = false;
     if (!shown || !own || !holder) return;
     if (holder !== own) {
       // While it stays, the list of this page that seeded the slice last keeps it.
-      if (!orphaned && holder.pageKey === this.pageKey) {
-        this.#own = holder;
+      if (holder.pageKey === this.pageKey && (!orphaned || SliceClaim.#isHeld(this.sliceName, holder))) return;
+      const last = lastOf(own);
+      if (last !== own && !orphaned && !hasGivenWay) {
+        this.#isGivingWay = true;
+        queueMicrotask(() => this.#takeBack(false));
         return;
       }
-      const last = lastOf(own);
-      if (orphaned && last !== own && SliceClaim.#isHeld(this.sliceName, last)) return;
+      const wasLeft = !orphaned || hasGivenWay;
       const { kept } = last;
       const isTaken = this.#hold(shown.queryArgs, "current");
       if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && isTaken && kept && !stands(this.slice, kept, holder)) {
-        this.#putBack(orphaned ? latestOf(this.slice, kept) : drawnOf(this.slice, kept), shown, !orphaned);
+        this.#putBack(wasLeft ? drawnOf(this.slice, kept) : latestOf(this.slice, kept), shown, wasLeft);
         return;
       }
     } else if (this.#arrive(own)) {
@@ -359,10 +376,10 @@ export class SliceClaim {
   }
 
   /** Ticks again what was ticked, but for a row that was removed or is gone from the page it was on. */
-  #tickAgain({ list, chosen = new DataList(), mark = 0 }: NonNullable<SliceHolder["left"]>) {
+  #tickAgain({ list, chosen = new DataList(), isCumulative, mark = 0 }: NonNullable<SliceHolder["left"]>) {
     const listNow: SliceWindow["list"] = modelStateNow(this.names, "modelList");
     const ticked = RowChanges.patched(this.slice.refName, chosen, mark);
-    const still = ticked.filter(({ id }) => !list.has(id) || listNow.has(id));
+    const still = ticked.filter(({ id }) => isCumulative || !list.has(id) || listNow.has(id));
     st.set({ [this.names.modelSelection]: new DataList(still.map((row) => listNow.get(row.id) ?? row)) });
   }
 
@@ -432,7 +449,7 @@ export class SliceClaim {
       asker: before?.asker,
     };
     const window = windowOfStore(this.slice);
-    if (before) before.left = { list: window.list, chosen: window.chosen, mark: RowChanges.mark() };
+    if (before) before.left = { ...window, mark: RowChanges.mark() };
     const isOwnPage = before?.pageKey === this.pageKey;
     const former = isOwnPage ? before : this.#own;
     if (former && this.pageKey !== undefined) former.next = own;

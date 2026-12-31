@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { act } from "react";
 import {
   counts,
+  drawnOn,
   forgetCalls,
   holdRead,
   idOf,
@@ -141,4 +142,110 @@ test("a page that moves on within its list to what the page behind it shows is f
     ["b", "current", first],
   ]);
   expect(on("b")).toEqual(["One"]);
+});
+
+test.each([
+  ["a page pushed over it", true],
+  ["a drawer over it", false],
+])("a page of two lists of one query shows again the one it showed, after %s", async (_, isPushed) => {
+  lab.db.p1 = rowsOf("One", "Two", "Three");
+  const lists = [
+    <div key="first">{listOf("a", "p1", { limit: 1 })}</div>,
+    <div key="last">{listOf("a", "p1", { limit: 1, page: 3 })}</div>,
+  ];
+  const { show, on } = await open([["a", "current", lists]]);
+  expect(on("a")).toEqual(["Three", "Three"]);
+  const over = listOf(isPushed ? "b" : "a", "p2");
+  await show(
+    isPushed
+      ? [
+          ["a", "hidden", lists],
+          ["b", "current", over],
+        ]
+      : [["a", "current", [...lists, <aside key="drawer">{over}</aside>]]],
+  );
+  await show([["a", "current", lists]]);
+  expect(on("a")).toEqual(["Three", "Three"]);
+});
+
+test("what is ticked under a drawer stays ticked, though a page with a list of its own was pushed over both", async () => {
+  const list = <div key="list">{listOf("a", "p1")}</div>;
+  const inDrawer = <aside key="drawer">{listOf("a", "p2")}</aside>;
+  const { show } = await open([["a", "current", [list]]]);
+  const { slice } = lab;
+  await act(async () => void slice.do.selectKeptItem([...(slice.get().keptItemList as object[])]));
+  await show([["a", "current", [list, inDrawer]]]);
+  await show([
+    ["a", "hidden", [list, inDrawer]],
+    ["b", "current", listOf("b", "p3")],
+  ]);
+  await show([["a", "current", [list, inDrawer]]]);
+  await show([["a", "current", [list]]]);
+  expect([...(slice.get().keptItemSelection as { title: string }[])].map(({ title }) => title)).toEqual([
+    "One",
+    "Shared",
+  ]);
+});
+
+test("a list has its own rows again once a drawer over it is closed, though a page was pushed over both", async () => {
+  lab.db.p1 = rowsOf("One", "Two");
+  const list = <div key="list">{listOf("a", "p1", { limit: 1 })}</div>;
+  const inDrawer = <aside key="drawer">{listOf("a", "p1", { limit: 1, page: 2 })}</aside>;
+  const { show, on } = await open([["a", "current", [list]]]);
+  await show([["a", "current", [list, inDrawer]]]);
+  await show([
+    ["a", "hidden", [list, inDrawer]],
+    ["b", "current", null],
+  ]);
+  await show([["a", "current", [list, inDrawer]]]);
+  await show([["a", "current", [list]]]);
+  expect(on("a")).toEqual(["One"]);
+});
+
+test("a page whose drawer was closed behind another draws none of its rows for somebody else who signed in", async () => {
+  const list = <div key="list">{listOf("a", "p1")}</div>;
+  const inDrawer = <aside key="drawer">{listOf("a", "p2")}</aside>;
+  const { show, on } = await open([["a", "current", [list]]]);
+  await show([["a", "current", [list, inDrawer]]]);
+  const b = listOf("b", "p3");
+  await show([
+    ["a", "hidden", [list, inDrawer]],
+    ["b", "current", b],
+  ]);
+  await show([
+    ["a", "hidden", [list]],
+    ["b", "current", b],
+  ]);
+  await act(async () => lab.client.setAuth({ jwt: jwtOf("joon") }));
+  lab.drawn = [];
+  const land = holdRead();
+  await show([["a", "current", [list]]]);
+  expect([on("a"), drawnOn("a")]).toEqual([["reading"], []]);
+  await land();
+  expect(on("a")).toEqual(["One", "Shared"]);
+});
+
+test("a page of two lists shows the one it showed at once, each time the page over it slides away", async () => {
+  lab.db.p1 = rowsOf("One", "Two", "Three");
+  const lists = [
+    <div key="first">{listOf("a", "p1", { limit: 1 })}</div>,
+    <div key="last">{listOf("a", "p1", { limit: 1, page: 3 })}</div>,
+  ];
+  const { show, on } = await open([["a", "current", lists]]);
+  const b = listOf("b", "p2");
+  const seen: string[][] = [];
+  for (const _ of ["once", "again"]) {
+    await show([
+      ["a", "hidden", lists],
+      ["b", "current", b],
+    ]);
+    await show([
+      ["a", "current", lists],
+      ["b", "prev", b],
+    ]);
+    seen.push(on("a"));
+    await show([["a", "current", lists]]);
+    seen.push(on("a"));
+  }
+  expect(seen).toEqual(Array(4).fill(["Three", "Three"]));
 });

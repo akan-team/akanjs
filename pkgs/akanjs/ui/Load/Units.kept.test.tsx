@@ -362,7 +362,7 @@ describe("the way back to a page that was kept", () => {
     await show([["a", "current", page]]);
     expect(drawnOn("a")).not.toContain("a:Two");
     await land();
-    expect(on("a")).toEqual(["One", "Shared", "One", "Shared"]);
+    expect(on("a")).toEqual(["Three", "Three"]);
   });
 
   test("a page on its way in with two lists of the slice leaves the page in front its own", async () => {
