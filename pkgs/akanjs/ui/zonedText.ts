@@ -1,5 +1,6 @@
 import { dayjs } from "akanjs/base";
 import { ZoneClock } from "../base/zoneClock";
+import { localizedText } from "./localizedText";
 
 const clocks = new Map<string, ZoneClock>();
 const unknownZones = new Set<string>();
@@ -35,7 +36,7 @@ export const zonedText = (
   const offset = clock.offsetAt(at);
   const shown = new Date(at + offset);
   //? dayjs writes a date from these fields, which it fills by the machine's own zone.
-  return Object.assign(dayjs(at).locale(lang), {
+  const date = Object.assign(dayjs(at).locale(lang), {
     $y: shown.getUTCFullYear(),
     $M: shown.getUTCMonth(),
     $D: shown.getUTCDate(),
@@ -44,5 +45,6 @@ export const zonedText = (
     $m: shown.getUTCMinutes(),
     $s: shown.getUTCSeconds(),
     utcOffset: () => Math.round(offset / 60_000),
-  }).format(format);
+  });
+  return localizedText(date, format);
 };
