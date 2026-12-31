@@ -37,8 +37,8 @@ const waiting = async () => {
   const install = async (name: string, dir = ".") =>
     await writeText(path.join(root, dir, "node_modules", name, "package.json"), "{}\n");
   const begin = () => {
-    //? The file system's clock is the real one, whose steps are finer than a millisecond.
-    jest.setSystemTime(performance.timeOrigin + performance.now() + 5);
+    //? The file system's clock is the real one, which a machine may set forward by some milliseconds meanwhile.
+    jest.setSystemTime(Date.now() + 60_000);
     wait.begin();
   };
   return { wait, installed, kept, lines, install, begin };
