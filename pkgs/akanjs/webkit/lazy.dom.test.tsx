@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { act, type ReactNode, Suspense, useEffect, useState } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
+import { ScreenSettle } from "../store/agent/ScreenSettle";
 import { lazy } from "./lazy";
 
 const Body = ({ num }: { num: number }) => <p>body {num}</p>;
@@ -42,6 +43,22 @@ const textsWhile = async (box: HTMLElement, run: () => Promise<void>) => {
 };
 
 describe("lazy in a browser", () => {
+  test("a piece still on its way counts as a load, with a fallback or without, until it is drawn", async () => {
+    for (const option of [{ suspense: true }, { suspense: true, ...fallback }, { ssr: false }]) {
+      const box = container();
+      const { release, load } = lateBody();
+      const Piece = lazy(load, option);
+      await act(async () => {
+        root = createRoot(box);
+        root.render(<Piece num={1} />);
+      });
+      expect([option, ScreenSettle.isLoading()]).toEqual([option, true]);
+      await act(async () => release());
+      expect([box.textContent, ScreenSettle.isLoading()]).toEqual(["body 1", false]);
+      await act(async () => root?.unmount());
+    }
+  });
+
   test("the server's HTML stays until the code is in, whatever its props become meanwhile", async () => {
     const Served = lazy(async () => ({ default: Body }), { suspense: true, ...fallback });
     const box = container();

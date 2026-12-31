@@ -44,8 +44,15 @@ export const lazy = <Loaded,>(loader: () => Promise<Loaded>, option?: LazyOption
   const code = new LazyCode(async () => normalizeLazyModule(await loader()));
   const { Part } = new LazyPart(code, renderFallback);
   const bareOf = (props: LazyProps, ref: unknown) => React.createElement(Part, { ...props, ref } as LazyProps);
+  //? The mark a `Load.*` fallback draws: what comes with the code, a form and its tools, the in-page agent waits for.
+  const waiting = () => (
+    <>
+      {renderFallback()}
+      <template data-akan-loading="" />
+    </>
+  );
   const boundaryOf = (props: LazyProps, ref: unknown) => (
-    <React.Suspense fallback={renderFallback()}>{bareOf(props, ref)}</React.Suspense>
+    <React.Suspense fallback={waiting()}>{bareOf(props, ref)}</React.Suspense>
   );
 
   if (!ssrFalse) {
