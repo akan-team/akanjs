@@ -20,6 +20,7 @@ import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
 import { defaultPlanOf, hasMissingFieldValue, missingFieldValue } from "./getDefault";
 import { jsonValueOf, mapEntriesOf } from "./mapEntries";
 import { ModelRefNames } from "./modelRefNames";
+import { refusedIn } from "./refusedField";
 import type { ConstantCls, ConstantModelRef } from "./via";
 
 export type Serialized<O> = O extends (infer V)[]
@@ -59,14 +60,8 @@ const serializeInput = <Input = unknown>(
       optional ? optionalSerialize : requiredSerialize,
     ) as Input;
   } else {
-    const serialized: Record<string, unknown> = {};
-    for (const entry of FieldPlan.of(inputRef as ConstantCls).entries)
-      serialized[entry.key] = serializeField(
-        entry,
-        (value as Record<string, unknown> | null | undefined)?.[entry.key],
-        serializeType,
-      );
-    return serialized as unknown as Input;
+    const { entries } = FieldPlan.of(inputRef as ConstantCls);
+    return serializeFields(entries, value as Record<string, unknown> | null | undefined, serializeType) as Input;
   }
 };
 
@@ -81,12 +76,30 @@ const serializeField = (
       ? serialize(ID, field.arrDepth, getRelationId(value), serializeType, serializeOption)
       : serialize(field.modelRef, field.arrDepth, value, serializeType, serializeOption);
 
+const serializeFields = (
+  entries: readonly FieldPlanEntry[],
+  value: Record<string, unknown> | null | undefined,
+  serializeType: "input" | "object",
+) => {
+  const serialized: { [k: string]: unknown } = {};
+  let at = "";
+  try {
+    for (const entry of entries) {
+      at = entry.key;
+      serialized[at] = serializeField(entry, value?.[at], serializeType);
+    }
+  } catch (error) {
+    throw refusedIn(error, at);
+  }
+  return serialized;
+};
+
 /** @internal `serialize` for an input that carries some of its model's fields: one it lacks is left out, not sent as `null`. */
 export const serializeCarried = (inputRef: ConstantCls, value: Record<string, unknown>) =>
-  Object.fromEntries(
-    FieldPlan.of(inputRef)
-      .entries.filter(({ key }) => value[key] !== undefined)
-      .map((entry) => [entry.key, serializeField(entry, value[entry.key], "input")]),
+  serializeFields(
+    FieldPlan.of(inputRef).entries.filter(({ key }) => value[key] !== undefined),
+    value,
+    "input",
   );
 
 const getRelationId = (value: unknown): unknown => {

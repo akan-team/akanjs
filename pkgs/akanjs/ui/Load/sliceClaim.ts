@@ -4,7 +4,6 @@ import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { type OwedRead, owedRead } from "../../store/owedRead";
-import { RowChanges } from "../../store/rowChanges";
 import { askerOfNow } from "../../webkit/askerOfNow";
 import { modelStateNow, namedStore } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
@@ -12,6 +11,7 @@ import {
   drawnOf,
   isOfAnother,
   type KeptWindow,
+  keptWindowOf,
   signatureOf,
   type SliceView,
   type SliceWindow,
@@ -33,8 +33,8 @@ interface SliceHolder {
   next?: SliceHolder;
   /** What the page still in front showed, for a page on its way in. */
   over?: KeptWindow;
-  /** Who was signed in as the visitor left the page. */
-  leftBy?: string;
+  /** Whom the rows in the slice were read for; nobody's once somebody else signed in over them. */
+  asker?: string;
 }
 
 //? Closures, as a page drawn by the next release brings a second copy of this module, and no copy can read the
@@ -54,7 +54,6 @@ interface ClaimRegistry {
 
 /** The one read owed to rows that a page put back in the slice. */
 interface PutBack {
-  asker: string;
   isAsking: boolean;
   failure: unknown;
 }
@@ -68,6 +67,18 @@ const putBacks = new WeakMap<object, PutBack>();
 export const putBackOf = (list: object): Readonly<PutBack> | undefined => putBacks.get(list);
 
 const isBehind = (activity: PageActivity) => activity === "prev" || activity === "hidden";
+
+/** The last holder of the page, which is the one that kept its window. */
+const lastOf = (own: SliceHolder): SliceHolder => {
+  let last = own;
+  while (last.next) last = last.next;
+  if (last !== own) own.next = last;
+  return last;
+};
+
+/** Whether the slice shows the list of `kept` as it is, read for who is signed in. */
+const stands = (slice: SliceClaim["slice"], kept: KeptWindow, holder: SliceHolder) =>
+  !isOfAnother(holder) && signatureOf(kept) === signatureOf(viewOfStore(slice));
 
 //* A slice has one list for all its `Load.Units`, so each keeps the window it showed and puts it back when it regains
 //* the slice.
@@ -103,13 +114,15 @@ export class SliceClaim {
   /** Before the store is written: what it shows until then is another page's to keep. */
   seeded(queryArgs: object[], activity: PageActivity = "current") {
     this.#hold(queryArgs, activity);
+    this.#ask();
   }
 
   /** Whether a page behind leaves the slice to the one in front. It draws `window` until it is in front itself. */
   waits(window: KeptWindow, activity: PageActivity): boolean {
+    if (process.env.AKAN_PUBLIC_RENDER_ENV !== "csr") return false;
     const holder = this.#holder();
     if (!isBehind(activity) || !holder || holder.pageKey === this.pageKey) return false;
-    if (!SliceClaim.#listsOf(this.sliceName).some((list) => list.holds(holder.epoch))) return false;
+    if (!SliceClaim.#isHeld(this.sliceName, holder)) return false;
     this.#own = { epoch: 0, pageKey: this.pageKey, queryArgs: window.queryArgs, restoring: null, kept: window };
     this.#shown = window;
     return true;
@@ -119,20 +132,24 @@ export class SliceClaim {
     return this.#own !== null && this.#own === this.#holder();
   }
 
+  /** Whether the slice holds another page's list, which is what its actions would reach. */
+  get isElsewhere() {
+    const holder = this.#holder();
+    if (!holder || holder.pageKey === this.pageKey) return false;
+    return isBehind(this.#activity) || !!holder.over;
+  }
+
   /** What this list draws in place of the slice, which holds another page's; `null` where the slice is its own. */
   keptAt(activity: PageActivity): SliceWindow | null {
+    if (process.env.AKAN_PUBLIC_RENDER_ENV !== "csr") return null;
     const [own, holder] = [this.#own, this.#holder()];
     if (!own || !holder) return null;
     const isInFront = activity === "current" && this.#activity === "current" && !this.#hidden;
     if (isInFront) return holder !== own && holder.over ? drawnOf(this.slice, holder.over) : null;
-    if (holder === own || holder.pageKey === this.pageKey) {
-      const isLeftByAnother = isOfAnother({ asker: own.leftBy ?? null });
-      return isLeftByAnother ? unreadOf(this.slice, windowOfStore(this.slice)) : null;
-    }
-    const kept = SliceClaim.#keptOf(own);
-    if (!kept) return null;
-    const isSameList = signatureOf(kept) === signatureOf(viewOfStore(this.slice));
-    return isSameList && !isOfAnother(kept) ? null : drawnOf(this.slice, kept);
+    if (holder.pageKey === this.pageKey)
+      return isOfAnother(holder) ? unreadOf(this.slice, windowOfStore(this.slice)) : null;
+    const { kept } = lastOf(own);
+    return !kept || stands(this.slice, kept, holder) ? null : drawnOf(this.slice, kept);
   }
 
   show(redraw?: () => void) {
@@ -148,13 +165,13 @@ export class SliceClaim {
     };
     lists.add(list);
     const onAuth = () => {
+      if (this.#own && isOfAnother(this.#own)) this.#own.asker = "";
       if (isBehind(this.#activity)) redraw?.();
       else this.#letGo();
     };
     window.addEventListener("akan:auth", onAuth);
     return () => {
       window.removeEventListener("akan:auth", onAuth);
-      if (this.#isInSight) this.#leave();
       this.#hidden = true;
       this.#owed?.stop();
       lists.delete(list);
@@ -167,19 +184,19 @@ export class SliceClaim {
     const view = viewOfStore(this.slice);
     const signature = signatureOf(view);
     const changed = signature !== this.#seen;
-    const wasInSight = this.#isInSight;
     const activated = activity === "current" && (this.#hidden || this.#activity !== "current");
     this.#seen = signature;
     this.#hidden = false;
     this.#activity = activity;
-    const isFirst = !this.#shown;
-    if (isFirst) {
-      const kept = isBehind(activity) ? this.#keepOf(windowOfStore(this.slice)) : null;
-      if (!kept || !this.waits(kept, activity)) this.#hold(view.queryArgs, activity);
+    if (!this.#shown) {
+      const isWaiting =
+        process.env.AKAN_PUBLIC_RENDER_ENV === "csr" &&
+        isBehind(activity) &&
+        this.waits(keptWindowOf(windowOfStore(this.slice)), activity);
+      if (!isWaiting) this.#hold(view.queryArgs, activity);
       this.#shown = view;
+      return;
     }
-    if (isBehind(activity) && (isFirst || wasInSight)) this.#leave();
-    if (isFirst) return;
     if (activated) {
       this.#takeBack(false);
       return;
@@ -209,35 +226,29 @@ export class SliceClaim {
 
   static #settle(sliceName: string) {
     const holder = SliceClaim.#registry.holders.get(sliceName);
-    const lists = SliceClaim.#listsOf(sliceName);
-    if (!holder || lists.some((list) => list.holds(holder.epoch))) return;
-    for (const list of lists) list.reclaim();
+    if (!holder || SliceClaim.#isHeld(sliceName, holder)) return;
+    for (const list of SliceClaim.#listsOf(sliceName)) list.reclaim();
+    SliceClaim.#redraw(sliceName);
+  }
+
+  static #isHeld(sliceName: string, { epoch }: SliceHolder) {
+    return SliceClaim.#listsOf(sliceName).some((list) => list.holds(epoch));
   }
 
   static #redraw(sliceName: string) {
     for (const list of SliceClaim.#listsOf(sliceName)) list.redraw?.();
   }
 
-  static #keptOf(own: SliceHolder): KeptWindow | undefined {
-    let holder: SliceHolder | undefined = own;
-    while (holder && !holder.kept) holder = holder.next;
-    return holder?.kept;
-  }
-
-  get #isInSight() {
-    return !this.#hidden && !isBehind(this.#activity);
-  }
-
-  #leave() {
-    if (this.#own && this.pageKey !== undefined) this.#own.leftBy = askerOfNow();
+  #ask() {
+    if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && this.#own && this.pageKey !== undefined)
+      this.#own.asker = askerOfNow();
   }
 
   /** Rows put back for the person who was signed in until now go at once. */
   #letGo() {
-    if (!this.holds || !this.#shown) return;
+    if (!this.holds || !this.#shown || !this.#own || !isOfAnother(this.#own)) return;
     const window = windowOfStore(this.slice);
-    const putBack = putBacks.get(window.list);
-    if (putBack && isOfAnother(putBack)) this.#putBack(unreadOf(this.slice, window), this.#shown);
+    if (putBacks.has(window.list)) this.#putBack(unreadOf(this.slice, window), this.#shown);
   }
 
   #takeBack(orphaned: boolean) {
@@ -249,9 +260,10 @@ export class SliceClaim {
         this.#own = holder;
         return;
       }
-      const kept = SliceClaim.#keptOf(own);
-      const isClaimed = this.#hold(shown.queryArgs, "current");
-      if (isClaimed && kept && (isOfAnother(kept) || signatureOf(kept) !== signatureOf(viewOfStore(this.slice)))) {
+      const last = lastOf(own);
+      if (orphaned && last !== own && SliceClaim.#isHeld(this.sliceName, last)) return;
+      const { kept } = last;
+      if (this.#hold(shown.queryArgs, "current") && kept && !stands(this.slice, kept, holder)) {
         this.#putBack(drawnOf(this.slice, kept), shown);
         return;
       }
@@ -263,20 +275,19 @@ export class SliceClaim {
     else this.#restore(shown);
   }
 
-  /** Whether somebody else is signed in than as the page was left. */
+  /** Whether somebody else is signed in than its rows were read for. */
   #arrive(own: SliceHolder) {
-    const isOthers = isOfAnother({ asker: own.leftBy ?? null });
-    own.leftBy = undefined;
     if (own.over) {
       own.over = undefined;
       SliceClaim.#redraw(this.sliceName);
     }
-    return isOthers;
+    return isOfAnother(own);
   }
 
   #putBack(window: SliceWindow, view: SliceView) {
-    const putBack: PutBack = { asker: askerOfNow(), isAsking: false, failure: null };
+    const putBack: PutBack = { isAsking: false, failure: null };
     putBacks.set(window.list, putBack);
+    this.#ask();
     //? The answer to a read of the other page is dropped where the arguments are another array.
     st.set(storePatchOf(this.names, { ...window, queryArgs: [...window.queryArgs] }));
     this.#read(view, putBack);
@@ -341,21 +352,20 @@ export class SliceClaim {
       pageKey: this.pageKey,
       queryArgs,
       restoring: null,
+      asker: before?.asker,
     };
-    if (before && before.pageKey === this.pageKey) {
-      before.next = own;
-      own.over = before.over;
-    } else if (before) {
+    const isOwnPage = before?.pageKey === this.pageKey;
+    const former = isOwnPage ? before : this.#own;
+    if (former && this.pageKey !== undefined) former.next = own;
+    if (before && isOwnPage) own.over = before.over;
+    else if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && before) {
       const window = windowOfStore(this.slice);
-      if (isQueryEqual(before.queryArgs, window.queryArgs)) before.kept = this.#keepOf(window, before.leftBy);
+      if (isQueryEqual(before.queryArgs, window.queryArgs)) before.kept = keptWindowOf(window, before.asker);
       if (activity === "pending") own.over = before.kept;
     }
     this.#own = own;
+    if (own.asker === undefined) this.#ask();
     SliceClaim.#registry.holders.set(this.sliceName, own);
-  }
-
-  #keepOf(window: SliceWindow, asker = askerOfNow()): KeptWindow {
-    return { ...window, asker, mark: RowChanges.mark() };
   }
 
   #holder() {

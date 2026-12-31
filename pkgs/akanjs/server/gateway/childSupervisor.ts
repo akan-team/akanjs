@@ -238,7 +238,7 @@ export class ChildSupervisor {
     const detail = child.lastErrorMessage ?? reason;
     const message = `Backend replica ${child.idx}/${child.role} failed ${attempts} consecutive boots; waiting for a code change to retry: ${detail}`;
     this.#logger.error(`[child-crash-loop] ${message}`);
-    this.#host.reportBackendBuildStatus({ ok: false, message });
+    this.#host.reportBackendBuildStatus({ ok: false, message, scope: child.role });
   }
 
   async #stopChildForRestart(child: ChildState, proc: Bun.Subprocess<"ignore", "pipe", "pipe">, reason: string) {

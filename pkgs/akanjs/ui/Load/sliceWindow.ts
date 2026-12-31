@@ -17,6 +17,9 @@ export interface SliceView {
   insight: boolean;
 }
 
+//* Only an app keeps a page behind the one in front. The condition is written out in each place, as a bundler folds no
+//* constant that names it, and a web bundle carried all of this otherwise.
+
 /** All a slice shows of one list. */
 export interface SliceWindow extends SliceView {
   list: DataList<BaseObject>;
@@ -29,10 +32,10 @@ export interface SliceWindow extends SliceView {
 
 /** A window that a page goes on drawing while the slice holds another. */
 export interface KeptWindow extends SliceWindow {
-  /** Whom its rows were read for; `null` outside a page stack, where no page is kept. */
-  asker: string | null;
+  /** Whom its rows were read for; not known outside a page stack, where no page is kept. */
+  asker?: string;
   /** The last row change it has. */
-  mark: number;
+  mark?: number;
 }
 
 export const viewOfStore = (slice: Pick<SliceMeta, "refName" | "sliceName">): SliceView => {
@@ -62,7 +65,7 @@ export const windowOfStore = (slice: Pick<SliceMeta, "refName" | "sliceName">): 
 /** What a page was rendered with. */
 export const windowOfInit = <RefName extends string, Light extends { id: string }>(
   init: ServerInit<RefName, Light>,
-  pageKey: string | undefined,
+  asker: string | undefined,
 ): KeptWindow => {
   const { refName, sliceName } = init;
   const { names } = sliceNamesOf(lowerlize(refName), sliceName);
@@ -85,10 +88,15 @@ export const windowOfInit = <RefName extends string, Light extends { id: string 
     isCumulative: false,
     queryArgs: given[names.queryArgsOfModel] as object[],
     sort: given[names.sortOfModel] as string,
-    asker: pageKey === undefined ? null : askerOfNow(),
-    mark: pageKey === undefined ? Number.POSITIVE_INFINITY : RowChanges.mark(),
+    ...(process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && asker !== undefined ? { asker, mark: RowChanges.mark() } : {}),
   };
 };
+
+export const keptWindowOf = (window: SliceWindow, asker = askerOfNow()): KeptWindow => ({
+  ...window,
+  asker,
+  mark: RowChanges.mark(),
+});
 
 export const storePatchOf = (names: ReturnType<typeof sliceNamesOf>["namesOfSlice"], window: SliceWindow) => ({
   [names.modelList]: window.list,
@@ -116,6 +124,7 @@ const countedAs = (slice: Pick<SliceMeta, "refName" | "sliceName">, counted: obj
 const latest = new WeakMap<KeptWindow, KeptWindow>();
 const latestOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window: KeptWindow): KeptWindow => {
   const held = latest.get(window) ?? window;
+  if (held.mark === undefined) return held;
   const list = RowChanges.patched(slice.refName, held.list, held.mark);
   if (list === held.list) return held;
   const count = held.counted.count - (held.list.length - list.length);
@@ -151,8 +160,11 @@ export const unreadOf = <Window extends SliceWindow>(
   initAt: new Date(0),
 });
 
-export const isOfAnother = ({ asker }: { asker: string | null }) => asker !== null && asker !== askerOfNow();
+export const isOfAnother = ({ asker }: { asker?: string }) =>
+  process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && asker !== undefined && asker !== askerOfNow();
 
 /** What a page draws of a window it kept. */
-export const drawnOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window: KeptWindow): KeptWindow =>
-  isOfAnother(window) ? unreadOf(slice, window) : latestOf(slice, window);
+export const drawnOf = (slice: Pick<SliceMeta, "refName" | "sliceName">, window: KeptWindow): KeptWindow => {
+  if (process.env.AKAN_PUBLIC_RENDER_ENV !== "csr") return window;
+  return isOfAnother(window) ? unreadOf(slice, window) : latestOf(slice, window);
+};

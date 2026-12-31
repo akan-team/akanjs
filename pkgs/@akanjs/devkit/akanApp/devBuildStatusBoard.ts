@@ -79,8 +79,12 @@ export class DevBuildStatusBoard {
     files?: string[];
     message?: string;
   }): DevBuildStatus {
+    const failed = this.#byPhase.get("backend");
+    const next = this.nextBackendGeneration(generation);
     const status = createBackendBuildStatus({
-      generation: this.nextBackendGeneration(generation),
+      //? A failure's generation is counted here, a restart's by the builder. The board, a replica and a tab each drop an
+      //? ok below the failure's.
+      generation: ok && failed?.ok === false ? Math.max(next, failed.generation) : next,
       ok,
       files,
       message,

@@ -1,3 +1,4 @@
+import { DevPort } from "@akanjs/devkit/akanApp/devPort";
 import { type App, CliError, script, type Sys } from "@akanjs/devkit/command";
 import {
   DesktopServerStage,
@@ -83,7 +84,7 @@ export class NativeScript extends script("native", [NativeRunner, ApplicationScr
     if (!NativeStage.carriesServer(mobileTarget)) return await this.nativeRunner.startDesktop(app, options);
     DesktopServerStage.assertCarriable(await app.getConfig());
     await NativeApi.assertToolchain(app, NativeApp.desktopPlatform(), { launch: true });
-    const upstream = `http://localhost:${await app.getDevPort()}`;
+    const upstream = `http://localhost:${await DevPort.currentOf(app)}`;
     try {
       if (await ApplicationRunner.answers(upstream, app.name, app.workspace.workspaceRoot))
         app.log(`The desktop app follows the dev server on ${upstream}.`);

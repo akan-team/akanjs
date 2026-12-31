@@ -14,10 +14,10 @@ export class DevHostChannel {
     this.#logger = logger;
   }
 
-  reportBackendBuildStatus({ ok, message }: { ok: boolean; message: string }) {
+  reportBackendBuildStatus({ ok, message, scope }: { ok: boolean; message: string; scope?: string }) {
     process.send?.({
       type: "build-status",
-      data: { generation: -1, phase: "backend", ok, files: [], message },
+      data: { generation: -1, phase: "backend", ok, files: [], message, scope },
     } satisfies BuilderMessage);
   }
 
