@@ -3,6 +3,7 @@ import { ScriptPolicy } from "../scriptPolicy";
 import { earlyInputSource } from "./earlyInput";
 import { goneScriptsSource } from "./goneScripts";
 import { HeadSplice } from "./headSplice";
+import { leftPageSource } from "./leftPage";
 import type { SsrLateRedirect } from "./ssrTypes";
 import { streamedPartsSource } from "./streamedParts";
 
@@ -124,6 +125,7 @@ export class SsrInlineScripts {
   } catch (e) {}
   if (d.drawnAt) self.__AKAN_DRAWN_AT__ = d.drawnAt;
   if (d.modules.length) {${earlyInputSource}}
+  ${leftPageSource}
   ${goneScriptsSource}
   ${streamedPartsSource}
   var isDue = false;
