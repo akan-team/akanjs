@@ -2941,7 +2941,7 @@ interface SelectProps<T extends boolean | null | number | string | undefined, Mu
     disabled?: boolean;
     loading?: boolean;
     onOpen?: () => void;
-    onChange: Multiple extends true ? (value: T[], prev: T[]) => void : (value: T, prev: T) => void;
+    onChange: Multiple extends true ? (value: T[], prev: T[]) => void : (value: T | Updater<T>, prev: T) => void;
     onSearch?: (text: string) => void;
     empty?: ReactNode;
     renderOption?: (value: T) => ReactNode;
@@ -3374,6 +3374,8 @@ interface UnitsProps<RefName extends string, Light extends {
 }> extends DefaultProps<Light> {
     init: ClientInit<RefName, Light>;
 }
+
+type Updater<T> = ((prev: T) => T) & NoInfer<T> & (T extends unknown ? never : unknown);
 
 // ui/Load/View
 declare function View<T extends string, Full extends {

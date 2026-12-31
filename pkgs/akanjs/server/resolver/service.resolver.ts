@@ -9,7 +9,13 @@ import type {
   DocumentTouchOptions,
   DocumentUpdateInput,
 } from "akanjs/document";
-import { type DatabaseService, type ServiceCls, ServiceModel, type ServiceUpdateOption } from "akanjs/service";
+import {
+  type DatabaseService,
+  type Service,
+  type ServiceCls,
+  ServiceModel,
+  type ServiceUpdateOption,
+} from "akanjs/service";
 import { UntouchedData } from "../../service/untouchedData";
 import type { CascadeRunner } from "./CascadeRunner";
 import { DatabaseResolver } from "./database.resolver";
@@ -44,6 +50,9 @@ export class ServiceResolver {
       async __remove(this: DatabaseService, id: string): Promise<Doc> {
         return await cascade.remove(refName, this, id);
       },
+      async __removeByIds(this: DatabaseService & Service, ids: string[]): Promise<Doc[]> {
+        return await cascade.removeEach(refName, this, ids);
+      },
       async __removeMany(this: DatabaseService, query: QueryOf<any>, ...options: [DocumentBatchOptions?]) {
         return await this.__databaseModel.__removeMany(query, ...options);
       },
@@ -71,9 +80,10 @@ export class ServiceResolver {
   }
   static resolveDatabaseService(database: DatabaseModel, srvRef: ServiceCls, cascade: CascadeRunner): ServiceCls {
     const className = capitalize(database.refName);
-    //? These two came after services had written their own under the name; assigning would replace theirs.
-    const { createModelMany, changeModel } = modelNames(database.refName);
-    const isKept = (key: string) => [createModelMany, changeModel].includes(key) && key in srvRef.prototype;
+    //? These came after services had written their own under the name; assigning would replace theirs.
+    const { createModelMany, changeModel, removeModelMany } = modelNames(database.refName);
+    const later = [createModelMany, changeModel, removeModelMany];
+    const isKept = (key: string) => later.includes(key) && key in srvRef.prototype;
     const methods = Object.entries(ServiceResolver.#getDefaultDbServiceMethods(database.refName, className, cascade));
     Object.assign(srvRef.prototype, Object.fromEntries(methods.filter(([key]) => !isKept(key))));
     DatabaseResolver.applyFilterMethods(srvRef.prototype, database, className);

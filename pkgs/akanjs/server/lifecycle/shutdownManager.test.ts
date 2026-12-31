@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { AkanError } from "akanjs/base";
 import type { Logger } from "akanjs/common";
 
 import { ShutdownManager } from "./shutdownManager";
@@ -75,6 +77,28 @@ describe("ShutdownManager", () => {
 
     expect(shutdowns).toBe(1);
     expect(exitCalls).toEqual([1]);
+  });
+
+  test("what a transaction left behind when it was undone is logged, and never exits", async () => {
+    process.env.AKAN_FATAL_UNHANDLED_REJECTION = "1";
+    const { logger, errors } = loggerStub();
+    ShutdownManager.register(logger, async () => undefined);
+
+    await added("unhandledRejection")(new AkanError("transactionUndone", "Not stored"));
+
+    expect(errors[0]).toContain("Not stored");
+    expect(exitCalls).toEqual([]);
+  });
+
+  test("a stop runs in no context of what raised the exception, such as a transaction", async () => {
+    const { logger } = loggerStub();
+    const transaction = new AsyncLocalStorage<string>();
+    const stoppedIn: (string | undefined)[] = [];
+    ShutdownManager.register(logger, async () => void stoppedIn.push(transaction.getStore()));
+
+    await transaction.run("undone", () => added("uncaughtException")(new Error("thrown by a timer")));
+
+    expect(stoppedIn).toEqual([undefined]);
   });
 
   test("an uncaught exception stays fatal", async () => {

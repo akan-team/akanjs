@@ -714,6 +714,137 @@ export default page().render(() => {
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="export" title={l.trans({ en: "Export The Whole Filter", ko: "거른 목록 전체 내보내기" })}>
+          <Docs.Title>{l.trans({ en: "Export The Whole Filter", ko: "거른 목록 전체 내보내기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The menu of <code>Data.ListContainer</code> exports the page it shows. For every match, stream the
+                    same filter from an endpoint. It reads in batches, so a list of any length never sits in memory:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>Data.ListContainer</code>의 메뉴는 보고 있는 페이지만 내보냅니다. 거른 목록 전체는
+                    endpoint에서 같은 filter로 스트리밍합니다. 나눠 읽으므로 목록이 아무리 길어도 메모리에 다 올리지
+                    않습니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.document.ts"
+            code={`export class PostModel extends into(Post, PostFilter, cnst.post, () => ({})) {
+  batchesByStatuses(statuses?: cnst.PostStatus["value"][] | null) {
+    return this.Post.find(this.queryByStatuses(statuses)).batches(500);
+  }
+}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.service.ts"
+            code={`import { csvRow } from "@apps/blog/common";
+import { ByteStream } from "akanjs/base";
+// …
+exportCsv(statuses?: cnst.PostStatus["value"][] | null) {
+  const batches = this.postModel.batchesByStatuses(statuses);
+  const encoder = new TextEncoder();
+  const source = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      controller.enqueue(encoder.encode(\`\\uFEFF\${csvRow(["Title", "Status", "Written"])}\`));
+    },
+    pull: async (controller) => {
+      const { done, value: posts } = await batches.next();
+      if (done) {
+        controller.close();
+        return;
+      }
+      const rows = posts.map((post) => csvRow([post.title, post.status, post.createdAt.format("YYYY-MM-DD")]));
+      controller.enqueue(encoder.encode(rows.join("")));
+    },
+    cancel: async () => {
+      await batches.return(undefined);
+    },
+  });
+  return ByteStream.of(source, { contentType: "text/csv; charset=utf-8", fileName: "posts.csv" });
+}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/common/csvRow.ts"
+            code={`const cellOf = (value: string | number) => {
+  const text = typeof value === "string" && /^[=+\\-@\\t\\r]/.test(value) ? \`'\${value}\` : String(value);
+  return /["\\n\\r,]/.test(text) ? \`"\${text.replaceAll('"', '""')}"\` : text;
+};
+export const csvRow = (values: (string | number)[]) => \`\${values.map(cellOf).join(",")}\\r\\n\`;`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.signal.ts"
+            code={`exportPosts: query(ByteStream, { guards: [Admin] })
+  .search("statuses", [cnst.PostStatus])
+  .exec(function (statuses) {
+    return this.postService.exportCsv(statuses);
+  }),`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.store.ts"
+            code={`async exportPosts() {
+  const [statuses] = this.get().queryArgsOfPostInAdmin;
+  const response = await fetch.exportPosts(statuses);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = ByteStream.infoOf(response).fileName ?? "posts.csv";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Keep the two guards of a cell.</strong> A spreadsheet runs text that starts with{" "}
+                      <code>=</code> as a formula, so <code>csvRow</code> puts a <code>&apos;</code> before it. Without
+                      the leading <code>{"\\uFEFF"}</code>, Excel garbles Korean.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>칸을 지키는 두 가지를 빼지 마세요.</strong> 스프레드시트는 <code>=</code>로 시작하는 글을
+                      수식으로 실행하므로 <code>csvRow</code>가 앞에 <code>&apos;</code>를 붙입니다. 맨 앞의{" "}
+                      <code>{"\\uFEFF"}</code>가 없으면 Excel에서 한글이 깨집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The rows are chosen at the start, and each is read as the file reaches it.</strong> A
+                      record written meanwhile is not in it, one removed is left out, and one changed shows the change.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>담을 행은 시작할 때 정하고, 내용은 차례가 왔을 때 읽습니다.</strong> 받는 동안 새로 쓴
+                      레코드는 들어가지 않고, 지운 레코드는 빠지며, 고친 레코드는 고친 대로 나옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="create-edit" title={l.trans({ en: "Create And Edit", ko: "생성하고 수정하기" })}>
           <Docs.Title>{l.trans({ en: "Create And Edit", ko: "생성하고 수정하기" })}</Docs.Title>
           <Docs.Description>
@@ -1366,6 +1497,84 @@ export const Remove = ({ postId }: RemoveProps) => {
                       <strong>상세 page라면</strong> <code>{'redirect="back"'}</code>이나 경로를 넘겨, 삭제한 뒤 다른
                       곳으로 이동합니다. <code>name</code>은 확인 문구를 채우고, <code>title</code>,{" "}
                       <code>description</code>, <code>action</code>은 모달의 각 부분을 바꿉니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="undo" title={l.trans({ en: "Bring One Back", ko: "삭제한 것 되돌리기" })}>
+          <Docs.Title>{l.trans({ en: "Bring One Back", ko: "삭제한 것 되돌리기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A removed record stays in the table with its <code>removedAt</code> set. A trash page or an undo
+                    button reads it with <code>{"{ withRemoved: true }"}</code> and clears that date in the document
+                    model:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    삭제한 레코드는 <code>removedAt</code>이 채워진 채 테이블에 남습니다. 휴지통 page나 되돌리기 버튼은{" "}
+                    <code>{"{ withRemoved: true }"}</code>로 읽고, document model에서 그 날짜를 비웁니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.document.ts"
+            code={`import { by, documentQueryHelper as q, from, into } from "akanjs/document";
+// …
+export class PostModel extends into(Post, PostFilter, cnst.post, () => ({})) {
+  async listNewlyRemoved() {
+    return await this.Post.find({ removedAt: q.ne(null) }, undefined, { withRemoved: true })
+      .sort({ removedAt: -1 })
+      .limit(50);
+  }
+  async restore(postId: string) {
+    await this.Post.updateById(postId, { removedAt: null }, { withRemoved: true });
+    return await this.getPost(postId);
+  }
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Not through the document.</strong> <code>post.set(…).save()</code> refuses a removed
+                      record.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>document로는 되돌리지 않습니다.</strong> <code>post.set(…).save()</code>는 삭제된 레코드를
+                      거절합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Open lists do not hear it.</strong> It is a query-level write, so a <code>.live()</code>{" "}
+                      list shows the record after its next read. Refresh your own with{" "}
+                      <code>st.do.refreshPostInAdmin()</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>열려 있는 목록은 알지 못합니다.</strong> query 단위 쓰기이므로 <code>.live()</code> 목록도
+                      다음에 읽을 때 보여 줍니다. 내 목록은 <code>st.do.refreshPostInAdmin()</code>으로 새로 읽습니다.
                     </span>
                   ),
                 })}

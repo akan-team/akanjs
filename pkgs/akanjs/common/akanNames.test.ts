@@ -262,6 +262,7 @@ const probes: { type: string; derived: (name: string) => boolean; names: string[
       model.updateModel,
       model.changeModel,
       model.removeModel,
+      model.removeModelMany,
       ...queries.flatMap((names) => Object.values(names)),
     ],
   },

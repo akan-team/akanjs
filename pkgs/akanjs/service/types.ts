@@ -117,6 +117,7 @@ export type DatabaseService<
   __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
   __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
   __remove: (id: string) => Promise<Doc>;
+  __removeByIds: (ids: string[]) => Promise<Doc[]>;
   __removeMany: (query: _QueryOfDoc, options?: DocumentBatchOptions) => Promise<UpdateResult>;
   __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
   __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
@@ -170,6 +171,9 @@ export type DatabaseService<
   [K in `change${_CapitalizedRefName}`]: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
 } & {
   [K in `remove${_CapitalizedRefName}`]: (id: string) => Promise<Doc>;
+} & {
+  /** Removes each as `remove<Model>` does one, all in one transaction, and answers them in the order of `ids`. */
+  [K in `remove${_CapitalizedRefName}Many`]: (ids: string[]) => Promise<Doc[]>;
 } & DatabaseQueryMethods<_Query, _Sort, Obj, Doc, Insight, _FindQueryOption, _ListQueryOption, _QueryOfDoc> &
   MixedLibServiceMethods<_MixedLibSrv, Doc, _DocObjectOfDoc>;
 

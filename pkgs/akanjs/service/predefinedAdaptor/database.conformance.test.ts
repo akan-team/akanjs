@@ -16,6 +16,7 @@ import {
   DocumentSchema,
   from,
   into,
+  NoDocumentError,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind, type SqlDriverOptions } from "../../test/conformance";
 import type { Adaptor, AdaptorCls } from "../adapt";
@@ -25,7 +26,7 @@ import { SqlDocumentStore } from "./database.adaptor";
 import { DatabaseAdaptorRole } from "./role.adaptor";
 import { PreparedStatements } from "./sql/PreparedStatements";
 import { evenPace } from "./sql/rowPace.fixture";
-import { queryPlanOf, sentQueries } from "./sql/sentStatements.fixture";
+import { queryPlanOf, sentQueries, sentStatements } from "./sql/sentStatements.fixture";
 import type { AkanSqlClient } from "./sql/types";
 import { descriptorHash } from "./sql/values";
 
@@ -1626,6 +1627,71 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.find({})).toHaveLength(0);
     });
 
+    test("hundreds of saves asked at once are stored and told of once each, on Postgres in their order", async () => {
+      const titles = Array.from({ length: 330 }, (_, idx) => `row-${String(idx).padStart(3, "0")}`);
+      const docs = await store.createMany(titles.map((title) => ({ title })));
+      const told: string[] = [];
+      const stop = store.onWrite((written) => void (written && told.push(String(written.doc.title))));
+      await driver.database.transaction(
+        async () => await Promise.all(docs.map((doc, idx) => doc.set({ title: `${titles[idx]}!` }).save())),
+      );
+      stop();
+      const saved = titles.map((title) => `${title}!`);
+      //? On SQLite a chain of writes past 100 ms lets the loop go round, and a save that comes then may go first.
+      expect(kind === "sqlite" ? told.toSorted() : told).toEqual(saved);
+      expect(titlesOf(await store.find({}, { sort: { title: 1 } }))).toEqual(saved);
+    });
+
+    if (kind === "postgres")
+      test("hundreds of statements nobody awaited still go with the commit", async () => {
+        const docs = await store.createMany(Array.from({ length: 330 }, () => ({ title: "row" })));
+        const table = `"${store.table}"`;
+        await driver.database.transaction(() => {
+          const connection = driver.database.getConnection();
+          for (const { id } of docs)
+            void connection.prepare(`UPDATE ${table} SET "updatedAt" = ? WHERE "id" = ?`).run(1, id);
+        });
+        const wrote = `SELECT count(*) AS "rows", count(DISTINCT xmin::text) AS "commits" FROM ${table} WHERE "updatedAt" = 1`;
+        const found = await driver.database.getConnection().prepare(wrote).get<Record<string, unknown>>();
+        expect([Number(found?.rows), Number(found?.commits)]).toEqual([330, 1]);
+      });
+
+    test("work that still runs when one part of a transaction throws is refused for that, and none of it stored", async () => {
+      const refused = new Error("the third is refused");
+      const outcomes = new Map<number, unknown>();
+      const heard: string[] = [];
+      const part = async (idx: number) => {
+        await store.find({ title: `part-${idx}` });
+        if (idx % 2) await Bun.sleep(idx % 5);
+        if (idx === 3) throw refused;
+        await store.create({ title: `part-${idx}` });
+        await driver.database.afterCommit(() => void heard.push(`part-${idx}`));
+      };
+      let parts: Promise<void>[] = [];
+      const undone = driver.database.transaction(async () => {
+        parts = Array.from({ length: 40 }, async (_, idx) => {
+          await part(idx).then(
+            () => outcomes.set(idx, "done"),
+            (error: unknown) => {
+              outcomes.set(idx, error);
+              throw error;
+            },
+          );
+        });
+        await Promise.all(parts);
+      });
+      await expect(undone).rejects.toBe(refused);
+      await Promise.allSettled(parts);
+      const late = [...outcomes.values()].filter((outcome) => outcome !== "done" && outcome !== refused);
+      expect(late.length).toBeGreaterThan(0);
+      for (const error of late) expect(error).toMatchObject({ code: "transactionUndone", cause: refused });
+      expect(outcomes.size).toBe(40);
+      expect(await store.find({})).toHaveLength(0);
+      expect(heard).toEqual([]);
+      await store.create({ title: "after it" });
+      expect(titlesOf(await store.find({}))).toEqual(["after it"]);
+    });
+
     test("a post-commit hook that throws still lets the ones after it run, then reaches the caller", async () => {
       const seen: string[] = [];
       const transaction = driver.database.transaction(async () => {
@@ -2234,6 +2300,75 @@ const describeDriver = (kind: SqlDriverKind) => {
       const removed = await store.findOne({ id }, { withRemoved: true });
       expect(removed?.title).toBe("gone");
       expect(dayjs.isDayjs(removed?.removedAt)).toBe(true);
+    });
+
+    test("removing several by id runs the hooks of each, writes the rows together and answers in the order of the ids", async () => {
+      const ran: string[] = [];
+      const schema = new DocumentSchema();
+      const titleOf = (doc: unknown) => String((doc as { title: unknown }).title);
+      schema.pre("remove", async function (this: unknown) {
+        await Bun.sleep(2);
+        ran.push(`pre ${titleOf(this)}`);
+        if (titleOf(this) === "b") Object.assign(this as object, { status: "let go" });
+      });
+      schema.post("remove", function (this: unknown) {
+        ran.push(`post ${titleOf(this)}`);
+      });
+      const hooked = await storeOf(driver, confConstant, confDatabase, schema);
+      const ids: string[] = [];
+      for (const title of ["a", "b", "c", "d"]) ids.push(String((await hooked.create({ title, status: "held" })).id));
+      const [a, b, c, d] = ids as [string, string, string, string];
+      const heard: string[] = [];
+      const stop = hooked.onWrite((written) => {
+        ran.push(`heard ${titleOf(written?.doc)}`);
+        heard.push(`${titleOf(written?.doc)} ${!!written?.previous?.removedAt} ${!!written?.doc.removedAt}`);
+      });
+      let removed: Record<string, unknown>[] = [];
+      const sent = await sentStatements(driver, async () => {
+        removed = await hooked.removeMany([c, a, b, c]);
+      });
+      stop();
+      expect(removed.map(({ id, status }) => [id, status])).toEqual([
+        [c, "held"],
+        [a, "held"],
+        [b, "let go"],
+      ]);
+      expect(ran).toEqual([
+        "pre c",
+        "pre a",
+        "pre b",
+        ...["c", "a", "b"].map((title) => `heard ${title}`),
+        "post c",
+        "post a",
+        "post b",
+      ]);
+      expect(heard).toEqual(["c false true", "a false true", "b false true"]);
+      expect(sent.filter((sql) => sql.startsWith("UPDATE"))).toHaveLength(2);
+      expect(titlesOf(await store.find({}))).toEqual(["d"]);
+      expect((await store.findOne({ id: b }, { withRemoved: true }))?.status).toBe("let go");
+      expect(await removedAtOf(a)).toBe((await removedAtOf(c)) as number);
+      expect(await store.removeMany([])).toEqual([]);
+
+      for (const missing of [a, "0123456789abcdef01234567"]) {
+        ran.length = 0;
+        const refusal = await store.removeMany([d, missing]).catch((error: unknown) => error);
+        expect(refusal).toBeInstanceOf(NoDocumentError);
+        expect((refusal as NoDocumentError).lookup).toEqual({ refName: store.table, id: missing });
+        expect(ran).toEqual([]);
+        expect(titlesOf(await store.find({}))).toEqual(["d"]);
+      }
+    });
+
+    test("two removals that share rows wait in line: one stores and the other finds them gone", async () => {
+      for (let round = 0; round < 5; round++) {
+        const rows = await store.createMany(Array.from({ length: 1000 }, () => ({ title: "shared" })));
+        const ids = rows.map(({ id }) => id);
+        const both = await Promise.allSettled([store.removeMany(ids), store.removeMany([...ids].reverse())]);
+        expect(both.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+        const refused = both.find((one): one is PromiseRejectedResult => one.status === "rejected");
+        expect(refused?.reason).toBeInstanceOf(NoDocumentError);
+        expect(await store.count({})).toBe(0);
+      }
     });
 
     test("a removedAt window reads the rows removed inside it", async () => {

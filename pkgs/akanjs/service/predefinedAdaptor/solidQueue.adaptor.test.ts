@@ -1,5 +1,6 @@
 import { Database, type Statement } from "bun:sqlite";
 import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -116,6 +117,24 @@ describe("SolidQueue backlog", () => {
 });
 
 describe("SolidQueue lanes", () => {
+  test("run a job, and those after it, outside the request that queued it", async () => {
+    const queue = await openQueue(newFilePath());
+    const request = new AsyncLocalStorage<string>();
+    const ran: unknown[] = [];
+    queue.registerProcessWorker("mail", async ({ data }) => {
+      const [name] = data as [string];
+      if (name === "first") await queue.registerProcessQueue("mail", ["next"]);
+      ran.push([name, request.getStore()]);
+    });
+    await Bun.sleep(20);
+    await request.run("of a customer", async () => await queue.registerProcessQueue("mail", ["first"]));
+    await until(() => ran.length === 2);
+    expect(ran).toEqual([
+      ["first", undefined],
+      ["next", undefined],
+    ]);
+  });
+
   test("start a job that comes in the very step another lane found none left", async () => {
     const queue = await openQueue(newFilePath());
     const ran: string[] = [];

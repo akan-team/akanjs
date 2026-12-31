@@ -402,6 +402,7 @@ export interface PrimitiveWriteReport {
   validationCommands: PrimitiveValidationCommand[];
   diagnostics: WorkflowDiagnostic[];
   nextActions: PrimitiveNextAction[];
+  notes?: string[];
 }
 
 export interface ScaffoldFile {
@@ -434,6 +435,7 @@ export interface WorkflowApplyReport {
   postApplyChecks?: WorkflowPostApplyCheck[];
   recommendations: WorkflowRecommendation[];
   nextActions: PrimitiveNextAction[];
+  notes?: string[];
   plan: WorkflowPlan;
 }
 
@@ -498,6 +500,7 @@ export interface WorkflowStepResult {
   postApplyChecks?: WorkflowPostApplyCheck[];
   recommendations?: WorkflowRecommendation[];
   nextActions?: PrimitiveNextAction[];
+  notes?: string[];
 }
 
 export type WorkflowStepRun = (

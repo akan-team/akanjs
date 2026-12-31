@@ -354,8 +354,8 @@ export default page()
         key: "load<Model>Many(ids)",
         type: "Promise<Doc[]>",
         desc: l.trans({
-          en: "Loads several ids in one batched query for every 500 distinct ids.",
-          ko: "여러 id를 서로 다른 id 500개마다 쿼리 한 번에 묶어 불러옵니다.",
+          en: "Loads several ids, 500 distinct ones a query. A missing or removed id gives `null`, which the type does not show.",
+          ko: "여러 id를 서로 다른 id 500개마다 쿼리 한 번에 묶어 불러옵니다. 없거나 삭제된 id의 자리에는 `null`이 오며, 타입에는 드러나지 않습니다.",
         }),
       },
       {
@@ -1164,8 +1164,8 @@ await this.updateInProject(projectId).set({ status: "archived" });`}
                     <strong>These writes run no hooks.</strong> No <code>_postRemove</code>, no cascade: on a model
                     whose removal deletes a stored file or closes a child, <code>remove&lt;Filter&gt;</code> leaves all
                     of that undone and still reports a count that looks like success. Use them only on models with no
-                    removal side effect; otherwise remove one at a time with the service's{" "}
-                    <code>remove&lt;Model&gt;(id)</code>.
+                    removal side effect; otherwise use the service's <code>remove&lt;Model&gt;(id)</code>, or{" "}
+                    <code>remove&lt;Model&gt;Many(ids)</code> for several.
                   </span>
                 ),
                 ko: (
@@ -1173,8 +1173,8 @@ await this.updateInProject(projectId).set({ status: "archived" });`}
                     <strong>이 쓰기들은 훅을 실행하지 않습니다.</strong> <code>_postRemove</code>도 캐스케이드도
                     없습니다. 삭제할 때 저장된 파일을 지우거나 자식을 닫는 model이라면,{" "}
                     <code>remove&lt;Filter&gt;</code>는 그 일을 하나도 하지 않고 성공처럼 보이는 개수를 돌려줍니다. 삭제
-                    부수효과가 없는 model에만 쓰고, 그렇지 않으면 service의 <code>remove&lt;Model&gt;(id)</code>로
-                    하나씩 지웁니다.
+                    부수효과가 없는 model에만 쓰고, 그렇지 않으면 service의 <code>remove&lt;Model&gt;(id)</code>로, 여러
+                    건이면 <code>remove&lt;Model&gt;Many(ids)</code>로 지웁니다.
                   </span>
                 ),
               })}

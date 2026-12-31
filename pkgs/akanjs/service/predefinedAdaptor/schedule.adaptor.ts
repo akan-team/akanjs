@@ -3,6 +3,7 @@ import { dayjs, TimeZoneError } from "akanjs/base";
 import { LongTimer } from "../../common/longTimer";
 import { adapt } from "../adapt";
 import { DatabaseUnavailableError } from "../databaseUnavailableError";
+import { outsideCallers } from "../outsideCallers";
 import { ServerHold } from "../serverHold";
 import { ServerWake } from "../serverWake";
 import { CacheAdaptorRole } from "./role.adaptor";
@@ -128,7 +129,7 @@ export class Scheduler
         this.lockMap.delete(key);
       }
     };
-    const cron = Bun.cron(cronStr, onTick, zone);
+    const cron = outsideCallers(() => Bun.cron(cronStr, onTick, zone));
     this.cronMap.set(key, cron);
     this.#wakes.set(key, { cron: cronStr, zone, wake });
     this.#unwatchWake ??= ServerWake.watch(() => this.nextWakeAt());
@@ -181,7 +182,7 @@ export class Scheduler
     callback: () => Promise<void>,
     { lock = true }: { lock?: boolean } = {},
   ) {
-    const interval = LongTimer.every(scheduleTime, async () => {
+    const onPeriod = async () => {
       if (this.lockMap.get(key) && lock) {
         if (!this.#overdue.has(key)) this.#warnOverdue(`interval ${key}`);
         this.#overdue.add(key);
@@ -200,7 +201,8 @@ export class Scheduler
         this.lockMap.delete(key);
         this.#overdue.delete(key);
       }
-    });
+    };
+    const interval = outsideCallers(() => LongTimer.every(scheduleTime, onPeriod));
     this.intervalMap.set(key, interval);
     return interval;
   }
@@ -214,7 +216,7 @@ export class Scheduler
     return this.timeoutMap.get(key);
   }
   registerTimeout(key: string, scheduleTime: number, callback: () => Promise<void>) {
-    const timeout = LongTimer.after(scheduleTime, async () => {
+    const onTime = async () => {
       try {
         const now = Date.now();
         this.logger.debug(`Schedule timeout ${key} started`);
@@ -223,7 +225,8 @@ export class Scheduler
       } catch (e) {
         this.logger.error(`Schedule timeout ${key} error: ${Scheduler.#described(e)}`);
       }
-    });
+    };
+    const timeout = outsideCallers(() => LongTimer.after(scheduleTime, onTime));
     this.timeoutMap.set(key, timeout);
     return timeout;
   }

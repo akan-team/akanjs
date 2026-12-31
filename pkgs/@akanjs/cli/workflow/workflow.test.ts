@@ -7,6 +7,7 @@ import { createTempLib, createTempModule, tempRoots, writeText } from "@akanjs/d
 import {
   createPrimitiveWriteReport,
   type PrimitiveChangedFile,
+  renderWorkflowApplyReport,
   type WorkflowApplyReport,
   workflowPathsForPlan,
   type WorkflowPlan,
@@ -1105,6 +1106,15 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
     ) as WorkflowApplyReport;
     expect(applied).toMatchObject({ status: "failed", changedFiles: [] });
     expect(await Bun.file(`${root}/apps/demo/lib/user-profile/user-profile.constant.ts`).exists()).toBe(false);
+
+    await writeFile(planPath, JSON.stringify(plan));
+    const created = JSON.parse(
+      await runner.apply(planPath, { format: "json", workspace, operations: WorkflowRunner.operations(workspace) }),
+    ) as WorkflowApplyReport;
+    const note =
+      "Anybody can read userProfile until its guards change: `get` and `inPublic` in lib/userProfile/userProfile.signal.ts.";
+    expect(created).toMatchObject({ status: "passed", notes: [note] });
+    expect(renderWorkflowApplyReport(created).trimEnd().split("\n").at(-1)).toBe(note);
   });
 
   test("imports a scalar field type it writes, and refuses at plan time a type it cannot find", async () => {

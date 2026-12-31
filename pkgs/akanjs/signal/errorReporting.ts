@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import type { LogContextSnapshot } from "../common/logContext";
 import { OutsideRefusal } from "../common/outsideRefusal";
+import { outsideCallers } from "../service/outsideCallers";
 
 export type ErrorReportSource = "server" | "render" | "client" | "process";
 
@@ -38,9 +40,9 @@ export class ErrorReporting {
   static #failureLogged = false;
   static readonly #reported = new WeakSet<object>();
   static readonly #pending = new Set<Promise<void>>();
-  //? Knows a report raised inside the reporter's own call. Bun runs `unhandledRejection` outside that context, so a
-  //? reporter's detached rejection is not known here, and the caps below are what bounds it.
-  static readonly #inReporter = new AsyncLocalStorage<true>();
+  //? Knows a report raised inside the reporter's own call, that of a rejection it left unhandled too: Bun runs the
+  //? handler in the context of what raised it.
+  static readonly #inReporter = new AsyncLocalStorage<ErrorReportContext>();
   static readonly #logger = new Logger("ErrorReporter");
   static readonly #caps: Record<"all" | "process", MinuteCap> = {
     all: { limit: ErrorReporting.perMinute, what: "errors", taken: [], dropping: false },
@@ -60,6 +62,12 @@ export class ErrorReporting {
 
   static get enabled(): boolean {
     return ErrorReporting.#reporter !== null;
+  }
+
+  /** @internal What the reporter logs names the request of the error it was handed. */
+  static get logContext(): LogContextSnapshot | undefined {
+    const reported = ErrorReporting.#inReporter.getStore();
+    return reported && { traceId: reported.traceId, endpoint: reported.endpoint, origin: null };
   }
 
   static report(error: unknown, input: ErrorReportInput): void {
@@ -83,7 +91,8 @@ export class ErrorReporting {
       accountId: input.accountId ?? null,
       digest: input.digest ?? null,
     };
-    setImmediate(() => ErrorReporting.#call(reporter, reported, context));
+    //? What failed may have run in a transaction, which is undone by now and would refuse what the reporter stores.
+    setImmediate(() => outsideCallers(() => ErrorReporting.#call(reporter, reported, context)));
   }
 
   static renderReported(traceId: string | null): boolean {
@@ -140,7 +149,7 @@ export class ErrorReporting {
 
   static #call(reporter: ErrorReporter, error: Error, context: ErrorReportContext) {
     try {
-      const result = ErrorReporting.#inReporter.run(true, () => reporter(error, context));
+      const result = ErrorReporting.#inReporter.run(context, () => reporter(error, context));
       if (typeof (result as PromiseLike<void> | undefined)?.then !== "function") return;
       const pending = Promise.resolve(result).then(
         () => undefined,
