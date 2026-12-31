@@ -27,9 +27,7 @@ export const isLater = ({ updatedAt: heldAt }: BaseObject, { updatedAt }: BaseOb
 export class RowChanges {
   static readonly #most = 200;
   //? On globalThis: the store writes it, and two client bundles can each carry their own copy of this module.
-  static readonly #log = RowChanges.#internLog();
-
-  static #internLog() {
+  static get #log(): ChangeLog {
     globalThis.__AKAN_ROW_CHANGES__ ??= { at: 0, isKept: false, rows: new Map() };
     return globalThis.__AKAN_ROW_CHANGES__;
   }
@@ -41,11 +39,12 @@ export class RowChanges {
   }
 
   static saved(refName: string, rows: BaseObject[], isAnswer: boolean) {
+    if (process.env.AKAN_PUBLIC_RENDER_ENV !== "csr") return;
     for (const row of rows) RowChanges.#note(refName, row.id, { row, isAnswer });
   }
 
   static removed(refName: string, id: string) {
-    RowChanges.#note(refName, id, { row: null, isAnswer: false });
+    if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr") RowChanges.#note(refName, id, { row: null, isAnswer: false });
   }
 
   /** The list with what changed after `mark`, and the very same one where that is nothing of it. */
@@ -66,6 +65,8 @@ export class RowChanges {
     if (!log.isKept) return;
     const rows = log.rows.get(refName) ?? new Map<string, RowChange>();
     log.rows.set(refName, rows);
+    const held = rows.get(id);
+    if (held && change.isAnswer && change.row && (!held.row || isLater(held.row, change.row))) return;
     log.at += 1;
     rows.delete(id);
     rows.set(id, { ...change, at: log.at });

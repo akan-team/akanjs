@@ -15,6 +15,7 @@ import { pagingOf, useSlicePaging } from "./useSlicePaging";
 
 export const useUnitsSlice = <RefName extends string, Light extends { id: string }>(
   init: ServerInit<RefName, Light>,
+  asker?: string,
   staleTime?: number,
 ) => {
   const storeUse = st.use as { [key: string]: (option?: { agent?: boolean }) => unknown };
@@ -33,7 +34,10 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const { loaded } = paging;
   const initQueryArgs = (init as DynamicRecord)[names.queryArgsOfModel] as object[];
   const initSignature = JSON.stringify(initQueryArgs);
-  const initWindow = useMemo(() => (loaded ? null : windowOfInit(init, pageKey)), [initSignature]);
+  const initWindow = useMemo(
+    () => (loaded ? null : windowOfInit(init, pageKey === undefined ? undefined : asker)),
+    [initSignature],
+  );
 
   useEffect(() => {
     if (loaded || !initWindow) return;
@@ -94,10 +98,10 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const putBack = putBackOf(shownList);
   const isFailed = !!putBack && !putBack.isAsking && !modelListLoading;
   return {
+    claim,
     paging: kept ? { ...paging, ...pagingOf(kept) } : paging,
     shownList,
-    /** Whether the slice holds another page's list, which is what its actions would reach. */
-    isElsewhere: loaded && !!kept,
+    isKept: loaded && !!kept,
     modelListLoading,
     isRefreshing,
     unread: isUnread(shownList)

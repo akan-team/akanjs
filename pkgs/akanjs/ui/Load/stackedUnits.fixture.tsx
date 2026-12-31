@@ -19,15 +19,26 @@ interface Room {
 }
 export interface ListOptions {
   limit?: number;
+  staleTime?: number;
+  insight?: boolean;
 }
 export interface PageOption extends ListOptions {
   transition?: TransitionType;
+  cache?: boolean;
   /** How long the page's own render reads before it draws anything. */
   drawMs?: number;
+  /** How long a part beside the list takes, which keeps the page out of sight. */
+  besideMs?: number;
+  /** Reads the list in the render instead of handing the promise to the list. */
+  awaits?: boolean;
+  search?: string;
 }
 
 export const idOf = (title: string) => Bun.hash(title).toString(16).padStart(24, "0");
 export const rowsOf = (...titles: string[]): Item[] => titles.map((title) => ({ id: idOf(title), title }));
+export const jwtOf = (sub: string, claims = {}) =>
+  `x.${Buffer.from(JSON.stringify({ appName: "csrvaluestest", sub, ...claims })).toString("base64url")}.y`;
+export const refused = () => Object.assign(new Error("base.error.forbidden"), { statusCode: 403 });
 const waitOf = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const animatedByTheClock: Element["animate"] = (_, options) => {
@@ -49,28 +60,51 @@ export const stackedUnits = async () => {
   resetEnvCache();
   const history = new WalkHistory();
   const { CSR } = await import("../System/CSR");
-  const { Light, Insight, storeMaker } = await itemFixtureOf("stackItem");
+  const { Light, Full, Insight, storeMaker } = await itemFixtureOf("stackItem");
   const { client } = frame;
+  const { st } = await import("akanjs/store");
   const { default: Units } = await import("./Units");
+  const slice = st as unknown as {
+    get: () => Record<string, unknown>;
+    set: (state: Record<string, unknown>) => void;
+    do: Record<string, (...args: unknown[]) => Promise<void>>;
+  };
+  const session = { jwt: null as string | null };
   const lab = {
     db: {} as Record<string, Item[]>,
     /** How long the server takes for a list. */
     readMs: 20,
+    fails: [] as Error[],
     rooms: [] as Room[],
+    drawn: [] as string[],
+    /** List reads, `read:` for one of the store and `init:` for one of a page's render. */
+    asked: [] as string[],
+    insights: 0,
+    refresh: () => slice.do.refreshStackItem(),
   };
-  const rowsIn = (project: string) => lab.db[project] ?? [];
+  const inEach = (change: (rows: Item[]) => Item[]) => {
+    for (const key of Object.keys(lab.db)) lab.db[key] = change(lab.db[key]);
+  };
+  const seenBy = (project: string) => {
+    const who = session.jwt ? (JSON.parse(atob(session.jwt.split(".")[1])) as { sub: string }).sub : "anon";
+    return lab.db[`${who}/${project}`] ?? lab.db[project] ?? [];
+  };
   const calls = {
     sortValueMap: Object.assign(mock(), { get: () => undefined }),
     stackItemList: mock(
       async (project: string, skip: number, limit: number, _sort: unknown, option?: { signal?: AbortSignal }) => {
-        const rows = rowsIn(project);
+        lab.asked.push(`read:${project}`);
+        const rows = seenBy(project);
         await waitOf(lab.readMs);
         option?.signal?.throwIfAborted();
+        const failure = lab.fails.shift();
+        if (failure) throw failure;
         return rows.slice(skip, limit ? skip + limit : undefined).map((row) => new Light(row));
       },
     ),
     stackItemInsight: mock(async (project: string) => {
-      const count = rowsIn(project).length;
+      lab.insights += 1;
+      const count = seenBy(project).length;
       await waitOf(lab.readMs);
       return new Insight({ count });
     }),
@@ -81,14 +115,24 @@ export const stackedUnits = async () => {
         room.isOpen = false;
       };
     }),
+    removeStackItem: mock(async (id: string) => {
+      inEach((rows) => rows.filter((row) => row.id !== id));
+      return Object.assign(new Full({ id, title: "" }), { removedAt: new Date() });
+    }),
+    updateStackItem: mock(async (id: string, { title }: Item) => {
+      inEach((rows) => rows.map((row) => (row.id === id ? { id, title } : row)));
+      return new Full({ id, title });
+    }),
   };
   client.registerClientRuntime({
     usePage: () => ({ path: "/", lang: "en", l }),
     fetch: {
       sortKeyMap: new Map([["stackItem", ["latest"]]]),
       filterQueryMap: new Map([["stackItem", {}]]),
-      instance: { jwt: null },
-      setJwt: () => undefined,
+      instance: session,
+      setJwt: (jwt: string | null) => {
+        session.jwt = jwt;
+      },
       setOrigin: () => undefined,
     },
   } as never);
@@ -96,16 +140,17 @@ export const stackedUnits = async () => {
   const makeStore = storeMaker({ root: "stackRoot", calls, sliceArgs });
   const makeLiveStore = storeMaker({ root: "stackLiveRoot", calls, sliceArgs, live: { sort: ["latest"] } });
 
-  const initOf = async (project: string, { limit = 0 }: ListOptions) => {
+  const initOf = async (project: string, { limit = 0, insight = true }: ListOptions) => {
+    lab.asked.push(`init:${project}`);
     const initAt = new Date();
-    const rows = rowsIn(project);
+    const rows = seenBy(project);
     await waitOf(lab.readMs);
     return {
       refName: "stackItem",
       sliceName: "stackItem",
       argLength: 1,
       stackItemObjList: limit ? rows.slice(0, limit) : rows,
-      stackItemObjInsight: { count: rows.length },
+      stackItemObjInsight: insight ? { count: rows.length } : null,
       pageOfStackItem: 1,
       lastPageOfStackItem: limit ? Math.max(Math.ceil(rows.length / limit), 1) : 1,
       limitOfStackItem: limit,
@@ -115,47 +160,72 @@ export const stackedUnits = async () => {
       stackItemInitAt: initAt,
     } as ServerInit<"stackItem", Item>;
   };
-  const listOf = (init: unknown) => (
+  const Row = ({ on, title }: { on: string; title: string }) => {
+    lab.drawn.push(`${on}:${title}`);
+    return <p>{title}</p>;
+  };
+  const listOf = (on: string, init: unknown, options: ListOptions = {}) => (
     <Units<"stackItem", Item>
       init={init as ServerInit<"stackItem", Item>}
+      staleTime={options.staleTime}
       loading={<b>reading</b>}
       empty={<i>nothing yet</i>}
-      renderItem={(item) => <p>{item.title}</p>}
+      renderItem={(item) => <Row on={on} title={item.title} />}
     />
   );
-  const Side = ({ project, options }: { project: string; options: ListOptions }) => {
+  const { default: Stream } = await import("./Stream");
+  let mounts = 0;
+  const Main = ({ segment, children }: { segment: string; children: ReactNode }) => {
+    const [mount] = useState(() => ++mounts);
+    return (
+      <main data-page={segment} data-mount={mount}>
+        {children}
+      </main>
+    );
+  };
+  const Side = ({ on, project, options }: { on: string; project: string; options: ListOptions }) => {
     const [init] = useState(() => initOf(project, options));
-    return <aside>{listOf(init)}</aside>;
+    return <aside data-side={on}>{listOf(`${on}-side`, init, options)}</aside>;
   };
   /** A page under a layout of its own that has a list beside it, as most layouts are drawn anew for each page. */
   const besideOf = (screen: Screen, project: string, options: ListOptions = {}): Screen => ({
     ...screen,
     wrap: (page) => (
       <section>
-        <Side project={project} options={options} />
+        <Side on={screen.segment} project={project} options={options} />
         {page}
       </section>
     ),
   });
+  /** A page at `/segment`, or with `search` at `/segment?q=project`. */
   const screenOf = (segment: string, projects: string[], options: PageOption = {}): Screen => ({
     segment,
-    draw: async () => {
+    search: options.search,
+    draw: async ({ q }: { q?: string }) => {
       if (options.drawMs) await waitOf(options.drawMs);
+      const lists: ReactNode[] = [];
+      for (const [idx, project] of (q ? [q] : projects).entries()) {
+        const init = initOf(project, options);
+        lists.push(<div key={idx}>{listOf(segment, options.awaits ? await init : init, options)}</div>);
+      }
       return (
-        <main data-page={segment}>
-          {projects.map((project) => (
-            <div key={project}>{listOf(initOf(project, options))}</div>
-          ))}
-        </main>
+        <Main segment={segment}>
+          {lists}
+          {options.besideMs ? (
+            <Stream of={waitOf(options.besideMs)} fallback={null}>
+              {() => <hr />}
+            </Stream>
+          ) : null}
+        </Main>
       );
     },
-    config: { transition: options.transition ?? "stack", cache: false },
+    config: { transition: options.transition ?? "stack", cache: !!options.cache },
   });
 
   const open = (path: string, screens: Screen[], isLive = false) => {
     (isLive ? makeLiveStore : makeStore)();
     globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
-    lab.rooms = [];
+    Object.assign(lab, { rooms: [], drawn: [], asked: [], insights: 0, fails: [] });
     window.dispatchEvent(new Event("pointerdown"));
     history.open(`/en${path}`);
     const { csrContext } = client;
@@ -187,17 +257,33 @@ export const stackedUnits = async () => {
       });
     return {
       ...mounted,
+      pageOf,
       on: (segment: string) => textsOf(pageOf(segment)),
-      front: () => front().map((at) => [at.dataset.page, ...textsOf(at)]),
+      frontMount: () =>
+        front()
+          .map((at) => at.dataset.mount)
+          .join(),
+      front: () => front().map((at) => [at.dataset.page, ...textsOf(at.closest("section") ?? at)]),
+      side: (segment: string) => textsOf(document.querySelector(`aside[data-side="${segment}"]`)),
+      pressBeside: (segment: string, name: string) =>
+        act(async () => {
+          const side = document.querySelector(`aside[data-side="${segment}"]`);
+          const buttons = [...(side?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+          buttons.find((button) => button.textContent === name)?.click();
+        }),
       state: () => {
-        const { phase, pendingLocation } = mounted.seen.latest as CsrContextType;
-        return { phase, pending: pendingLocation?.href };
+        const { history: stack, phase, pendingLocation } = mounted.seen.latest as CsrContextType;
+        return { idx: stack.current.idx, phase, pending: pendingLocation?.href };
       },
       push: (href: string) => go(() => client.router.push(href)),
+      replace: (href: string) => go(() => client.router.replace(href)),
       back: () => go(() => client.router.back()),
       pressIn: (segment: string, name: string) =>
         act(async () => {
-          const buttons = [...(pageOf(segment)?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+          const page = pageOf(segment);
+          const buttons = [
+            ...((page?.closest("section") ?? page)?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+          ];
           buttons.find((button) => button.textContent === name)?.click();
         }),
     };
@@ -205,6 +291,17 @@ export const stackedUnits = async () => {
   const elapse = async (ms: number) => {
     for (let waited = 0; waited < ms; waited += 10) await frame.elapse(Math.min(10, ms - waited));
   };
-  return { ...frame, lab, screenOf, besideOf, open, elapse };
+  return {
+    ...frame,
+    lab,
+    slice,
+    screenOf,
+    besideOf,
+    open,
+    elapse,
+    session,
+    setAuth: client.setAuth,
+    resetAuth: client.resetAuth,
+  };
 };
 export type StackedUnits = Awaited<ReturnType<typeof stackedUnits>>;
