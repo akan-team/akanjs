@@ -1,5 +1,5 @@
 "use client";
-import { type PageActivity, router } from "akanjs/client";
+import type { PageActivity } from "akanjs/client";
 import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
@@ -61,12 +61,8 @@ interface PutBack {
   /** Whether its live room is to open once it is read; the room of the same arguments stays open. */
   awaitsRoom: boolean;
   isAsking: boolean;
-  asks: number;
   failure: unknown;
 }
-
-/** How long nothing is said of a list that stays unread, from another account on: its page is mostly on its way out. */
-const quietMs = 1_000;
 
 declare global {
   var __AKAN_SLICE_CLAIMS__: ClaimRegistry | undefined;
@@ -108,18 +104,6 @@ const followAccount = (onChange: () => void) => {
 //* the slice.
 export class SliceClaim {
   static readonly #registry = SliceClaim.#internRegistry();
-  static #accountMovedAt = Number.NEGATIVE_INFINITY;
-  static #isFollowing = false;
-
-  //? For as long as the app runs: a list on its way in as its person signs out would not hear of it.
-  static #followMoves() {
-    if (SliceClaim.#isFollowing) return;
-    SliceClaim.#isFollowing = true;
-    //? A token refreshed is told of in the same way, and costs no more than a refusal told a second late.
-    window.addEventListener("akan:auth", () => {
-      SliceClaim.#accountMovedAt = performance.now();
-    });
-  }
 
   //? On globalThis: two client bundles can each carry their own copy of this module.
   static #internRegistry() {
@@ -145,7 +129,6 @@ export class SliceClaim {
     this.slice = init;
     this.sliceName = init.sliceName;
     this.names = sliceNamesOf(lowerlize(init.refName), init.sliceName).namesOfSlice;
-    if (process.env.AKAN_PUBLIC_RENDER_ENV === "csr") SliceClaim.#followMoves();
   }
 
   /** Before the store is written: what it shows until then is another page's to keep. */
@@ -333,7 +316,7 @@ export class SliceClaim {
 
   #putBack(window: KeptWindow, view: SliceView, wasLeft = true) {
     const awaitsRoom = !isQueryEqual(viewOfStore(this.slice).queryArgs, window.queryArgs);
-    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, asks: 0, failure: null };
+    const putBack: PutBack = { wasLeft, awaitsRoom, isAsking: false, failure: null };
     putBacks.set(window.list, putBack);
     this.#ask(isUnread(window.list) ? undefined : window.asker);
     //? The answer to a read of the other page is dropped where the arguments are another array.
@@ -358,7 +341,7 @@ export class SliceClaim {
     const form = { invalidate: true, untilAnswered: true, queryArgs, page, limit, sort, insight };
     const read = async () => {
       holder.restoring = target;
-      if (putBack) Object.assign(putBack, { isAsking: true, asks: putBack.asks + 1, failure: null });
+      if (putBack) Object.assign(putBack, { isAsking: true, failure: null });
       const asker = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? accountOfNow() : undefined;
       try {
         await namedStore.do[this.names.refreshModel](form);
@@ -371,7 +354,10 @@ export class SliceClaim {
         throw error;
       } finally {
         if (holder.restoring === target) holder.restoring = null;
-        if (putBack) this.#answered(putBack);
+        if (putBack) {
+          Object.assign(putBack, { isAsking: false, awaitsRoom: false });
+          SliceClaim.#redraw(this.sliceName);
+        }
       }
     };
     const isOwed = () =>
@@ -383,20 +369,6 @@ export class SliceClaim {
     this.#owed?.stop();
     this.#owed = owedRead(this.names.modelList, read, isOwed);
     void this.#owed.run();
-  }
-
-  #answered(putBack: PutBack) {
-    const { asks } = putBack;
-    const tell = () => {
-      //? It may be asked once more meanwhile, as the line returns.
-      if (putBack.asks !== asks) return;
-      Object.assign(putBack, { isAsking: false, awaitsRoom: false });
-      SliceClaim.#redraw(this.sliceName);
-    };
-    const leftMs = SliceClaim.#accountMovedAt + quietMs - performance.now();
-    const isQuiet = leftMs > 0 && putBackOf(this.#listNow) === putBack;
-    if (isQuiet) setTimeout(() => void router.navigation().then(tell, tell), leftMs);
-    else tell();
   }
 
   /** Whether the slice is taken anew: a list of the same page may hold it with the same arguments. */
