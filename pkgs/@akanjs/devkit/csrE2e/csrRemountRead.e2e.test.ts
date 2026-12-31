@@ -10,13 +10,14 @@ interface Router {
 
 describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a browser (minimal, /e2e/stay)", () => {
   let csr: CsrE2eHarness;
+  let opened: CsrE2eHarness | undefined;
 
   beforeAll(async () => {
-    csr = await CsrE2eHarness.start({ app: "minimal" });
+    opened = await CsrE2eHarness.start({ app: "minimal" });
+    csr = opened;
   }, 240_000);
   afterAll(async () => {
-    // eslint-disable-next-line typescript/no-unnecessary-condition -- unassigned when beforeAll threw before the harness started
-    await csr?.close();
+    await opened?.close();
   }, 60_000);
 
   const seenOver = async (moves: [atMs: number, href: string | null][], watchMs: number) => {

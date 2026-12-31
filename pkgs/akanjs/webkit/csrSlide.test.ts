@@ -1,6 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { defaultPageState, type Location, type PageConfig, resolvePageState } from "akanjs/client";
+import { CsrInstances } from "./CsrInstances";
 import { CsrSlide, type CsrSlideFrame } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
 
@@ -69,6 +70,16 @@ test("a page that stays mounted slides in at a narrow width, though another addr
   expect(CsrSlide.sharesLayout({ key: CsrStack.keyOf(inPlace), location: inPlace })).toBe(true);
   expect(["a", "b"].map((entryId) => CsrSlide.motionOf(at(entryId, 400)))).toEqual(["none", "stack"]);
   expect(["a", "b"].map((entryId) => CsrSlide.swipesBack(at(entryId, 400)))).toEqual([false, true]);
+
+  const [a, b] = [at("a", 1200), at("b", 1200)];
+  CsrInstances.drew([{ location: a }]);
+  CsrInstances.land(a, b, { isInPlace: true, isDrawn: true });
+  expect(["a", "b"].map((entryId) => CsrSlide.motionOf(at(entryId, 400)))).toEqual(["stack", "none"]);
+  CsrInstances.land(b, a, { isInPlace: true, isDrawn: false });
+  expect(["a", "b"].map((entryId) => CsrSlide.motionOf(at(entryId, 400)))).toEqual(["none", "none"]);
+  CsrSlide.seatOnly([{ key: `${CsrStack.keyOf(a)} ahead of ${CsrStack.keyOf(b)}` }]);
+  expect(CsrSlide.motionOf(at("b", 400))).toBe("none");
+  CsrInstances.finishTurn();
   CsrSlide.seatOnly([]);
 });
 

@@ -3,6 +3,7 @@ import type { Location, RouteOptions } from "akanjs/client";
 import { LaidUnder } from "../client/laidUnder";
 import { isSamePath as isSamePathname } from "../client/routePath";
 import type { EntryWrite } from "./csrCommit";
+import { CsrInstances } from "./CsrInstances";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
@@ -40,7 +41,7 @@ const entryOf = (
   //? another server is another page.
   const isSameRoute = kind === "replace" && !isElsewhere && target.pathRoute.path === from.pathRoute.path;
   //? Under an id of its own, another address of a page that stays mounted is drawn ahead as a push to it is.
-  const isDrawnAhead = isSameRoute && !isSamePage && !options?.shallow && CsrStack.takesInstance(from, target);
+  const isDrawnAhead = !isSamePage && !options?.shallow && CsrInstances.stays(target);
   if (isSameRoute && !isDrawnAhead) return { kind, toLocation: { ...target, entryId: from.entryId } };
   const kept = target.pathRoute.pageState.cache ? cachedLocationMap.get(target.pathRoute.path) : undefined;
   const isKept =

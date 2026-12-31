@@ -24,6 +24,7 @@ import { mergedStyle } from "../client/mergedStyle";
 import { VisitorMove } from "../client/visitorMove";
 import { BrowserEntry } from "./browserEntry";
 import { CsrDeparture } from "./CsrDeparture";
+import { CsrInstances } from "./CsrInstances";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { isSamePath } from "./csrLanding";
 import { CsrLazyRoute } from "./CsrLazyRoute";
@@ -35,6 +36,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { useCsrTurn } from "./csrTurn";
 import { dropWaiting, markWaiting, pressedBefore, queueMove } from "./csrWaiting";
 import { FragmentLanding } from "./FragmentLanding";
 import { NativeNavigation } from "./nativeNavigation";
@@ -109,9 +111,10 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
         //? An entry this stack never saw: one from before a reload that kept no stack, or a hash the browser pushed.
         const found = getLocation(href);
         const current = getCurrentLocation();
-        const inPlace = found.pathRoute.path === current.pathRoute.path;
+        const isUndrawn = CsrInstances.stays(found) && !isSamePath(found, current);
+        const inPlace = !isUndrawn && found.pathRoute.path === current.pathRoute.path;
         const location = inPlace ? { ...found, entryId: current.entryId } : found;
-        setHistoryForward({ type: "replace", location, scrollTop });
+        setHistoryForward({ type: "replace", location, scrollTop, isUndrawn });
         //? Left under the id it was pushed with, the entry would tell the page's guards that the visitor is elsewhere.
         csrLocation.replace({ ...(csrLocation.state as object | null), ...BrowserEntry.stateOf(location, idx) });
       }
@@ -435,6 +438,7 @@ export const useCsrValues = (rootRouteGuide: RouteGuide, pathRoutes: PathRoute[]
     contentResizeStyle && csrTransition.page
       ? { ...csrTransition.page, contentStyle: mergedStyle(csrTransition.page.contentStyle, contentResizeStyle) }
       : csrTransition.page;
+  useCsrTurn(nav);
   useCsrStackLifecycle({ refs, nav, frame, keyboard, csrTransition });
 
   return {

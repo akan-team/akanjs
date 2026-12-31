@@ -30,6 +30,7 @@ import {
 import { createPortal } from "react-dom";
 import { AgentActivity } from "use-agentic";
 import { mergedStyle } from "../../client/mergedStyle";
+import { CsrInstances } from "../../webkit/CsrInstances";
 import { CsrKeptLayout, type KeptLayoutNode, type KeptNode } from "../../webkit/CsrKeptLayout";
 import { CsrLazyRoute } from "../../webkit/CsrLazyRoute";
 import { CsrPageBoundary } from "../../webkit/CsrPageBoundary";
@@ -42,6 +43,7 @@ import { animated } from "../animated";
 
 import { FontFace } from "../FontFace";
 import { frameSlotStyles } from "../Layout/frameSlot";
+import { LoadingMark } from "../Load/LoadingMark";
 import LoadPage from "../Load/Page";
 import { Client, ClientPathWrapper } from "./Client";
 import { getFrameCssVars, ManifestLink, type ProviderProps } from "./Common";
@@ -232,6 +234,7 @@ const CSRWrapper = ({
         rootRef={frameRootRef}
       >
         <PageLayerRoot />
+        {CsrInstances.turn ? <LoadingMark /> : null}
         {csrLoaded
           ? CsrKeptLayout.nodesOf(stackEntries).map((node) => (
               <CSRPageContainer key={node.key} node={node} prefix={prefix} layoutStyle={layoutStyle} />

@@ -6,11 +6,9 @@ import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
 
 let { client, drawnWithin, mountFrame } = {} as CsrFrame;
-beforeAll(
-  csrFrameOf((frame) => {
-    ({ client, drawnWithin, mountFrame } = frame);
-  }),
-);
+const loadFrame = csrFrameOf((frame) => {
+  ({ client, drawnWithin, mountFrame } = frame);
+});
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const go = (move: () => unknown) => act(async () => void move());
@@ -54,6 +52,7 @@ const others: Screen[] = [
 ];
 let CSR: typeof import("../ui/System/CSR").CSR;
 beforeAll(async () => {
+  await loadFrame();
   //? happy-dom rejects the animation a slide cancels, so the spring alone moves the pages.
   Object.defineProperty(document.documentElement, "animate", { value: undefined, configurable: true });
   ({ CSR } = await import("../ui/System/CSR"));

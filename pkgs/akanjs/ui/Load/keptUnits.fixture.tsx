@@ -109,19 +109,22 @@ const setUp = async () => {
 };
 let isSetUp: Promise<void> | undefined;
 
+/** The lab as each test finds it. */
+export const startAnew = () => {
+  lab.session.jwt = jwtOf("mina");
+  Object.assign(lab, { db: dbOf(), rooms: [], drawn: [] });
+  nextReads = [];
+  globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
+  makeStore();
+};
+
 /** Two files share it in one run, and a model is registered once. */
 export const setUpKeptUnits = () => {
   beforeAll(async () => {
     isSetUp ??= setUp();
     await isSetUp;
   });
-  beforeEach(() => {
-    lab.session.jwt = jwtOf("mina");
-    Object.assign(lab, { db: dbOf(), rooms: [], drawn: [] });
-    nextReads = [];
-    globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
-    makeStore();
-  });
+  beforeEach(startAnew);
   afterEach(async () => {
     for (const close of opened.splice(0)) await close();
   });

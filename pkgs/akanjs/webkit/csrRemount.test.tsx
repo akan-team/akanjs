@@ -7,7 +7,6 @@ import { VisitorMove } from "../client/visitorMove";
 import { AheadRuns } from "./AheadRuns";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
 import { CsrHead } from "./CsrHead";
-import { CsrPageReadiness } from "./csrPageReadiness";
 
 let { client, drawnWithin, elapse, mountFrame } = {} as CsrFrame;
 beforeAll(
@@ -86,7 +85,6 @@ const openAt = async (path: string, room: Screen) => {
 };
 /** Every draw had the address of the room it drew. */
 const isInStep = () => drawn.every((draw) => new Set(draw.split(">")).size === 1);
-const roomPath = "/:lang/room/:id";
 
 describe("a move to another address of a page that stays mounted (`remount: false`)", () => {
   test("draws it in the same instance, with its address in the same frame, and what a `key` names anew", async () => {
@@ -97,10 +95,10 @@ describe("a move to another address of a page that stays mounted (`remount: fals
 
     await pressLink("/room/b");
     await drawnWithin(200);
-    expect([text(), keys()]).toEqual(["room a mount 1 presses 1 draft 1", [roomPath, `${roomPath} ahead #`]]);
+    expect([text(), keys()]).toEqual(["room a mount 1 presses 1 draft 1", ["#", "# ahead of #"]]);
     await drawnWithin(200);
     expect(text()).toBe("room b mount 1 presses 1 draft 0");
-    expect([stack(), keys()]).toEqual([["/en/room/a", "/en/room/b"], [roomPath]]);
+    expect([stack(), keys()]).toEqual([["/en/room/a", "/en/room/b"], ["#"]]);
     expect([asked, isInStep()]).toEqual([["a", "b"], true]);
   });
 
@@ -127,10 +125,22 @@ describe("a move to another address of a page that stays mounted (`remount: fals
     expect([text(), stack(), isInStep()]).toEqual(["room b mount 1 presses 1 draft 0", ["/en/room/b"], true]);
   });
 
+  test.each([...today, ["with it", inPlace] as const])(
+    "a `shallow` replace writes the address of the room on screen at once, whatever its room takes: %s",
+    async (_, config) => {
+      const { text, stack, seen } = await openAt("/en/room/a", roomOf({}, { config }));
+      await go(() => client.router.replace("/room/b", { shallow: true }));
+      await drawnWithin(25);
+      expect([stack(), seen.latest?.phase]).toEqual([["/en/room/b"], "idle"]);
+      await drawnWithin(200);
+      expect(text()).toBe("room b mount 1 presses 0 draft 0");
+    },
+  );
+
   test("draws a query of its own at once, as any page does", async () => {
     const { text, keys } = await openAt("/en/room/a", roomOf({}, { search: "tab" }));
     await pressLink("/room/a?tab=files");
-    expect(keys()).toEqual([roomPath]);
+    expect(keys()).toEqual(["#"]);
     await drawnWithin(200);
     expect([text(), asked]).toEqual(["room a mount 1 presses 0 draft 0", ["a", "a"]]);
   });
@@ -142,12 +152,12 @@ describe("a move to another address of a page that stays mounted (`remount: fals
     for (const id of ["b", "c", "d", "e"]) {
       await pressLink(`/room/${id}`);
       await drawnWithin(50);
-      expect(keys()).toEqual([roomPath, `${roomPath} ahead #`]);
+      expect(keys()).toEqual(["#", "# ahead of #"]);
       passed.push(seen.latest?.pendingLocation?.entryId);
     }
     await drawnWithin(400);
     expect([text(), stack()]).toEqual(["room e mount 1 presses 1 draft 0", ["/en/room/a", "/en/room/e"]]);
-    expect([asked, isInStep(), keys()]).toEqual([["a", "b", "c", "d", "e"], true, [roomPath]]);
+    expect([asked, isInStep(), keys()]).toEqual([["a", "b", "c", "d", "e"], true, ["#"]]);
     expect(passed.map((entryId) => AheadRuns.of(entryId, 0))).toEqual([null, null, null, null]);
   });
 
@@ -158,19 +168,23 @@ describe("a move to another address of a page that stays mounted (`remount: fals
     await drawnWithin(50);
     await press(() => client.router.back());
     await drawnWithin(300);
-    expect([text(), stack(), keys()]).toEqual(["room a mount 1 presses 0 draft 1", ["/en/room/a"], [roomPath]]);
+    expect([text(), stack(), keys()]).toEqual(["room a mount 1 presses 0 draft 1", ["/en/room/a"], ["#"]]);
   });
 
-  test("from a page over it waits for its own render too, in place of what the instance under it drew", async () => {
-    const { text, stack } = await openAt("/en/room/a", roomOf({ ms: { b: 300 } }));
+  test("from a page over it is an instance of its own, and Back shows the first room as it was left", async () => {
+    const { text, stack, click } = await openAt("/en/room/a", roomOf({ ms: { b: 300 } }));
+    await click("i");
     await pressLink("/home");
     await drawnWithin(100);
     await pressLink("/room/b");
     await drawnWithin(200);
     expect(text()).toBe("home");
     await drawnWithin(200);
-    expect(text()).toBe("room b mount 1 presses 0 draft 0");
+    expect(text()).toBe("room b mount 2 presses 0 draft 0");
     expect(stack()).toEqual(["/en/room/a", "/en/home", "/en/room/b"]);
+    await press(() => client.router.back());
+    await press(() => client.router.back());
+    expect([text(), asked]).toEqual(["room a mount 1 presses 0 draft 1", ["a", "b"]]);
   });
 
   test("opened from another page and left for a third address before it is drawn, draws that one alone", async () => {
@@ -185,26 +199,40 @@ describe("a move to another address of a page that stays mounted (`remount: fals
 
   test("draws a render that waits for nothing at once", async () => {
     const draw = ({ params }: { params: { id: string } }) => <Room id={params.id} />;
-    const { text } = await openAt("/en/room/a", roomOf({}, { sync: true, draw: draw as never }));
+    const { text, seen } = await openAt("/en/room/a", roomOf({}, { sync: true, draw: draw as never }));
     await pressLink("/room/b");
     expect([text(), isInStep()]).toEqual(["room b mount 1 presses 0 draft 0", true]);
+    await press(() => client.router.back());
+    expect([text(), isInStep()]).toEqual(["room a mount 1 presses 0 draft 0", true]);
+    expect(seen.latest?.stackEntries).toHaveLength(1);
+  });
+
+  test("draws nothing of the one before once its guards take longer than that may stay", async () => {
+    const draw = ({ params }: { params: { id: string } }) => <Room id={params.id} />;
+    const guard = async () => void (await wait(300));
+    const config = { ...inPlace, previousPageStays: 100 };
+    const { text } = await openAt("/en/room/a", roomOf({}, { sync: true, draw: draw as never, guard, config }));
+    await pressLink("/room/b");
+    await drawnWithin(200);
+    expect(text()).toBe("");
+    await drawnWithin(200);
+    expect([text().slice(0, 6), isInStep()]).toEqual(["room b", true]);
   });
 
   test("draws it once its guards have let the visitor in, and not over the one before", async () => {
     const draw = ({ params }: { params: { id: string } }) => <Room id={params.id} />;
     const guard = async () => void (await wait(100));
-    const { text, seen } = await openAt("/en/room/a", roomOf({}, { sync: true, draw: draw as never, guard }));
+    const { text } = await openAt("/en/room/a", roomOf({}, { sync: true, draw: draw as never, guard }));
     await pressLink("/room/b");
     await drawnWithin(50);
     expect(text()).toBe("room a mount 1 presses 0 draft 0");
     await drawnWithin(200);
     expect([text(), isInStep()]).toEqual(["room b mount 1 presses 0 draft 0", true]);
-    const isSettled = () => !!seen.latest && CsrPageReadiness.isSettled(seen.latest.location);
     await press(() => client.router.back());
     await drawnWithin(50);
-    expect([text().slice(0, 6), isSettled()]).toEqual(["room b", false]);
+    expect(text()).toStartWith("room b");
     await drawnWithin(150);
-    expect([text(), isSettled()]).toEqual(["room a mount 1 presses 0 draft 0", true]);
+    expect([text(), isInStep()]).toEqual(["room a mount 1 presses 0 draft 0", true]);
   });
 });
 
@@ -385,6 +413,20 @@ describe("a page that stays mounted, as somebody signs in or out", () => {
     await drawnWithin(300);
     expect([text(), seen.latest?.location.pathname]).toEqual(["room a mount 2 presses 0 draft 0 mina's", "/en/room/a"]);
   });
+
+  test("during a Back: the room left goes at once, and is not read for the new account", async () => {
+    const { text } = await openAt("/en/room/a", roomOf({ on: { a: says("a"), b: says("b") } }));
+    await pressLink("/room/b");
+    await drawnWithin(300);
+    await press(() => client.router.back());
+    await drawnWithin(50);
+    expect(text()).toStartWith("room b");
+    act(() => client.setAuth({ jwt: jwtOf("mina") }));
+    expect(text()).toBe("loading");
+    await drawnWithin(300);
+    expect([text().slice(0, 6), text().endsWith("mina's"), asked.at(-1)]).toEqual(["room a", true, "a"]);
+    expect(asked.filter((id) => id === "b")).toHaveLength(1);
+  });
 });
 
 describe("what a visitor hears of a move between two addresses of a page that stays mounted", () => {
@@ -457,31 +499,46 @@ describe("the way back between two addresses of a page that stays mounted", () =
   };
 
   test("reads the one gone back to, and puts its scroll back in the frame that draws it", async () => {
-    const { text, scroller, container } = await scrolled(roomOf());
-    const isMarkedLoading = () => !!container.querySelector("template[data-akan-loading]");
+    const { text, scroller } = await scrolled(roomOf());
     await press(() => client.router.back());
     await drawnWithin(50);
-    expect([text().slice(0, 6), scroller.scrollTop, isMarkedLoading()]).toEqual(["room b", 40, true]);
+    expect([text().slice(0, 6), scroller.scrollTop]).toEqual(["room b", 40]);
     await drawnWithin(200);
     expect([text(), scroller.scrollTop]).toEqual(["room a mount 1 presses 0 draft 0", 700]);
-    expect(isMarkedLoading()).toBe(false);
     expect(asked).toEqual(["a", "b", "a"]);
 
     await go(() => window.history.forward());
-    await drawnWithin(300);
+    await drawnWithin(50);
+    expect([text().slice(0, 6), scroller.scrollTop]).toEqual(["room a", 700]);
+    await drawnWithin(250);
     expect([text().slice(0, 6), scroller.scrollTop]).toEqual(["room b", 40]);
   });
 
   test("shows the loading view once the one before has stayed its time", async () => {
     const ms: { [id: string]: number } = {};
     const { text, scroller } = await scrolled(roomOf({ ms }, { config: { ...inPlace, previousPageStays: 500 } }));
+    let top = scroller.scrollTop;
+    const place = { get: () => top, set: (to: number) => (top = text() === "loading" ? 0 : to) };
+    Object.defineProperty(scroller, "scrollTop", place);
     ms.a = 1000;
     await press(() => client.router.back());
     await drawnWithin(400);
     expect(text()).toStartWith("room b");
     await drawnWithin(200);
-    expect(text()).toBe("loading");
+    expect([text(), scroller.scrollTop]).toEqual(["loading", 0]);
     await drawnWithin(600);
+    expect([text().slice(0, 6), scroller.scrollTop]).toEqual(["room a", 700]);
+  });
+
+  test("keeps the place of a room left again while its loading view is up", async () => {
+    const { text, scroller } = await scrolled(roomOf({}, { config: { ...inPlace, previousPageStays: 0 } }));
+    await press(() => client.router.back());
+    expect(text()).toBe("loading");
+    scroller.scrollTop = 0;
+    await pressLink("/room/c");
+    await drawnWithin(300);
+    await press(() => client.router.back());
+    await drawnWithin(300);
     expect([text().slice(0, 6), scroller.scrollTop]).toEqual(["room a", 700]);
   });
 
@@ -596,7 +653,21 @@ describe("a page that slides in on a narrow window and turns in place on a wide 
     expect([text(), stack()]).toEqual(["room b mount 1 presses 1 draft 0", ["/en/room/a", "/en/room/b"]]);
   });
 
-  test("goes on in place from where it did as the window turns narrow, by a `replace` and by a Back", async () => {
+  test("on a narrow window, two entries back at once is mounted anew as well", async () => {
+    const { text, turnTo } = await openAt("/en/room/a", roomOf({}, { config }));
+    await pressLink("/room/b");
+    await drawnWithin(300);
+    await pressLink("/room/c");
+    await drawnWithin(300);
+    turnTo(400);
+    await drawnWithin(300);
+    await go(() => window.history.go(-2));
+    expect(text()).toBe("loading");
+    await drawnWithin(300);
+    expect([text().slice(0, 6), text().includes("mount 1"), isInStep()]).toEqual(["room a", false, true]);
+  });
+
+  test("as the window turns narrow a `replace` goes on in place, and a Back slides to the room before, mounted anew", async () => {
     const { text, turnTo, click, stack, seen } = await openAt("/en/room/a", roomOf({}, { config }));
     await click("h1");
     await pressLink("/room/b");
@@ -612,11 +683,9 @@ describe("a page that slides in on a narrow window and turns in place on a wide 
     await go(() => client.router.replace("/room/c"));
     await rests();
     expect([text(), stack()]).toEqual(["room c mount 1 presses 1 draft 0", ["/en/room/a", "/en/room/c"]]);
-    expect(isInStep()).toBe(true);
+    expect([isInStep(), phases.has("transitioning")]).toEqual([true, false]);
     await press(() => client.router.back());
-    expect(stack()).toEqual(["/en/room/a"]);
-    await rests();
-    expect(text()).toBe("room a mount 1 presses 1 draft 0");
-    expect(phases.has("transitioning")).toBe(false);
+    await drawnWithin(1000);
+    expect([text(), stack(), isInStep()]).toEqual(["room a mount 2 presses 0 draft 0", ["/en/room/a"], true]);
   });
 });

@@ -15,6 +15,26 @@ export class CsrPageReadiness {
     const layers = CsrPageReadiness.#pages.get(entryId) ?? new Map<string, boolean>();
     layers.set(layerId, isLoading);
     CsrPageReadiness.#pages.set(entryId, layers);
+    const waiting = CsrPageReadiness.#waiting.get(entryId);
+    if (!waiting || !CsrPageReadiness.isDrawn(entryId)) return;
+    CsrPageReadiness.#waiting.delete(entryId);
+    for (const run of waiting) run();
+  }
+
+  static readonly #waiting = new Map<string, Set<() => void>>();
+  /** Calls `run` in the commit that draws the entry, or now where it is drawn, unless the call it returns came before. */
+  static onceDrawn(entryId: string, run: () => void): () => void {
+    if (CsrPageReadiness.isDrawn(entryId)) {
+      run();
+      return () => undefined;
+    }
+    const waiting = CsrPageReadiness.#waiting.get(entryId) ?? new Set<() => void>();
+    CsrPageReadiness.#waiting.set(entryId, waiting.add(run));
+    return () => {
+      waiting.delete(run);
+      if (!waiting.size && CsrPageReadiness.#waiting.get(entryId) === waiting)
+        CsrPageReadiness.#waiting.delete(entryId);
+    };
   }
 
   static drop(entryId: string, layerId: string) {

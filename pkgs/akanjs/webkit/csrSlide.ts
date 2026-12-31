@@ -1,6 +1,6 @@
 "use client";
 import type { CsrStackEntry, Location, PathRoute } from "akanjs/client";
-import { CsrStack } from "./CsrStack";
+import { CsrInstances } from "./CsrInstances";
 import { prefersReducedMotion } from "./prefersReducedMotion";
 
 type FramePageState = PathRoute["pageState"];
@@ -65,7 +65,9 @@ export class CsrSlide {
   //? page switched in place does not slide in either when the window is turned before it is drawn.
   static settleMove(kind: "push" | "replace", from: Location, to: Location) {
     const isStill =
-      CsrSlide.#turnsInPlace(to) || (kind === "replace" && CsrSlide.#stateOf(from.pathRoute).transition === "none");
+      CsrSlide.#turnsInPlace(to) ||
+      (kind === "replace" &&
+        (CsrInstances.takesOver(from, to) || CsrSlide.#stateOf(from.pathRoute).transition === "none"));
     CsrSlide.#stillEntryId = isStill ? (to.entryId ?? null) : null;
     //? A tab that does not slide, switched in place of a page pushed on, takes that page's motion over: it swipes back
     //? and leaves as the screen it replaced would, while a tab switch itself stays in place. A tab kept mounted
@@ -126,15 +128,12 @@ export class CsrSlide {
     for (const id of CsrSlide.#seats.keys()) if (!ids.has(id)) CsrSlide.#seats.delete(id);
   }
   static #seatIdOf(key: string) {
-    return key.replace(/^\d+:| \d+$/g, "");
+    return key.replace(/^.* ahead of |^\d+:| \d+$/g, "");
   }
   //? A `cache` page is mounted under its path, whichever entry shows it.
   static #isSeated(location: Location) {
-    const { entryId, pathRoute } = location;
-    const { remount, cache, responsiveTransition } = pathRoute.pageState;
-    //? Drawn in one instance, the addresses of a page cannot slide off one another as the window turns narrow.
-    if (remount === false && !cache) return !!responsiveTransition && CsrStack.sharesInstance(location);
-    return ((entryId && CsrSlide.#seats.get(entryId)) || CsrSlide.#seats.get(pathRoute.path)) ?? false;
+    const id = CsrInstances.keyOf(CsrInstances.shownAt(location));
+    return ((id && CsrSlide.#seats.get(id)) || CsrSlide.#seats.get(location.pathRoute.path)) ?? false;
   }
   static #turnsInPlace(location: Location) {
     return location.pathRoute.pageState.transition === "none" || CsrSlide.#isSeated(location);

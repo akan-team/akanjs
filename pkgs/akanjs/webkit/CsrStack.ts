@@ -10,12 +10,13 @@ import {
 import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
 import { isSamePath } from "../client/routePath";
 import { sessionAccount } from "../client/sessionIdentity";
-import { keepRecent } from "../common/keepRecent";
 import { pageStorage } from "../common/pageStorage";
 import { BrowserEntry } from "./browserEntry";
 import { CsrGuards } from "./CsrGuards";
+import { CsrInstances } from "./CsrInstances";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrServer } from "./CsrServer";
+import { CsrSlide } from "./csrSlide";
 
 interface CsrStackState {
   history: History;
@@ -184,43 +185,15 @@ export class CsrStack {
     return `${CsrStack.#session}-${CsrStack.#seq}`;
   }
 
-  //? As many as a browser goes back over, and those ahead of them.
-  static readonly #keptShares = 200;
-  static readonly #shares = new Map<string, boolean>();
-  /** Whether the entry is drawn in the one instance of its page (`remount: false`), by the width it was first seen at. */
-  static sharesInstance({ entryId, pathRoute: { pageState } }: Location) {
-    if (pageState.remount !== false || pageState.cache) return false;
-    const isInPlace = pageState.transition === "none";
-    if (!entryId) return isInPlace;
-    const isShared = CsrStack.#shares.get(entryId) ?? isInPlace;
-    keepRecent(CsrStack.#shares, entryId, isShared, CsrStack.#keptShares);
-    return isShared;
-  }
-
-  /** Whether a page is drawn for `to` in the instance `from` is in, whose place it takes, at whatever width. */
-  static takesInstance(from: Location, to: Location) {
-    if (!to.entryId || !CsrStack.sharesInstance(from)) return false;
-    keepRecent(CsrStack.#shares, to.entryId, true, CsrStack.#keptShares);
-    return true;
+  static keyOf(location: Location) {
+    return location.pathRoute.pageState.cache
+      ? location.pathRoute.path
+      : (CsrInstances.keyOf(location) ?? location.href);
   }
 
   /** What tells one entry from another, a `cache` route's all being the one page. */
   static entryKeyOf({ entryId, href, pathRoute }: Location) {
     return pathRoute.pageState.cache ? pathRoute.path : (entryId ?? href);
-  }
-
-  static keyOf(location: Location) {
-    return CsrStack.sharesInstance(location) ? location.pathRoute.path : CsrStack.entryKeyOf(location);
-  }
-
-  /** Whether `to` is another address of the page on screen, drawn where that page is. */
-  static #redraws(from: Location, to: Location) {
-    return CsrStack.sharesInstance(to) && from.entryId !== to.entryId && CsrStack.keyOf(from) === CsrStack.keyOf(to);
-  }
-
-  /** Whether the page the stack holds for `to` has nothing left to draw, `to` being `from` with another query or not. */
-  static isDrawn(from: Location, to: Location) {
-    return CsrStack.wasShown(to) && (from.entryId === to.entryId || !CsrStack.sharesInstance(to));
   }
 
   /**
@@ -235,6 +208,7 @@ export class CsrStack {
     history.account = account;
     const isMoved = (account.server ?? null) !== server;
     if (!isMoved && CsrStack.#isSameAccount(account.token, token)) return false;
+    CsrInstances.finishTurn();
     history.dormant ??= new Set();
     for (const kept of [...history.locations, ...history.cachedLocationMap.values()])
       if (kept.entryId && kept.entryId !== current.entryId) history.dormant.add(kept.entryId);
@@ -242,7 +216,7 @@ export class CsrStack {
     const kept = account.leaving && CsrStack.#isLeaving(account.leaving, current) ? account.leaving : null;
     const leaving = kept ?? { key, generation: account.generation };
     history.account = { token, server, generation: account.generation + 1, leaving };
-    if (isMoved || CsrStack.sharesInstance(current)) leaving.entryId = current.entryId;
+    if (isMoved || CsrInstances.stays(current)) leaving.entryId = current.entryId;
     if (!isMoved) return true;
     CsrServer.leave(current.entryId);
     return true;
@@ -316,11 +290,13 @@ export class CsrStack {
   }
 
   static holds(state: CsrStackState, target: Location) {
+    if (CsrInstances.isTurningTo(target)) return true;
     return CsrStack.#claimed(state).has(CsrStack.#mountKeyOf(state, target, "current"));
   }
 
   static #claimed(state: CsrStackState) {
     const { history, location, prevLocation, pendingLocation, phase } = state;
+    const shown = CsrInstances.shownAt(location);
     const entries = new Map<string, CsrStackEntry>();
     //? A `cache` page visited twice is one entry, which a page kept through a change of account would mount twice.
     const claimed = new Set<string>();
@@ -333,21 +309,29 @@ export class CsrStack {
       claimed.add(path);
       if (entryLocation.entryId) claimed.add(entryLocation.entryId);
     };
-    claim(location, "current", history.idx);
+    const runAhead = (to: Location) => {
+      const key = `${CsrStack.#mountKeyOf(state, to, "pending")} ahead of ${CsrInstances.keyOf(shown)}`;
+      entries.set(key, { key, location: to, pageType: "pending", zIndex: history.idx, isAhead: true });
+    };
+    claim(shown, "current", history.idx);
+    if (shown !== location) runAhead(location);
     //? Before the page under: a page its route keeps may be both, and stands for the entry it is drawn ahead for.
     if (pendingLocation && phase === "preparing") {
-      const shared = CsrStack.#mountKeyOf(state, pendingLocation, "pending");
-      const key = `${shared} ahead ${pendingLocation.entryId}`;
-      if (CsrStack.#redraws(location, pendingLocation) && entries.has(shared))
-        entries.set(key, { key, location: pendingLocation, pageType: "pending", zIndex: history.idx, isAhead: true });
+      const isNext = CsrInstances.takesOver(location, pendingLocation) && CsrSlide.comesInPlace(pendingLocation);
+      if (isNext) runAhead(pendingLocation);
       else claim(pendingLocation, "pending", history.idx + 1);
     }
-    if (prevLocation && !CsrLaidPages.has(prevLocation)) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
+    //? Gone back to in place, a page takes the instance on screen over: only one that slides off shows it under itself.
+    const isTurnedTo = (under: Location) =>
+      CsrInstances.takesOver(location, under) && CsrSlide.motionOf(location) === "none";
+    if (prevLocation && !CsrLaidPages.has(prevLocation) && !isTurnedTo(prevLocation))
+      claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
     const dormant = (kept: Location) => !!kept.entryId && !!history.dormant?.has(kept.entryId);
     let retained = 0;
     for (let idx = history.idx - 1; idx >= 0 && retained < CsrStack.retainLimit; idx -= 1) {
       const kept = history.locations[idx];
       if (kept.pathRoute.pageState.cache || dormant(kept) || CsrLaidPages.has(kept)) continue;
+      if (CsrInstances.isVacant(kept)) continue;
       if (entries.has(CsrStack.#mountKeyOf(state, kept, "cached"))) continue;
       claim(kept, "cached", 0);
       retained += 1;

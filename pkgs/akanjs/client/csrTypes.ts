@@ -76,15 +76,17 @@ export interface PageConfig {
   gesture?: boolean;
   cache?: boolean;
   /**
-   * `false` keeps the page mounted across its addresses, such as the rooms of a chat: a move from one to the next draws
-   * the next in the same instance, once its render for that address is ready. What both draw keeps its state, a video
-   * playing or a list scrolled, so what belongs to one address alone (typed text, a scroll place of its own, an open
-   * sheet, a timer) takes a `key` that names it. `Load.Units` and `Load.Edit` follow the address by themselves. Back
-   * reads the address gone back to again, the one left staying for `previousPageStays` at most.
+   * `false` keeps the page mounted across its addresses, such as the rooms of a chat: a move from the one on screen to
+   * the next draws the next in the same instance, once its render for that address is ready. What both draw keeps its
+   * state, a video playing or a list scrolled, so what belongs to one address alone (typed text, a scroll place of its
+   * own, an open sheet, a timer) takes a `key` that names it. `Load.Units` and `Load.Edit` follow the address by
+   * themselves. Back to an address the instance has left reads it again, the one on screen staying for
+   * `previousPageStays` at most.
    *
-   * In the app (CSR) it counts where the page turns in place (`transition: "none"`); one that slides in is mounted anew,
-   * and a `cache` page is one instance already. On the web a page stays mounted as it is, but for one with a
-   * `.loading()`, which this keeps as well: its loading view then shows as the page is opened and `atPress`.
+   * In the app (CSR) it counts where the page turns in place (`transition: "none"`); one that slides in, or is opened
+   * from another page, is an instance of its own, and a `cache` page is one instance already. On the web a page stays
+   * mounted as it is, but for one with a `.loading()`, which this keeps as well: its loading view then shows as the page
+   * is opened and `atPress`.
    */
   remount?: boolean;
   /**
@@ -431,7 +433,7 @@ export interface CsrStackEntry {
   location: Location;
   pageType: CsrPageType;
   zIndex: number;
-  /** Runs the page for its instance on screen, which draws what it answers, and draws nothing itself. */
+  /** Runs the page for the instance on screen, which takes over what it answers, and draws nothing itself. */
   isAhead?: boolean;
 }
 

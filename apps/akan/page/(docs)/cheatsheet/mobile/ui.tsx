@@ -619,15 +619,15 @@ export default page()
                 {l.trans({
                   en: (
                     <>
-                      <strong>It counts where the page turns in place.</strong> A page that slides in is mounted anew.
-                      On the web a page stays mounted anyway, but for one with a <code>.loading()</code>, which this
-                      keeps as well.
+                      <strong>It counts where the page turns in place.</strong> A room that slides in, or is opened from
+                      another page, is mounted on its own. On the web a page stays mounted anyway, but for one with a{" "}
+                      <code>.loading()</code>, which this keeps as well.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>제자리에서 바뀌는 페이지에만 적용됩니다.</strong> 밀려 들어오는 페이지는 새로
-                      마운트됩니다. 웹에서는 페이지가 원래 마운트된 채로 남고, <code>.loading()</code>이 있어 새로
+                      <strong>제자리에서 바뀌는 페이지에만 적용됩니다.</strong> 밀려 들어오거나 다른 페이지에서 연 방은
+                      따로 마운트됩니다. 웹에서는 페이지가 원래 마운트된 채로 남고, <code>.loading()</code>이 있어 새로
                       마운트되던 페이지도 이 옵션을 주면 남습니다.
                     </>
                   ),

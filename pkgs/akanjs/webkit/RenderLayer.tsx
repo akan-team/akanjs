@@ -35,6 +35,7 @@ import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
 import { CsrHead } from "./CsrHead";
+import { CsrInstances } from "./CsrInstances";
 import { CsrLinkOpening } from "./CsrLinkOpening";
 import { CsrPageErrors } from "./CsrPageErrors";
 import { CsrPageReadiness } from "./csrPageReadiness";
@@ -49,7 +50,6 @@ import { useOnScreen } from "./useOnScreen";
 import { usePageActivity } from "./usePageActivity";
 import { useRunsAhead } from "./useRunsAhead";
 import { useShownFailure } from "./useShownFailure";
-import { useStandIn } from "./useStandIn";
 import { useUnanswered } from "./useUnanswered";
 
 //? An async render's output is kept between renders, so it is handed a stable outlet rather than the layer below:
@@ -195,7 +195,10 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   if (returned && renderedRef.current) renderedRef.current.retried = null;
   useRunsAhead(props.isAhead ? location?.entryId : undefined, index, renderedRef);
   const children = layersUnder(props, renderedRef.current?.prestartedBelow ?? inherited, decided);
-  const { value, fulfilled } = useDrawn(renderedRef.current);
+  const stays = !!location && CsrInstances.stays(location);
+  const isOfPage = ({ entryId, argsKey }: RenderedRoute) =>
+    entryId === location?.entryId || argsKey === argsKeyOf(routeRender, params, searchParams);
+  const { value, fulfilled } = useDrawn(renderedRef.current, stays ? isOfPage : null);
   const record = renderedRef.current?.record ?? null;
   if (record && fulfilled) record.delivered = true;
   useEffect(() => {
@@ -212,16 +215,13 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
     guarded,
   );
   const isRefused = isRefusedAt(renderedRef.current, locationId, fulfilled);
-  const drawn = isAsyncRender || isRefused ? null : drawnPropsRef.current?.props;
+  const isOutdated = stays && drawnPropsRef.current?.entryId !== location.entryId;
+  const drawn = isAsyncRender || isRefused || isOutdated ? null : drawnPropsRef.current?.props;
   //? Run again after a refusal, it waits for its own answer like any first run, so a page drawn ahead is not taken
   //? for drawn and switched in as a fallback.
   const isRefusedHere = !!locationId && renderedRef.current?.refusedAt === locationId;
-  const { standsIn, isOver } = useStandIn(location, renderedRef.current, {
-    ...{ value, fulfilled, isReplaced: !!failure, isPage: routeRender?.kind === "page" },
-    propsOf: drawn ? drawnPropsRef.current?.entryId : null,
-  });
-  const isWaiting = !!routeRender && !isUndrawn && !isSyncDrawn && !failure && !isRefusedHere && (!drawn || standsIn);
-  const isLoading = isWaiting && (standsIn || !value || !isAsyncRender || isRefused);
+  const isWaiting = !!routeRender && !isUndrawn && !isSyncDrawn && !failure && !isRefusedHere && !drawn;
+  const isLoading = isWaiting && (!value || !isAsyncRender || isRefused);
   useLayerReadiness(location?.entryId, isLoading);
   const { isUnanswered, askAgain } = useUnanswered(isLoading && activity === "current", path);
   const isEmptied = !!renderedRef.current?.isEmptied && (!renderedRef.current.refusedAt || isRefusedHere);
@@ -256,8 +256,8 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
         }}
       />
     );
-  if (drawn && !isOver) return createElement(routeRender.render as never, { children, ...drawn } as never);
-  if (!value || !isAsyncRender || isRefused || isOver)
+  if (drawn) return createElement(routeRender.render as never, { children, ...drawn } as never);
+  if (!value || !isAsyncRender || isRefused)
     return (
       <>
         {Translator.renderAt(renderPath, () => composeLoadingFallback(renders.slice(index), params))}
@@ -272,7 +272,6 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       {breakpoints ? (
         <BreakpointWatch drawn={breakpoints} scope={routeRender.kind === "page" ? "page" : "all"} />
       ) : null}
-      {standsIn ? <template data-akan-loading="" /> : null}
     </layerChildContext.Provider>
   );
 });
@@ -487,7 +486,7 @@ function runOf(input: LayerRunInput, { layer, ...started }: StartedRun): Rendere
     isEmptied: false,
     refusedAt: null,
     admittedKey: null,
-    drawn: null,
+    drawn: isThenable(result) ? null : (result as ReactNode),
     isHanded: false,
     failure: null,
     retried: null,
@@ -542,10 +541,16 @@ function runAheadOf(
   return run.failure && !mustRerun(rendered, asked) ? null : run;
 }
 
-//? Taken over once it is drawn, a run is drawn in that very commit, which a promise is a microtask late for.
-const useDrawn = (run: RenderedRoute | null): { value: ReactNode; fulfilled: boolean } => {
+//? In a page that stays mounted (`remount: false`), what a layer drew last may be of the address before. A run taken
+//? over once it is drawn is drawn in that very commit, which its promise is a microtask late for.
+const useDrawn = (run: RenderedRoute | null, isOfPage: ((run: RenderedRoute) => boolean) | null) => {
+  const lastRef = useRef<RenderedRoute | null>(null);
   const settled = useFetch(run?.result ?? null, { keepPrevious: true });
-  return run?.isHanded && run.isDrawn ? { value: run.drawn, fulfilled: true } : settled;
+  const fulfilled = settled.fulfilled || (!!run?.isHanded && run.isDrawn);
+  if (fulfilled) lastRef.current = run;
+  if (!isOfPage) return settled;
+  const { current: last } = lastRef;
+  return { fulfilled, value: last && isOfPage(last) ? last.drawn : null };
 };
 
 function prestartBelow(

@@ -3,6 +3,7 @@ import type { History, Location } from "akanjs/client";
 import { useCallback, useRef } from "react";
 import { PageArrival } from "../client/pageArrival";
 import { keepRecent } from "../common/keepRecent";
+import { isScrolledHere, landInstance } from "./csrTurn";
 
 //? A move sets two at most, and no browser goes back further than 100 entries.
 const KEPT_HREFS = 200;
@@ -12,6 +13,8 @@ export interface setForwardOptions {
   location: Location;
   scrollTop?: number;
   scrollToTop?: boolean;
+  /** The browser has gone to an address nothing was drawn ahead for. */
+  isUndrawn?: boolean;
 }
 
 export interface setBackOptions {
@@ -39,10 +42,17 @@ export const useHistory = (
     idx,
     ...(dormant ? { dormant } : {}),
   });
-  const setHistoryForward = useCallback(({ type, location, scrollTop = 0, scrollToTop = false }: setForwardOptions) => {
+  const keepScroll = (location: Location, scrollTop: number) => {
+    if (isScrolledHere(location)) keepRecent(history.current.scrollMap, location.href, scrollTop, KEPT_HREFS);
+  };
+  const setHistoryForward = useCallback((move: setForwardOptions) => {
+    const { type, location, scrollTop = 0, scrollToTop = false, isUndrawn = type === "popForward" } = move;
     const currentLocation = history.current.locations[history.current.idx] as Location | undefined;
     PageArrival.leave(type === "replace" ? undefined : currentLocation?.entryId);
-    if (currentLocation) keepRecent(history.current.scrollMap, currentLocation.href, scrollTop, KEPT_HREFS);
+    if (currentLocation) keepScroll(currentLocation, scrollTop);
+    const { locations, idx } = history.current;
+    const landed = type === "popForward" ? (locations[idx + 1] as Location | undefined) : location;
+    if (currentLocation && landed) landInstance(currentLocation, landed, { isBack: false, isDrawnAhead: !isUndrawn });
     if (scrollToTop) keepRecent(history.current.scrollMap, location.href, 0, KEPT_HREFS);
     if (location.hash && type !== "popForward") history.current.scrollMap.delete(location.href);
     history.current.type = "forward";
@@ -68,7 +78,8 @@ export const useHistory = (
     PageArrival.leave(location.entryId);
     if (scrollToTop) keepRecent(history.current.scrollMap, prevLocation.href, 0, KEPT_HREFS);
     history.current.type = "back";
-    keepRecent(history.current.scrollMap, location.href, scrollTop, KEPT_HREFS);
+    keepScroll(location, scrollTop);
+    landInstance(location, prevLocation, { isBack: true, isDrawnAhead: false });
     keepRecent(history.current.idxMap, location.href, history.current.idx, KEPT_HREFS);
     if (location.pathRoute.pageState.cache) history.current.cachedLocationMap.set(location.pathRoute.path, location);
     history.current.idx--;
@@ -77,8 +88,10 @@ export const useHistory = (
   const setHistoryJump = useCallback((idx: number, scrollTop = 0) => {
     const currentLocation = history.current.locations[history.current.idx] as Location | undefined;
     PageArrival.leave(currentLocation?.entryId);
-    if (currentLocation) keepRecent(history.current.scrollMap, currentLocation.href, scrollTop, KEPT_HREFS);
-    history.current.type = idx < history.current.idx ? "back" : "forward";
+    if (currentLocation) keepScroll(currentLocation, scrollTop);
+    const isBack = idx < history.current.idx;
+    if (currentLocation) landInstance(currentLocation, history.current.locations[idx], { isBack, isDrawnAhead: false });
+    history.current.type = isBack ? "back" : "forward";
     history.current.idx = idx;
   }, []);
   const getNextLocation = useCallback(() => {

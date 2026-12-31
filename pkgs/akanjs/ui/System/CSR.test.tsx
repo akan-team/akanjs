@@ -2,6 +2,7 @@ import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
 import type { CsrContextType, RouterInstance } from "akanjs/client";
 import { act, type ReactNode, useEffect, useState } from "react";
+import { CsrInstances } from "../../webkit/CsrInstances";
 import { mount, setTestEnv } from "../testHelpers.fixture";
 
 let CSR: typeof import("./CSR").CSR;
@@ -396,6 +397,24 @@ describe("a layout that keeps", () => {
 
     turn([current(b)], { location: b });
     expect([rooms(), asked]).toEqual([[end], ["a", "b"]]);
+    frame.unmount();
+  });
+
+  test("a room gone back to and not drawn yet is marked as loading, for who waits for the screen to settle", () => {
+    const { locationOf } = stackOf();
+    const [a, b] = [locationOf("a"), locationOf("b")].map((location) => ({
+      ...location,
+      pathRoute: { ...location.pathRoute, path: "/:lang/room/:id", pageState: { remount: false } },
+    }));
+    const isMarked = () => !!document.querySelector("template[data-akan-loading]");
+    const frame = mount(<Frame entries={[entryOf(b, "current")]} state={{ location: b }} />);
+    expect(isMarked()).toBe(false);
+    CsrInstances.land(b as never, a as never, { isInPlace: true, isDrawn: false });
+    turn([entryOf(b, "current")], { location: b });
+    expect(isMarked()).toBe(true);
+    CsrInstances.finishTurn();
+    turn([entryOf(a, "current")], { location: a });
+    expect(isMarked()).toBe(false);
     frame.unmount();
   });
 

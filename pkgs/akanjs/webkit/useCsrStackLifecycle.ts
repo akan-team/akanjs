@@ -2,13 +2,15 @@
 import { getAuthToken, router as clientRouter, type UseCsrTransition } from "akanjs/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PendingNavigation } from "../client/pendingNavigation";
+import { CsrInstances } from "./CsrInstances";
 import { CsrLaidPages } from "./CsrLaidPages";
+import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
-import { CsrStandIn } from "./CsrStandIn";
+import { isScrolledHere } from "./csrTurn";
 import { FragmentLanding } from "./FragmentLanding";
 import { NativeIncoming } from "./nativeIncoming";
 import { type NativeBackProgress, NativeNavigation } from "./nativeNavigation";
@@ -43,14 +45,15 @@ export const useCsrStackLifecycle = ({
   useEffect(() => {
     const [content, under] = [pageContentRef.current, prevPageContentRef.current];
     const scrollTop = getScrollTop(location);
-    //? Gone back to, a page mounted once for all its addresses shows the one left for a while, where that one was.
-    const land = () => {
-      const isHere = getCurrentLocation().entryId === location.entryId;
-      if (isHere && pageContentRef.current && scrollTop !== null) pageContentRef.current.scrollTop = scrollTop;
+    const scrollTo = (top: number) => {
+      if (pageContentRef.current) pageContentRef.current.scrollTop = top;
     };
-    const drop = CsrStandIn.onceDrawn(location.entryId, land);
     if (scrollTop === null) FragmentLanding.start(location, () => pageContentRef.current);
-    else if (content && (!drop || history.current.type === "forward")) content.scrollTop = scrollTop;
+    else if (content) content.scrollTop = scrollTop;
+    //? Read again, a page that stays mounted (`remount: false`) is too short for the place it was left at until then.
+    const { entryId } = location;
+    const isRead = !!scrollTop && !!entryId && !isScrolledHere(location);
+    const drop = isRead ? CsrPageReadiness.onceDrawn(entryId, () => scrollTo(scrollTop)) : undefined;
     const underTop = prevLocation ? getScrollTop(prevLocation) : 0;
     if (under && underTop !== null) under.scrollTop = underTop;
     else if (under && prevLocation) FragmentLanding.scrollTo(under, prevLocation.hash);
@@ -59,6 +62,8 @@ export const useCsrStackLifecycle = ({
       FragmentLanding.end();
     };
   }, [location.href]);
+
+  useEffect(() => CsrInstances.drew(stackEntries));
 
   useEffect(() => {
     CsrLaidPages.reveal(history.current, location);

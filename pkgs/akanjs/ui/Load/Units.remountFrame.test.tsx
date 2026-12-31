@@ -7,13 +7,12 @@ import { lab, listOf, setUpKeptUnits } from "./keptUnits.fixture";
 
 setUpKeptUnits();
 let { client, drawnWithin, mountFrame } = {} as CsrFrame;
-beforeAll(
-  csrFrameOf((frame) => {
-    ({ client, drawnWithin, mountFrame } = frame);
-  }),
-);
+const loadFrame = csrFrameOf((frame) => {
+  ({ client, drawnWithin, mountFrame } = frame);
+});
 let CSR: typeof import("../System/CSR").CSR;
 beforeAll(async () => {
+  await loadFrame();
   ({ CSR } = await import("../System/CSR"));
 });
 
