@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { RestartSchedule } from "akanjs/common";
+import { Logger, RestartSchedule } from "akanjs/common";
+import { DevBuildRecovery } from "akanjs/server/artifact/devBuildRecovery";
 import type { BuilderMessage, BuildPhase, DevBuildStatus, DevChangeAction } from "akanjs/server/buildContract";
 import {
   decideBuilderRssRecycle,
@@ -18,6 +19,7 @@ import {
   shouldRelayRecycledFrontendState,
   shouldReplaceLastGoodMessage,
 } from "./buildStatusPolicy";
+import { DevBuildStatusBoard } from "./devBuildStatusBoard";
 import {
   backendRecoveryPolicy,
   normalizeBackendReportedGeneration,
@@ -413,6 +415,37 @@ describe("build status helpers", () => {
     expect(buildStatusReplaySequence([failed, recovered], latestByPhase).slice(0, 2)).toEqual([failed, recovered]);
   });
 });
+describe("a backend that comes back", () => {
+  const failTimes = (board: DevBuildStatusBoard, times: number) =>
+    Array.from({ length: times }, () => board.recordBackend({ ok: false, message: "Backend exited unexpectedly" })).at(
+      -1,
+    );
+
+  test("recovers its failure though the save that started it has a lower generation", () => {
+    const board = new DevBuildStatusBoard(new Logger("test"));
+    const failed = failTimes(board, 6);
+    const ready = board.recordBackend({ generation: 2, ok: true, files: ["/repo/main.ts"], message: "Backend ready" });
+
+    expect(ready).toMatchObject({ ok: true, generation: failed?.generation, files: ["/repo/main.ts"] });
+    expect(board.phase("backend")).toEqual(ready);
+    expect(board.failing).toBe(false);
+    expect(DevBuildRecovery.recovers(failed, ready)).toBe(true);
+    expect(failTimes(board, 1)?.generation).toBe(7);
+    expect(board.failing).toBe(true);
+  });
+
+  test("leaves the failures of the other phases, and keeps the save's own generation when nothing failed", () => {
+    const board = new DevBuildStatusBoard(new Logger("test"));
+    expect(board.recordBackend({ generation: 2, ok: true }).generation).toBe(2);
+    board.record(status("pages", 9, false));
+    failTimes(board, 1);
+    board.recordBackend({ generation: 2, ok: true });
+
+    expect(board.phase("pages")?.ok).toBe(false);
+    expect(board.phase("backend")?.ok).toBe(true);
+  });
+});
+
 describe("backend recovery abandonment", () => {
   test("backs off from 1s and gives up after five failed restarts in a row", () => {
     const recovery = new RestartSchedule(backendRecoveryPolicy);

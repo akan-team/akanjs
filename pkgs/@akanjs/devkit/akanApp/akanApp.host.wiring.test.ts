@@ -267,6 +267,15 @@ type DevHost = Awaited<ReturnType<typeof devHost>>;
 
 const readyBackend = (dev: DevHost) => dev.backend().say({ type: "backend-ready", pid: 1 });
 
+const backendStatusesOf = (dev: DevHost) =>
+  dev
+    .backend()
+    .sent.flatMap((message) =>
+      message.type === "build-status" && message.data.phase === "backend"
+        ? [{ ok: message.data.ok, generation: message.data.generation }]
+        : [],
+    );
+
 const startedHost = async (boots: Boot[] = []) => {
   const dev = await devHost(boots);
   await dev.host.start();
@@ -491,6 +500,38 @@ describe("AkanAppHost relays the builder to the backend", () => {
     dev.builder().toHost({ type: "build-status", data: status(3, true) });
 
     expect(await until(() => dev.backends.length === 3)).toBe(true);
+  });
+
+  test("tells the pages of a backend that came back that it did, after more failures than there were saves", async () => {
+    const policy = { ...backendRecoveryPolicy };
+    Object.assign(backendRecoveryPolicy, { min: 5, max: 5, maxAttempts: 3 });
+    restores.push(() => Object.assign(backendRecoveryPolicy, policy));
+    const dev = await startedHost();
+    for (let spawned = 1; spawned <= 4; spawned++) {
+      expect(await until(() => dev.backends.length === spawned)).toBe(true);
+      dev.backend().crash();
+    }
+    expect(await until(() => dev.lastState() === "failed")).toBe(true);
+
+    dev.builder().toHost({ type: "build-status", data: status(1, true) });
+    expect(await until(() => dev.backends.length === 5)).toBe(true);
+    readyBackend(dev);
+
+    expect(backendStatusesOf(dev)).toContainEqual({ ok: false, generation: 4 });
+    expect(backendStatusesOf(dev).at(-1)).toEqual({ ok: true, generation: 4 });
+  });
+
+  test("keeps the failure of a batch replica that gave up while the replicas beside it get ready", async () => {
+    const dev = await startedHost();
+    const gaveUp = { generation: -1, phase: "backend" as const, ok: false, files: [], message: "batch gave up" };
+    dev.backend().say({ type: "build-status", data: gaveUp });
+    readyBackend(dev);
+    expect(backendStatusesOf(dev).at(-1)).toEqual({ ok: false, generation: 1 });
+
+    dev.builder().toHost(invalidate(1, ["restart-backend"], [mainFileOf(dev)]));
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
+    readyBackend(dev);
+    expect(backendStatusesOf(dev).at(-1)).toEqual({ ok: true, generation: 1 });
   });
 
   test("reports the app booted once its backend is ready and the builder's boot builds settled", async () => {
