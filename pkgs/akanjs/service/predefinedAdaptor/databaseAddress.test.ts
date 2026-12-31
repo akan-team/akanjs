@@ -23,6 +23,9 @@ describe("the address a database is set by", () => {
     ["postgres://shop:12/zorilla@db.internal/shop", true],
     ["postgres://shop:12#zorilla@db.internal/shop", true],
     ["redis://:quagga@okapi/zorilla@redis.internal", true],
+    ["postgres://shop:quagga@okapi,zorilla@db.internal/shop", true],
+    ["postgres://shop:quagga@okapi@db1.internal,db2.internal/shop", true],
+    ["shop:47119/zorilla@redis.internal:6379", true],
   ])("%s may be cut: %p", (address, mayBeCut) => {
     expect(new DatabaseAddress("REDIS_URI", address).mayBeCut).toBe(mayBeCut);
   });
