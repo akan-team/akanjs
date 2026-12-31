@@ -157,6 +157,24 @@ describe("the rows of a page that was left, once another person is signed in", (
     expect(on("a")).toEqual(["Everybody's"]);
   });
 
+  test("a list refused just after they signed out is read again on the way back from a page over it", async () => {
+    const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
+    const { show, on } = await open([["a", "current", a]]);
+    await show([
+      ["a", "hidden", a],
+      ["b", "current", b],
+    ]);
+    await act(async () => lab.client.resetAuth());
+    failRead(refused());
+    await show([["a", "current", a]]);
+    await show([
+      ["a", "hidden", a],
+      ["c", "current", null],
+    ]);
+    await show([["a", "current", a]]);
+    expect(on("a")).toEqual(["One", "Shared"]);
+  });
+
   test("one that is read again as the line returns opens its room with the rows, not at the end of the quiet", async () => {
     lab.makeLiveStore();
     const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
