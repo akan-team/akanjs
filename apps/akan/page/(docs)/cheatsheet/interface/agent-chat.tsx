@@ -399,13 +399,13 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>Compose the default.</strong> Twelve slots export their default beside them, so a replacement can
-            wrap the one it replaces instead of rewriting it.
+            <strong>Compose the default.</strong> The twelve parts export their default beside them, so a replacement
+            can wrap the one it replaces instead of rewriting it.
           </>
         ),
         ko: (
           <>
-            <strong>기본 구현을 겹쳐 쓰세요.</strong> 슬롯 열두 개는 기본 구현을 함께 내보내므로, 교체본은 원본을 다시
+            <strong>기본 구현을 겹쳐 쓰세요.</strong> 부품 열두 개는 기본 구현을 함께 내보내므로, 교체본은 원본을 다시
             쓰지 않고 감싸서 쓸 수 있습니다.
           </>
         ),
@@ -1602,13 +1602,15 @@ export default layout().render(({ children }) => {
                 en: (
                   <>
                     Besides what the screen declares, the runtime gives every chat these six tools.{" "}
-                    <code>builtins</code> picks which ones this chat's agent gets.
+                    <code>builtins</code> picks which ones this chat's agent gets. A seventh, <code>askUser</code>, puts
+                    a question to the person and always stays.
                   </>
                 ),
                 ko: (
                   <>
                     화면이 선언한 툴 외에도 런타임은 모든 채팅에 이 여섯 툴을 줍니다. <code>builtins</code>로 이 채팅의
-                    에이전트가 받을 툴을 고릅니다.
+                    에이전트가 받을 툴을 고릅니다. 사용자에게 질문하는 일곱 번째 툴 <code>askUser</code>는 항상
+                    남습니다.
                   </>
                 ),
               })}
@@ -1631,16 +1633,16 @@ export default layout().render(({ children }) => {
                 en: (
                   <>
                     A brand rarely wants the framework's bubble, but always wants its approval gate. So you replace
-                    parts, not the chat: twelve slots bind in a <code>{"page/**/_overrides.tsx"}</code> manifest and
-                    cascade down the route tree like layouts.
+                    parts, not the chat: its twelve parts are slots, and so is the chat itself. They bind in a{" "}
+                    <code>{"page/**/_overrides.tsx"}</code> manifest and cascade down the route tree like layouts.
                   </>
                 ),
                 ko: (
                   <>
                     브랜드가 프레임워크의 말풍선을 그대로 원하는 경우는 드물지만, 승인 관문은 언제나 그대로 쓰고 싶어
-                    합니다. 그래서 채팅 전체가 아니라 부분을 바꿉니다. 슬롯 열두 개를{" "}
-                    <code>{"page/**/_overrides.tsx"}</code> 매니페스트에 묶으면 레이아웃처럼 라우트 트리를 따라
-                    내려갑니다.
+                    합니다. 그래서 채팅 전체가 아니라 부분을 바꿉니다. 부품 열두 개가 모두 슬롯이고, 채팅 자체도
+                    슬롯입니다. <code>{"page/**/_overrides.tsx"}</code> 매니페스트에 묶으면 레이아웃처럼 라우트 트리를
+                    따라 내려갑니다.
                   </>
                 ),
               })}
