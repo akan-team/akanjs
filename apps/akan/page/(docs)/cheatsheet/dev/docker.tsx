@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -296,7 +297,11 @@ export default page()
         en: (
           <span>
             <strong>Sign-in needs HTTPS.</strong> Outside <code>local</code> the session cookie is <code>Secure</code>,
-            so put a proxy with a certificate in front, or a browser drops it.
+            so put{" "}
+            <Link href="#proxy" className="text-primary underline">
+              a proxy with a certificate
+            </Link>{" "}
+            in front, or a browser drops it.
           </span>
         ),
         ko: (
@@ -699,7 +704,8 @@ docker push registry.mydomain.com/myorg/myapp:latest`}
             showLineNumbers={false}
             code={`openssl rand -hex 32 > jwt-secret && chmod 600 jwt-secret
 
-docker run -d --name myapp --restart unless-stopped -p 8282:8282 \\
+docker run -d --name myapp --restart unless-stopped --stop-timeout 40 \\
+  -p 8282:8282 \\
   -v myapp-sqlite:/workspace/sqlite \\
   -v myapp-local:/workspace/local \\
   -e JWT_SECRET="$(cat jwt-secret)" \\
@@ -710,12 +716,30 @@ curl --retry 10 --retry-all-errors http://localhost:8282/_akan/app/ready`}
           <Docs.Description>
             <Docs.SubSubTitle>{l.trans({ en: "Without Docker", ko: "Docker 없이" })}</Docs.SubSubTitle>
             <div>
-              <Docs.CodeText>
-                {l.trans({
-                  en: "Any machine with Bun runs the same folder. Copy it there, put a `jwt-secret` made as above beside it, install its packages once and start `main.js` inside it, since the data lands there in `sqlite/` and `local/`:",
-                  ko: "Bun이 있는 컴퓨터라면 같은 폴더를 그대로 실행합니다. 폴더를 복사하고 위처럼 만든 `jwt-secret`을 그 옆에 둡니다. 패키지를 한 번 설치하고, 폴더 안에서 `main.js`를 시작합니다. 데이터는 그 안의 `sqlite/`와 `local/`에 쌓입니다:",
-                })}
-              </Docs.CodeText>
+              {l.trans({
+                en: (
+                  <span>
+                    Any machine with Bun runs the same folder. Copy it there, put a <code>jwt-secret</code> made as
+                    above beside it, install its packages once and start <code>main.js</code> inside it. The data lands
+                    there too, in <code>sqlite/</code> and <code>local/</code>, so on a server keep it{" "}
+                    <Link href="#systemd" className="text-primary underline">
+                      apart from the build
+                    </Link>
+                    :
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    Bun이 있는 컴퓨터라면 같은 폴더를 그대로 실행합니다. 폴더를 복사하고 위처럼 만든{" "}
+                    <code>jwt-secret</code>을 그 옆에 둡니다. 패키지를 한 번 설치하고, 폴더 안에서 <code>main.js</code>
+                    를 시작합니다. 데이터도 그 안의 <code>sqlite/</code>와 <code>local/</code>에 쌓이므로, 서버에서는{" "}
+                    <Link href="#systemd" className="text-primary underline">
+                      빌드와 따로
+                    </Link>{" "}
+                    두세요:
+                  </span>
+                ),
+              })}
             </div>
           </Docs.Description>
           <Code.Snippet
@@ -756,6 +780,9 @@ JWT_SECRET="$(cat ../jwt-secret)" bun main.js`}
     image: registry.mydomain.com/myorg/myapp:latest
     container_name: myapp
     restart: unless-stopped
+    stop_grace_period: 40s
+    logging:
+      driver: local
     ports:
       - "8282:8282"
     environment:
@@ -810,6 +837,50 @@ JWT_SECRET="$(cat jwt-secret)" docker compose up -d`}
                         <code>restart: unless-stopped</code>
                       </strong>
                       는 정전이나 재부팅 뒤에 컨테이너를 다시 띄웁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>stop_grace_period: 40s</code>,
+                      </strong>{" "}
+                      and <code>--stop-timeout 40</code> above, let the requests and jobs under way end. Docker kills
+                      the server after 10 seconds by itself, and a job cut off like that fails, unless it has{" "}
+                      <code>attempts</code> left.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>stop_grace_period: 40s</code>와
+                      </strong>{" "}
+                      위의 <code>--stop-timeout 40</code>은 진행 중인 요청과 작업이 끝날 시간을 줍니다. Docker는
+                      기본으로 10초 뒤에 서버를 강제로 끄고, 그때 끊긴 작업은 <code>attempts</code>가 남아 있지 않으면
+                      실패합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>driver: local</code>
+                      </strong>{" "}
+                      keeps the newest 100 MB of stdout. Docker&apos;s default log file grows without end.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>driver: local</code>은
+                      </strong>{" "}
+                      stdout을 최근 100 MB까지만 남깁니다. Docker의 기본 로그 파일은 끝없이 커집니다.
                     </span>
                   ),
                 })}
@@ -910,6 +981,279 @@ JWT_SECRET="$(cat jwt-secret)" docker compose up -d`}
                 ),
               })}
             </Docs.Alert>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="proxy" title={l.trans({ en: "Behind A Proxy", ko: "프록시 뒤에 두기" })}>
+          <Docs.Title>{l.trans({ en: "Behind A Proxy", ko: "프록시 뒤에 두기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A proxy on the same machine holds the certificate and passes requests on. Publish the app as `127.0.0.1:8282:8282`, so that only the proxy reaches it. With Caddy this is the whole file, and it fetches the certificate itself:",
+                  ko: "같은 기기의 프록시가 인증서를 갖고 요청을 넘겨줍니다. 프록시만 앱에 닿도록 포트는 `127.0.0.1:8282:8282`로 게시하세요. Caddy는 이 파일이면 충분하고, 인증서도 알아서 받아 옵니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="/etc/caddy/Caddyfile"
+              language="bash"
+              showLineNumbers={false}
+              code={`example.com {
+  reverse_proxy 127.0.0.1:8282 {
+    header_up X-Real-IP {remote_host}
+  }
+}`}
+            />
+            <div>
+              {l.trans({
+                en: "nginx passes on less by itself, so it needs each of these lines:",
+                ko: "nginx는 기본으로 넘겨주는 것이 적어서 아래 줄이 모두 필요합니다:",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="/etc/nginx/conf.d/myapp.conf"
+              language="bash"
+              showLineNumbers={false}
+              code={`map $http_upgrade $connection_upgrade {
+  default upgrade;
+  "" close;
+}
+
+server {
+  listen 443 ssl http2;
+  server_name example.com;
+  ssl_certificate /etc/letsencrypt/live/example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+  client_max_body_size 128m;
+
+  location / {
+    proxy_pass http://127.0.0.1:8282;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}`}
+            />
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>Host</code> is the name in the address bar.
+                      </strong>{" "}
+                      Without it sign-in, every other write and the sockets answer 403.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>Host</code>는 주소창의 이름입니다.
+                      </strong>{" "}
+                      없으면 로그인과 다른 모든 쓰기, 소켓이 403으로 답합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>Upgrade</code> and <code>Connection</code>
+                      </strong>{" "}
+                      open the sockets that live lists and messages use.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>Upgrade</code>와 <code>Connection</code>은
+                      </strong>{" "}
+                      실시간 목록과 메시지가 쓰는 소켓을 엽니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>X-Real-IP</code> is the visitor.
+                      </strong>{" "}
+                      Without it a rate limit counts everybody behind nginx as one caller.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>X-Real-IP</code>는 방문자입니다.
+                      </strong>{" "}
+                      없으면 rate limit이 nginx 뒤의 모든 사람을 한 사람으로 셉니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>client_max_body_size</code> lets uploads in.
+                      </strong>{" "}
+                      nginx refuses a file over 1 MB by itself. The server takes 128 MB; raise both, there with{" "}
+                      <code>AKAN_MAX_UPLOAD_BODY</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>client_max_body_size</code>는 업로드를 들입니다.
+                      </strong>{" "}
+                      nginx는 기본으로 1 MB가 넘는 파일을 거절합니다. 서버의 한도는 128 MB이며, 늘리려면 서버의{" "}
+                      <code>AKAN_MAX_UPLOAD_BODY</code>도 함께 올립니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="systemd" title={l.trans({ en: "Under Systemd", ko: "systemd로 실행" })}>
+          <Docs.Title>{l.trans({ en: "Under Systemd", ko: "systemd로 실행" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Without Docker, systemd keeps the server up. The build goes to `/opt/myapp` and the data to `/var/lib/myapp`, so a new version can replace the first folder whole. This file says so, and holds the secrets:",
+                  ko: "Docker가 없으면 systemd가 서버를 띄워 둡니다. 빌드는 `/opt/myapp`, 데이터는 `/var/lib/myapp`에 두므로 새 버전은 앞의 폴더를 통째로 바꾸면 됩니다. 이 파일이 그 위치를 정하고 비밀 값도 담습니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="/etc/myapp.env"
+              language="bash"
+              showLineNumbers={false}
+              code={`JWT_SECRET=<openssl rand -hex 32>
+AKAN_LISTEN_HOST=127.0.0.1
+AKAN_SQLITE_DIR=/var/lib/myapp/sqlite
+AKAN_WORKSPACE_ROOT=/var/lib/myapp
+AKAN_RUNTIME_DIR=/var/lib/myapp/runtime
+AKAN_IMAGE_CACHE_DIR=/var/lib/myapp/image-cache`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="/etc/systemd/system/myapp.service"
+              language="bash"
+              showLineNumbers={false}
+              code={`[Unit]
+Description=myapp
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=myapp
+StateDirectory=myapp
+WorkingDirectory=/opt/myapp
+EnvironmentFile=/etc/myapp.env
+ExecStart=/usr/local/bin/bun main.js
+Restart=always
+RestartSec=2
+KillMode=mixed
+TimeoutStopSec=40
+
+[Install]
+WantedBy=multi-user.target`}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Install the packages in <code>/opt/myapp</code> as{" "}
+                    <Link href="#image" className="text-primary underline">
+                      without Docker above
+                    </Link>
+                    , then start it. The last command runs an <code>ops</code> command, a snapshot here, with the same
+                    settings:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <Link href="#image" className="text-primary underline">
+                      위의 Docker 없이
+                    </Link>
+                    처럼 <code>/opt/myapp</code>에서 패키지를 설치하고 시작합니다. 마지막은 같은 설정으로{" "}
+                    <code>ops</code> 명령을 실행하는 방법이며, 여기서는 스냅샷을 뜹니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              showLineNumbers={false}
+              code={`sudo useradd --system myapp
+sudo chown root:myapp /etc/myapp.env && sudo chmod 640 /etc/myapp.env
+sudo systemctl enable --now myapp
+
+sudo -u myapp sh -c 'set -a; . /etc/myapp.env; cd /opt/myapp &&
+  bun main.js ops snapshot --id "$(date +%F)"'`}
+            />
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A new version</strong> is a new <code>/opt/myapp</code> and{" "}
+                      <code>sudo systemctl restart myapp</code>. Start <code>main.js</code> inside its folder: from
+                      another one it serves the API and no page.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>새 버전은</strong> <code>/opt/myapp</code>을 바꾸고{" "}
+                      <code>sudo systemctl restart myapp</code>을 실행하면 됩니다. <code>main.js</code>는 그 폴더 안에서
+                      시작하세요. 다른 곳에서 시작하면 API만 나가고 페이지는 없습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>KillMode=mixed</code> and <code>TimeoutStopSec=40</code>
+                      </strong>{" "}
+                      let the pages, requests and jobs under way end. By default systemd stops the page renderer in the
+                      same moment, and the pages with it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>KillMode=mixed</code>와 <code>TimeoutStopSec=40</code>은
+                      </strong>{" "}
+                      진행 중인 페이지, 요청, 작업이 끝날 시간을 줍니다. systemd의 기본값은 페이지를 그리는 프로세스까지
+                      같은 순간에 멈춰 페이지가 끊깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -1268,10 +1612,16 @@ JWT_SECRET="$(cat jwt-secret)" docker compose up -d`}
             code={`services:
   redis:
     image: redis:8
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes:
+      - redis-data:/data
   myapp:
     image: registry.mydomain.com/myorg/myapp:latest
     deploy:
       replicas: 3
+    restart: unless-stopped
+    stop_grace_period: 40s
     environment:
       AKAN_DATABASE_MODE: multiple
       REDIS_URI: redis://redis:6379
@@ -1282,7 +1632,8 @@ JWT_SECRET="$(cat jwt-secret)" docker compose up -d`}
       - app-files:/workspace/local
 volumes:
   app-data:
-  app-files:`}
+  app-files:
+  redis-data:`}
           />
           <Docs.Description>
             <ul className="my-4 list-disc space-y-2 pl-5">
@@ -1309,7 +1660,8 @@ volumes:
                       <strong>
                         <code>REDIS_URI</code> is required.
                       </strong>{" "}
-                      The cache, queue and pubsub live in that Redis, and a deployed app has no fallback for it.
+                      The cache, queue and pubsub live in that Redis, and a deployed app has no fallback for it. Lose
+                      its volume and everybody signs in again, and waiting jobs are gone.
                     </span>
                   ),
                   ko: (
@@ -1317,7 +1669,8 @@ volumes:
                       <strong>
                         <code>REDIS_URI</code>는 꼭 필요합니다.
                       </strong>{" "}
-                      캐시, 큐, pubsub이 그 Redis에 있고, 배포된 앱에는 대신 쓸 기본값이 없습니다.
+                      캐시, 큐, pubsub이 그 Redis에 있고, 배포된 앱에는 대신 쓸 기본값이 없습니다. 그 볼륨을 잃으면 모두
+                      다시 로그인해야 하고, 기다리던 작업도 사라집니다.
                     </span>
                   ),
                 })}
@@ -1793,6 +2146,24 @@ export default config;`}
                   ko: (
                     <span>
                       <strong>재시작이 반복되면 stdout을 보세요.</strong> <code>docker logs myapp</code>으로 읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Find the request behind an error.</strong> With <code>AKAN_LOG_FORMAT=ndjson</code> each
+                      line carries the endpoint and a <code>traceId</code>, which the caller has as{" "}
+                      <code>x-request-id</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>오류를 낸 요청을 찾으세요.</strong> <code>AKAN_LOG_FORMAT=ndjson</code>이면 줄마다
+                      엔드포인트와 <code>traceId</code>가 붙고, 요청한 쪽은 같은 값을 <code>x-request-id</code>로
+                      받습니다.
                     </span>
                   ),
                 })}
