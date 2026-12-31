@@ -1257,7 +1257,7 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
     expect(await until(() => dev.logged("slugify/indx"))).toBe(true);
     await quiet();
 
-    expect([dev.builders.length, dev.backends.length, dev.logged("restarting the dev server")]).toEqual([1, 1, false]);
+    expect([dev.builders.length, dev.backends.length, dev.logged("can be found now")]).toEqual([1, 1, false]);
   });
 
   test("a config that mistypes a path into a package added under a running server is tried once", async () => {

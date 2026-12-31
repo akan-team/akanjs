@@ -1901,6 +1901,40 @@ describe("AkanApp", () => {
     }
   }, 20_000);
 
+  test("under akan start shows a browser why the first build failed, once its host has told of it", async () => {
+    const { serverPath, runtimeDir } = await makeRoot("failed-build");
+    await writeOkChild(serverPath, "page");
+    await Bun.write(
+      serverPath,
+      (await Bun.file(serverPath).text()).replace(/new Response\([^)]*\)/, "new Response(null, { status: 404 })"),
+    );
+    const app = withEnvSet(
+      { AKAN_COMMAND_TYPE: "start" },
+      () => new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 }),
+    );
+    const running = app.start();
+    try {
+      const port = await portOf(app);
+      const seen = async () => {
+        const res = await fetch(`http://localhost:${port}/orders`, { headers: { accept: "text/html" } });
+        return [res.status, (await res.text()).includes("Boot build failed: Unexpected }")];
+      };
+      expect(await waitFor(async () => ((await seen())[0] === 404 ? true : null))).toBe(true);
+      process.emit(
+        "message",
+        {
+          type: "build-status",
+          data: { generation: 0, phase: "pages", ok: false, files: [], message: "Boot build failed: Unexpected }" },
+        },
+        undefined,
+      );
+      expect(await seen()).toEqual([503, true]);
+    } finally {
+      await app.stop();
+      await Promise.race([running, wait(1_000)]);
+    }
+  }, 20_000);
+
   const onDeployedGateway = async (
     name: string,
     env: Record<string, string | undefined>,
