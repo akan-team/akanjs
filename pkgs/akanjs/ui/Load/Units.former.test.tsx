@@ -249,6 +249,35 @@ describe("a list on a page that is read again", () => {
   });
 });
 
+describe("a list under a drawer with another order of the same query", () => {
+  test.each<[string, () => void, string, number]>([
+    [
+      "is shown for somebody else who signed in, without a tick",
+      () => client.setAuth({ jwt: jwtOf("joon") }),
+      "Joon",
+      0,
+    ],
+    ["is shown for nobody once they signed out, without a tick", () => client.resetAuth(), "Joon", 0],
+    ["keeps its ticks as the same person's page is read again", () => undefined, "Mina", 1],
+  ])("%s", async (_, move, shown, count) => {
+    const inDrawer = <section>{listOf({ ...initOf("Drawer"), sortOfFormerItem: "oldest" })}</section>;
+    const under = (init: ServerInit<"formerItem", Item>, drawer: ReactNode) => (
+      <>
+        {listOf(init)}
+        {drawer}
+      </>
+    );
+    await using page = pageOf(under(initOf("Mina"), null));
+    void slice.do.selectFormerItem({ id: "0".repeat(24), title: "Mina" });
+    await page.show(under(initOf("Mina"), inDrawer));
+    await act(async () => move());
+    const again = initOf("Joon");
+    await page.show(under(again, inDrawer));
+    await page.show(under(again, null));
+    expect([page.text(), slice.get().formerItemSelection.length]).toEqual([shown, count]);
+  });
+});
+
 describe("a list on a page that follows the other tabs", () => {
   const follow = () => {
     globalThis.__AKAN_DRAWN_FOR__ = signedInPeople(jwtOf("mina")) ?? undefined;

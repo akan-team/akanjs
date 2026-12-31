@@ -393,7 +393,7 @@ export class SliceClaim {
       return;
     }
     if (signatureOf(shown) === signatureOf(viewOfStore(this.slice))) this.retry();
-    else this.#restore(shown, isOfAnother(own) ? undefined : own.left);
+    else this.#restore(shown, own);
   }
 
   /** Whether somebody else is signed in than its rows were read for. */
@@ -420,12 +420,13 @@ export class SliceClaim {
   }
 
   /** The rows of a list this page has none of any more. */
-  #restore(view: SliceView, left: SliceHolder["left"]) {
+  #restore(view: SliceView, own: SliceHolder) {
     if (signatureOf(view) === this.#holder()?.restoring) return;
     const isOther = !isQueryEqual(viewOfStore(this.slice).queryArgs, view.queryArgs);
     st.set({ [this.names.isCumulativeOfModel]: false });
-    if (isOther) st.set({ [this.names.modelSelection]: new DataList() });
-    this.#read(view, null, isOther ? left : undefined);
+    const isFormers = isOfAnother(own);
+    if (isOther || isFormers) st.set({ [this.names.modelSelection]: new DataList() });
+    this.#read(view, null, isOther && !isFormers ? own.left : undefined);
   }
 
   /** Ticks again what was ticked, but for a row that was removed or is gone from the page it was on. */
