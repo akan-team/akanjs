@@ -123,6 +123,21 @@ describe("StoredFields", () => {
     expect(task(before, after)).toEqual([]);
   });
 
+  test.each([
+    ["a value taken out", '["open", "done"]', ["narrowed Task.held > state TaskState"]],
+    ["two values that got other names", '["new", "held", "closed"]', ["narrowed Task.open, done > state TaskState"]],
+    ["a value put in, and another order", '["done", "late", "held", "open"]', []],
+    ["a list it cannot read whole", '[...Other.values, "open"]', []],
+  ])("compares the values of an enum: %s", (_, values, expected) => {
+    const file = (list: string) => ({
+      [taskFile]: model("Task", 'state: field(TaskState, { default: "open" })', {
+        from: `export class TaskState extends enumOf("taskState", ${list} as const) {}`,
+      }),
+    });
+    expect(told(between(file('["open", "held", "done"]'), file(values)))).toEqual(expected);
+    expect(told(between(file(values), file(values)))).toEqual([]);
+  });
+
   describe.each([
     ["spreads its classes", spread],
     ["names its classes", named],
