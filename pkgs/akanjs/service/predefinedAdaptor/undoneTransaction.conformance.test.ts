@@ -55,6 +55,20 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(ended).toEqual(["sent", "sent", "sent"]);
       expect(await stored()).toEqual(["mail to a third", "mail to another", "mail to the one refused"]);
     });
+
+    if (kind === "postgres")
+      test("work still under way is refused after a commit that Postgres turned down for a failure the app caught", async () => {
+        let late: Promise<unknown> = Promise.resolve();
+        const work = driver.database.transaction(async () => {
+          late = Bun.sleep(50).then(async () => await insert("late"));
+          late.catch(() => undefined);
+          await insert("order");
+          await driver.database.getConnection().execute(`SELECT 1 FROM "no_such_table"`).catch(() => undefined);
+        });
+        await expect(work).rejects.toThrow(/no_such_table/);
+        await expect(late).rejects.toThrow(/no_such_table/);
+        expect(await stored()).toEqual([]);
+      });
   });
 };
 
