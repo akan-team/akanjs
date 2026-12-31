@@ -99,7 +99,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const kept = loaded ? claim.keptAt(activity, isLeaving) : initWindow && drawnOf(init, initWindow);
   const shownList = (kept?.list ?? modelList) as DataList<Light>;
   const putBack = putBackOf(shownList);
-  const isFailed = !!putBack && !putBack.isAsking && !modelListLoading;
+  const isFailed = !!putBack?.isTold && !modelListLoading;
   return {
     claim,
     paging: kept ? { ...paging, ...pagingOf(kept) } : paging,
