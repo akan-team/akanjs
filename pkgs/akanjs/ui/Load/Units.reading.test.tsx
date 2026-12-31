@@ -1,0 +1,132 @@
+import "../../test/registerDom";
+import { afterEach, beforeAll, expect, mock, test } from "bun:test";
+import type { ServerInit } from "akanjs/fetch";
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { itemFixtureOf, l, setTestEnv } from "../testHelpers.fixture";
+
+interface Item {
+  id: string;
+  title: string;
+}
+type Tell = (event: object) => void;
+
+let Units: typeof import("./Units").default;
+let InfiniteScroll: typeof import("../InfiniteScroll").InfiniteScroll;
+let st: { do: Record<string, (...args: unknown[]) => Promise<void>> };
+let open: () => void;
+let tell: Tell = () => undefined;
+let written: Item[] = [];
+let root: Root | null = null;
+
+const itemOf = (nth: number): Item => ({ id: String(nth).padStart(24, "0"), title: `m${nth}` });
+const say = (nth: number) =>
+  act(async () => {
+    written = [itemOf(nth), ...written];
+    tell({ op: "enter", id: itemOf(nth).id, light: itemOf(nth) });
+  });
+
+beforeAll(async () => {
+  setTestEnv("readingtest");
+  const { Light, Insight, storeMaker } = await itemFixtureOf("readItem");
+  const { registerClientRuntime } = await import("akanjs/client");
+  registerClientRuntime({
+    usePage: () => ({ path: "/", lang: "en", l }),
+    fetch: { sortKeyMap: new Map([["readItem", ["newest"]]]), filterQueryMap: new Map([["readItem", {}]]) },
+  } as never);
+  const calls = {
+    sortValueMap: Object.assign(mock(), { get: () => ({ newest: { title: -1 } }) }),
+    readItemList: mock(async (skip: number, limit: number) =>
+      written.slice(skip, skip + limit).map((row) => new Light(row)),
+    ),
+    readItemInsight: mock(async () => new Insight({ count: written.length })),
+    subscribeReadItemLive: mock((told: Tell) => {
+      tell = told;
+      return () => undefined;
+    }),
+  };
+  open = storeMaker({ root: "readingRoot", calls, live: { sort: ["newest"] } });
+  ({ default: Units } = await import("./Units"));
+  ({ InfiniteScroll } = await import("../InfiniteScroll"));
+  ({ st } = (await import("akanjs/store")) as unknown as { st: typeof st });
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  document.body.replaceChildren();
+});
+
+const show = async (inside: (list: ReactNode) => ReactNode) => {
+  open();
+  globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
+  written = [5, 4, 3, 2, 1].map(itemOf);
+  const init: ServerInit<"readItem", Item> = {
+    refName: "readItem",
+    sliceName: "readItem",
+    argLength: 0,
+    readItemObjList: written.slice(0, 3),
+    readItemObjInsight: { count: 5 },
+    pageOfReadItem: 1,
+    lastPageOfReadItem: 2,
+    limitOfReadItem: 3,
+    hasMoreOfReadItem: true,
+    queryArgsOfReadItem: [],
+    sortOfReadItem: "newest",
+    readItemInitAt: new Date(),
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => {
+    root?.render(
+      inside(<Units<"readItem", Item> init={init} pagination={false} renderItem={(item) => <p>{item.title}</p>} />),
+    );
+  });
+  const box = Object.defineProperties(container, {
+    scrollHeight: { value: 1000 },
+    clientHeight: { value: 400 },
+    scrollTop: { value: 0, writable: true },
+  });
+  const scrollTo = (top: number) =>
+    act(async () => {
+      box.scrollTop = top;
+      box.dispatchEvent(new Event("scroll"));
+    });
+  await scrollTo(600);
+  return { scrollTo, rows: () => [...container.querySelectorAll("p")].map((row) => row.textContent) };
+};
+const upward = (list: ReactNode) => (
+  <InfiniteScroll reverse hasMore onLoadMore={() => st.do.loadMoreOfReadItem()}>
+    {list}
+  </InfiniteScroll>
+);
+
+test("a list that loads upward keeps the rows above the one being read as new ones come", async () => {
+  const { rows, scrollTo } = await show(upward);
+  expect(rows()).toEqual(["m5", "m4", "m3"]);
+  await scrollTo(200);
+  await say(6);
+  await say(7);
+  expect(rows()).toEqual(["m7", "m6", "m5", "m4", "m3"]);
+  await act(async () => await st.do.loadMoreOfReadItem());
+  expect(rows()).toEqual(["m7", "m6", "m5", "m4", "m3", "m2", "m1"]);
+});
+
+test("and again after it was read for other arguments", async () => {
+  const { rows, scrollTo } = await show(upward);
+  await scrollTo(200);
+  await act(async () => await st.do.initReadItem({ sort: "newest", limit: 2 }));
+  expect(rows()).toEqual(["m5", "m4"]);
+  await say(6);
+  expect(rows()).toEqual(["m6", "m5", "m4"]);
+});
+
+test("a list whose end is in sight keeps to its page, as one that does not load upward does", async () => {
+  const atEnd = await show(upward);
+  await say(6);
+  expect(atEnd.rows()).toEqual(["m6", "m5", "m4"]);
+  await act(async () => root?.unmount());
+  const plain = await show((list) => list);
+  await plain.scrollTo(200);
+  await say(6);
+  expect(plain.rows()).toEqual(["m6", "m5", "m4"]);
+});

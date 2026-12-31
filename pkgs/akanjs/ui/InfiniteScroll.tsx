@@ -1,9 +1,10 @@
 "use client";
 import { cn } from "akanjs/client";
 import { LineReturn } from "akanjs/common";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { BiLoaderAlt } from "react-icons/bi";
 import { LoadFailed } from "./Load/LoadFailed";
+import { readsBackContext } from "./readsBackContext";
 
 export interface InfiniteScrollProps {
   hasMore: boolean;
@@ -41,6 +42,26 @@ const scrollerOf = (sentinel: Element | null) => {
   return document.scrollingElement;
 };
 
+const useReadsBack = (reverse: boolean, sentinel: RefObject<Element | null>) => {
+  const [readsBack, setReadsBack] = useState(false);
+  useEffect(() => {
+    if (!reverse) return;
+    let last: { scroller: Element; top: number } | null = null;
+    const onScroll = ({ target }: Event) => {
+      const scroller = target === document ? document.scrollingElement : (target as Element);
+      if (!scroller || !sentinel.current || !scroller.contains(sentinel.current)) return;
+      const { scrollTop, scrollHeight, clientHeight } = scroller;
+      const isUpward = last?.scroller === scroller && scrollTop < last.top;
+      last = { scroller, top: scrollTop };
+      if (scrollHeight - clientHeight - scrollTop <= 1) setReadsBack(false);
+      else if (isUpward) setReadsBack(true);
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", onScroll, { capture: true });
+  }, [reverse]);
+  return readsBack;
+};
+
 export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading }: InfiniteScrollProps) => {
   const [isFetching, setIsFetching] = useState(false);
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
@@ -49,6 +70,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   const observerRef = useRef<IntersectionObserver | null>(null);
   const watchedChildren = useRef(children);
   const latestLoadMore = useRef(onLoadMore);
+  const readsBack = useReadsBack(!!reverse, target);
 
   useEffect(() => {
     latestLoadMore.current = onLoadMore;
@@ -135,7 +157,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
           {mark}
         </div>
       ) : null}
-      {children}
+      <readsBackContext.Provider value={readsBack}>{children}</readsBackContext.Provider>
       {!reverse && hasMore ? (
         <div ref={target} className="flex min-h-32 w-full justify-center pt-4">
           {mark}
