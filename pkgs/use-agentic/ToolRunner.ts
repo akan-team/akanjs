@@ -185,6 +185,10 @@ export class ToolRunner {
       const approve = this.#host.approve;
       if (!approve)
         return { ...base, error: `${call.name} needs the user's approval, and nothing here can ask them for it.` };
+      const { guard } = entry;
+      //? In the queue, as a fill still running there may be what makes the form ready. The call asks the guard again.
+      const verdict = guard ? await ToolRunner.#serialized(async () => guard(call.args)).catch(String) : true;
+      if (verdict !== true) return { ...base, error: verdict };
       const approved = await approve({ callId: call.id, name: call.name, args: call.args, message: asked }, signal);
       if (approved !== true) return { ...base, error: approved };
       this.#untrusted = false;
