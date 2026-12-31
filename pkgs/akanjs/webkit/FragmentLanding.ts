@@ -7,17 +7,27 @@ const holdMs = 10_000;
 /**
  * Takes a page opened at `#section` there, as soon as the section is drawn, and keeps it there while late parts above it
  * come in: until somebody scrolls, or for ten seconds once the page itself is drawn. A page of this build scrolls in a
- * box that is drawn after the document has loaded, where a browser no longer looks for a fragment.
+ * box that is drawn after the document has loaded, where a browser no longer looks for a fragment. A page read again at
+ * the place it was left at is taken there in the same way, until it is long enough to be there.
  */
 export class FragmentLanding {
   static #held: FragmentLanding | null = null;
 
-  static start(location: Location, scrollerOf: () => HTMLElement | null) {
+  static start(location: Location, scrollerOf: () => HTMLElement | null, top: number | null = null) {
     FragmentLanding.end();
     const scroller = scrollerOf();
-    if (scroller) scroller.scrollTop = 0;
-    FragmentLanding.#held = new FragmentLanding(location, scrollerOf);
-    FragmentLanding.#held.#land();
+    if (scroller && top === null) scroller.scrollTop = 0;
+    const held = new FragmentLanding(location, scrollerOf, top);
+    FragmentLanding.#held = held;
+    held.#land();
+    if (top === null || !location.entryId || FragmentLanding.#held !== held) return;
+    held.#unwatch = CsrPageReadiness.onceDrawn(location.entryId, () => held.#land());
+  }
+
+  /** Whether the page is on its way to the place it was left at, which is then not where it stands. */
+  static isShort({ entryId }: Location): boolean {
+    const held = FragmentLanding.#held;
+    return !!held && held.#top !== null && held.#location.entryId === entryId;
   }
 
   static end() {
@@ -37,15 +47,18 @@ export class FragmentLanding {
 
   readonly #location: Location;
   readonly #scrollerOf: () => HTMLElement | null;
+  readonly #top: number | null;
   readonly #mutations = new MutationObserver(() => this.#land());
   readonly #sizes = new ResizeObserver(() => this.#land());
   readonly #watched = new WeakSet<Element>();
   #landed: { gap: number; height: number } | null = null;
   #timer: ReturnType<typeof setTimeout>;
+  #unwatch: () => void = () => undefined;
 
-  private constructor(location: Location, scrollerOf: () => HTMLElement | null) {
+  private constructor(location: Location, scrollerOf: () => HTMLElement | null, top: number | null) {
     this.#location = location;
     this.#scrollerOf = scrollerOf;
+    this.#top = top;
     this.#timer = setTimeout(this.#endOnceDrawn, holdMs);
     this.#mutations.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("scroll", this.#hearScroll, true);
@@ -62,10 +75,18 @@ export class FragmentLanding {
       this.#watched.add(part);
       this.#sizes.observe(part);
     }
-    if (FragmentLanding.scrollTo(scroller, this.#location.hash)) this.#landed = this.#placeIn(scroller);
+    if (this.#top !== null) this.#scrollBack(scroller, this.#top);
+    else if (FragmentLanding.scrollTo(scroller, this.#location.hash)) this.#landed = this.#placeIn(scroller);
+  }
+
+  #scrollBack(scroller: HTMLElement, top: number) {
+    scroller.scrollTop = top;
+    this.#landed = this.#placeIn(scroller);
+    if (Math.abs(scroller.scrollTop - top) <= 1 && CsrPageReadiness.isOnScreen(this.#location)) FragmentLanding.end();
   }
 
   #placeIn(scroller: HTMLElement) {
+    if (this.#top !== null) return { gap: scroller.scrollTop, height: scroller.scrollHeight };
     const section = FragmentLanding.#sectionIn(scroller, fragmentIdOf(this.#location.hash));
     return section ? { gap: FragmentLanding.#gapOf(scroller, section), height: scroller.scrollHeight } : null;
   }
@@ -89,6 +110,7 @@ export class FragmentLanding {
 
   #end() {
     clearTimeout(this.#timer);
+    this.#unwatch();
     this.#mutations.disconnect();
     this.#sizes.disconnect();
     window.removeEventListener("scroll", this.#hearScroll, true);

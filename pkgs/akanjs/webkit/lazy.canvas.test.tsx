@@ -2,7 +2,7 @@ import "../test/registerDom";
 import { expect, test } from "bun:test";
 import { dirname } from "node:path";
 import { createContext, createElement, type ReactNode } from "react";
-import { LateCode } from "../client/lateCode";
+import { ScreenSettle } from "../store/agent/ScreenSettle";
 import { until } from "../test/until";
 import { lazy } from "./lazy";
 
@@ -87,9 +87,9 @@ test("a piece drawn inside a canvas waits for its code there too", async () => {
   const code = Promise.withResolvers<{ default: () => ReactNode }>();
   const Shape = lazy(() => code.promise, { ssr: false });
   draw(<Shape />);
-  await until(() => failures.length > 0 || LateCode.isAwaited);
+  await until(() => failures.length > 0 || ScreenSettle.isLoading());
   code.resolve({ default: () => createElement("mesh") });
   await until(() => failures.length > 0 || scene.children.length > 0);
   expect({ failures, drawn: scene.children.map(({ type }) => type) }).toEqual({ failures: [], drawn: ["mesh"] });
-  expect(LateCode.isAwaited).toBe(false);
+  expect(ScreenSettle.isLoading()).toBe(false);
 });

@@ -357,6 +357,22 @@ describe("useFrameRuntime", () => {
     expect([kept.topInset, kept.bottomInset]).toEqual([0, 72]);
   });
 
+  test("a tab bar has the pages beside it kept, but for one that stays mounted by itself", async () => {
+    const { applyFrameSlots } = await import("./useFrameRuntime");
+    const slots = {
+      "/room": {
+        tab: { type: "bottomInset" as const, source: "bottomTab" as const, scope: "layout" as const, cache: true },
+      },
+    };
+    const cacheOf = (state: PageState) => {
+      const room = route("/room", { pageState: state });
+      return applyFrameSlots(room, room.pageState, slots, [room], new Set(["/room"])).cache;
+    };
+    expect(cacheOf(pageState({}))).toBe(true);
+    expect(cacheOf(pageState({ remount: false }))).toBe(false);
+    expect(cacheOf(pageState({ remount: false, cache: true }))).toBe(true);
+  });
+
   test("keeps cached layout slots but excludes inactive page-scoped slots", async () => {
     const { getFrameSlotsForPath } = await import("./useFrameRuntime");
 

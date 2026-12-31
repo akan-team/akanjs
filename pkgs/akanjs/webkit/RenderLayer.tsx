@@ -3,7 +3,6 @@ import {
   BreakpointWatch,
   debugFrame,
   type Location,
-  RouteDefinition,
   router,
   type RouteRender,
   ScreenBreakpoint,
@@ -21,6 +20,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -28,22 +28,30 @@ import {
 import { RedirectCircle } from "../client/redirectCircle";
 import { errorStackOf } from "../common/errorStackOf";
 import { isServerSwitched } from "../fetch/client/serverSwitched";
+import { AheadRuns } from "./AheadRuns";
 import { askerOfNow } from "./askerOfNow";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
 import { CsrHead } from "./CsrHead";
+import { CsrInstances } from "./CsrInstances";
 import { CsrLinkOpening } from "./CsrLinkOpening";
 import { CsrPageErrors } from "./CsrPageErrors";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
+import { argsKeyOf, entryPathOf, placeKeyOf } from "./layerArgs";
 import { RenderFailure } from "./RenderFailure";
 import { RouteRun } from "./RouteRun";
 import { staysDrawn } from "./staysDrawn";
+import { useEmptiedInFront } from "./useEmptiedInFront";
 import { useFetch } from "./useFetch";
+import { useOnScreen } from "./useOnScreen";
 import { usePageActivity } from "./usePageActivity";
+import { usePlacedLayer } from "./usePlacedLayer";
+import { useRunsAhead } from "./useRunsAhead";
 import { useShownFailure } from "./useShownFailure";
+import { useUnanswered } from "./useUnanswered";
 
 //? An async render's output is kept between renders, so it is handed a stable outlet rather than the layer below:
 //? an element baked into kept output would pin the params it was made with.
@@ -56,11 +64,13 @@ const prestartContext = /* @__PURE__ */ createContext<Map<number, RenderedRoute>
 //? Settles once every layer above has: a refresh runs them beside each other, and a layout may yet send the visitor away.
 const aboveContext = /* @__PURE__ */ createContext<() => Promise<void>>(async () => undefined);
 
-interface RenderedRoute {
+export interface RenderedRoute {
   /** The stack entry it was started for, `undefined` for one started above every page. */
   entryId: string | undefined;
   render: RouteRender["render"];
   argsKey: string;
+  /** Alike for two addresses it draws one thing for, whatever their query says. */
+  placeKey: string;
   result: ReactNode | Promise<ReactNode>;
   record: ReturnType<typeof CsrFrameDump.track> | null;
   /** A redirect was issued while the render ran, or it failed as the visitor left, so what it drew is not the page. */
@@ -73,6 +83,14 @@ interface RenderedRoute {
   refusedAt: string | null;
   /** The guard key whose verdict let the layer draw. */
   admittedKey: string | null;
+  /** What it drew, once it has. */
+  drawn: ReactNode;
+  /** Where it is drawn, which the layer that takes it over moves to itself. */
+  seat: Pick<LayerRunInput, "isShown" | "isOnScreen" | "above">;
+  /** Started before its layer, which has it now. A layout that keeps holds it on. */
+  isTaken: boolean;
+  /** Made ahead, and taken over by the page's instance on screen. */
+  isHanded: boolean;
   /** The render rejected while its page stayed: what the layer draws instead, with a retry. */
   failure: { error: unknown } | null;
   /** What the run before it failed with, the line gone: the notice stays up while this one tries by itself. */
@@ -95,6 +113,8 @@ interface RenderedRoute {
   breakpoints: ReturnType<typeof ScreenBreakpoint.drawnOf>;
   /** The last run that drew the same, while this one is on its way. */
   standing: RenderedRoute | null;
+  /** What its layer shows until it has drawn, which a layer it is handed to shows as well. */
+  shown: RenderedRoute | null;
   /** Started ahead of its layer: its failure is logged only once a layer has taken it. */
   owned: boolean;
   onFailure: (() => void) | null;
@@ -110,6 +130,8 @@ interface RenderLayerProps {
   leaf?: ReactNode;
   /** The layer this run of layers stops before, its `leaf` drawing the rest: the cut under a layout that keeps. */
   until?: number;
+  /** Runs the layers for the page's instance on screen, which takes the runs over as it turns to their location. */
+  isAhead?: boolean;
 }
 export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const { renders, index, params, searchParams } = props;
@@ -118,8 +140,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   const isAsyncRender = CsrPageReadiness.isAsync(routeRender);
   const renderedRef = useRef<RenderedRoute | null>(null);
   const { above, decided } = useDecided(renderedRef);
-  const [, setFailures] = useState(0);
-  const redraw = () => setFailures((count) => count + 1);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
   const line = useOwedRun(renderedRef, redraw);
   const activity = usePageActivity();
   const refresh = useSyncExternalStore(CsrRefresh.subscribe, CsrRefresh.current, CsrRefresh.current);
@@ -151,51 +172,42 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   //? URL-bound field never lags behind a check, and the ones it last drew while a new location is checked.
   const isSyncAdmitted = !isAsyncRender && !!guardKey && (isVouchedFor || CsrGuards.admitted(guardKey));
   const drawnPropsRef = useRef<DrawnProps | null>(null);
-  if (isSyncAdmitted) drawnPropsRef.current = { props: { params, searchParams }, guardKey };
+  if (isSyncAdmitted) drawnPropsRef.current = { props: { params, searchParams }, guardKey, entryId: location?.entryId };
   const mayRun = !isHeld && (mayAsk || !guarded || isVouchedFor);
   if (routeRender && mayRun && (isAsyncRender || (guarded && !isSyncAdmitted))) {
     const argsKey = isAsyncRender ? argsKeyOf(routeRender, params, searchParams) : (guardKey ?? "");
     const rendered = renderedRef.current;
-    if (
-      mustRerun(rendered, {
-        render: routeRender.render,
-        argsKey,
-        returned,
-        locationId,
-        guardKey,
-        isAsyncRender,
-        isPage: routeRender.kind === "page",
-        refresh,
-      })
-    ) {
+    const asked: LayerRun = {
+      ...{ argsKey, returned, locationId, guardKey, isAsyncRender, refresh },
+      ...{ render: routeRender.render, isPage: routeRender.kind === "page" },
+    };
+    const ahead = runAheadOf(location?.entryId, index, rendered, asked);
+    if (ahead || mustRerun(rendered, asked)) {
       const input: LayerRunInput = {
         ...{ routeRender, index, params, searchParams, argsKey, isAsyncRender, guardKey, locationId },
         ...{ guarded: isVouchedFor ? null : guarded, renderPath, path, refreshEpoch: refresh.epoch },
         ...{ isShown: () => isShown(locationId), isOnScreen, location: location ?? null, above },
       };
-      const next = takePrestart(inherited, input) ?? startRun(input, true);
+      const next = ahead ? AheadRuns.handOver(ahead, input) : (takePrestart(inherited, input) ?? startRun(input, true));
       next.afterRefusal = !!rendered?.refusedAt;
       next.retried = rendered?.passedOver ? (rendered.failure ?? rendered.retried) : null;
       next.standing = isAsyncRender ? standingRunOf(rendered, next) : null;
       next.isRedraw = isAsyncRender ? !!next.standing : drawnPropsRef.current?.guardKey === guardKey;
       followRun(next, renderedRef, line, redraw);
-      if (!rendered) next.prestartedBelow = prestartBelow(renders, input, inherited);
+      if (!rendered && !ahead) next.prestartedBelow = prestartBelow(renders, input, inherited);
       renderedRef.current = next;
     }
   }
   //? The notice stays up for a visitor who watched it, not for one who comes back to a page asked again meanwhile.
   if (returned && renderedRef.current) renderedRef.current.retried = null;
+  useRunsAhead(props.isAhead ? location?.entryId : undefined, index, renderedRef);
   const children = layersUnder(props, renderedRef.current?.prestartedBelow ?? inherited, decided);
-  const { value, fulfilled } = useFetch(renderedRef.current?.result ?? null, { keepPrevious: true });
-  const record = renderedRef.current?.record ?? null;
-  if (record && fulfilled) record.delivered = true;
-  useEffect(() => {
-    if (!record) return;
-    record.subscribed = true;
-    return () => {
-      record.subscribed = false;
-    };
-  }, [record]);
+  const stays = !!location && CsrInstances.stays(location);
+  const placeNow = () => placeKeyOf(routeRender, params, searchParams);
+  const isOfPage = ({ entryId, placeKey }: RenderedRoute) => entryId === location?.entryId || placeKey === placeNow();
+  const { value, fulfilled } = useDrawn(renderedRef.current, stays ? isOfPage : null);
+  const placed = usePlacedLayer(routeRender && props.until === undefined ? location : undefined, placeNow);
+  useDelivered(renderedRef.current?.record ?? null, fulfilled);
   const isSyncDrawn = !isAsyncRender && (!guarded || isSyncAdmitted);
   const failure = useShownFailure(
     renderedRef.current?.failure ?? (fulfilled ? null : renderedRef.current?.retried),
@@ -203,13 +215,14 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
     guarded,
   );
   const isRefused = isRefusedAt(renderedRef.current, locationId, fulfilled);
-  const drawn = isAsyncRender || isRefused ? null : drawnPropsRef.current?.props;
+  const isOutdated = stays && drawnPropsRef.current?.entryId !== location.entryId;
+  const drawn = isAsyncRender || isRefused || isOutdated ? null : drawnPropsRef.current?.props;
   //? Run again after a refusal, it waits for its own answer like any first run, so a page drawn ahead is not taken
   //? for drawn and switched in as a fallback.
   const isRefusedHere = !!locationId && renderedRef.current?.refusedAt === locationId;
   const isWaiting = !!routeRender && !isUndrawn && !isSyncDrawn && !failure && !isRefusedHere && !drawn;
   const isLoading = isWaiting && (!value || !isAsyncRender || isRefused);
-  useLayerReadiness(location?.entryId, isLoading);
+  useLayerReadiness(location?.entryId, isLoading, !!failure);
   const { isUnanswered, askAgain } = useUnanswered(isLoading && activity === "current", path);
   const isEmptied = !!renderedRef.current?.isEmptied && (!renderedRef.current.refusedAt || isRefusedHere);
   useEmptiedInFront(isEmptied && (activity === "current" || activity === "pending"), location?.entryId, () => {
@@ -226,8 +239,10 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
     [isDrawnInFront, locationId, isAsyncRender ? 0 : refresh.epoch, location?.pathRoute.renderPage],
   );
   if (!routeRender) return null;
+  if (props.isAhead) return children;
   if (isUndrawn) return Translator.renderAt(renderPath, () => composeLoadingFallback(renders.slice(index), params));
-  if (isSyncDrawn) return createElement(routeRender.render as never, { children, params, searchParams } as never);
+  if (isSyncDrawn)
+    return placed(createElement(routeRender.render as never, { children, params, searchParams } as never));
   if (failure || isUnanswered)
     return (
       <RenderFailure
@@ -242,7 +257,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
         }}
       />
     );
-  if (drawn) return createElement(routeRender.render as never, { children, ...drawn } as never);
+  if (drawn) return placed(createElement(routeRender.render as never, { children, ...drawn } as never));
   if (!value || !isAsyncRender || isRefused)
     return (
       <>
@@ -252,15 +267,26 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
       </>
     );
   const breakpoints = renderedRef.current?.breakpoints;
-  return (
+  return placed(
     <layerChildContext.Provider value={children}>
       {value}
       {breakpoints ? (
         <BreakpointWatch drawn={breakpoints} scope={routeRender.kind === "page" ? "page" : "all"} />
       ) : null}
-    </layerChildContext.Provider>
+    </layerChildContext.Provider>,
   );
 });
+
+const useDelivered = (record: RenderedRoute["record"], fulfilled: boolean) => {
+  if (record && fulfilled) record.delivered = true;
+  useEffect(() => {
+    if (!record) return;
+    record.subscribed = true;
+    return () => {
+      record.subscribed = false;
+    };
+  }, [record]);
+};
 
 //? Only the page in front asks. React still renders a parked page, whose effects are stopped, and a page under the
 //? current one (`prev`) is not the one the visitor is on: a guard run for either would move the router off it. The page
@@ -272,7 +298,7 @@ function askingOf(activity: ReturnType<typeof usePageActivity>, guardKey: string
 
 //? A cut's leaf draws the layers under it, so it takes the runs started for them as a layer here would.
 function layersUnder(
-  { renders, index, params, searchParams, leaf = null, until }: RenderLayerProps,
+  { renders, index, params, searchParams, leaf = null, until, isAhead }: RenderLayerProps,
   handedDown: Map<number, RenderedRoute> | null,
   decided: () => Promise<void>,
 ): ReactNode {
@@ -291,6 +317,7 @@ function layersUnder(
             searchParams={searchParams}
             leaf={leaf}
             until={until}
+            isAhead={isAhead}
           />
         )}
       </prestartContext.Provider>
@@ -319,20 +346,10 @@ interface LayerRunInput {
   above: () => Promise<void>;
 }
 
-function argsKeyOf(
-  routeRender: RouteRender,
-  params: Record<string, string>,
-  searchParams: Record<string, string | string[]>,
-): string {
-  return RouteDefinition.renderArgsKey(
-    routeRender.render,
-    { params, searchParams },
-    { isPage: routeRender.kind === "page", paramNames: routeRender.paramNames },
-  );
-}
-
 function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   const { routeRender, index, params, searchParams, isAsyncRender, guarded, guardKey, locationId } = input;
+  const seat = { isShown: input.isShown, isOnScreen: input.isOnScreen, above: input.above };
+  const isOnScreen = () => seat.isOnScreen();
   const redirectsBefore = router.redirectCount();
   const layer = `${routeRender.kind ?? "layout"} ${index} of ${input.path}`;
   let refusedAt: string | null = null;
@@ -359,7 +376,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   const drawInStack = (location: Location) => {
     if (RedirectCircle.ends()) return Promise.reject(CsrGuards.circleAt(input.path));
     const layout = routeRender.kind === "page" ? undefined : routeRender.render;
-    const departure = new CsrDeparture({ entryId, layout, isOnScreen: input.isOnScreen });
+    const departure = new CsrDeparture({ entryId, layout, isOnScreen });
     const drawn = departure.call(drawAsync);
     if (!layout && !departure.hasSentOn) CsrHead.ask(location, input.renderPath);
     if (!isThenable(drawn)) return drawn;
@@ -380,8 +397,8 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
         return hasLeft ? null : node;
       },
       async (error: unknown) => {
-        if (!run.owned && input.isOnScreen()) throw error;
-        await input.above();
+        if (!run.owned && isOnScreen()) throw error;
+        await seat.above();
         const end = await endOf(false);
         hasBroken = end === "here" && !isServerSwitched(error);
         if (hasBroken) throw error;
@@ -412,7 +429,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   const entryId = input.location?.entryId;
   CsrServer.note(entryId);
   const draw = () => {
-    if (CsrServer.isHeld(entryId, input.isOnScreen())) return passOver();
+    if (CsrServer.isHeld(entryId, isOnScreen())) return passOver();
     CsrServer.note(entryId);
     if (!isAsyncRender) return true;
     return input.location ? drawInStack(input.location) : drawRoot();
@@ -424,46 +441,20 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
             admittedKey = guardKey;
             return draw();
           }
-          if (!input.isShown()) return passOver();
+          if (!seat.isShown()) return passOver();
           refusedAt = locationId;
           return null;
         })
       : draw(),
     layer,
   );
-  const run: RenderedRoute = {
-    render: routeRender.render,
-    entryId,
-    argsKey: input.argsKey,
-    result,
-    decided,
-    record: isThenable(result) ? CsrFrameDump.track(layer, result as Promise<ReactNode>) : null,
-    redirected: false,
-    isEmptied: false,
-    refusedAt: null,
-    admittedKey: null,
-    failure: null,
-    retried: null,
-    isRedraw: false,
-    leavesDrawn: false,
-    wasKept: false,
-    asker: askerOfNow(),
-    standing: null,
-    isDrawn: !isThenable(result),
-    afterRefusal: false,
-    passedOver: false,
-    refreshEpoch: input.refreshEpoch,
-    breakpoints: ScreenBreakpoint.drawnOf(routeRender.render),
-    owned,
-    onFailure: null,
-    onPassedOver: null,
-    prestartedBelow: null,
-  };
+  const run = runOf(input, { result, decided, seat, owned, layer });
   if (!isThenable(result)) settleDecided();
   else
     (result as Promise<ReactNode>).then(
-      () => {
+      (node) => {
         run.isDrawn = true;
+        run.drawn = node;
         run.refusedAt = refusedAt;
         run.admittedKey = admittedKey;
         run.isEmptied = !!refusedAt || hasLeft;
@@ -482,6 +473,42 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   return run;
 }
 
+type StartedRun = Pick<RenderedRoute, "result" | "decided" | "seat" | "owned"> & { layer: string };
+function runOf(input: LayerRunInput, { layer, ...started }: StartedRun): RenderedRoute {
+  const { result } = started;
+  return {
+    ...started,
+    render: input.routeRender.render,
+    entryId: input.location?.entryId,
+    argsKey: input.argsKey,
+    placeKey: placeKeyOf(input.routeRender, input.params, input.searchParams),
+    record: isThenable(result) ? CsrFrameDump.track(layer, result as Promise<ReactNode>) : null,
+    redirected: false,
+    isEmptied: false,
+    refusedAt: null,
+    admittedKey: null,
+    drawn: isThenable(result) ? null : (result as ReactNode),
+    isTaken: false,
+    isHanded: false,
+    failure: null,
+    retried: null,
+    isRedraw: false,
+    leavesDrawn: false,
+    wasKept: false,
+    asker: askerOfNow(),
+    standing: null,
+    shown: null,
+    isDrawn: !isThenable(result),
+    afterRefusal: false,
+    passedOver: false,
+    refreshEpoch: input.refreshEpoch,
+    breakpoints: ScreenBreakpoint.drawnOf(input.routeRender.render),
+    onFailure: null,
+    onPassedOver: null,
+    prestartedBelow: null,
+  };
+}
+
 //? useFetch drops a rejection, so a render that throws would leave its layer blank with nothing in the console.
 function logFailure(layer: string, run: RenderedRoute, error: unknown) {
   if (run.isRedraw && run.leavesDrawn) Logger.warn(`${layer} stays as it was last drawn: ${String(error)}`);
@@ -489,9 +516,10 @@ function logFailure(layer: string, run: RenderedRoute, error: unknown) {
   else if (run.owned) Logger.error(`render of ${layer} failed: ${errorStackOf(error)}`);
 }
 
-//? Under a cut several pages take from one map, and the run was started for one of them, or for its last entry.
-const isStartedFor = ({ entryId }: RenderedRoute, { location }: LayerRunInput) =>
-  !entryId || entryId === location?.entryId;
+//? Under a cut several pages take from one map, and the run was started for one of them, or for its last entry. A page
+//? that stays mounted (`remount: false`) is read again as it is gone back to, where the map holds what it had before.
+const isStartedFor = ({ entryId, isTaken }: RenderedRoute, { location }: LayerRunInput) =>
+  (!entryId || entryId === location?.entryId) && !(isTaken && location && CsrInstances.stays(location));
 
 //? One that settled refused, redirected or failed is left: the layer asks again, as it would have mounted on its own.
 function takePrestart(inherited: Map<number, RenderedRoute> | null, input: LayerRunInput): RenderedRoute | null {
@@ -501,8 +529,38 @@ function takePrestart(inherited: Map<number, RenderedRoute> | null, input: Layer
   const isSame = run.argsKey === input.argsKey && run.refreshEpoch === input.refreshEpoch;
   if (!isSame || run.refusedAt || run.redirected || run.failure || run.passedOver) return null;
   run.owned = true;
+  run.isTaken = true;
   return run;
 }
+
+//? What a layer drawn ahead holds is taken as it is, refused or failed too, as a page drawn out of sight comes on
+//? screen with what it has. A layer whose args stay the same shows its own run on where the one made ahead failed.
+function runAheadOf(
+  entryId: string | undefined,
+  index: number,
+  rendered: RenderedRoute | null,
+  asked: LayerRun,
+): RenderedRoute | null {
+  const run = AheadRuns.of(entryId, index);
+  if (!run || run === rendered || mustRerun(run, { ...asked, returned: false })) return null;
+  return run.failure && !mustRerun(rendered, asked) ? null : run;
+}
+
+//? In a page that stays mounted (`remount: false`), what a layer drew last may be of the address before. A run taken
+//? over once it is drawn is drawn in that very commit, which its promise is a microtask late for.
+const useDrawn = (run: RenderedRoute | null, isOfPage: ((run: RenderedRoute) => boolean) | null) => {
+  const lastRef = useRef<RenderedRoute | null>(null);
+  const settled = useFetch(run?.result ?? null, { keepPrevious: true });
+  const fulfilled = settled.fulfilled || (!!run?.isHanded && run.isDrawn);
+  //? A settled run that still held the one before it would hold every earlier draw of its page through it.
+  if (fulfilled && run) run.shown = null;
+  if (fulfilled) lastRef.current = run;
+  else if (run?.isHanded && run.shown) lastRef.current = run.shown;
+  else if (run) run.shown = lastRef.current;
+  if (!isOfPage) return settled;
+  const { current: last } = lastRef;
+  return { fulfilled, value: last && isOfPage(last) ? last.drawn : null };
+};
 
 function prestartBelow(
   renders: RouteRender[],
@@ -524,27 +582,6 @@ function prestartBelow(
 function isRefusedAt(rendered: RenderedRoute | null, locationId: string | null, fulfilled: boolean): boolean {
   return (!!locationId && rendered?.refusedAt === locationId) || (!!rendered?.afterRefusal && !fulfilled);
 }
-
-//? Only a stack entry's page has an entry id: the root layouts, drawn outside any page's wrapper, report for none.
-//? Effects stop while the page is hidden, so a cleanup is the one place that sees it leave the screen. A page drawn
-//? ahead counts as wanted, so one passed over and tapped again runs again out of sight, not once it is shown.
-const useOnScreen = (activity: ReturnType<typeof usePageActivity>, locationId: string | null) => {
-  const isWanted = activity === "current" || activity === "pending";
-  const onScreenRef = useRef(isWanted);
-  const locationIdRef = useRef(locationId);
-  locationIdRef.current = locationId;
-  useEffect(() => {
-    onScreenRef.current = activity === "current" || activity === "pending";
-    return () => {
-      onScreenRef.current = false;
-    };
-  }, [activity]);
-  return {
-    returned: isWanted && !onScreenRef.current,
-    isShown: (id: string | null) => onScreenRef.current && locationIdRef.current === id,
-    isOnScreen: () => onScreenRef.current,
-  };
-};
 
 //? A page of the server the app has left keeps what it shows, and one drawn afresh meanwhile shows its fallback alone.
 const useHeldPage = (entryId: string | undefined, activity: ReturnType<typeof usePageActivity>) => {
@@ -617,6 +654,7 @@ const useBackgroundVerdict = (layer: GuardedLayer, { renderedRef, line, redraw }
 interface DrawnProps {
   props: Pick<RenderLayerProps, "params" | "searchParams">;
   guardKey: string | null;
+  entryId: string | undefined;
 }
 
 //? One still on its way stands for nothing itself, but for what the run before it drew.
@@ -667,6 +705,7 @@ function followRun(
     redraw();
   };
   next.onPassedOver = next.onFailure;
+  if (next.isHanded && isUnreachable(next.failure?.error)) line.owe();
   void next.decided.then(() => {
     if (next.failure || next.passedOver) return;
     if (next.standing?.wasKept) CsrPageErrors.renewed();
@@ -684,48 +723,15 @@ const useDecided = (renderedRef: RefObject<RenderedRoute | null>) => {
   return { above, decided };
 };
 
-//? The router may lead the visitor back to a page before React has seen them leave it, and then nothing else tells its
-//? layers that they came back: a Forward pressed while the browser's Back still plays the leave tells of no move either.
-const useEmptiedInFront = (isEmptied: boolean, entryId: string | undefined, askAgain: () => void) => {
-  useEffect(() => {
-    if (!isEmptied || !entryId) return;
-    const check = () => {
-      if (CsrDeparture.isInFront(entryId)) askAgain();
-    };
-    check();
-    const timer = setInterval(check, 16);
-    return () => clearInterval(timer);
-  }, [isEmptied, entryId]);
-};
-
 //? `return router.redirect()` answers `undefined` on the client.
 const isDrawing = (node: ReactNode) => node !== null && node !== undefined;
 
-//? Twice what a request may take. The run goes on, and its answer still takes the notice's place.
-const unansweredMs = 60_000;
-/** Whether a layer has waited for its guards or its render for so long that it says so, and the call that asks again. */
-const useUnanswered = (isLoading: boolean, path: string) => {
-  const [isUnanswered, setIsUnanswered] = useState(false);
-  const [asks, setAsks] = useState(0);
-  useEffect(() => {
-    if (!isLoading) return;
-    const timer = setTimeout(() => {
-      Logger.error(`${path} has not answered for ${unansweredMs / 1000} s: a guard or a render of it is still waiting`);
-      setIsUnanswered(true);
-    }, unansweredMs);
-    return () => {
-      clearTimeout(timer);
-      setIsUnanswered(false);
-    };
-  }, [isLoading, path, asks]);
-  return { isUnanswered: isLoading && isUnanswered, askAgain: () => setAsks((count) => count + 1) };
-};
-
-const useLayerReadiness = (entryId: string | undefined, isLoading: boolean) => {
+//? Only a stack entry's page has an entry id: the root layouts, drawn outside any page's wrapper, report for none.
+const useLayerReadiness = (entryId: string | undefined, isLoading: boolean, isNotice: boolean) => {
   const layerId = useId();
   useEffect(() => {
-    if (entryId) CsrPageReadiness.report(entryId, layerId, isLoading);
-  }, [entryId, isLoading]);
+    if (entryId) CsrPageReadiness.report(entryId, layerId, isLoading, isNotice);
+  }, [entryId, isLoading, isNotice]);
   useEffect(() => (entryId ? () => CsrPageReadiness.drop(entryId, layerId) : undefined), [entryId]);
 };
 
@@ -767,12 +773,6 @@ function traceRender(result: ReactNode | Promise<ReactNode>, layer: string): Rea
       debugFrame("layer.fail", { layer, message: error instanceof Error ? error.message : String(error) }),
   );
   return result;
-}
-
-//? window.location.pathname is percent-encoded while a pushed href may arrive raw.
-function entryPathOf(pathname: string | undefined): string | undefined {
-  if (!pathname) return pathname;
-  return new URL(`http://localhost${pathname}`).pathname;
 }
 
 function composeLoadingFallback(renders: RouteRender[], params: Record<string, string>): ReactNode {

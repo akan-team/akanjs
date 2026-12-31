@@ -5,6 +5,7 @@ import type { SliceMeta } from "akanjs/fetch";
 import { useRef } from "react";
 import { modelStateNow, useModelState } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
+import { useAddressOf } from "../usePageAddress";
 import type { SliceWindow } from "./sliceWindow";
 
 /** The page numbers of a window that is not the one in the slice. */
@@ -25,7 +26,8 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">,
   const model = lowerlize(source.refName);
   const { names, namesOfSlice } = sliceNamesOf(model, source.sliceName);
   const init = names.modelInitAt in source ? (source as DynamicRecord) : null;
-  const loadedView = useRef<unknown[]>([]);
+  const address = useAddressOf(init);
+  const loadedInit = useRef<{ view: unknown[]; address?: string }>({ view: [] });
   const modelListLoading = useModelState(namesOfSlice, "modelListLoading");
   const modelInsight = useModelState(namesOfSlice, "modelInsight");
   const limitOfModel = useModelState(namesOfSlice, "limitOfModel");
@@ -52,10 +54,12 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">,
       !(isSeeding && modelListLoading) &&
       (isMoved ? isQueryEqual(storeView, initView) : isQueryEqual(storeView[0], initView[0])) &&
       modelStateNow(namesOfSlice, "modelInitAt").getTime() >= (init[names.modelInitAt] as Date).getTime();
-    if (inStore) loadedView.current = initView;
+    if (inStore) loadedInit.current = { view: initView, address };
   }
-  // Keyed on the view, not the mount: one slice store serves every route, and a route change swaps `init` in place.
-  const loaded = !initView || isQueryEqual(loadedView.current, initView);
+  // Keyed on the view, not the mount: one slice store serves every route, and a route change swaps `init` in place. On a
+  // page that stays mounted the same list read at the next address is another one.
+  const loadedView = loadedInit.current.address === address ? loadedInit.current.view : [];
+  const loaded = !initView || isQueryEqual(loadedView, initView);
 
   const from = loaded || !init ? null : init;
   // `{ insight: false }` skips the aggregate query, so the rows in hand are the whole count there is.
@@ -68,9 +72,9 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">,
     model,
     loaded,
     initView,
-    viewSignature: JSON.stringify(initView),
+    viewSignature: JSON.stringify([initView, address]),
     markLoaded: () => {
-      if (initView) loadedView.current = initView;
+      if (initView) loadedInit.current = { view: initView, address };
     },
     page: from ? (from[names.pageOfModel] as number) : pageOfModel,
     limit,

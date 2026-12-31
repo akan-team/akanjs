@@ -1,6 +1,7 @@
 import { AkanError } from "akanjs/base";
 import type {
   AkanBreakpointWatch,
+  AkanPageAddress,
   AkanPressLoading,
   AkanRouteHead,
   AkanSegmentOutlet,
@@ -35,3 +36,4 @@ export const AkanRouteHeadReference = resolveAkanSegmentOutletReference<typeof A
 export const AkanPressLoadingReference = resolveAkanSegmentOutletReference<typeof AkanPressLoading>("AkanPressLoading");
 export const AkanBreakpointWatchReference =
   resolveAkanSegmentOutletReference<typeof AkanBreakpointWatch>("AkanBreakpointWatch");
+export const AkanPageAddressReference = resolveAkanSegmentOutletReference<typeof AkanPageAddress>("AkanPageAddress");

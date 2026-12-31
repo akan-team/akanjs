@@ -77,6 +77,7 @@ const pageConfigKeys = new Set<keyof PageConfig>([
   "navbarMotion",
   "gesture",
   "cache",
+  "remount",
   "ssr",
   "rscPatchHeadSafe",
   "prefetch",
@@ -115,7 +116,7 @@ export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
       );
     }
   }
-  for (const key of ["devOnly", "prefetch", "canonicalQuery", "keep"] as const) {
+  for (const key of ["devOnly", "prefetch", "canonicalQuery", "keep", "remount"] as const) {
     if (pageConfig[key] !== undefined && typeof pageConfig[key] !== "boolean")
       throw new ClientRouteError(
         "invalidPageConfig",
@@ -353,6 +354,7 @@ export const resolvePageState = ({
         ? false
         : (config.gesture ?? false),
     cache: config.cache ?? false,
+    ...(config.remount === false ? { remount: false } : {}),
     ssr: config.ssr ?? "stream",
     topSafeAreaColor: config.topSafeAreaColor ?? (overlay?.top ? "transparent" : defaultPageState.topSafeAreaColor),
     bottomSafeAreaColor:

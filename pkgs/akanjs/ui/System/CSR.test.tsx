@@ -2,6 +2,7 @@ import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
 import type { CsrContextType, RouterInstance } from "akanjs/client";
 import { act, type ReactNode, useEffect, useState } from "react";
+import { CsrInstances } from "../../webkit/CsrInstances";
 import { mount, setTestEnv } from "../testHelpers.fixture";
 
 let CSR: typeof import("./CSR").CSR;
@@ -351,6 +352,69 @@ describe("a layout that keeps", () => {
     expect(document.querySelectorAll("[data-shell]")).toHaveLength(2);
     expect(document.querySelectorAll('#pageContainers > [id^="pageContainer-"]')).toHaveLength(2);
     expect(mounts.filter((name) => name === "shell")).toHaveLength(2);
+    frame.unmount();
+  });
+
+  const around: [string, string[] | null, string][] = [
+    ["under no such layout", null, "b, opened at a"],
+    ["under one that reads no param of it", [], "b, opened at a"],
+    ["under one that reads its param, itself drawn anew", ["id"], "b, opened at b"],
+  ];
+  test.each(around)("a page that stays mounted is run ahead out of sight, once: %s", async (_, paramNames, end) => {
+    const { locationOf } = stackOf();
+    const asked: string[] = [];
+    const Room = ({ id }: { id: string }) => {
+      const [first] = useState(id);
+      return <p data-room="">{`${id}, opened at ${first}`}</p>;
+    };
+    const render = async ({ params }: { params: { id: string } }) => {
+      asked.push(params.id);
+      return <Room id={params.id} />;
+    };
+    const room = locationOf("room");
+    const kept = room.pathRoute.renderLayouts.map((layout) => ({ ...layout, paramNames }));
+    const below = { kind: "layout", isAsync: true, render: async ({ children }: { children: ReactNode }) => children };
+    const pathRoute = {
+      ...room.pathRoute,
+      pageState: { ...room.pathRoute.pageState, remount: false },
+      renderLayouts: [...(paramNames ? kept : []), below],
+      renderPage: { kind: "page", isAsync: true, render },
+    };
+    const roomAt = (id: string) => ({ ...room, href: `/en/room/${id}`, entryId: id, params: { id }, pathRoute });
+    const [a, b] = [roomAt("a"), roomAt("b")];
+    const current = (location: typeof a) => ({ ...entryOf(location, "current"), key: "room" });
+    const settle = () => act(async () => void (await Bun.sleep(5)));
+    const rooms = () => [...document.querySelectorAll("[data-room]")].map((drawn) => drawn.textContent);
+    const frame = mount(<Frame entries={[current(a)]} state={{ location: a }} />);
+    await settle();
+    expect(rooms()).toEqual(["a, opened at a"]);
+
+    turn([current(a), { ...entryOf(b, "pending"), key: "room ahead b", isAhead: true }], {
+      ...{ location: a, pendingLocation: b, phase: "preparing" },
+    });
+    await settle();
+    expect([rooms(), asked]).toEqual([["a, opened at a"], ["a", "b"]]);
+
+    turn([current(b)], { location: b });
+    expect([rooms(), asked]).toEqual([[end], ["a", "b"]]);
+    frame.unmount();
+  });
+
+  test("a room gone back to and not drawn yet is marked as loading, for who waits for the screen to settle", () => {
+    const { locationOf } = stackOf();
+    const [a, b] = [locationOf("a"), locationOf("b")].map((location) => ({
+      ...location,
+      pathRoute: { ...location.pathRoute, path: "/:lang/room/:id", pageState: { remount: false } },
+    }));
+    const isMarked = () => !!document.querySelector("template[data-akan-loading]");
+    const frame = mount(<Frame entries={[entryOf(b, "current")]} state={{ location: b }} />);
+    expect(isMarked()).toBe(false);
+    CsrInstances.land(b as never, a as never, { isInPlace: true, isDrawn: false });
+    turn([entryOf(b, "current")], { location: b });
+    expect(isMarked()).toBe(true);
+    CsrInstances.finishTurn();
+    turn([entryOf(a, "current")], { location: a });
+    expect(isMarked()).toBe(false);
     frame.unmount();
   });
 

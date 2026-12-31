@@ -13,8 +13,10 @@ import { sessionAccount } from "../client/sessionIdentity";
 import { pageStorage } from "../common/pageStorage";
 import { BrowserEntry } from "./browserEntry";
 import { CsrGuards } from "./CsrGuards";
+import { CsrInstances } from "./CsrInstances";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrServer } from "./CsrServer";
+import { CsrSlide } from "./csrSlide";
 
 interface CsrStackState {
   history: History;
@@ -184,7 +186,14 @@ export class CsrStack {
   }
 
   static keyOf(location: Location) {
-    return location.pathRoute.pageState.cache ? location.pathRoute.path : (location.entryId ?? location.href);
+    return location.pathRoute.pageState.cache
+      ? location.pathRoute.path
+      : (CsrInstances.keyOf(location) ?? location.href);
+  }
+
+  /** What tells one entry from another, a `cache` route's all being the one page. */
+  static entryKeyOf({ entryId, href, pathRoute }: Location) {
+    return pathRoute.pageState.cache ? pathRoute.path : (entryId ?? href);
   }
 
   /**
@@ -199,6 +208,7 @@ export class CsrStack {
     history.account = account;
     const isMoved = (account.server ?? null) !== server;
     if (!isMoved && CsrStack.#isSameAccount(account.token, token)) return false;
+    CsrInstances.finishTurn();
     history.dormant ??= new Set();
     for (const kept of [...history.locations, ...history.cachedLocationMap.values()])
       if (kept.entryId && kept.entryId !== current.entryId) history.dormant.add(kept.entryId);
@@ -206,9 +216,9 @@ export class CsrStack {
     const kept = account.leaving && CsrStack.#isLeaving(account.leaving, current) ? account.leaving : null;
     const leaving = kept ?? { key, generation: account.generation };
     history.account = { token, server, generation: account.generation + 1, leaving };
+    if (isMoved || CsrInstances.stays(current)) leaving.entryId = current.entryId;
     if (!isMoved) return true;
     CsrServer.leave(current.entryId);
-    leaving.entryId = current.entryId;
     return true;
   }
 
@@ -280,11 +290,13 @@ export class CsrStack {
   }
 
   static holds(state: CsrStackState, target: Location) {
+    if (CsrInstances.isTurningTo(target)) return true;
     return CsrStack.#claimed(state).has(CsrStack.#mountKeyOf(state, target, "current"));
   }
 
   static #claimed(state: CsrStackState) {
     const { history, location, prevLocation, pendingLocation, phase } = state;
+    const shown = CsrInstances.shownAt(location);
     const entries = new Map<string, CsrStackEntry>();
     //? A `cache` page visited twice is one entry, which a page kept through a change of account would mount twice.
     const claimed = new Set<string>();
@@ -297,15 +309,29 @@ export class CsrStack {
       claimed.add(path);
       if (entryLocation.entryId) claimed.add(entryLocation.entryId);
     };
-    claim(location, "current", history.idx);
+    const runAhead = (to: Location) => {
+      const key = `${CsrStack.#mountKeyOf(state, to, "pending")} ahead of ${CsrInstances.keyOf(shown)}`;
+      entries.set(key, { key, location: to, pageType: "pending", zIndex: history.idx, isAhead: true });
+    };
+    claim(shown, "current", history.idx);
+    if (shown !== location) runAhead(location);
     //? Before the page under: a page its route keeps may be both, and stands for the entry it is drawn ahead for.
-    if (pendingLocation && phase === "preparing") claim(pendingLocation, "pending", history.idx + 1);
-    if (prevLocation && !CsrLaidPages.has(prevLocation)) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
+    if (pendingLocation && phase === "preparing") {
+      const isNext = CsrInstances.takesOver(location, pendingLocation) && CsrSlide.comesInPlace(pendingLocation);
+      if (isNext) runAhead(pendingLocation);
+      else claim(pendingLocation, "pending", history.idx + 1);
+    }
+    //? Gone back to in place, a page takes the instance on screen over: only one that slides off shows it under itself.
+    const isTurnedTo = (under: Location) =>
+      CsrInstances.takesOver(location, under) && CsrSlide.motionOf(location) === "none";
+    if (prevLocation && !CsrLaidPages.has(prevLocation) && !isTurnedTo(prevLocation))
+      claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
     const dormant = (kept: Location) => !!kept.entryId && !!history.dormant?.has(kept.entryId);
     let retained = 0;
     for (let idx = history.idx - 1; idx >= 0 && retained < CsrStack.retainLimit; idx -= 1) {
       const kept = history.locations[idx];
       if (kept.pathRoute.pageState.cache || dormant(kept) || CsrLaidPages.has(kept)) continue;
+      if (CsrInstances.isVacant(kept)) continue;
       if (entries.has(CsrStack.#mountKeyOf(state, kept, "cached"))) continue;
       claim(kept, "cached", 0);
       retained += 1;

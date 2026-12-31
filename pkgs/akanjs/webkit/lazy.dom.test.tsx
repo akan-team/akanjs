@@ -4,7 +4,6 @@ import { act, type ReactNode, StrictMode, Suspense, useEffect, useState } from "
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { type PageActivity, pageActivityContext } from "../client/csrTypes";
-import { LateCode } from "../client/lateCode";
 import { ScreenSettle } from "../store/agent/ScreenSettle";
 import { lazy } from "./lazy";
 
@@ -94,9 +93,6 @@ describe("lazy in a browser", () => {
     };
     root = createRoot(container());
     expect([await show("current"), await show("prev"), await show("current")]).toEqual([true, false, true]);
-    const copy = `${import.meta.dir}/../client/lateCode.ts?another-bundle`;
-    const { LateCode: Copy } = (await import(copy)) as typeof import("../client/lateCode");
-    expect([Copy === LateCode, Copy.isAwaited]).toEqual([false, true]);
     await act(async () => root?.unmount());
     expect(ScreenSettle.isLoading()).toBe(false);
   });

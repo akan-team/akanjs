@@ -1,6 +1,5 @@
 import "../../test/registerDom";
 import { describe, expect, test } from "bun:test";
-import { LateCode } from "../../client/lateCode";
 import { passUntil, useFakeClock } from "../../test/fakeClock.fixture";
 import { ScreenSettle } from "./ScreenSettle";
 
@@ -89,13 +88,14 @@ describe("ScreenSettle", () => {
   });
 
   test("loaded waits for late code no element stands for, past one piece's leaving, and no longer than its timeout", async () => {
-    const leave = [LateCode.hold(), LateCode.hold()];
-    setTimeout(() => leave[0]?.(), 30);
-    setTimeout(() => leave[1]?.(), 80);
+    const root = document.documentElement;
+    root.setAttribute("data-akan-late-code", "2");
+    setTimeout(() => root.setAttribute("data-akan-late-code", "1"), 30);
+    setTimeout(() => root.removeAttribute("data-akan-late-code"), 80);
     expect(await elapsed(async () => void (await ScreenSettle.loaded({ timeoutMs: 2000 })))).toBe(80);
-    const never = LateCode.hold();
+    root.setAttribute("data-akan-late-code", "1");
     expect(await elapsed(async () => void (await ScreenSettle.loaded({ timeoutMs: 150 })))).toBe(150);
-    never();
+    root.removeAttribute("data-akan-late-code");
     expect(ScreenSettle.isLoading()).toBe(false);
   });
 
