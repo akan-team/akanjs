@@ -3,6 +3,7 @@ import {
   createRouteCacheEntry,
   createRouteCacheKey,
   getClientFacingOrigin,
+  isKeptFromSharedCaches,
   isPublicRouteCacheableRequest,
   isRouteCachePathAllowed,
   LruTtlCache,
@@ -443,6 +444,13 @@ describe("route cache policy helpers", () => {
     expect(resolveHtmlCacheControl(new Request("http://app.test/", { headers: { cookie: "sid=1" } }), "")).toBe(
       "private, no-cache",
     );
+  });
+
+  test("knows a page no shared cache may hand on unasked by each word that says so", () => {
+    for (const kept of ["no-store", "no-cache", "private", "private, max-age=60", "max-age=60, No-Store"])
+      expect([kept, isKeptFromSharedCaches(kept)]).toEqual([kept, true]);
+    for (const shared of [null, "", "public, s-maxage=60", "max-age=60"])
+      expect([shared, isKeptFromSharedCaches(shared)]).toEqual([shared, false]);
   });
 
   test("parses byte ceilings from env strings", () => {

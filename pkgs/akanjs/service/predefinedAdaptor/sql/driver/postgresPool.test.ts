@@ -185,6 +185,21 @@ describe("PostgresPool", () => {
     expect(connections.told.slice(1)).toEqual([expect.stringMatching(/^Postgres is reached again after 0\.\d s$/)]);
   });
 
+  test("says why Postgres is away, also where its name has several addresses", async () => {
+    const connections = new FakeConnections();
+    const none = ["connect ECONNREFUSED ::1:5432", "connect ECONNREFUSED 127.0.0.1:5432"].map(
+      (text) => new Error(text),
+    );
+    const refusal = Object.assign(new AggregateError(none), { code: "ECONNREFUSED" });
+    await connections
+      .poolOf(1)
+      .run(() => Promise.reject(refusal))
+      .catch(() => undefined);
+    expect(connections.told).toEqual([
+      expect.stringContaining("reached: connect ECONNREFUSED ::1:5432, connect ECONNREFUSED 127.0.0.1:5432. "),
+    ]);
+  });
+
   test("refuses everything once it has ended", async () => {
     const pool = new FakeConnections().poolOf(1);
     const held = statement(pool, { alone: true });

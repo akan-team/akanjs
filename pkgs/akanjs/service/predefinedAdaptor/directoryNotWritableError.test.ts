@@ -106,6 +106,11 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
     expect(message).toEndWith("cannot write /, which uid 0 owns. Choose a folder inside of it.");
   });
 
+  test("a folder that is there and closed to the server itself is opened, not given up for another place", async () => {
+    chmodSync(readOnly, 0o600);
+    expectRefused(await refusedFor(() => DirectoryNotWritableError.assert(readOnly)));
+  });
+
   test("either file, where nothing of its path is there yet: it asks for no folder of the system", async () => {
     const filePath = "/etc/akan-shop/sqlite/app.db";
     const database = Object.assign(new SqliteDatabase(), { config: { filePath } });

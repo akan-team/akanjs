@@ -63,6 +63,24 @@ describe("a Redis that cannot be reached at the start", () => {
     expect((refusal as Error).message).toStartWith("Redis cannot be reached at 127.0.0.1:1. Check REDIS_URI");
   });
 
+  test("says why in the sockets' own warning too, where the name has several addresses", async () => {
+    const [publisher, subscriber] = [closed("127.0.0.1"), closed("127.0.0.1")];
+    const warned: string[] = [];
+    const adaptor = Object.assign(new WebSocketRedisAdaptor(), {
+      serverId: "a",
+      channelPrefix: "app:",
+      publisher,
+      subscriber,
+      logger: { verbose: () => undefined, warn: (text: string) => void warned.push(text), error: () => undefined },
+    });
+    await adaptor.onInit().catch(() => undefined);
+    for (const client of [publisher, subscriber]) client.disconnect();
+    const none = ["connect ECONNREFUSED ::1:1", "connect ECONNREFUSED 127.0.0.1:1", "connect ECONNREFUSED 127.0.0.1:1"];
+    publisher.emit("error", new AggregateError(none.map((text) => new Error(text))));
+
+    expect(warned.at(-1)).toBe("Publisher error: connect ECONNREFUSED ::1:1, connect ECONNREFUSED 127.0.0.1:1");
+  });
+
   test("says why, also where the name has an address of each family", async () => {
     const { message, cause } = await refusedFor(closed("localhost"));
 
