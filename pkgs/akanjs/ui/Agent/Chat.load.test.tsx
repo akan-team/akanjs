@@ -143,7 +143,7 @@ describe("a closed Agent.Chat", () => {
 
   test("with sources to refer to, the first opening gives the focus to an editor that comes later", async () => {
     const { code, arrive } = line();
-    const source = { refName: "memo", label: "Memos", search: async () => [], resolve: async () => null };
+    const source = { refName: "memo", label: "Memos", type: String, search: async () => [], resolve: async () => null };
     mount(<DefaultChat code={code} reference={[source]} />);
     press();
     await arrive();
