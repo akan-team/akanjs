@@ -39,10 +39,11 @@ export class PostgresInsightSession implements InsightSession {
   static async open({ url, schema, options }: PostgresInsightSessionProps) {
     const { default: postgres } = await import("postgres");
     const all = { ...options, max: 1, connection: { application_name: "akan-insight" } };
-    const sql = new DatabaseAddress("POSTGRES_INSIGHT_URL", url).read(() => postgres(url, all));
+    const address = new DatabaseAddress("POSTGRES_INSIGHT_URL", url);
+    const sql = address.read(() => postgres(url, all));
     const session = new PostgresInsightSession(sql, schema);
     try {
-      await session.#assertRestricted();
+      await address.reach(async () => await session.#assertRestricted());
       await session.#shadowDocuments();
     } catch (error) {
       await session.close();

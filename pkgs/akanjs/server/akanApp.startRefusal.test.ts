@@ -191,6 +191,24 @@ describe.each([
     [...passwords, ...cutPasswords].map((parts) => [setting, parts.join(""), parts, envOf] as const),
   );
 
+  test.each([
+    ["REDIS_URI", "quagga@127.0.0.1:47119,zorilla@127.0.0.1:1"],
+    ["REDIS_URI", "shop:47119/zorilla@127.0.0.1:1"],
+    ["POSTGRES_URL", "postgres://shop:quagga@okapi,zorilla@127.0.0.1:1/shop"],
+    ["POSTGRES_URL", "postgres://shop:quagga@okapi@127.0.0.1:1,127.0.0.1:2/shop"],
+  ])(
+    "is told of %s and nothing of %s",
+    async (setting, url) => {
+      const mode = setting === "REDIS_URI" ? "multiple" : "cluster";
+      const env = { ...shared, AKAN_DATABASE_MODE: mode, REDIS_URI: `redis://127.0.0.1:${redis.port}`, [setting]: url };
+      const { said } = await start("is declared or set wrong", { solo, until: "restarting in", env });
+
+      expect(said).toContain(`${setting} `);
+      expect(said).not.toMatch(/quagga|okapi|zorilla|47119/);
+    },
+    30_000,
+  );
+
   test.each(kinds)(
     "is told how %s takes %s, and none of it",
     async (setting, password, parts, envOf) => {
@@ -209,42 +227,6 @@ describe.each([
     30_000,
   );
 });
-
-test.each([
-  ["a password with @ and ,", "postgres://shop:quagga@okapi,zorilla@127.0.0.1:1/shop"],
-  ["a password with @, and two hosts", "postgres://shop:quagga@okapi@127.0.0.1:1,127.0.0.1:2/shop"],
-])(
-  "a server is told no part of %s",
-  async (_, url) => {
-    using redis = Bun.listen({
-      hostname: "127.0.0.1",
-      port: 0,
-      socket: {
-        data: (socket, bytes) => {
-          for (const asked of bytes
-            .toString()
-            .split(/^\*\d+\r\n/m)
-            .slice(1))
-            socket.write(/\binfo\b/i.test(asked) ? "$9\r\nloading:0\r\n" : "+OK\r\n");
-        },
-      },
-    });
-    const { said } = await start("is declared or set wrong", {
-      solo: true,
-      until: "restarting in",
-      env: {
-        AKAN_PUBLIC_REPO_NAME: "shops",
-        AKAN_PUBLIC_SERVE_DOMAIN: "example.com",
-        AKAN_DATABASE_MODE: "cluster",
-        POSTGRES_URL: url,
-        REDIS_URI: `redis://127.0.0.1:${redis.port}`,
-      },
-    });
-    expect(said).toContain("POSTGRES_URL");
-    expect(said).not.toMatch(/quagga|okapi|zorilla/);
-  },
-  30_000,
-);
 
 describe.each([
   ["in one process", true],
