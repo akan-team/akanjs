@@ -20,6 +20,8 @@ export class WsHeartbeat {
   #heardAt = 0;
   #askedAt = 0;
   #pingedAt = 0;
+  //? One long frame can hold a slow line for longer than `answerMs`, and a server sends it to the next socket again.
+  #isPatient = false;
 
   constructor(
     private readonly logger: Logger,
@@ -56,6 +58,11 @@ export class WsHeartbeat {
   heard() {
     this.#heardAt = Date.now();
     this.#settle();
+  }
+
+  /** The socket answered a question, and not only sent what it had to say. */
+  answered() {
+    this.#isPatient = false;
   }
 
   #settle() {
@@ -105,8 +112,9 @@ export class WsHeartbeat {
     const { heardAt } = this;
     const isReached = await isServerReached(ws.url, WsHeartbeat.wakeAnswerMs);
     if (this.#ws !== ws || this.#heardAt !== heardAt) return;
-    if (isReached) this.#giveUp(ws);
-    else this.#beat();
+    if (!isReached || this.#isPatient) return this.#beat();
+    this.#isPatient = true;
+    this.#giveUp(ws);
   }
 
   //? A phone that slept or changed networks comes back to a socket still "open", so it is asked at once and waited for

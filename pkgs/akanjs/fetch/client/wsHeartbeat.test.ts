@@ -81,6 +81,22 @@ describe("a socket that says nothing", () => {
     expect(gaveUpAt).toBe(22.5 + 45 * 2);
   });
 
+  test("has the time of before after one that was replaced, as the same long frame may be on its way again", async () => {
+    await pass(68);
+    expect(gaveUpAt).toBe(22.5 + 45);
+    gaveUpAt = null;
+    open();
+    await pass(1);
+    heartbeat.heard();
+    await pass(110);
+    expect(gaveUpAt).toBeNull();
+
+    heartbeat.heard();
+    heartbeat.answered();
+    await pass(70);
+    expect(gaveUpAt).not.toBeNull();
+  });
+
   test("is replaced after 135 seconds where no question over HTTP comes through", async () => {
     isReached = false;
     await pass(200);

@@ -353,6 +353,7 @@ export class WsClient {
             break;
           }
           case "pong":
+            this.#heartbeat.answered();
             break;
           case "auth": {
             const ack = parsed as WebsocketAuthAck;
