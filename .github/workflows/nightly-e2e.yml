@@ -172,19 +172,33 @@ jobs:
     if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' random-plans ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [pages, people, jobs and forms]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       # Plans no night has played before: ci.yml plays the same few each time. A fault names its plan, and a plan may
       # need those before it: the same two variables play the night again.
-      - run: |
+      # Each tab of a plan runs the whole client, and what many leave behind slows the plans after them several times over:
+      # those with the most tabs have a process of their own.
+      - if: ${{ matrix.part != 'jobs and forms' }}
+        run: |
           export CSR_MODEL_RUNS=10000
           export CSR_MODEL_SEED=$(($(date -u +%s) / 86400 * CSR_MODEL_RUNS))
           echo "CSR_MODEL_SEED=$CSR_MODEL_SEED CSR_MODEL_RUNS=$CSR_MODEL_RUNS"
-          bun test --isolate ./webkit ./server/browser ./client/sessionWalk.test.ts -t "random plans"
+          if [ "$PART" = pages ]; then
+            bun test --isolate ./webkit ./server/browser -t "random plans"
+          else
+            bun test --isolate ./client/sessionWalk.test.ts -t "random plans of one person" || failed=1
+            bun test --isolate ./client/sessionWalk.test.ts -t "random plans(?! of one person)" && [ -z "$failed" ]
+          fi
         working-directory: pkgs/akanjs
         timeout-minutes: 20
-      - if: ${{ !cancelled() }}
+        env:
+          PART: ${{ matrix.part }}
+      - if: ${{ matrix.part == 'jobs and forms' }}
         run: |
           export JOB_PLAN_RUNS=2000
           export JOB_PLAN_SEED=$(($(date -u +%s) / 86400 * JOB_PLAN_RUNS))
@@ -192,7 +206,7 @@ jobs:
           bun test --isolate ./service/predefinedAdaptor/solidJobPlans.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 5
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.part == 'jobs and forms' }}
         run: |
           export FORM_PLAN_RUNS=5000
           export FORM_PLAN_SEED=$(($(date -u +%s) / 86400 * FORM_PLAN_RUNS))

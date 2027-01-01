@@ -220,6 +220,8 @@ const found: [string, SessionWalk][] = [
 
 const runs = Math.min(Number(process.env.CSR_MODEL_RUNS ?? 150), 5_000);
 const firstSeed = Number(process.env.CSR_MODEL_SEED ?? 1);
+//? Each page that begins as a document runs the whole client anew, which takes several times as long.
+const documentRuns = Math.min(runs, 1_250);
 
 /**
  * Tabs of one browser, each with the real client, against a server and a network that only this file knows. A walk ends
@@ -256,17 +258,18 @@ describe("who is signed in, over the tabs, sockets and requests of a browser", (
   );
 
   test.each([
-    ["", {}],
-    [" whose account moves come at any moment", { anyMoment: true }],
-    [" where redirects sign people in and out as well", { anyMoment: true, byRedirect: true }],
+    [runs, "", {}],
+    [runs, " whose account moves come at any moment", { anyMoment: true }],
+    [runs, " where redirects sign people in and out as well", { anyMoment: true, byRedirect: true }],
     [
+      documentRuns,
       " where pages are left right after a sign-in, and come back to as documents",
       { anyMoment: true, byRedirect: true, byDocument: true },
     ],
   ])(
-    `${runs} random plans%s`,
-    async (_, option) => {
-      for (let seed = firstSeed; seed < firstSeed + runs; seed += 1) {
+    "%i random plans%s",
+    async (count, _, option) => {
+      for (let seed = firstSeed; seed < firstSeed + count; seed += 1) {
         const walk = walkOf(seed, option);
         const fault = await walker.faultBesideFormer(walk);
         if (!fault) continue;
@@ -278,9 +281,9 @@ describe("who is signed in, over the tabs, sockets and requests of a browser", (
   );
 
   test(
-    `${runs} random plans of one person cost no page and no \`akan:auth\` more than where no page knows whom it was drawn for`,
+    `${documentRuns} random plans of one person cost no page and no \`akan:auth\` more than where no page knows whom it was drawn for`,
     async () => {
-      for (let seed = firstSeed; seed < firstSeed + runs; seed += 1) {
+      for (let seed = firstSeed; seed < firstSeed + documentRuns; seed += 1) {
         const walk = walkOf(seed, { anyMoment: true, byDocument: true, stays: true });
         expect(await walker.faultOf(walk)).toBeNull();
         const { follows, toldByTabs, asked } = walker.cost;
