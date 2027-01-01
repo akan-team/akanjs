@@ -107,3 +107,22 @@ test.each([false, true])("a page opened at a section is there at once (remount: 
   expect(scroller.scrollTop).toBe(900);
   unmount();
 });
+
+test("a page opened at a section that comes late is not at the place of the one before in the same box", () => {
+  const scroller = document.createElement("div");
+  scroller.scrollTop = 700;
+  const opened = {
+    ...{ ...b, href: "/room/b#late", hash: "#late" },
+    pathRoute: { ...pathRoute, pageState: {} },
+  } as unknown as Location;
+  const Place = () => {
+    useCsrPlace(
+      { pageContentRef: { current: scroller } } as CsrRefs,
+      { location: opened, getScrollTop: () => null } as unknown as CsrLocationState,
+    );
+    return null;
+  };
+  const { unmount } = mount(<Place />);
+  expect(scroller.scrollTop).toBe(0);
+  unmount();
+});

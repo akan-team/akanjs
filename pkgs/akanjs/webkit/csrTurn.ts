@@ -61,7 +61,7 @@ export const useCsrPlace = ({ pageContentRef }: CsrRefs, { location, getScrollTo
     const { current: content } = pageContentRef;
     if (!content) return;
     const scrollTop = getScrollTop(location);
-    if (scrollTop !== null || CsrInstances.stays(location)) content.scrollTop = scrollTop ?? 0;
+    content.scrollTop = scrollTop ?? 0;
     if (scrollTop === null) FragmentLanding.scrollTo(content, location.hash);
   }, [location.href]);
 };
