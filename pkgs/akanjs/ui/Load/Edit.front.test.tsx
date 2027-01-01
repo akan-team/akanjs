@@ -44,6 +44,7 @@ const openForm = async (seedOf: () => object) => {
           slice={{ refName: "stackItem", sliceName: "stackItem", argLength: 1 }}
           type="form"
           edit={seedOf() as never}
+          draft={false}
         >
           <p>
             <Title />

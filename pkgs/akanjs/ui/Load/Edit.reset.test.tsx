@@ -154,3 +154,26 @@ describe("a page whose form a save resets", () => {
     expect(on("room")).toBe("typed next 1");
   });
 });
+
+describe("a page whose form is left by one person for the next", () => {
+  for (const [what, editOf] of [
+    ["a new form", given],
+    ["a record", () => recordOf("given")],
+  ] as const)
+    test(`keeps what the next one types in ${what}, and none of it from the one before`, async () => {
+      const { on, go } = await start("/form", formOf("form", editOf));
+      await type("of bob");
+      await act(async () => void setAuth({ jwt: tokenOf("ann") }));
+      await settled();
+      expect(on("form")).toBe("given");
+      await type("of ann");
+      await go("/plain");
+      await go("/form?turn=2");
+      expect(on("form")).toBe("of ann");
+      await act(async () => void setAuth({ jwt: tokenOf("bob") }));
+      await settled();
+      await go("/plain");
+      await go("/form?turn=3");
+      expect(on("form")).not.toBe("of ann");
+    });
+});

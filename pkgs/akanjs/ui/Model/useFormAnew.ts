@@ -5,10 +5,11 @@ import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { markBroughtIn } from "../../store/openSeq";
+import { broughtIn, markBroughtIn } from "../../store/openSeq";
 import { typingSelector } from "../focusables";
 import { namedStore } from "../namedStore";
 import { usePageKey } from "../usePageAddress";
+import { editDraftScope } from "./draftScope";
 import { openPageForm, type PageForm, recordOfEdit } from "./openPageForm";
 
 interface FormAnewOptions<Full> extends Omit<PageForm<Full>, "slice" | "modelEdit"> {
@@ -17,8 +18,8 @@ interface FormAnewOptions<Full> extends Omit<PageForm<Full>, "slice" | "modelEdi
 }
 
 /**
- * Brings the form of a page again, where the one it brought is saved. `turn` is a key for the fields, which hold texts
- * and marks of their own.
+ * Brings the form of a page again, where the one it brought is saved or left by who typed in it. `turn` is a key for the
+ * fields, which hold texts and marks of their own.
  */
 export const useFormAnew = <Full extends { id: string }>({ slice, modelEdit, ...page }: FormAnewOptions<Full>) => {
   const names = useMemo(() => modelNames(lowerlize(slice.refName)), []);
@@ -41,6 +42,12 @@ export const useFormAnew = <Full extends { id: string }>({ slice, modelEdit, ...
       //? One who types on keeps the field under their hands.
       if (!document.activeElement?.matches(typingSelector)) setTurn((turn) => turn + 1);
     },
+    left: () => {
+      if (broughtIn(st, names.model)?.from !== page.editor || !modelEdit) return;
+      const record = recordOfEdit(modelEdit, names);
+      if (!record) openAnew();
+      else void namedStore.do[names.loadModelFormDraft](editDraftScope(page.draft, record.model.id));
+    },
   };
   const actionsRef = useRef<typeof actions | null>(null);
   useEffect(() => {
@@ -50,5 +57,6 @@ export const useFormAnew = <Full extends { id: string }>({ slice, modelEdit, ...
     };
   });
   const bringSaved = useCallback((saved: Full, typed: object) => actionsRef.current?.saved(saved, typed), []);
-  return { turn, bringSaved };
+  const bringLeft = useCallback(() => actionsRef.current?.left(), []);
+  return { turn, bringSaved, bringLeft };
 };

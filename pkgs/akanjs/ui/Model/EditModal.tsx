@@ -180,8 +180,8 @@ export default function EditModal<Full extends { id: string }>({
   const seedRef = useEditSeed({ slice, modelEdit, modal, draft, path, modelModal, isModalOpen, kind });
 
   useModalReset({ slice, modal, modalId, isModalOpen, kind, editor: seedRef });
-  const { turn, bringSaved } = useFormAnew({ slice, modelEdit, modal, draft, path, editor: seedRef });
-  const fieldsKey = useEmptiedForm(slice, kind === "dialog" && isModalOpen);
+  const { turn, bringSaved, bringLeft } = useFormAnew({ slice, modelEdit, modal, draft, path, editor: seedRef });
+  const fieldsKey = useEmptiedForm(slice, kind === "dialog" && isModalOpen, bringLeft);
 
   const handleCancel = useCallback(() => {
     const modelForm = namedStore.get()[names.modelForm] as Full;
