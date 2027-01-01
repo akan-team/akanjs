@@ -1587,6 +1587,34 @@ export default page()
           ko: "이제 페이지 안 어시스턴트가 기본 문구로 묻습니다. 묻지 않고 실행하려면 `false`를 주세요.",
         }),
       },
+      {
+        name: l.trans({ en: "Uploads in your tests", ko: "테스트 속 업로드" }),
+        desc: l.trans({
+          en: "A page sends files by `XMLHttpRequest` now. A test or a wrapper that replaces `fetch` no longer sees them.",
+          ko: "이제 페이지는 파일을 `XMLHttpRequest`로 보냅니다. `fetch`를 바꿔 끼운 테스트나 래퍼에는 보이지 않습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Uploads to another origin", ko: "다른 origin으로 보내는 업로드" }),
+        desc: l.trans({
+          en: "The browser asks that server first with a CORS preflight, also where the call carries no token.",
+          ko: "token이 없는 호출이라도 브라우저가 먼저 CORS preflight로 그 서버에 물어봅니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The ends of a pager", ko: "페이지 이동 버튼의 양 끝" }),
+        desc: l.trans({
+          en: "`Pagination` and `Data.RefPicker` mark them `aria-disabled`, no longer `disabled`, so the focus stays there.",
+          ko: "`Pagination`과 `Data.RefPicker`가 `disabled` 대신 `aria-disabled`로 표시해 초점이 그대로 남습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A list on a page that is no more", ko: "없어진 페이지에 있던 목록" }),
+        desc: l.trans({
+          en: "A refresh shows the last page there is. To stay on a page, name it in the refresh, as `{ page: 5 }`.",
+          ko: "새로 고치면 남아 있는 마지막 페이지를 보여 줍니다. 그대로 두려면 `{ page: 5 }`처럼 페이지를 넘기세요.",
+        }),
+      },
     ];
     const readRows = [
       {
