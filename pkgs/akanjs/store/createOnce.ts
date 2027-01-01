@@ -1,18 +1,46 @@
-import { askingToken } from "../client/sessionIdentity";
+import { Backoff, sleep } from "akanjs/common";
+import { askingToken, isOfFormerPerson } from "../client/sessionIdentity";
 import { randomUuid } from "../common/randomUuid";
+import { actionErrorKey } from "./actionErrorKey";
 
 type Send<T> = (...named: [policy?: { idempotencyKey: string }]) => Promise<T>;
+interface Save {
+  idempotencyKey: string;
+  asker: string;
+  running?: Promise<unknown>;
+}
 
 //? By the form's own object, which every edit replaces.
-const keys = new WeakMap<object, string>();
+const saves = new WeakMap<object, Save>();
+//? Longer than the 30 seconds for which a server holds the key of a process that died with the save.
+const waitAtMostMs = 60_000;
+
+/** The first save goes on without its page, where the line dropped or the browser sent it again by itself. */
+const answerOf = async <T>({ idempotencyKey, asker }: Save, send: Send<T>): Promise<T> => {
+  const until = Date.now() + waitAtMostMs;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await send({ idempotencyKey });
+    } catch (error) {
+      if (actionErrorKey(error) !== "base.error.idempotencyInFlight" || Date.now() >= until) throw error;
+      await sleep(Backoff.delay(attempt, { min: 500, max: 4_000 }));
+      if (isOfFormerPerson(asker)) throw error;
+    }
+  }
+};
 
 /** A form saved again as it was is the save whose answer was lost, so the server makes one record of them. */
 export const createOnce = async <T>(form: object, send: Send<T>): Promise<T> => {
+  const asker = askingToken();
   //? No server keeps the answer of a signed-out call: its repeat would be refused, with no record to go on to.
-  if (!askingToken()) return await send();
-  const idempotencyKey = keys.get(form) ?? randomUuid();
-  keys.set(form, idempotencyKey);
-  const answer = await send({ idempotencyKey });
-  keys.delete(form);
+  if (!asker) return await send();
+  const kept = saves.get(form);
+  const save = kept && !isOfFormerPerson(kept.asker) ? kept : { idempotencyKey: randomUuid(), asker };
+  saves.set(form, save);
+  save.running ??= answerOf(save, send).finally(() => {
+    save.running = undefined;
+  });
+  const answer = (await save.running) as T;
+  if (saves.get(form) === save) saves.delete(form);
   return answer;
 };

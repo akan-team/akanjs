@@ -9,6 +9,7 @@ import { changedFieldsKey } from "../common/changedFields";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
 import { TestPort } from "../test/testPort";
+import { until } from "../test/until";
 import type { Sheet, SheetData } from "./modelUpdate.fixture";
 
 setTestEnv("sheetTest");
@@ -463,6 +464,30 @@ describe("a new record whose save was answered by nobody", () => {
     wire.losesAnswer = () => false;
     await mina.do.submitSheet();
     expect(await madeAs("Lost")).toBe(1);
+    expect(mina.form().title).toBe("");
+  });
+
+  test("is waited for while it is still being made", async () => {
+    const mina = signIn("mina");
+    await fill(mina, "Slow");
+    const { promise: made, resolve: make } = Promise.withResolvers<void>();
+    sheetSeen.beforeCreate = async () => await made;
+    wire.cutsOff = true;
+    expect(await refusalOf(mina.do.submitSheet())).toMatchObject({ key: "base.error.serverUnavailable" });
+    wire.cutsOff = false;
+    const again = mina.do.submitSheet();
+    await until(() => wire.refused.includes("base.error.idempotencyInFlight"));
+    make();
+    await again;
+    expect(await madeAs("Slow")).toBe(1);
+  });
+
+  test("is one record for two presses at once", async () => {
+    const mina = signIn("mina");
+    await fill(mina, "Twice");
+    await Promise.all([mina.do.submitSheet(), mina.do.submitSheet()]);
+    expect(wire.bodies).toHaveLength(1);
+    expect(await madeAs("Twice")).toBe(1);
     expect(mina.form().title).toBe("");
   });
 

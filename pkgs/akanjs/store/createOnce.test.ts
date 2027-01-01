@@ -27,7 +27,7 @@ const parcelConstant = ConstantRegistry.buildModel(
   { ParcelInput, ParcelObject, ParcelFull, ParcelLight, ParcelInsight },
 );
 
-const line = { isLost: false };
+const line = { isLost: false, isBusyFor: 0 };
 let calls: unknown[][] = [];
 let roots = 0;
 /** A page whose `createParcel` is the generated one, or one the app declares in its place. */
@@ -39,6 +39,7 @@ const openPage = (endpoint: object = {}) => {
     createParcel: async (...args: unknown[]) => {
       calls.push(args);
       if (line.isLost) throw new Error("base.error.serverUnreachable");
+      if (line.isBusyFor-- > 0) throw new Error("base.error.idempotencyInFlight");
       return new ParcelFull({ id: String(calls.length).padStart(24, "0"), title: "Books" });
     },
   });
@@ -48,13 +49,14 @@ const openPage = (endpoint: object = {}) => {
   return st.do as unknown as Record<string, (...args: unknown[]) => Promise<void>>;
 };
 const keysSent = () => calls.map(([, policy]) => (policy as { idempotencyKey?: string } | undefined)?.idempotencyKey);
-const annToken = `h.${Buffer.from(JSON.stringify({ self: { id: "ann" } })).toString("base64url")}.s`;
+const tokenOf = (id: string) => `h.${Buffer.from(JSON.stringify({ self: { id } })).toString("base64url")}.s`;
+const [annToken, benToken] = [tokenOf("ann"), tokenOf("ben")];
 
 describe("the key a new form is saved under", () => {
   let browser: InstanceType<typeof CookiePage>;
   beforeEach(() => {
     calls = [];
-    line.isLost = false;
+    Object.assign(line, { isLost: false, isBusyFor: 0 });
     browser = new CookiePage(annToken);
     resetEnvCache();
     registerClientRuntime({ fetch: { instance: { jwt: null }, setJwt: () => undefined } });
@@ -78,6 +80,22 @@ describe("the key a new form is saved under", () => {
     expect(first).toMatch(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/);
     expect([again, answered]).toEqual([first, edited]);
     expect(edited).not.toBe(first);
+  });
+
+  test("is sent again while the first save runs, and not by whoever signs in meanwhile", async () => {
+    const page = openPage();
+    await page.newParcel();
+    await page.setTitleOnParcel("Books");
+    line.isBusyFor = 1;
+    await page.submitParcel();
+    const [first, again] = keysSent();
+    expect(again).toBe(first);
+    line.isBusyFor = 1;
+    await page.setTitleOnParcel("Two books");
+    const saving = page.submitParcel();
+    browser.jwt = benToken;
+    await expect(saving).rejects.toThrow("base.error.idempotencyInFlight");
+    expect(calls).toHaveLength(3);
   });
 
   test("is not sent for a visitor, nor to a create the app declares itself", async () => {
