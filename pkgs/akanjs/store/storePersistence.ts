@@ -172,8 +172,8 @@ export class StorePersistence {
   async #writeDraft(refName: string, formKey: string, draftKey: string, state = this.readState()) {
     const draft = state[draftKey] as DraftState | null;
     const form = state[formKey] as object | null;
-    if (!draft?.key || !form) return;
     const opened = this.openedForms.get(formKey);
+    if (!draft?.key || !form || opened?.isOfAnother) return;
     try {
       // Back at the opened value: a leftover record would offer to restore what is already on screen.
       if (!draft.pending && isUntyped(refName, draft, form, opened)) {

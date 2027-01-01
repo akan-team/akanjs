@@ -12,7 +12,7 @@ type Full = BaseObject;
 
 export const formSaveActionsOf = (ctx: ModelActionContext) => {
   const { modelRef, names, isUploadingIn, defaultModelOf, purified, inputToSend, staleAtOfSlices, servedFetch } = ctx;
-  const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, openModelPatchOf } = ctx;
+  const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, createdModelPatchOf, openModelPatchOf } = ctx;
   const { clearDraft, savingDraft, namingChanges } = ctx;
   const { createdListPatchOf, applyLiveCreate, answeredListPatchOf } = ctx;
   return {
@@ -37,17 +37,15 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
             ...(isSavedFormOpen(this, openSeq, modelForm)
               ? { [names.modelForm]: newFormOf(modelRef, defaultModel), [names.modelDraft]: clearDraft(this, draft) }
               : {}),
-            ...(isOvertaken(this, openSeq)
-              ? {}
-              : { [names.model]: model, [names.modelViewAt]: new Date(), [names.modelModal]: modal ?? null }),
+            ...(isOvertaken(this, openSeq) ? {} : createdModelPatchOf(model, modal)),
             ...(ownsFlag ? { [names.modelLoading]: false } : {}),
             ...staleAtOfSlices(),
-            ...(typeof path === "string" && path ? { [path]: model } : {}),
-            ...createdListPatchOf(sliceName, model, this.get()),
+            ...(model !== undefined && typeof path === "string" && path ? { [path]: model } : {}),
+            ...(model !== undefined ? createdListPatchOf(sliceName, model, this.get()) : {}),
           });
+          if (model !== undefined) applyLiveCreate.call(this, sliceName, model);
         },
       });
-      applyLiveCreate.call(this, sliceName, model);
       await onSuccess?.(model);
     },
     [names.updateModelInForm]: async function (
@@ -78,10 +76,12 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
             ...(isSavedFormOpen(this, openSeq, modelForm)
               ? { [names.modelForm]: newFormOf(modelRef, defaultModel), [names.modelDraft]: clearDraft(this, draft) }
               : {}),
-            ...(isOvertaken(this, openSeq) ? {} : { [names.modelModal]: modal ?? null }),
+            ...(isOvertaken(this, openSeq)
+              ? {}
+              : { [names.modelModal]: updatedModel === undefined ? null : (modal ?? null) }),
             ...staleAtOfSlices(),
-            ...(typeof path === "string" && path ? { [path]: updatedModel } : {}),
-            ...answeredListPatchOf(latest, updatedModel),
+            ...(updatedModel !== undefined && typeof path === "string" && path ? { [path]: updatedModel } : {}),
+            ...(updatedModel !== undefined ? answeredListPatchOf(latest, updatedModel) : {}),
           });
         },
       });
@@ -117,7 +117,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
 
 export const modelWriteActionsOf = (ctx: ModelActionContext) => {
   const { names, inputToSend, staleAtOfSlices, servedFetch } = ctx;
-  const { openSeqOf, isOvertaken, withFlag, openModelPatchOf } = ctx;
+  const { openSeqOf, isOvertaken, withFlag, createdModelPatchOf, openModelPatchOf } = ctx;
   const { createdListPatchOf, applyLiveCreate } = ctx;
   const { answeredListPatchOf, removedListPatchOf, applyLiveRemove } = ctx;
   return {
@@ -135,17 +135,15 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
         request: () => servedFetch<Full>(names.createModel)(modelInput),
         land: (model, ownsFlag) => {
           this.set({
-            ...(isOvertaken(this, openSeq)
-              ? {}
-              : { [names.model]: model, [names.modelViewAt]: new Date(), [names.modelModal]: modal ?? null }),
+            ...(isOvertaken(this, openSeq) ? {} : createdModelPatchOf(model, modal)),
             ...(ownsFlag ? { [names.modelLoading]: false } : {}),
             ...staleAtOfSlices(),
-            ...(typeof path === "string" && path ? { [path]: model } : {}),
-            ...createdListPatchOf(sliceName, model, this.get()),
+            ...(model !== undefined && typeof path === "string" && path ? { [path]: model } : {}),
+            ...(model !== undefined ? createdListPatchOf(sliceName, model, this.get()) : {}),
           });
+          if (model !== undefined) applyLiveCreate.call(this, sliceName, model);
         },
       });
-      applyLiveCreate.call(this, sliceName, model);
       await onSuccess?.(model);
     },
     [names.updateModel]: async function (
@@ -166,10 +164,12 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
           const latest = this.get();
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag, { [names.modelViewAt]: new Date() }),
-            ...(isOvertaken(this, openSeq) ? {} : { [names.modelModal]: modal ?? null }),
+            ...(isOvertaken(this, openSeq)
+              ? {}
+              : { [names.modelModal]: updatedModel === undefined ? null : (modal ?? null) }),
             ...staleAtOfSlices(),
-            ...(typeof path === "string" && path ? { [path]: updatedModel } : {}),
-            ...answeredListPatchOf(latest, updatedModel),
+            ...(updatedModel !== undefined && typeof path === "string" && path ? { [path]: updatedModel } : {}),
+            ...(updatedModel !== undefined ? answeredListPatchOf(latest, updatedModel) : {}),
           });
         },
       });
@@ -187,6 +187,10 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
         request: () => servedFetch<Full & { removedAt: Dayjs | null }>(names.removeModel)(id, fetchPolicyOptions),
         land: (model) => {
           const currentState = this.get();
+          if (model === undefined) {
+            this.set(staleAtOfSlices());
+            return;
+          }
           if (!model.removedAt) {
             const listPatch = answeredListPatchOf(currentState, model);
             this.set({
@@ -224,7 +228,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag),
             ...staleAtOfSlices(),
-            ...answeredListPatchOf(latest, updatedModel),
+            ...(updatedModel !== undefined ? answeredListPatchOf(latest, updatedModel) : {}),
           });
         },
       });

@@ -50,8 +50,8 @@ export const modelOpenActionsOf = (ctx: ModelActionContext) => {
         request: () => servedFetch<Full>(names.model)(id),
         land: (model, ownsFlag) => {
           const released = ownsFlag ? { [names.modelFormLoading]: false } : {};
-          if (isOvertaken(this, openSeq)) {
-            if (ownsFlag) this.set(released);
+          if (model === undefined || isOvertaken(this, openSeq)) {
+            this.set({ ...released, ...closedUnlessShown(this, openSeq, names.modelForm, id) });
             return;
           }
           const modelForm = immerify(modelRef, deepObjectify<Input>(model as unknown as Input) as object) as Input;
@@ -82,7 +82,9 @@ export const modelOpenActionsOf = (ctx: ModelActionContext) => {
         request: () => servedFetch<Full>(names.model)(id),
         land: (model, ownsFlag) => {
           this.set({
-            ...(isOvertaken(this, openSeq) ? {} : { [names.model]: model, [names.modelViewAt]: new Date() }),
+            ...(model === undefined || isOvertaken(this, openSeq)
+              ? closedUnlessShown(this, openSeq, names.model, id)
+              : { [names.model]: model, [names.modelViewAt]: new Date() }),
             ...(ownsFlag ? { [names.modelLoading]: false } : {}),
           });
         },

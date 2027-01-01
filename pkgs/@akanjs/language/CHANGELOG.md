@@ -1,5 +1,12 @@
 # @akanjs/language
 
+## 4.0.9
+
+### Patch Changes
+
+- Updated dependencies [3c5191e]
+  - akanjs@4.0.9
+
 ## 4.0.8
 
 ### Patch Changes

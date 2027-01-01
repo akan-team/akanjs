@@ -3,7 +3,7 @@ import { decodeJwtPayload, websocketCredentialContract } from "akanjs/common";
 import { SessionCookie } from "akanjs/fetch";
 import { BrowserTab, TabSocket, WalkBrowser, WalkClock } from "./sessionWalkBrowser.fixture";
 import type { SessionWalk, WalkMove, WalkPerson } from "./sessionWalkPlan.fixture";
-import { WalkServer } from "./sessionWalkServer.fixture";
+import { type WalkDocument, WalkServer } from "./sessionWalkServer.fixture";
 import type * as TabBundle from "./sessionWalkTab.fixture";
 
 type TabExports = typeof TabBundle;
@@ -14,8 +14,20 @@ const appName = "sessionWalk";
 const cookieName = `__Host-jwt:${appName}`;
 
 const tabGlobals = [
-  ...["globalThis", "window", "document", "location", "navigator", "localStorage", "process", "fetch", "WebSocket"],
-  ...["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance", "AbortSignal"],
+  ...[
+    "globalThis",
+    "window",
+    "document",
+    "location",
+    "history",
+    "navigator",
+    "localStorage",
+    "sessionStorage",
+    "process",
+    "fetch",
+  ],
+  "WebSocket",
+  ...["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "Math", "performance", "AbortSignal"],
 ] as const;
 
 /** Builds what a tab runs once; each tab then evaluates its own copy, with its own globals. */
@@ -71,6 +83,18 @@ type Calls = Record<"whoami" | "mine" | "signOut", () => Promise<unknown>> & {
   subscribeNews: (handle: () => void) => () => void;
 };
 
+interface PageOpening {
+  /** The address that sends the visitor on to the page. */
+  via?: WalkMove;
+  /** The documents that the tab showed before. */
+  past?: WalkDocument[];
+  /** One that the browser kept, which it shows in place of asking the server. */
+  kept?: WalkDocument;
+  isBack?: boolean;
+  /** The tab that shows it, where it is not a new one. */
+  of?: BrowserTab;
+}
+
 /** A page of the app as `ClientBridge` starts one, which draws for whoever the server says is signed in. */
 class WalkTab {
   readonly browserTab: BrowserTab;
@@ -80,7 +104,22 @@ class WalkTab {
   /** Whom the last `akan:auth` left signed in. */
   toldOf: string | null = null;
   heard: string[] = [];
+  /** How often another tab's account had the page drawn once more. */
+  follows = 0;
+  /** Of these, how often it was drawn for whoever is signed in already. */
+  idleFollows = 0;
+  /** How often `akan:auth` said that another tab moved the account. */
+  toldByTabs = 0;
+  documents: WalkDocument[] = [];
+  /** Whether it began with the document of a session that had ended meanwhile, or that a redirect had signed out. */
+  wasLeftOver = false;
+  /** Whether it renewed a session that somebody else had begun before it was told of them, and so took it for its own. */
+  hasRenewedForAnother = false;
+  /** Whether its account moved as it was left, and it was not drawn since. */
+  wasLeftOnMove = false;
+  #isBack = false;
   #draws = 0;
+  #askedAt = 0;
   #owesDraw = false;
   #fetch!: Calls;
   #leaveRoom: (() => void) | null = null;
@@ -98,11 +137,16 @@ class WalkTab {
     return this.app.getAccount<{ self?: { id: string } }>().self?.id ?? null;
   }
 
-  async load() {
+  async load({ via, past = [], kept, isBack = false, of }: PageOpening = {}) {
     const { browserTab: tab } = this;
+    if (of) tab.session = of.session;
+    this.#isBack = isBack;
+    this.#askedAt = this.walker.clock.now;
+    if (via && !this.#isCsr) await tab.fetch(`/walk/${via.does}`, { body: JSON.stringify(via) });
     if (!this.#isCsr) {
-      const page = await tab.fetch("/walk/page");
-      this.drawnFor = (await page.json()) as string | null;
+      const document = kept ?? ((await (await tab.fetch("/walk/page")).json()) as WalkDocument);
+      this.drawnFor = document.drawnFor;
+      this.documents = [...past, document];
     }
     this.app = this.walker.load(this.#globals());
     const client = new this.app.FetchClient(
@@ -113,18 +157,24 @@ class WalkTab {
     this.#fetch = client.handler as unknown as Calls;
     const fetch = { instance: client, setJwt: client.setJwt.bind(client), ws: client.ws };
     this.app.registerClientRuntime({ fetch } as never);
-    tab.window.addEventListener("akan:auth", () => {
+    tab.window.addEventListener("akan:auth", (event) => {
       this.toldOf = this.account();
+      this.toldByTabs += (event as CustomEvent<{ fromTab: boolean }>).detail.fromTab ? 1 : 0;
     });
     if (this.#isCsr) this.app.initAuth({ jwt: (await this.#storedToken()) || undefined });
     else this.app.initAuth();
     this.toldOf = this.account();
+    this.wasLeftOver = !!this.drawnFor && !this.toldOf && this.walker.browser.leftBy !== "page";
     tab.onSend = (path, bearer) => {
       const of = bearer ? decodeJwtPayload<{ self: { id: string } }>(bearer).self.id : null;
       if (of && of !== this.toldOf)
         this.walker.faults.push(`a tab told of ${this.toldOf} asks ${path} with the token of ${of}`);
     };
-    this.app.followTabAccount(() => void this.#draw());
+    this.app.followTabAccount(() => {
+      this.follows += 1;
+      if (this.drawnFor === this.account()) this.idleFollows += 1;
+      void this.#draw();
+    });
     tab.window.addEventListener("online", () => this.drawOwed());
     client.ws.configure({ onCredentialExpired: () => (this.#pageRenews ? this.renew() : undefined) });
     client.connectOnUse();
@@ -138,20 +188,19 @@ class WalkTab {
   async signIn(as: WalkPerson) {
     const { jwt } = await this.#fetch.signIn(as);
     this.app.setAuth({ jwt });
-    await this.#draw();
   }
 
   async signOut(by: "setAuth" | "resetAuth") {
     await this.#fetch.signOut();
     if (by === "setAuth") this.app.setAuth({ jwt: null });
     else this.app.resetAuth();
-    await this.#draw();
+    this.walker.browser.leftBy = "page";
   }
 
   async read() {
     const { browser } = this.walker;
     const as = this.account();
-    const people = new Set([as, browser.sessionPerson()]);
+    const people = new Set([as, browser.sessionPerson(), ...(browser.leftBy === "redirect" ? [this.toldOf] : [])]);
     const stop = browser.watch((person) => people.add(person));
     const answered = (await this.#fetch.mine()) as string | null;
     stop();
@@ -182,18 +231,26 @@ class WalkTab {
   async #renew(ends: "lost" | "failed" | null) {
     const held = this.account();
     if (!held) return;
+    const session = this.#sessionId();
     const wasOver = this.#leftMs() <= 0;
     try {
       const { jwt } = await this.#fetch.renew(ends);
-      if (this.account() !== held) return;
+      if (this.#sessionId() !== session) return;
+      this.hasRenewedForAnother ||= held !== this.toldOf;
+      const renewed = jwt ? decodeJwtPayload<{ selfSid: string }>(jwt).selfSid : session;
+      if (renewed !== session) this.walker.browser.wasOvertaken = true;
       this.app.setAuth({ jwt });
       if (wasOver) void this.#draw();
     } catch (error) {
       //? The answer that refuses the renewal has taken the cookies away as well.
-      if ((error as { statusCode?: number }).statusCode !== 401 || ![held, null].includes(this.account())) return;
+      if ((error as { statusCode?: number }).statusCode !== 401 || ![session, null].includes(this.#sessionId())) return;
       this.app.resetAuth({ sessionEnded: true });
       void this.#draw();
     }
+  }
+
+  #sessionId() {
+    return this.app.getAccount<{ selfSid?: string }>().selfSid ?? null;
   }
 
   get #pageRenews() {
@@ -235,10 +292,13 @@ class WalkTab {
       if (draw !== this.#draws) return;
       if (this.#hasEnded) throw new Error("the session could not be renewed");
       const drawnFor = (await (this.#isCsr ? this.#fetch.whoami() : this.#askPage())) as string | null;
+      if (draw !== this.#draws) return;
       //? What the docs ask of an app whose server ended the session, here with the page it answered.
       if (!drawnFor && this.toldOf && !this.account()) this.app.resetAuth({ sessionEnded: true });
-      if (draw !== this.#draws) return;
       this.#owesDraw = false;
+      this.hasRenewedForAnother = false;
+      this.wasLeftOver = false;
+      this.wasLeftOnMove = false;
       this.drawnFor = drawnFor;
       this.#join();
     } catch {
@@ -273,12 +333,22 @@ class WalkTab {
     const window = tab.window as EventTarget & Record<string, unknown>;
     const document = Object.defineProperty(tab.document, "cookie", {
       get: () => browser.header({ asScript: true }),
-      set: (line: string) => void browser.setCookie(line, { byScript: true }),
+      set: (line: string) => {
+        if (!walker.isFormer || !line.startsWith("akan.sign-outs.")) browser.setCookie(line, { byScript: true });
+      },
     });
     const localStorage = {
       getItem: (key: string) => browser.stored.get(key) ?? null,
-      setItem: (key: string, value: string) => void browser.store(tab, key, value),
+      setItem: (key: string, value: string) => {
+        if (!walker.isFormer || !key.startsWith("akan:found:")) browser.store(tab, key, value);
+      },
       removeItem: (key: string) => void browser.store(tab, key, null),
+    };
+    const { session } = tab;
+    const sessionStorage = {
+      getItem: (key: string) => session.get(key) ?? null,
+      setItem: (key: string, value: string) => void session.set(key, value),
+      removeItem: (key: string) => void session.delete(key),
     };
     const every = (ms: number, run: () => void) => {
       const timer = { cancel: () => undefined as void };
@@ -311,6 +381,7 @@ class WalkTab {
     const globals: Record<string, unknown> = {
       document,
       localStorage,
+      sessionStorage,
       location: new URL("https://walk.example/en"),
       navigator: { onLine: true },
       process: { env, browser: true },
@@ -321,7 +392,18 @@ class WalkTab {
       setInterval: (run: () => void, ms: number) => every(ms, run),
       clearInterval: cancel,
       Date: TabDate,
-      performance: { now: () => clock.sinceStart },
+      //? A socket waits a random while before it connects again: the same one each time that the plan is played.
+      Math: Object.create(Math, { random: { value: () => (walker.lagSum % 100) / 100 } }),
+      performance: {
+        now: () => clock.now - this.#askedAt,
+        getEntriesByType: () => [{ type: this.#isBack ? "back_forward" : "navigate" }],
+      },
+      history: {
+        state: this.#isBack ? { __akanRouter: { key: "item", idx: 1 } } : null,
+        replaceState: () => undefined,
+      },
+      __AKAN_DRAWN_FOR__: walker.isFormer ? undefined : this.documents.at(-1)?.stamp,
+      __AKAN_SIGN_OUTS__: this.documents.at(-1)?.signOuts,
       AbortSignal: Object.assign(Object.create(AbortSignal) as object, {
         timeout: (ms: number) => {
           const limit = new AbortController();
@@ -342,11 +424,18 @@ class RunningWalk {
   readonly browser: WalkBrowser;
   readonly tabs: WalkTab[] = [];
   readonly faults: string[] = [];
+  /** The tabs that end where a new one does not, and those of them that could not tell. */
+  readonly wrong = new Set<number>();
+  readonly untold = new Set<number>();
+  readonly lagSum: number;
 
   constructor(
     readonly walk: SessionWalk,
     readonly load: LoadTab,
+    /** Whether its tabs go without knowing whom a page was drawn for, or what the page after a redirect finds. */
+    readonly isFormer: boolean,
   ) {
+    this.lagSum = walk.lags.reduce((sum, ms) => sum + ms, 0);
     this.server = new WalkServer(() => this.clock.now, this.clock.after, walk);
     this.browser = new WalkBrowser(this.clock, this.server, walk.lags);
   }
@@ -372,10 +461,10 @@ class RunningWalk {
     else for (const line of SessionCookie.issue(jwt)) this.browser.setCookie(line);
   }
 
-  async #open() {
+  async #open(opening?: PageOpening) {
     const tab = new WalkTab(this);
     this.tabs.push(tab);
-    const loading = tab.load().then(
+    const loading = tab.load(opening).then(
       () => true,
       () => false,
     );
@@ -404,20 +493,39 @@ class RunningWalk {
     if (move.does === "dropSocket") browserTab.dropSockets();
     else if (move.does === "close") {
       if (open.length > 1) browserTab.close();
-    } else if (move.does === "reload") {
-      browserTab.close();
-      await this.#open();
-    } else void this.#ask(tab, move).catch(() => undefined);
+    } else if (move.does === "back") {
+      const past = tab.documents.slice(0, Math.max(1, tab.documents.length - 1));
+      const last = past.pop();
+      await this.#replace(tab, { past, isBack: true, ...(move.from === "cache" ? { kept: last } : {}) });
+    } else if (move.does === "reload") await this.#replace(tab, { past: tab.documents.slice(0, -1) });
+    else if (move.does === "goSignIn" || move.does === "goSignOut" || move.does === "goAdmin")
+      await this.#replace(tab, { via: move });
+    else void this.#ask(tab, move).catch(() => undefined);
     await WalkClock.settle();
   }
 
+  /** The tab goes on to another document. */
+  async #replace(tab: WalkTab, opening: PageOpening) {
+    tab.browserTab.close();
+    await this.#open({ past: tab.documents, of: tab.browserTab, ...opening });
+  }
+
   async #ask(tab: WalkTab, move: WalkMove) {
-    if (move.does === "signIn") await tab.signIn(move.as);
-    else if (move.does === "signOut") await tab.signOut(move.by);
+    if (move.does === "signIn") await tab.signIn(move.as).then(() => tab.go());
+    else if (move.does === "signOut") await tab.signOut(move.by).then(() => tab.go());
+    else if (move.does === "signInAndLeave") await tab.signIn(move.as).then(() => this.#leave(tab, move));
+    else if (move.does === "signOutAndLeave") await tab.signOut("resetAuth").then(() => this.#replace(tab, {}));
     else if (move.does === "renew") await tab.renew(move.ends);
     else if (move.does === "read") await tab.read();
     else if (move.does === "save") await tab.save();
     else if (move.does === "go") await tab.go();
+  }
+
+  async #leave(tab: WalkTab, { isKept }: { isKept?: boolean }) {
+    if (!isKept) return await this.#replace(tab, {});
+    if (this.browser.underWay) return await tab.go();
+    tab.wasLeftOnMove = true;
+    await tab.browserTab.stand("away");
   }
 
   async #online() {
@@ -463,8 +571,13 @@ class RunningWalk {
     const isDead = !!held && !fresh.drawnFor;
     for (const [idx, tab] of old.entries()) {
       const at = this.tabs.indexOf(tab);
-      const say = (what: string) => this.faults.push(`tab ${at} ${what}, a fresh one ${fresh.drawnFor}/${jar}`);
-      if (tab.account() !== jar) say(`acts for ${tab.account()}`);
+      const isUntold = this.#isUntold(tab, jar);
+      const say = (what: string, { isMissed = isUntold } = {}) => {
+        this.wrong.add(at);
+        if (isMissed) this.untold.add(at);
+        else this.faults.push(`tab ${at} ${what}, a fresh one ${fresh.drawnFor}/${jar}`);
+      };
+      if (tab.account() !== jar) say(`acts for ${tab.account()}`, { isMissed: false });
       //? The server ended the session and took it away with the new tab's page at the latest: the next call says so.
       if (isDead) continue;
       if (tab.toldOf !== jar) say(`was told of ${tab.toldOf}`);
@@ -475,6 +588,18 @@ class RunningWalk {
       if (heard !== due) say(`hears ${heard || "nothing"} instead of ${due}`);
     }
     return this.faults.length ? this.faults.join("; ") : null;
+  }
+
+  /**
+   * What a tab cannot tell: after a redirect, a sign-out from a session that ended by itself, and a new session of the same
+   * person from a renewed one; somebody else's session from its own where it renews that before it is told; and whom it was
+   * drawn for where no server drew it, or for nobody.
+   */
+  #isUntold({ toldOf, drawnFor, hasRenewedForAnother, wasLeftOver, wasLeftOnMove }: WalkTab, jar: string | null) {
+    if (!jar) return wasLeftOver || this.browser.leftBy === "redirect";
+    if (wasLeftOnMove && (this.walk.kind === "csr" || !drawnFor)) return true;
+    const isSignedInOnTheWay = this.walk.moves.some(({ does }) => does === "goSignIn" || does === "goAdmin");
+    return toldOf === jar && (hasRenewedForAnother || (isSignedInOnTheWay && [null, jar].includes(drawnFor)));
   }
 
   async #probe(tabs: WalkTab[]) {
@@ -492,6 +617,16 @@ export class SessionWalker {
   readonly #rejections: string[] = [];
   readonly #onRejection = (error: unknown) => void this.#rejections.push(String((error as Error)?.stack ?? error));
 
+  /** Of the walk played last. */
+  wasOvertaken = false;
+  /** How often each of its tabs was drawn once more for another tab's account. */
+  follows: number[] = [];
+  /** Of its tabs, those that end where a new one does not, and those of them that could not tell. */
+  wrong = new Set<number>();
+  untold = new Set<number>();
+  /** What following the others cost it: pages drawn once more, `akan:auth` of another tab, handshakes, and requests. */
+  cost = { follows: 0, idleFollows: 0, toldByTabs: 0, handshakes: 0, asked: 0 };
+
   private constructor(private readonly load: LoadTab) {
     process.on("unhandledRejection", this.#onRejection);
   }
@@ -500,11 +635,44 @@ export class SessionWalker {
     return new SessionWalker(await buildTab());
   }
 
-  async faultOf(walk: SessionWalk): Promise<string | null> {
+  async faultOf(walk: SessionWalk, { isFormer = false } = {}): Promise<string | null> {
     this.#rejections.length = 0;
-    const fault = await new RunningWalk(walk, this.load).run();
+    const running = new RunningWalk(walk, this.load, isFormer);
+    const fault = await running.run();
+    const { tabs, server } = running;
+    const sum = (of: (tab: WalkTab) => number) => tabs.reduce((all, tab) => all + of(tab), 0);
+    this.cost = {
+      follows: sum((tab) => tab.follows),
+      idleFollows: sum((tab) => tab.idleFollows),
+      toldByTabs: sum((tab) => tab.toldByTabs),
+      handshakes: sum((tab) => tab.browserTab.handshakes),
+      asked: server.asked,
+    };
+    this.wasOvertaken = running.browser.wasOvertaken;
+    this.wrong = running.wrong;
+    this.untold = running.untold;
+    this.follows = running.tabs.map(({ follows }) => follows);
     const rejected = this.#rejections.length ? `unhandled: ${this.#rejections[0]}` : null;
     return fault ?? rejected;
+  }
+
+  /**
+   * As `faultOf`; what a tab could not tell counts as well where it ends right in a browser that knows none of it,
+   * whichever of its requests take long: following one tab more has the same request take another time.
+   */
+  async faultBesideFormer(walk: SessionWalk): Promise<string | null> {
+    const fault = await this.faultOf(walk);
+    const { wasOvertaken, untold } = this;
+    //? Cookies that a late answer brings over a newer session are the browser's to keep: no tab could tell which is meant.
+    if (wasOvertaken) return null;
+    if (fault) return fault;
+    let worse = [...untold];
+    for (let at = 0; worse.length && at < walk.lags.length; at += 1) {
+      await this.faultOf({ ...walk, lags: [...walk.lags.slice(at), ...walk.lags.slice(0, at)] }, { isFormer: true });
+      worse = this.wasOvertaken ? [] : worse.filter((tab) => !this.wrong.has(tab));
+    }
+    this.wasOvertaken = false;
+    return worse.length ? `tab ${worse.join(", ")} ends where a new one does not, and did not before` : null;
   }
 
   stop() {

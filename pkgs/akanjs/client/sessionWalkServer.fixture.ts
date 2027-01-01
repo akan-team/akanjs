@@ -1,13 +1,16 @@
 import { decodeJwtPayload, readSessionToken, websocketCredentialContract } from "akanjs/common";
 import { SessionCookie } from "akanjs/fetch";
 import { CookieJar } from "../common/cookieJar";
+import { signedInPeople } from "../common/signedInPeople";
 import type { SessionKind, WalkPerson } from "./sessionWalkPlan.fixture";
+
+const signOutsKey = "akan.sign-outs.sessionWalk";
 
 export interface WalkRequest {
   path: string;
   cookie: string;
   bearer: string | null;
-  body: { as?: WalkPerson };
+  body: { as?: WalkPerson; isCookieAlone?: boolean };
 }
 export interface WalkAnswer {
   status: number;
@@ -20,9 +23,16 @@ export interface WalkFrame {
   subscribe?: boolean;
   token?: number;
 }
+/** What a document says of whom it was drawn for: whom it shows, and what the server wrote into its boot block. */
+export interface WalkDocument {
+  drawnFor: string | null;
+  stamp?: string;
+  signOuts?: number;
+}
 interface Session {
   as: WalkPerson;
   isLive: boolean;
+  hasAdmin: boolean;
 }
 interface Room {
   key: string;
@@ -108,7 +118,7 @@ export class WalkServer {
   constructor(
     readonly now: () => number,
     readonly after: (ms: number, run: () => void) => () => void,
-    private readonly walk: { kind: SessionKind; renews: string; lifeMs: number },
+    private readonly walk: { kind: SessionKind; renews: string; lifeMs: number; hasAdmin?: boolean },
   ) {}
 
   get #hasCookies() {
@@ -118,11 +128,14 @@ export class WalkServer {
   mint(sid: string): string {
     const session = this.#sessions.get(sid) as Session;
     const iat = Math.floor(this.now() / 1000);
+    //? `libs/shared` puts the session that was renewed last into `sid`.
+    const beside = { me: { id: "root" }, meSid: `${sid}m`, sid: this.#minted.size % 2 ? sid : `${sid}m` };
     const claims = {
       appName: "sessionWalk",
       environment: "testing",
       self: { id: session.as, nickname: `${session.as}${this.#minted.size}` },
       selfSid: sid,
+      ...(session.hasAdmin ? beside : {}),
       jti: this.#minted.size,
       iat,
       exp: iat + this.walk.lifeMs / 1000,
@@ -134,7 +147,7 @@ export class WalkServer {
 
   begin(as: WalkPerson): string {
     const sid = `sid${this.#sessions.size}`;
-    this.#sessions.set(sid, { as, isLive: true });
+    this.#sessions.set(sid, { as, isLive: true, hasAdmin: !!this.walk.hasAdmin });
     return this.mint(sid);
   }
 
@@ -165,6 +178,7 @@ export class WalkServer {
     const as = this.accountOf(token);
     switch (path) {
       case "/page":
+        return this.#render(token, { signOuts: Number(CookieJar.parse(cookie).read(signOutsKey).value) || undefined });
       case "/__rsc":
         return this.#render(token);
       case "/whoami":
@@ -173,6 +187,17 @@ export class WalkServer {
         return { status: 200, body: as, setCookies: [] };
       case "/signIn":
         return this.#issue(this.begin(body.as as WalkPerson));
+      case "/goSignIn":
+        return this.#sendOn(this.begin(body.as as WalkPerson));
+      case "/goAdmin": {
+        const session = this.#sessionOf(token);
+        if (!session?.isLive) return { status: 302, body: null, setCookies: [] };
+        session.hasAdmin = !session.hasAdmin;
+        return this.#sendOn(this.mint(this.#sidOf(token) as string));
+      }
+      case "/goSignOut":
+        if (!body.isCookieAlone) this.revoke((sid) => sid === this.#sidOf(token));
+        return this.#sendOn(null);
       case "/signOut": {
         const sid = this.#sidOf(token);
         if (sid) this.revoke((each) => each === sid);
@@ -190,18 +215,27 @@ export class WalkServer {
   }
 
   //? What `option.setSessionRefresh` does: a page asked for with an ended or ending token is drawn with a new one.
-  #render(token: string | null): WalkAnswer {
+  #render(token: string | null, document?: Pick<WalkDocument, "signOuts">): WalkAnswer {
     const endsAt = token ? (websocketCredentialContract.expiresAtOf(token) ?? 0) : 0;
     const isDue = this.#hasCookies && this.walk.renews !== "page" && !!token && endsAt - this.now() < 30_000;
     const sid = isDue ? this.#sidOf(token) : null;
     const renewed = sid && this.#sessions.get(sid)?.isLive ? this.mint(sid) : null;
     const setCookies = renewed ? SessionCookie.issue(renewed) : sid ? SessionCookie.expire() : [];
-    return { status: 200, body: this.accountOf(renewed ?? token), setCookies };
+    const drawnFor = this.accountOf(renewed ?? token);
+    const stamp = signedInPeople(renewed ?? (sid ? undefined : (token ?? undefined))) || undefined;
+    const body = document ? ({ drawnFor, stamp, ...document } satisfies WalkDocument) : drawnFor;
+    return { status: 200, body, setCookies };
   }
 
   #issue(jwt: string): WalkAnswer {
     if (!this.#hasCookies) return { status: 200, body: { jwt }, setCookies: [] };
     return { status: 200, body: { jwt: this.walk.kind === "both" ? jwt : null }, setCookies: SessionCookie.issue(jwt) };
+  }
+
+  #sendOn(jwt: string | null): WalkAnswer {
+    const kept = jwt ? `=${jwt}` : "=; Max-Age=0";
+    const pair = jwt ? SessionCookie.issue(jwt) : SessionCookie.expire();
+    return { status: 302, body: null, setCookies: this.#hasCookies ? pair : [`__Host-jwt:sessionWalk${kept}`] };
   }
 
   #sessionOf(jwt: string | null) {

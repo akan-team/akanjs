@@ -1,6 +1,7 @@
 import { AkanError, type BaseEnv, type Dayjs, getEnv } from "akanjs/base";
-import type { Redis } from "ioredis";
+import type { Redis, RedisOptions } from "ioredis";
 import { adapt } from "../adapt";
+import { DatabaseAddress } from "./databaseAddress";
 import { RedisLink } from "./redisLink";
 import { RedisPulse } from "./redisPulse";
 
@@ -56,15 +57,18 @@ export class RedisCache
     redis: env(async ({ redis = {} }: RedisEnv): Promise<Redis> => {
       const { Redis } = await import("ioredis");
       // `option.ts` credentials win over the URL's; none named is an unauthenticated (local, in-cluster) Redis.
-      const client = new Redis(RedisCache.resolveUrl(), {
+      const options: RedisOptions = {
         lazyConnect: true,
         //? A managed failover may leave this connection on the old primary, which refuses writes from then on.
         reconnectOnError: (error) => (error.message.startsWith("READONLY") ? 2 : false),
         ...(redis.username ? { username: redis.username } : {}),
         ...(redis.password ? { password: redis.password } : {}),
-      });
+      };
+      const url = RedisCache.resolveUrl();
+      const address = new DatabaseAddress("REDIS_URI", url);
+      const client = address.read(() => new Redis(url, options));
       RedisPulse.keep(client);
-      await RedisLink.open(client);
+      await address.reach(async () => await RedisLink.open(client));
       return client;
     }),
     // Keys and channels sit under app and environment, or two apps sharing a Redis would swap sessions and events.

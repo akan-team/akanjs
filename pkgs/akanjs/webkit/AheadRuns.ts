@@ -18,10 +18,14 @@ export class AheadRuns {
     };
   }
 
+  static at(entryId: string | undefined, index: number): RenderedRoute | null {
+    return (entryId && AheadRuns.#layers.get(entryId)?.get(index)?.current) || null;
+  }
+
   /** The run of the layer at `index`, unless it asked as another account or another server than those of now. */
   static of(entryId: string | undefined, index: number): RenderedRoute | null {
-    const run = entryId ? AheadRuns.#layers.get(entryId)?.get(index)?.current : null;
-    return run && run.asker === askerOfNow() ? run : null;
+    const run = AheadRuns.at(entryId, index);
+    return run?.asker === askerOfNow() ? run : null;
   }
 
   static handOver(run: RenderedRoute, { isShown, isOnScreen, above }: RenderedRoute["seat"]): RenderedRoute {

@@ -162,6 +162,8 @@ describe("the document's bootstrap script", () => {
       importMapKey: "k1",
       prefix: { api: "/v1", ws: "/live" },
       drawnAt: 1_798_000_000_000,
+      drawnFor: "a1",
+      signOuts: 2,
     });
 
     expect({
@@ -170,6 +172,8 @@ describe("the document's bootstrap script", () => {
       key: self.__AKAN_IMPORT_MAP_KEY__,
       prefix: self.__AKAN_PREFIX__,
       drawnAt: self.__AKAN_DRAWN_AT__,
+      drawnFor: self.__AKAN_DRAWN_FOR__,
+      signOuts: self.__AKAN_SIGN_OUTS__,
       chunks: self.__RSC_CHUNKS__,
       closed: self.__RSC_CLOSED__,
     }).toEqual({
@@ -178,11 +182,14 @@ describe("the document's bootstrap script", () => {
       key: "k1",
       prefix: { api: "/v1", ws: "/live" },
       drawnAt: 1_798_000_000_000,
+      drawnFor: "a1",
+      signOuts: 2,
       chunks: [],
       closed: false,
     });
     expect(boot({}).self.__AKAN_PREFIX__).toBeUndefined();
     expect(boot({}).self.__AKAN_HOST_COOKIES__).toBeUndefined();
+    expect(["__AKAN_DRAWN_FOR__", "__AKAN_SIGN_OUTS__"].some((name) => name in boot({}).self)).toBe(false);
     expect(boot({ hostCookies: true }).self.__AKAN_HOST_COOKIES__).toBe(true);
     expect(boot({ hostCookies: false }).self.__AKAN_HOST_COOKIES__).toBe(false);
     const dropping = boot({ hostCookies: true }, "", "", { dropsCookies: true });
