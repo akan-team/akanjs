@@ -1361,7 +1361,7 @@ export class UserInput extends via((field) => ({
   st.do.sendFileInParts(video, "post", {
     title: "Holiday film",
     network: "unmetered",
-    onFile: (file) => st.do.setVideoOnPost(file),
+    onFile: async ({ id }) => st.do.setVideoOnPost(await fetch.file(id)),
   });`}
           />
           <ul className={bulletList}>
@@ -1372,8 +1372,8 @@ export class UserInput extends via((field) => ({
                     <strong>
                       <code>onFile</code> brings the row, still <code>uploading</code>.
                     </strong>{" "}
-                    Save it on the post right away. It turns <code>active</code>, with its url, once the last part is
-                    there.
+                    It is a <code>LightFile</code>, so read the whole <code>File</code> for the field and save it on the
+                    post right away. It turns <code>active</code>, with its url, once the last part is there.
                   </>
                 ),
                 ko: (
@@ -1381,7 +1381,26 @@ export class UserInput extends via((field) => ({
                     <strong>
                       <code>onFile</code>로 <code>uploading</code> 상태의 레코드가 옵니다.
                     </strong>{" "}
-                    바로 글에 저장하세요. 마지막 조각이 도착하면 url과 함께 <code>active</code>가 됩니다.
+                    <code>LightFile</code>이므로 필드에 넣을 <code>File</code>을 다시 읽어 바로 글에 저장하세요. 마지막
+                    조각이 도착하면 url과 함께 <code>active</code>가 됩니다.
+                  </>
+                ),
+              })}
+            </li>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>Where others watch live, send once every file is active.</strong> The file changes then and
+                    not the post, so a live list, as in a chat, goes on showing it <code>uploading</code> until it is
+                    read again. Ask <code>fetch.file(id)</code> until it says <code>active</code>, then save.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>다른 사람이 실시간으로 보는 곳에서는 모든 파일이 active가 된 뒤에 보냅니다.</strong> 이때
+                    바뀌는 것은 글이 아니라 파일이라서, 채팅 같은 live 목록은 다시 읽을 때까지 <code>uploading</code>을
+                    보여 줍니다. <code>active</code>가 나올 때까지 <code>fetch.file(id)</code>로 확인한 뒤 저장하세요.
                   </>
                 ),
               })}

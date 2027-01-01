@@ -160,7 +160,7 @@ describe("widget extension inputs", () => {
       CFBundleDevelopmentRegion: "ko",
       CFBundleLocalizations: ["ko", "en"],
       CFBundleIdentifier: "com.akanjs.w.debug.widgets",
-      CFBundleExecutable: "AkanNativeWidgets",
+      CFBundleExecutable: "Widgets",
       CFBundlePackageType: "XPC!",
       CFBundleShortVersionString: "1.2.0",
       CFBundleVersion: "7",

@@ -35,6 +35,8 @@ export interface IntentsMetadataInput {
   /** The bundle with the module's executable: the app, or an extension. */
   bundle: string;
   module: string;
+  /** The executable's name in the bundle. Default the module's. */
+  executable?: string;
   gen: string;
   sdk: string;
   target: string;
@@ -81,7 +83,7 @@ export async function intentsMetadata(input: IntentsMetadataInput) {
       "--target-triple",
       input.target,
       "--binary-file",
-      join(input.bundle, input.module),
+      join(input.bundle, input.executable ?? input.module),
       "--source-file-list",
       sourceList,
       "--swift-const-vals-list",

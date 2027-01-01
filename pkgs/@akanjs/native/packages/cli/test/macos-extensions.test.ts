@@ -76,10 +76,11 @@ describe("the Mac's share sheet entry", () => {
     const path = await embedMacosExtension(context(), share.extension, { contents, minimumOs: "15.4", identity });
     expect(path).toBe(join(contents, "PlugIns", "Share.appex"));
     expect(readdirSync(path)).toEqual(["Contents"]);
-    expect(readdirSync(join(path, "Contents", "MacOS"))).toEqual(["AkanNativeShare"]);
+    expect(readdirSync(join(path, "Contents", "MacOS"))).toEqual(["Share"]);
     expect(readdirSync(join(root, "symbols"))).toEqual(["Share.appex.dSYM"]);
     const info = parsePlist(readFileSync(join(path, "Contents", "Info.plist"), "utf8")) as Record<string, unknown>;
     expect(info).toMatchObject({
+      CFBundleExecutable: "Share",
       CFBundleIdentifier: "com.acme.share",
       CFBundleDisplayName: "Acme",
       CFBundlePackageType: "XPC!",

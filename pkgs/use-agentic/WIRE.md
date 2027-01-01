@@ -157,8 +157,9 @@ host sees one code whether the failure came before or after the stream opened. T
 exceptions. In detailed mode (development, or `AKAN_ERROR_DETAIL=1`) a generalized JSON answer's `error` is the raw
 message, which reads as a key over JSON when it is one. And an app's own forwarded `AkanError` 401 or 403 whose
 JSON carries a code is named by that code over JSON but by its status in the stream; none of the framework's own
-errors is such a refusal. A request that got no answer, and a stream that broke off or ended without `done`, takes the
-code `connectionLost` from the client's own runner, beside the browser's words for it. The code is what a host branches on, since the message may reach it already translated.
+errors is such a refusal. A request that got no answer, and a stream that broke off, went silent or ended without
+`done`, takes the code `connectionLost` from the client's own runner, beside the browser's words for it. The code is
+what a host branches on, since the message may reach it already translated.
 The session keeps it on the failed assistant message as `errorCode`, which is never sent back.
 
 **A refusal because the prompt no longer fits the window carries `"overflow": { "limit": 128000 }`** (`limit` only
@@ -176,3 +177,9 @@ travels as one `error` event — the status line is already gone by then. `usage
 event, `argsError` its `toolCall` event, and `overflow` and `code` the `error` event, in the same shapes and bounds as above, `code` named by the rule above.
 `httpRunner` sends `accept: text/event-stream, application/json` and branches on the response's content type, so a
 server that never streams keeps answering the single JSON object above unchanged.
+
+A model may think for minutes without a word, so a server does well to send an SSE comment (a line that starts with
+`:`) now and then; the akan server sends one every 15 seconds. **Once a second into the stream or later one has come by
+itself, the client expects them to go on**, after the answer began as well: with nothing arriving for three times the
+pace of the first, and for 45 seconds at least and 180 at most, it ends the turn as a lost line. A stream that sends no
+comment, or only one as it opens, is waited for without a limit. A page that slept starts to count again as it wakes.
