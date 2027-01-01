@@ -11,6 +11,8 @@ let st: typeof import("akanjs/store").st;
 let Full: Awaited<ReturnType<typeof itemFixtureOf<"underTestItem">>>["Full"];
 let makeStore: () => void;
 let isOffline = false;
+let readMs = 1;
+let sent: unknown[] = [];
 
 const ann = "6ad7bb63f23a4492fe89855b";
 const bob = "6ad7bb63f23a4492fe89855c";
@@ -53,12 +55,16 @@ beforeAll(async () => {
     root: "underTestRoot",
     calls: {
       underTestItem: mock(async (id: string) => {
-        if (isOffline) throw new Error("base.error.offline");
+        if (isOffline) {
+          await new Promise((done) => setTimeout(done, readMs));
+          throw new Error("base.error.offline");
+        }
         return recordOf(id);
       }),
-      updateUnderTestItem: mock(async (id: string, { title }: { title: string }) =>
-        new Full().set({ id, title, updatedAt: new Date() } as never),
-      ),
+      updateUnderTestItem: mock(async (id: string, { title }: { title: string }, named?: object) => {
+        sent = [title, named];
+        return new Full().set({ id, title, updatedAt: new Date() } as never);
+      }),
     },
   });
   ({ st } = await import("akanjs/store"));
@@ -71,6 +77,7 @@ const stackOf = async (pages: ReactNode[], first = 0) => {
   makeStore();
   localStorage.clear();
   isOffline = false;
+  readMs = 1;
   st.set({ underTestItemModal: null, underTestItem: null } as never);
   let go = (_: number) => undefined as void;
   const Stack = () => {
@@ -181,5 +188,24 @@ test("words typed in a record's form are in it again where the read on the way b
   await go(0);
   await waitFor(() => state().underTestItemForm.title === "words");
   expect(text()).toContain("page form");
+  unmount();
+});
+
+test("words typed while that read is still to fail stay, and a save sends them", async () => {
+  const { go, unmount } = await stackOf([formOf("page form", servedOf(ann)), list()]);
+  await typed("words");
+  await go(1);
+  await ask("editUnderTestItem", bob);
+  await ask("setTitleOnUnderTestItem", "Bobby");
+  await ask("submitUnderTestItem");
+  isOffline = true;
+  readMs = 200;
+  await go(0);
+  await ask("setTitleOnUnderTestItem", "typed meanwhile");
+  await pause(400);
+  expect(state().underTestItemForm.title).toBe("typed meanwhile");
+  isOffline = false;
+  await ask("submitUnderTestItem");
+  expect(sent).toEqual(["typed meanwhile", undefined]);
   unmount();
 });

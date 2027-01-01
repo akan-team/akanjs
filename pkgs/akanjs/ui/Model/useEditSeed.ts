@@ -127,10 +127,11 @@ export const useEditSeed = <Full extends { id: string }>({
       const draftScope = editDraftScope(draft, modelObj.id);
       // Left armed, the previous slot would save this fill as typing; flush its pending write before dropping it.
       StoreRegistry.instance.flushDrafts();
+      const form = immerify(modelRef, crystal);
       seedOpen(st, names.model, "form", {
         [names.model]: crystal,
         [names.modelLoading]: false,
-        [names.modelForm]: immerify(modelRef, crystal),
+        [names.modelForm]: form,
         [names.modelFormLoading]: false,
         [names.modelModal]: modalName,
         [names.modelViewAt]: viewAt,
@@ -145,9 +146,10 @@ export const useEditSeed = <Full extends { id: string }>({
             st.set({ [names.modelFormLoading]: false });
           })
           .then(async () => {
-            //? A read that failed has armed no draft, and the words typed in the form are on offer all the same.
-            const isStillOwn = broughtIn(st, names.model)?.by === filledSeedRef;
-            if (isStillOwn && !modelStateNow(names, "modelDraft"))
+            //? A failed read armed no draft. Words typed meanwhile would count as opened with, and a save leave them out.
+            const isAsOpened =
+              namedStore.get()[names.modelForm] === form && broughtIn(st, names.model)?.by === filledSeedRef;
+            if (isAsOpened && !modelStateNow(names, "modelDraft"))
               await namedStore.do[names.loadModelFormDraft](draftScope);
           });
       // A fresh payload skips `edit<Model>`, so the draft load it would have ended with happens here.
