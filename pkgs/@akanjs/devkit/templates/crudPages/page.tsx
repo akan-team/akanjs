@@ -22,11 +22,11 @@ export default page()
     const { l } = usePage();
 ${FmtForm.assign("    ", `const { ${dict.model}InitInPublic }`, `fetch.init${dict.Model}InPublic`, [], ";")}
     return (
-      <div className="container flex flex-col gap-4">
+      <main className="container flex flex-col gap-4">
         <div className="mt-5 h-full w-full px-5">
           <div>{l("${dict.model}.modelName")}</div>
           <div className="flex animate-fadeIn items-center gap-4 px-4 pt-4">
-            <div className="text-lg font-bold md:text-4xl">${dict.Model}s</div>
+            <h1 className="text-lg font-bold md:text-4xl">${dict.Model}s</h1>
             <Link className={buttonRecipe()} href="/${dict.model}/new">
               + {l("base.createModel", { model: l("${dict.model}.modelName") })}
             </Link>
@@ -39,7 +39,7 @@ ${FmtForm.assign("    ", `const { ${dict.model}InitInPublic }`, `fetch.init${dic
             />
           </div>
         </div>
-      </div>
+      </main>
     );
   });
 `,

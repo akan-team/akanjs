@@ -379,6 +379,7 @@ interface ChatPanelProps extends Pick<
   layers: ReturnType<typeof useChatLayers>;
   listRef: RefObject<HTMLDivElement | null>;
   mentions: boolean;
+  onClear: () => void;
   onClose?: () => void;
   onUse: () => void;
   queue: ReturnType<typeof useChatQueue>;
@@ -431,6 +432,7 @@ const ChatPanel = ({
   layers,
   listRef,
   mentions,
+  onClear,
   onClose,
   onUse,
   panelClassName,
@@ -442,11 +444,6 @@ const ChatPanel = ({
   title,
 }: ChatPanelProps) => {
   useKeptEnd(listRef, sticky);
-  const clear = () => {
-    files.clear();
-    queue.take();
-    void session.reset();
-  };
   // data-agent-ui keeps the chat out of readScreen, so a turn never re-reads its own transcript.
   return (
     <>
@@ -473,7 +470,7 @@ const ChatPanel = ({
               controls={header}
               running={session.isRunning}
               title={title}
-              onClear={session.messages.length ? clear : undefined}
+              onClear={session.messages.length ? onClear : undefined}
               onClose={onClose}
             />
           ) : null}
@@ -645,6 +642,13 @@ export const ChatBody = ({
   const unread = open ? 0 : Math.max(0, session.messages.length - read.current);
   useLayoutEffect(() => onUnread(unread), [unread]);
   if (!open) return null;
+  const clear = () => {
+    files.clear();
+    queue.take();
+    void session.reset();
+    //? The button goes with the conversation it clears.
+    if (!isMobileDevice()) focusComposer();
+  };
   const panel = (
     <ChatPanel
       bubbles={bubbles}
@@ -665,6 +669,7 @@ export const ChatBody = ({
       layers={layers}
       listRef={listRef}
       mentions={mentions ?? !!reference?.length}
+      onClear={clear}
       onClose={closable ? onDismiss : undefined}
       onUse={onUse}
       panelClassName={panelClassName}

@@ -179,7 +179,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
                   tabIndex={-1}
                   onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => keepTabInside(event, ref.current)}
                   className={cn(
-                    "fixed inset-s-0 bottom-0 flex w-full flex-col bg-card text-card-foreground outline-none",
+                    "fixed inset-s-0 bottom-0 flex w-full flex-col bg-card text-card-foreground focus:outline-hidden",
                     type === "half" && "h-[90dvh] rounded-t-box border-t border-border shadow-2xl",
                     type === "full" &&
                       "h-[100dvh] pt-[max(var(--akan-top-safe-area,0px),env(safe-area-inset-top,0px))]",

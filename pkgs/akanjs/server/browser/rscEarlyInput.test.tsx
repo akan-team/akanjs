@@ -89,6 +89,23 @@ describe("the early input recorder", () => {
     expect(held()).toEqual(["button", "row", "loose", "anchor"]);
   });
 
+  test("keeps a press on a form that React answers, by its own action or its button's", () => {
+    const action = `action="javascript:throw new Error('React form unexpectedly submitted.')"`;
+    serve(`
+      <form id="form" ${action}><input /><button id="acts"></button><button id="leaves" formaction="/there"></button></form>
+      <form action="/search"><button id="saves" form${action}></button></form>
+    `);
+    for (const id of ["acts", "saves"]) at(id).click();
+    const enter = new Event("submit", { bubbles: true, cancelable: true });
+    at("form").dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(held()).toEqual(["acts", "saves", "form"]);
+    const leaving = new MouseEvent("click", { bubbles: true, cancelable: true });
+    document.addEventListener("submit", (event) => event.preventDefault(), { once: true });
+    at("leaves").dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+  });
+
   test("takes two presses on one focusable row for one, whichever part of it is hit", () => {
     serve(
       '<div id="row" tabindex="0"><i id="icon"></i><b id="words"></b></div><div><i id="one"></i><b id="two"></b></div>',

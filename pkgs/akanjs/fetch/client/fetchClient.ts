@@ -84,6 +84,7 @@ export class FetchClient {
             this.http.post(HttpCall.urlOf(endpointKey, endpoint, prefix, new Map()), body, {
               headers: this.#caller.headersOf(option),
               baseUrl: this.#target.baseUrlOf(endpoint),
+              declaredTimeout: endpoint.timeout,
             }),
         }) as FetchHandler,
     );

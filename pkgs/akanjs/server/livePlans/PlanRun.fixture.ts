@@ -11,6 +11,7 @@ export class PlanRun {
   static #played = 0;
   static readonly #heldMs = 120;
   static readonly #quietMs = 40;
+  static readonly #refusedMs = 200;
   readonly #servers: PlanServer[];
   readonly #plan: LivePlan;
   readonly #space = `s${process.pid}x${PlanRun.#played++}e`;
@@ -18,6 +19,8 @@ export class PlanRun {
   readonly #pages: PlanPage[] = [];
   readonly #acting = new Set<Promise<unknown>>();
   #serving: Promise<void> = Promise.resolve();
+  /** How long the plan waits for any one thing. */
+  #mostMs = 0;
 
   constructor(servers: PlanServer[], plan: LivePlan) {
     this.#servers = servers;
@@ -25,18 +28,19 @@ export class PlanRun {
   }
 
   async fault({ patienceMs = 6_000 }: { patienceMs?: number } = {}): Promise<PlanFault | null> {
-    const { model, rows, pages, isSettled, steps } = this.#plan;
+    const { model, rows, isSettled, steps } = this.#plan;
+    this.#mostMs = 5 * patienceMs;
     const origins = this.#servers.map(({ origin }) => origin);
     const reader = new PlanReader(model, origins[0]);
     const judge = new PlanJudge(this.#plan, origins, this.#space, this.#ids);
     try {
-      for (const [name, data] of Object.entries(rows)) this.#ids.set(name, await reader.create(data, this.#space));
-      for (const idx of pages.keys())
-        this.#pages.push(await PlanPage.open(this.#plan, idx, this.#serverOf(idx).port, this.#space, this.#ids));
+      for (const [name, data] of Object.entries(rows))
+        this.#ids.set(name, await this.#inTime("a row to be stored", reader.create(data, this.#space)));
+      await this.#inTime("the pages to open", this.#open());
       if (isSettled) await this.#started();
       for (const { page, act, waits, after } of steps) {
         const acting = this.#act(page, act);
-        if (waits) await acting;
+        if (waits) await this.#answered(page, act.do, acting);
         if (after) await Bun.sleep(after);
       }
       await this.#calm();
@@ -44,7 +48,7 @@ export class PlanRun {
       if (fault) return fault;
       const readFault = PlanReads.fault(this.#plan, this.#pages);
       if (readFault) return readFault;
-      await Promise.all(this.#pages.map((page) => page.readAgain()));
+      await this.#inTime("the lists to be read again", Promise.all(this.#pages.map((page) => page.readAgain())));
       const late = await judge.fault(this.#pages, { isFresh: true });
       if (late) return late;
       for (const page of this.#pages) page.leave();
@@ -52,15 +56,35 @@ export class PlanRun {
     } finally {
       PlanBrowser.show(true);
       await this.#serving;
-      await Promise.all(this.#pages.map((page) => page.close()));
+      await this.#inTime("the pages to close", Promise.all(this.#pages.map((page) => page.close())));
     }
   }
 
+  async #inTime<Answer>(what: string, answer: Promise<Answer>): Promise<Answer> {
+    const { promise: late, reject } = Promise.withResolvers<never>();
+    const timer = setTimeout(() => reject(new Error(`the plan waited too long for ${what}`)), this.#mostMs);
+    return await Promise.race([answer, late]).finally(() => clearTimeout(timer));
+  }
+
+  /** What a page reads until it is answered ends at a refused line only once the plan is over, so the plan goes on. */
+  async #answered(page = 0, what: string, acting: Promise<unknown>) {
+    if (this.#pages[page].line.isRefusing) await Promise.race([acting, Bun.sleep(PlanRun.#refusedMs)]);
+    else await this.#inTime(`the answer to ${what}`, acting);
+  }
+
+  async #open() {
+    for (const idx of this.#plan.pages.keys())
+      this.#pages.push(await PlanPage.open(this.#plan, idx, this.#serverOf(idx).port, this.#space, this.#ids));
+  }
+
   async #started() {
-    await until(() => this.#pages.every(({ isInRooms }) => isInRooms), 5_000, 5);
+    const areInRooms = () => this.#pages.every(({ isInRooms }) => isInRooms);
+    await this.#inTime("the lists to be in their rooms", until(areInRooms, 2 * this.#mostMs, 5));
     //? A server's answer that rows were written since a list was read sets a read off at once.
     const readSoFar = () => this.#pages.reduce((sum, { line }) => sum + line.reads.length, 0);
-    for (let before = -1; before !== readSoFar(); await Bun.sleep(PlanRun.#quietMs)) before = readSoFar();
+    let before = -1;
+    const isQuiet = () => before === (before = readSoFar());
+    await this.#inTime("the first reads to end", until(isQuiet, 2 * this.#mostMs, PlanRun.#quietMs));
     for (const { line } of this.#pages) line.forget();
   }
 
@@ -101,7 +125,7 @@ export class PlanRun {
     await Bun.sleep(80);
     PlanBrowser.show(true);
     PlanBrowser.lineIsBack();
-    await Promise.race([Promise.all(this.#acting), Bun.sleep(5_000)]);
+    await this.#inTime("the last answers", Promise.all(this.#acting));
   }
 
   /** The fault that stays; a list may still be read again for some time after the last event. */
@@ -109,7 +133,7 @@ export class PlanRun {
     let last: PlanFault | null = null;
     let quietSince = 0;
     const isSettled = async () => {
-      last = await look();
+      last = await this.#inTime("what the server holds", look());
       if (last) quietSince = 0;
       else quietSince ||= performance.now();
       return !!quietSince && performance.now() - quietSince >= PlanRun.#heldMs;

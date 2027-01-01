@@ -7,6 +7,7 @@ import { askingToken, isOfFormerPerson } from "../client/sessionIdentity";
 import { LiveReads } from "../fetch/client/liveReads";
 import { ReadRound } from "../fetch/client/readRound";
 import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
+import { filledPageOf } from "./filledPageOf";
 import { lastPageOf } from "./lastPageOf";
 import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
@@ -292,7 +293,7 @@ const freshLoad = Symbol("freshLoad");
 export const rowsAlone = Symbol("rowsAlone");
 
 export const sliceLoadActionsOf = (list: SliceListContext) => {
-  const { cnst, names, slice, namesOfSlice, windowsOf, loadWindow } = list;
+  const { cnst, names, keys, slice, requests, namesOfSlice, windowsOf, loadWindow } = list;
   return {
     [namesOfSlice.initModel]: async function (
       this: SetGet,
@@ -320,11 +321,12 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
     ) {
       const args = initForm.queryArgs ?? [];
       const { state, shown, asked } = windowsOf(this);
+      const filledPage = () => (initForm.page !== undefined || requests.isOpen ? 0 : filledPageOf(this.get(), keys));
       const queryArgs = normalizeQueryArgs([...args, ...asked.queryArgs.slice(args.length)], slice.args) as object[];
       const {
         default: defaultFromInitForm,
         insight = asked.insight,
-        page = asked.page,
+        page = filledPage() || asked.page,
         limit = asked.limit,
         sort = asked.sort,
         invalidate = true,
@@ -340,6 +342,11 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
       if (!fresh) ReadRound.begin();
       // A cumulative list refetches every loaded row, or it would collapse back to the first page.
       const isCumulative = !fresh && isSameWindow(asked, shown) && (state[namesOfSlice.isCumulativeOfModel] as boolean);
+      const patch = (modelList: DataList<Light>, requestedAt: Date) => ({
+        [namesOfSlice.modelInitList]: modelList,
+        [namesOfSlice.modelInitAt]: requestedAt,
+        [names.modelOperation]: "idle",
+      });
       await loadWindow(this, next, fetchPolicy, {
         loadedLength: isCumulative
           ? Math.max(servedOf(limit), (state[namesOfSlice.modelList] as DataList<Light>).length)
@@ -347,12 +354,12 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
         isRefresh: isShown && (state[namesOfSlice.modelInitAt] as Date).getTime() > 0,
         clearsSelection: !isQueryEqual(asked.queryArgs, shown.queryArgs),
         countsRows: !isUncounted || !next.insight,
-        patch: (modelList, requestedAt) => ({
-          [namesOfSlice.modelInitList]: modelList,
-          [namesOfSlice.modelInitAt]: requestedAt,
-          [names.modelOperation]: "idle",
-        }),
+        patch,
       });
+      const last = filledPage();
+      if (!last || last >= next.page || !isSameWindow(next, windowsOf(this).shown)) return;
+      const countsRows = !next.insight;
+      await loadWindow(this, { ...next, page: last }, fetchPolicy, { clearsSelection: false, countsRows, patch });
     },
   };
 };

@@ -1,7 +1,9 @@
 import { getApiPrefix } from "akanjs/base";
+import { Err } from "akanjs/common";
 import type { SerializedEndpoint } from "akanjs/signal";
 import { appBuildContract } from "../../common/appBuild";
 import { HttpClient } from "./httpClient";
+import { notedOldPage } from "./oldPage";
 import type { ErrorConstructor } from "./remoteError";
 import { makeWsUri, normalizeOrigin, sameOrigin } from "./requestScope";
 import { serverSwitched } from "./serverSwitched";
@@ -20,7 +22,7 @@ export class FetchTarget {
   constructor(origin: string, ErrorCls?: ErrorConstructor) {
     this.origin = origin;
     this.http = new HttpClient(origin);
-    this.ws = new WsClient(FetchTarget.#ownWsUri(origin), ErrorCls);
+    this.ws = FetchTarget.#socketOf(FetchTarget.#ownWsUri(origin), ErrorCls);
     this.#ErrorCls = ErrorCls;
   }
 
@@ -47,7 +49,7 @@ export class FetchTarget {
     const target = normalizeOrigin(origin);
     const cached = this.#originWs.get(target);
     if (cached) return cached;
-    const ws = new WsClient(makeWsUri(target), this.#ErrorCls).configure(this.#wsOptions);
+    const ws = FetchTarget.#socketOf(makeWsUri(target), this.#ErrorCls).configure(this.#wsOptions);
     this.#originWs.set(target, ws);
     ws.connect();
     return ws;
@@ -69,6 +71,10 @@ export class FetchTarget {
     this.http = http;
     this.origin = origin;
     this.ws.retarget(FetchTarget.#ownWsUri(origin));
+  }
+
+  static #socketOf(uri: string, ErrorCls: ErrorConstructor = Err) {
+    return new WsClient(uri, { fromJSON: (payload) => notedOldPage(ErrorCls.fromJSON(payload), payload, uri) });
   }
 
   static #ownWsUri(origin: string) {

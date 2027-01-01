@@ -14,6 +14,7 @@ import { usePressable } from "../focusables";
 import { ObjectId } from "../ObjectId";
 import { Popconfirm } from "../Popconfirm";
 import { RecentTime } from "../RecentTime";
+import { announceRemoved } from "../removed";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { dictLabel, formatCell } from "./dataText";
 
@@ -258,7 +259,7 @@ export const Action = <T extends string, M extends { id: string }, L extends { i
     <Popconfirm
       key={action}
       title={l("base.removeMsg")}
-      onConfirm={() => void storeDo[namesOfSlice.removeModel](model.id)}
+      onConfirm={() => void storeDo[namesOfSlice.removeModel](model.id).then(() => announceRemoved(l, refName))}
     >
       <button
         type="button"

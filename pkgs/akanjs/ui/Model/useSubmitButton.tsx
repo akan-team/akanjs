@@ -75,7 +75,11 @@ export const useSubmitButton = <Full extends { id: string }>({
               return (
                 <Button
                   {...agentAttrs(submitModel)}
-                  className={cn("w-full gap-2", type !== "modal" && "mt-4", submitClassName)}
+                  className={cn(
+                    "w-full gap-2",
+                    type === "modal" ? "leading-tight whitespace-normal" : "mt-4",
+                    submitClassName,
+                  )}
                   disabled={isBlocked}
                   onClick={async (e, { onError }) => {
                     await handleSubmit({ onError });

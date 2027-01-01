@@ -35,6 +35,21 @@ export const keptPlans: Record<string, LivePlan> = {
     isSettled: true,
     steps: [by(1, { do: "remove", row: "r0" })],
   }),
+  "every row of a page is removed while others wait behind it": plan({
+    pages: [tab(list()), other],
+    isSettled: true,
+    steps: [by(1, { do: "remove", row: "r3" }), by(1, { do: "remove", row: "r2" })],
+  }),
+  "a person removes every row of their page while others wait behind it": plan({
+    pages: [tab(list())],
+    isSettled: true,
+    steps: [by(0, { do: "remove", row: "r3" }), by(0, { do: "remove", row: "r2" })],
+  }),
+  "a row leaves the pages before one that was turned to past the end": plan({
+    pages: [tab(list({ page: 4 })), other],
+    isSettled: true,
+    steps: [by(1, { do: "remove", row: "r3" })],
+  }),
   "one's own new row belongs on another page": plan({
     pages: [tab(list({ sort: "byScore" }))],
     isSettled: true,
@@ -57,10 +72,25 @@ export const keptPlans: Record<string, LivePlan> = {
       by(1, { do: "create", row: "r4", data: row(1), slice: "inSpace" }),
     ],
   }),
+  "a new row comes beside one that fell to the end": plan({
+    rows: stored(5, 4, 3, 2, 2),
+    pages: [tab(list({ sort: "byScore", limit: 3 })), other],
+    isSettled: true,
+    steps: [
+      by(1, { do: "remove", row: "r0" }, { after: 30 }),
+      by(1, { do: "update", row: "r2", data: row(0) }, { after: 30 }),
+      by(1, { do: "create", row: "r5", data: row(1), slice: "inSpace" }),
+    ],
+  }),
   "the last row is shown changed ahead of the server": plan({
     pages: [tab(list({ sort: "byScore" }), { tardy: 40 })],
     isSettled: true,
     steps: [by(0, { do: "ahead", row: "r1", data: row(0) })],
+  }),
+  "the last row is shown changed ahead of the server in an order that events cannot place": plan({
+    pages: [tab(list({ sort: "byTitle" }))],
+    isSettled: true,
+    steps: [by(0, { do: "ahead", row: "r2", data: row(9) })],
   }),
   "a row of a later page changes its place": plan({
     pages: [tab(list({ sort: "byScore", page: 2 })), other],
@@ -99,6 +129,14 @@ export const keptPlans: Record<string, LivePlan> = {
       by(0, { do: "strand" }, { after: 20 }),
       by(1, { do: "remove", row: "r0" }, { after: 60 }),
       by(0, { do: "refresh", slice: "inSpace" }, { after: 60 }),
+    ],
+  }),
+  "a change shown ahead is taken back by a read that the line refuses": plan({
+    pages: [tab(list()), other],
+    steps: [
+      by(0, { do: "refuse" }),
+      by(0, { do: "ahead", row: "r3", data: row(9) }),
+      by(1, { do: "remove", row: "r0" }),
     ],
   }),
   "row after row is written to a list that must be read for them": plan({

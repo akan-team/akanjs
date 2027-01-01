@@ -5,7 +5,7 @@ import { lowerlize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { usePageTool, useScreenScope } from "akanjs/webkit";
-import { memo, type ReactNode, type RefObject, useContext, useLayoutEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, type RefObject, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { layerDrawingContext } from "../../webkit/layerDrawingContext";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
@@ -13,6 +13,8 @@ import { More } from "../More";
 import { namedStore } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { UiError } from "../uiError";
+import { useListOutcome } from "../useListOutcome";
+import { GrowingWindow } from "./GrowingWindow";
 import { LoadingMark } from "./LoadingMark";
 import type { SliceClaim } from "./sliceClaim";
 import Stream from "./Stream";
@@ -112,8 +114,9 @@ function Render<RefName extends string, Light extends { id: string }>({
   reader,
   props,
 }: RenderProps<RefName, Light>) {
+  const ownBox = useRef<HTMLDivElement>(null);
   const {
-    containerRef,
+    containerRef = ownBox,
     className,
     noDiv,
     from,
@@ -155,6 +158,7 @@ function Render<RefName extends string, Light extends { id: string }>({
     onSelect: (page) => moreProps.onPageSelect(page, { scrollToTop: false }),
   });
 
+  useListOutcome(init, { ...paging, isFollowed: loaded && !isKept });
   const count = useRowsCount(shownList);
   const modelDataList = useMemo(() => shownList.filter(filter).sort(sort), [shownList, filter, sort]);
   const orderedList = useMemo(() => (reverse ? [...modelDataList].reverse() : modelDataList), [modelDataList, reverse]);
@@ -169,6 +173,8 @@ function Render<RefName extends string, Light extends { id: string }>({
   });
   if (unread?.failure) return noticeOf(props.error, unread.failure, unread.retry);
   if (unread) return isKept ? loading : <LoadingMark>{loading}</LoadingMark>;
+  const isSorted = sort !== keepOrder;
+  const growing = <GrowingWindow slice={init} isShown={() => claim.holds} box={containerRef} isSorted={isSorted} />;
   const reloadMark =
     loaded && !isKept && modelListLoading ? <LoadingMark>{isRefreshing ? null : loading}</LoadingMark> : null;
   if (renderList)
@@ -184,6 +190,7 @@ function Render<RefName extends string, Light extends { id: string }>({
             scope={scopePath}
           >
             {renderList(modelDataList)}
+            {growing}
           </ContainerWrapper>
         ) : empty !== undefined ? (
           empty
@@ -223,6 +230,7 @@ function Render<RefName extends string, Light extends { id: string }>({
             : typeof renderEmpty === "function"
               ? renderEmpty()
               : null}
+        {growing}
       </ContainerWrapper>
       {reloadMark}
     </>

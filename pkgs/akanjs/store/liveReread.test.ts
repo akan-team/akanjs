@@ -292,6 +292,30 @@ describe("a live list whose rows the page cannot place", () => {
     expect(listOf).not.toHaveBeenCalled();
   });
 
+  test.each(["by its answer", "ahead of the server"])(
+    "brings the next row where one's own change, shown %s, sends the last one past it",
+    async (shown) => {
+      const [apples, bread, cheese] = [rowOf("Apples"), rowOf("Bread"), rowOf("Cheese")];
+      const { act, instance, listOf, names, server, tell } = await arrange("named", [apples, bread, cheese], {
+        limit: 2,
+      });
+      if (shown === "by its answer") await act.updateRereadItem(bread.id, { name: "Dates", place: 0 });
+      else {
+        (instance.do as unknown as { setRereadItem: (row: unknown) => void }).setRereadItem(
+          new RereadLight({ ...bread, name: "Dates" } as never),
+        );
+        Object.assign(server.rows.find(({ id }) => id === bread.id) as Row, { name: "Dates" });
+      }
+      expect(names()).toEqual(["Apples", "Dates"]);
+      tell({ op: "update", id: bread.id, light: { ...bread, name: "Dates" } });
+      await pass(firstWait + 50);
+      expect([names(), listOf.mock.calls.length]).toEqual([["Apples", "Cheese"], 1]);
+      tell({ op: "update", id: apples.id, light: { ...apples } });
+      await pass(60_000);
+      expect(listOf).toHaveBeenCalledTimes(1);
+    },
+  );
+
   test("loads the rows that belong before one that fell to the end", async () => {
     const rows = [1, 2, 3, 4, 5].map((place) => rowOf(`Item ${place}`, place));
     const { act, listOf, names, server, tell } = await arrange("placed", rows, { limit: 3 });
@@ -547,6 +571,25 @@ describe("a live list whose rows the page cannot place", () => {
     await pass(110);
     await more;
     expect(names()).toEqual(["Bread", "Cheese", "Figs"]);
+  });
+
+  test.each([
+    ["fails", 3],
+    ["is answered", 2],
+  ])("owes the read that the person's own refresh cut off only where that one %s", async (ends, reads) => {
+    const { act, enter, listOf, names, server } = await arrange("named", [rowOf("Bread")]);
+    server.slowMs = 100;
+    enter(rowOf("Dates"));
+    await pass(firstWait - 20);
+    while (!listOf.mock.calls.length) await pass(10);
+    const refreshing = act.refreshRereadItemInGroup().catch(() => undefined);
+    await pass(50);
+    server.isAway = ends === "fails";
+    await pass(100);
+    await refreshing;
+    server.isAway = false;
+    await pass(60_000);
+    expect([names(), listOf.mock.calls.length]).toEqual([["Bread", "Dates"], reads]);
   });
 
   test("is not read once nobody watches it, and a read on its way ends", async () => {

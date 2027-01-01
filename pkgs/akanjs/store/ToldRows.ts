@@ -13,6 +13,8 @@ interface ToldRow {
   begun: number;
   /** The event of one's own write is still to come, unless a read began since and it is lost. */
   isAwaited: boolean;
+  /** It came, and the count waits for a read to hold it. */
+  isUncounted?: boolean;
 }
 
 /**
@@ -30,11 +32,19 @@ export class ToldRows {
 
   /** Whether it is news. */
   tell(id: string, isIn: boolean, { begun = 0, isOwn = false } = {}): boolean {
-    const isNews = this.#rows.get(id)?.isIn !== isIn;
+    const last = this.#rows.get(id);
+    const isNews = last?.isIn !== isIn && !last?.isUncounted;
     this.#rows.delete(id);
-    this.#rows.set(id, { isIn, begun, isAwaited: isOwn && isNews });
+    const isUncounted = last?.isIn === isIn && last.isUncounted;
+    this.#rows.set(id, { isIn, begun, isAwaited: isOwn && (isNews || !!last?.isAwaited), isUncounted });
     if (this.#rows.size > ToldRows.#most) this.#rows.delete([...this.#rows.keys()][0]);
     return isNews;
+  }
+
+  /** A row that came and was left for a read: it leaves as it came, unless that read counts it before. */
+  uncounted(id: string) {
+    const last = this.#rows.get(id);
+    if (last) last.isUncounted = true;
   }
 
   forget() {
@@ -46,7 +56,10 @@ export class ToldRows {
 
   /** A read with its count is on screen: what was told before it began says nothing of a row that comes or goes now. */
   counted(read: number) {
-    for (const [id, { begun, isAwaited }] of this.#rows) if (begun < read - (isAwaited ? 1 : 0)) this.#rows.delete(id);
+    for (const [id, row] of this.#rows) {
+      if (row.begun < read - (row.isAwaited ? 1 : 0)) this.#rows.delete(id);
+      else if (row.begun < read) row.isUncounted = false;
+    }
   }
 
   placed(id: string) {
@@ -78,14 +91,14 @@ export class ToldRows {
   }
 
   /** Rows the app took out of the list or put in by itself, and counted, are told by that. */
-  follow({ window, rows, count }: ShownRows, begun: number) {
+  follow({ window, rows, count }: ShownRows, begun: number, own?: string) {
     const was = this.#shown;
     if (!was || was.count === count || !this.#isOf(window)) return;
     const now = new Set(rows.map(({ id }) => id));
     const left = [...this.#placed.keys()].filter((id) => !now.has(id));
     const came = [...now].filter((id) => !this.#placed.has(id));
     if (came.length - left.length !== count - was.count) return;
-    for (const id of left) this.tell(id, false, { begun });
+    for (const id of left) this.tell(id, false, { begun, isOwn: id === own });
     for (const id of came) this.tell(id, true, { begun });
   }
 

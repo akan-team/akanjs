@@ -68,7 +68,13 @@ export class PlanServer {
   }
 
   async stop(signal: "SIGTERM" | "SIGKILL" = "SIGTERM") {
-    this.#child?.kill(signal);
-    await this.#child?.exited;
+    const child = this.#child;
+    if (!child) return;
+    child.kill(signal);
+    await until(() => child.exitCode !== null || child.signalCode !== null, 20_000, 5).catch(async () => {
+      child.kill("SIGKILL");
+      await child.exited;
+      throw new Error(`the server did not end by ${signal}`);
+    });
   }
 }

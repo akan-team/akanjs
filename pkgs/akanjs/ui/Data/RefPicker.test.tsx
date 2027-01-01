@@ -97,6 +97,7 @@ const click = async (node: Element | null | undefined) => {
 const dialog = () => document.querySelector("[role=dialog]");
 const modalButtons = () => [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")];
 const modalButton = (text: string) => modalButtons().find((node) => node.textContent === text);
+const isOff = (text: string) => modalButton(text)?.getAttribute("aria-disabled") === "true";
 const rowButton = (label: string) => modalButtons().find((node) => node.textContent?.startsWith(label));
 const trigger = (container: HTMLElement) => container.querySelector("button");
 const close = async () => {
@@ -121,6 +122,7 @@ describe("Data.RefPicker trigger", () => {
     await click(container.querySelectorAll("button")[1]);
     expect(picked.mock.calls).toEqual([[null]]);
     expect(container.querySelectorAll("button")).toHaveLength(1);
+    expect(document.activeElement).toBe(trigger(container));
   });
 });
 
@@ -151,9 +153,13 @@ describe("Data.RefPicker rows", () => {
     ownerRows = Array.from({ length: 21 }, (_, idx) => ({ id: idOf(idx), nickname: `owner${idx}` }));
     const container = await render();
     await click(trigger(container));
-    expect(modalButton("base.prev")?.disabled).toBe(true);
+    expect(isOff("base.prev")).toBe(true);
+    modalButton("base.next")?.focus();
     await click(modalButton("base.next"));
-    expect(modalButton("base.next")?.disabled).toBe(true);
+    expect(isOff("base.next")).toBe(true);
+    expect(document.activeElement).toBe(modalButton("base.next") ?? null);
+    await click(modalButton("base.next"));
+    expect(ownerList.mock.lastCall).toEqual(["any", [], 20, 21, "latest"]);
 
     await close();
     await click(trigger(container));
@@ -179,7 +185,7 @@ describe("Data.RefPicker rows", () => {
     });
     expect(dialog()?.querySelector(".animate-pulse")).toBeNull();
     expect(dialog()?.querySelector(".divide-y")).toBeNull();
-    expect(modalButton("base.next")?.disabled).toBe(true);
+    expect(isOff("base.next")).toBe(true);
   });
 
   test("a refused list is tried again", async () => {
@@ -206,6 +212,6 @@ describe("Data.RefPicker rows", () => {
     expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain("list refused");
     expect(dialog()?.textContent).not.toContain("base.noData");
     expect(rowButton("@")).toBeUndefined();
-    expect(modalButton("base.next")?.disabled).toBe(true);
+    expect(isOff("base.next")).toBe(true);
   });
 });

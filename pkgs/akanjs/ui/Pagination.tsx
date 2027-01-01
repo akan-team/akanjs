@@ -62,6 +62,17 @@ export const DefaultPagination = ({
     }
   }
 
+  //? A `disabled` button drops the keyboard's focus to the page, and the step that reached the last one is such a press.
+  const stepTo = (page: number) => {
+    const isOut = page < 1 || page > totalPages;
+    return {
+      "aria-disabled": isOut || undefined,
+      className: recipe({ variant: "ghost", size: "icon" }, isOut && "pointer-events-none opacity-50"),
+      onClick: () => {
+        if (!isOut) onPageSelect(page);
+      },
+    };
+  };
   if (total <= 0) return empty || null;
   return (
     <div
@@ -69,15 +80,7 @@ export const DefaultPagination = ({
       aria-label={ariaLabel ?? l("base.pages")}
       className={cn("flex max-w-full items-center justify-center gap-1", classNames?.className)}
     >
-      <button
-        aria-label={l("base.previousPage")}
-        className={recipe({ variant: "ghost", size: "icon" })}
-        disabled={currentPage <= 1}
-        onClick={() => {
-          onPageSelect(currentPage - 1);
-        }}
-        type="button"
-      >
+      <button {...stepTo(currentPage - 1)} aria-label={l("base.previousPage")} type="button">
         {prev ?? <BiChevronLeft />}
       </button>
       {displayNumbers.map((pageNum, index) => {
@@ -106,15 +109,7 @@ export const DefaultPagination = ({
           </button>
         );
       })}
-      <button
-        aria-label={l("base.nextPage")}
-        className={recipe({ variant: "ghost", size: "icon" })}
-        disabled={currentPage >= totalPages}
-        onClick={() => {
-          onPageSelect(currentPage + 1);
-        }}
-        type="button"
-      >
+      <button {...stepTo(currentPage + 1)} aria-label={l("base.nextPage")} type="button">
         {next ?? <BiChevronRight />}
       </button>
     </div>

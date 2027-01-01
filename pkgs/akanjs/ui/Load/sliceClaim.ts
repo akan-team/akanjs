@@ -393,8 +393,16 @@ export class SliceClaim {
       this.readAnew(windowOfStore(this.slice));
       return;
     }
-    if (signatureOf(shown) === signatureOf(viewOfStore(this.slice))) this.retry();
+    if (this.#hasMovedUp(shown)) this.#shown = viewOfStore(this.slice);
+    if (signatureOf(this.#shown ?? shown) === signatureOf(viewOfStore(this.slice))) this.retry();
     else this.#restore(shown, own);
+  }
+
+  /** Whether the page it showed is past the end by now, and the slice shows another of the same list. */
+  #hasMovedUp(shown: SliceView) {
+    const now = viewOfStore(this.slice);
+    const isSameList = signatureOf({ ...shown, page: now.page }) === signatureOf(now);
+    return isSameList && shown.page > modelStateNow(this.names, "lastPageOfModel");
   }
 
   /** Whether somebody else is signed in than its rows were read for. */
@@ -445,7 +453,9 @@ export class SliceClaim {
     const inPlace = signatureOf(viewOfStore(this.slice));
     const initAt = modelStateNow(this.names, "modelInitAt");
     const { queryArgs, page, limit, sort, insight } = view;
-    const form = { invalidate: true, untilAnswered: true, queryArgs, page, limit, sort, insight };
+    //? What is put back may have emptied since, and a refresh that names its page stays on it.
+    const pageForm = target === inPlace ? {} : { page };
+    const form = { invalidate: true, untilAnswered: true, queryArgs, ...pageForm, limit, sort, insight };
     const read = async () => {
       holder.restoring = target;
       if (putBack) Object.assign(putBack, { isAsking: true, asks: putBack.asks + 1, isTold: false, failure: null });

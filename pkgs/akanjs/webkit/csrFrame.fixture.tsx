@@ -76,6 +76,7 @@ export const loadCsrFrame = async () => {
   };
   const sent = { jwt: null as string | null };
   client.registerClientRuntime({
+    usePage: () => ({ path: "/", lang: "en", l: (key: string) => key }),
     fetch: {
       instance: sent,
       setJwt: (jwt: string | null) => {

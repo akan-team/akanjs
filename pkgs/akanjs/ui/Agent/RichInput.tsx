@@ -140,7 +140,7 @@ export const RichInput = ({
       <div
         aria-label={placeholder}
         aria-multiline
-        className={cn("max-h-32 overflow-y-auto break-words whitespace-pre-wrap outline-none", className)}
+        className={cn("max-h-32 overflow-y-auto break-words whitespace-pre-wrap focus:outline-hidden", className)}
         contentEditable
         ref={rootRef}
         role="textbox"

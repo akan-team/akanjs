@@ -7,14 +7,18 @@ import { PlanShrinker } from "./PlanShrinker.fixture";
 
 export class PlanSeed {
   static readonly #mostTries = 250;
+  /** Once for the seeds and once for the smallest plan, so that a fault is told before the test's own limit. */
+  static readonly #mostMs = 300_000;
   //? When an answer comes is not in the seed, so a smaller plan gets several chances to fail.
   static readonly #chances = 3;
 
   static async run(servers: PlanServer[], seeds: number[]) {
     const parted: [seed: number, fault: PlanFault][] = [];
+    const isOver = PlanSeed.#timer();
     for (const seed of seeds) {
       const fault = await PlanSeed.faultOf(servers, new PlanDrawer(seed).plan());
       if (fault) parted.push([seed, fault]);
+      if (fault && isOver()) break;
     }
     const [first, ...others] = parted;
     if (!first) return;
@@ -32,9 +36,15 @@ export class PlanSeed {
     }
   }
 
+  static #timer() {
+    const end = performance.now() + PlanSeed.#mostMs;
+    return () => performance.now() > end;
+  }
+
   static async smallest(servers: PlanServer[], seed: number, first: PlanFault) {
     let tries = 0;
     let last = first;
+    const isOver = PlanSeed.#timer();
     const fails = async (plan: LivePlan) => {
       for (let chance = 0; chance < PlanSeed.#chances; chance++) {
         const fault = await PlanSeed.faultOf(servers, plan, 2_500);
@@ -44,7 +54,7 @@ export class PlanSeed {
       }
       return false;
     };
-    const shrinker = new PlanShrinker(fails, () => ++tries > PlanSeed.#mostTries);
+    const shrinker = new PlanShrinker(fails, () => ++tries > PlanSeed.#mostTries || isOver());
     const { model, rows, pages, steps } = await shrinker.smallest(new PlanDrawer(seed).plan());
     const { what, ...said } = last;
     const file = `./server/livePlans/livePlans${servers.length > 1 ? ".conformance" : ""}.test.ts`;

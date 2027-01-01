@@ -18,9 +18,16 @@ export const DefaultApproval = ({ className, approval }: ApprovalProps) => {
       role="group"
     >
       <p className="text-sm">{approval.message}</p>
-      <pre className="scrollbar-thin max-h-24 overflow-auto rounded-field bg-background/60 p-2 font-mono text-[10px]">
-        {JSON.stringify(approval.args, null, 2)}
-      </pre>
+      {Object.keys(approval.args).length ? (
+        <pre
+          aria-label={approval.message}
+          className="scrollbar-thin max-h-48 overflow-auto rounded-field bg-background/60 p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap"
+          role="region"
+          tabIndex={0}
+        >
+          {JSON.stringify(approval.args, null, 2)}
+        </pre>
+      ) : null}
       <div className="flex justify-end gap-2">
         <Button onClick={() => approval.reject()} size="xs" variant="ghost">
           {l("base.decline")}

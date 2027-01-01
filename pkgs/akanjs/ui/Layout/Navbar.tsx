@@ -7,6 +7,7 @@ import {
   insetBreakpoints,
   isClosingTransition,
   type PageState,
+  usePage,
   usePathCtx,
   valuesByBreakpoint,
 } from "akanjs/client";
@@ -41,8 +42,16 @@ const drawnFrom: { [bp in InsetBreakpoint]: [shown: string, hidden: string] } = 
 
 //? By CSS where the transition follows the width: the server that draws the bar first does not know it.
 const BackIcon = ({ pageState }: { pageState?: PageState }) => {
+  const { l } = usePage();
+  const name = <span className="sr-only">{l("base.goBack")}</span>;
   const { transition, responsiveTransition } = pageState ?? {};
-  if (!responsiveTransition) return isClosingTransition(transition) ? <BiX /> : <BiChevronLeft />;
+  if (!responsiveTransition)
+    return (
+      <>
+        {isClosingTransition(transition) ? <BiX /> : <BiChevronLeft />}
+        {name}
+      </>
+    );
   const types = valuesByBreakpoint(responsiveTransition);
   const drawnWhere = (closing: boolean) =>
     widths.map((name) => drawnFrom[name][isClosingTransition(types[name]) === closing ? 0 : 1]).join(" ");
@@ -50,6 +59,7 @@ const BackIcon = ({ pageState }: { pageState?: PageState }) => {
     <>
       <BiX className={drawnWhere(true)} />
       <BiChevronLeft className={drawnWhere(false)} />
+      {name}
     </>
   );
 };

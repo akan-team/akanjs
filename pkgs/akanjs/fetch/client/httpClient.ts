@@ -17,6 +17,7 @@ import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
 import { keepBody } from "./keptBodies";
 import { LiveReads } from "./liveReads";
+import { notedOldPage } from "./oldPage";
 import { PageCall } from "./pageCall";
 import {
   type ErrorConstructor,
@@ -25,8 +26,10 @@ import {
   restoreRemoteError,
 } from "./remoteError";
 import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS, ownCallHeaders, sendCall } from "./requestScope";
+import { isServerReached } from "./serverReach";
 import { shellAppBuild } from "./shellAppBuild";
 import { unansweredRead } from "./unansweredRead";
+import { sendUpload, type UploadOptions } from "./uploadRequest";
 
 export interface HttpClientOptions {
   headers?: Record<string, string>;
@@ -315,7 +318,7 @@ export class HttpClient {
       policy && "untilAnswered" in policy
         ? unansweredRead(policy, {
             retryWait: HttpClient.retryWait,
-            isReached: () => HttpClient.#isReached(url),
+            isReached: () => isServerReached(url, reachTimeoutMs),
             declaredTimeout: options.declaredTimeout,
           })
         : undefined;
@@ -338,6 +341,7 @@ export class HttpClient {
           tryTimeout: tryTimeoutOf(attempt),
           signal,
           isMutation: mutation,
+          upload: { server: options.baseUrl ?? this.baseUrl, declaredTimeout: options.declaredTimeout },
         });
       return await this.#retrying(send, { deadline, retry: policy, signal, unanswered });
     } finally {
@@ -373,20 +377,6 @@ export class HttpClient {
         if (wait === null || Date.now() + wait >= deadline) throw error;
         if (await this.#wait(wait, { signal, isTimed: isRateLimited(error) })) unanswered?.lineIsBack();
       }
-    }
-  }
-
-  //? Any answer will do, even an opaque one or another server's 404; a gateway gives this one without the app.
-  static async #isReached(url: string) {
-    const limit = HttpClient.#silenceLimit(reachTimeoutMs);
-    try {
-      const target = new URL("/_akan/app/health", new URL(url, window.location.href));
-      await fetch(target.href, { method: "HEAD", mode: "no-cors", cache: "no-store", signal: limit.signal });
-      return true;
-    } catch {
-      return false;
-    } finally {
-      limit.lift();
     }
   }
 
@@ -439,13 +429,20 @@ export class HttpClient {
       tryTimeout,
       signal,
       isMutation,
-    }: { deadline: number; tryTimeout: number | null; signal?: AbortSignal; isMutation: boolean },
+      upload,
+    }: {
+      deadline: number;
+      tryTimeout: number | null;
+      signal?: AbortSignal;
+      isMutation: boolean;
+      upload: UploadOptions;
+    },
   ) {
     if (signal?.aborted) throw this.abortError(signal);
     const limit = tryTimeout === null ? null : HttpClient.#silenceLimit(tryTimeout);
     const joined = this.#withDeadline(init, deadline, [signal, limit?.signal]);
     try {
-      const res = await this.#fetch(url, joined.init, signal);
+      const res = await this.#fetch(url, joined.init, signal, upload);
       if (isMutation) limit?.lift();
       const body = await this.#readBody(url, res, {
         signal,
@@ -464,7 +461,7 @@ export class HttpClient {
   #refusalOf(url: string, res: Response, body: unknown): RestoredError {
     if (res.status in transportErrorKeyMap && !HttpClient.#isServerAnswer(body, res.status))
       return this.#transportError(url, res, JSON.stringify(body));
-    return this.#restoreError(HttpClient.#asNamedWait(body, res), res.status);
+    return notedOldPage(this.#restoreError(HttpClient.#asNamedWait(body, res), res.status), body, url);
   }
 
   //? A 429 or a 503 the server generalized carries its reason and code, and its wait only in Retry-After. It is restored
@@ -498,8 +495,12 @@ export class HttpClient {
   }
 
   //* `fetch` rejects only when no response arrived: the server is unreachable, not `TypeError: Failed to fetch`.
-  async #fetch(url: string, init: RequestInit, signal?: AbortSignal) {
+  //? `XMLHttpRequest` hands over whole answers alone, so a caller that reads one as it comes names no `upload`.
+  async #fetch(url: string, init: RequestInit, signal?: AbortSignal, upload?: UploadOptions) {
     try {
+      const isPage = typeof window !== "undefined" && "XMLHttpRequest" in window;
+      if (upload && isPage && init.body instanceof FormData && !init.keepalive)
+        return await sendUpload(url, init, upload);
       return await (EarlyReadsSlot.get()?.take(url, init) ?? sendCall(url, init, this.baseUrl));
     } catch (error) {
       if (signal?.aborted) throw this.abortError(signal);
