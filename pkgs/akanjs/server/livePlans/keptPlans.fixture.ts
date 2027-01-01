@@ -40,6 +40,11 @@ export const keptPlans: Record<string, LivePlan> = {
     isSettled: true,
     steps: [by(1, { do: "remove", row: "r3" }), by(1, { do: "remove", row: "r2" })],
   }),
+  "a person removes every row of their page while others wait behind it": plan({
+    pages: [tab(list())],
+    isSettled: true,
+    steps: [by(0, { do: "remove", row: "r3" }), by(0, { do: "remove", row: "r2" })],
+  }),
   "a row leaves the pages before one that was turned to past the end": plan({
     pages: [tab(list({ page: 4 })), other],
     isSettled: true,

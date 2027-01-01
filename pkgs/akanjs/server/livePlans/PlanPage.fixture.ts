@@ -57,7 +57,7 @@ export class PlanPage {
   readonly #ids: Map<string, string>;
   as: string | null;
   readonly failures: string[] = [];
-  /** The lists, by their endpoint, that lost their last row while others were left. */
+  /** The lists, by the endpoints of their rows and their count, that lost their last row while others were left. */
   readonly emptied = new Set<string>();
   #commitMs = 1;
 
@@ -257,7 +257,8 @@ export class PlanPage {
     watched.stop = this.#st.subscribe(() => {
       const length = rowsNow();
       const { count } = this.#state[names.modelInsight] as { count: number };
-      if (held && !length && count > 0) this.emptied.add(names.endpoint.list);
+      if (held && !length && count > 0)
+        for (const endpoint of [names.endpoint.list, names.endpoint.insight]) this.emptied.add(endpoint);
       held = length;
       if (JSON.stringify(argsNow()) !== watched.signature) follow();
     });
