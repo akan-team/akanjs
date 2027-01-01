@@ -177,6 +177,23 @@ try {
   await Bun.sleep(300);
   const draft = await lateField("lateDraft", "lateDraftState");
 
+  //? A form is drawn a part at a time here, and another part comes alive between two of them.
+  const wakeAsideMidway = `globalThis.earlyInputDrags = true;
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      const isDrawn = Object.keys(document.getElementById("deedForm")).some((key) => key.startsWith("__reactProps"));
+      if (isDrawn) document.getElementById("aside").click();
+      else port2.postMessage(0);
+    };
+    port2.postMessage(0);`;
+  await open();
+  await press("deed");
+  await view.evaluate(`(() => { ${wakeAsideMidway} })()`);
+  await goLive();
+  await until("(globalThis.earlyInputLog ?? []).length > 1");
+  await Bun.sleep(300);
+  const deed = { ...(await result()), num: await view.evaluate("document.getElementById('deedNum').textContent") };
+
   const fillIn = async () => {
     await press("text");
     await type("kept");
@@ -223,6 +240,7 @@ try {
       typedLate,
       typedOn,
       draft,
+      deed,
       reloaded,
       filled,
       cameBack,
