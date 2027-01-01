@@ -226,8 +226,8 @@ describe("once the person stands still where new rows come in", () => {
     jest.useRealTimers();
     getSelection()?.removeAllRanges();
   });
-  const readBack = async () => {
-    const list = await show(upward);
+  const readBack = async (props: object = {}) => {
+    const list = await show(upward, 5, { pagination: false, ...props });
     await list.scrollTo(200);
     await loadMore();
     await say(6);
@@ -304,23 +304,84 @@ describe("once the person stands still where new rows come in", () => {
     expect(rows()).toEqual(["m6", "m5", "m4"]);
   });
 
-  test("what they loaded stays as long as nothing new came", async () => {
+  test("what they loaded stays as long as nothing new came, though the newest row was removed", async () => {
     const { rows, scrollTo } = await show(upward);
     await scrollTo(200);
     await loadMore();
     await scrollTo(600);
     await wait(2_000);
     expect(rows()).toEqual(["m5", "m4", "m3", "m2", "m1"]);
+    await act(async () => tell({ op: "leave", id: itemOf(5).id }));
+    await scrollTo(600);
+    await wait(2_000);
+    expect(rows()).toEqual(["m4", "m3", "m2", "m1"]);
   });
 
-  test("a list that loads downward lets them go at its start", async () => {
+  test("a list that loads downward keeps what they loaded, for they go on down from its start", async () => {
     const { rows, scrollTo } = await show(downward);
     await loadMore();
     await say(6);
-    await wait(2_000);
+    for (const top of [0, 600]) {
+      await scrollTo(top);
+      await wait(2_000);
+      expect(rows()).toEqual(all);
+    }
+  });
+
+  test("none goes where the last ones drawn need not be the oldest: in the app's own order, or in groups", async () => {
+    const isPinned = ({ title }: Item) => Number(title === "m1");
+    const inGroups = (items: Item[]) =>
+      [0, 3].map((at) => (
+        <div key={at}>
+          {[...items].slice(at, at + 3).map(({ id, title }) => (
+            <p key={id}>{title}</p>
+          ))}
+        </div>
+      ));
+    for (const props of [
+      { sort: (a: Item, b: Item) => isPinned(b) - isPinned(a) },
+      { renderList: inGroups },
+      { filter: ({ title }: Item) => !["m6", "m5", "m4"].includes(title) },
+    ]) {
+      const { rows, scrollTo } = await readBack(props);
+      await scrollTo(600);
+      const before = rows();
+      await wait(2_000);
+      expect(rows()).toEqual(before);
+      await act(async () => root?.unmount());
+      document.body.replaceChildren();
+    }
+  });
+
+  test("none goes while the focus, a text they typed or something that plays is in one of them", async () => {
+    const withField = ({ id, title }: Item) => (
+      <p key={id}>
+        {title}
+        <textarea />
+        <video />
+      </p>
+    );
+    const { box, rows, scrollTo } = await readBack({ renderList: (items: Item[]) => [...items].map(withField) });
+    const field = box.querySelectorAll("textarea")[5];
+    const film = box.querySelectorAll("video")[5];
+    const comeBack = async () => {
+      await scrollTo(600);
+      await wait(600);
+    };
+    field.focus();
+    await comeBack();
     expect(rows()).toEqual(all);
-    await scrollTo(0);
-    await wait(600);
+    field.value = "half an answer";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.blur();
+    await comeBack();
+    expect(rows()).toEqual(all);
+    field.value = "";
+    Object.defineProperty(film, "paused", { value: false, configurable: true });
+    await comeBack();
+    expect(rows()).toEqual(all);
+    Object.defineProperty(film, "paused", { value: true });
+    await comeBack();
     expect(rows()).toEqual(["m6", "m5", "m4"]);
   });
 });

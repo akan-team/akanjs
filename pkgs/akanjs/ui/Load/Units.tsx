@@ -171,7 +171,8 @@ function Render<RefName extends string, Light extends { id: string }>({
   });
   if (unread?.failure) return noticeOf(props.error, unread.failure, unread.retry);
   if (unread) return isKept ? loading : <LoadingMark>{loading}</LoadingMark>;
-  const growing = <GrowingWindow slice={init} isShown={() => claim.holds} box={containerRef} />;
+  const isSorted = sort !== keepOrder;
+  const growing = <GrowingWindow slice={init} isShown={() => claim.holds} box={containerRef} isSorted={isSorted} />;
   const reloadMark =
     loaded && !isKept && modelListLoading ? <LoadingMark>{isRefreshing ? null : loading}</LoadingMark> : null;
   if (renderList)

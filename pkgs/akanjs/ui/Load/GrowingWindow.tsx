@@ -14,11 +14,13 @@ interface GrowingWindowProps {
   slice: Pick<SliceMeta, "refName" | "sliceName">;
   isShown: () => boolean;
   box: RefObject<Element | null>;
+  /** Whether the rows are drawn in an order of the app's own, by which the last ones held may be on screen. */
+  isSorted: boolean;
 }
 
 /** Keeps the oldest row where the person reads back: dropped for each new one, it would move the text under their eyes.
- *  Once they are back where new rows come in, those far from there go, if any came since the list began to grow. */
-export const GrowingWindow = ({ slice, isShown, box }: GrowingWindowProps) => {
+ *  Once they are back at the end, where new rows come in, those far above go, if any came since the list began to grow. */
+export const GrowingWindow = ({ slice, isShown, box, isSorted }: GrowingWindowProps) => {
   const { namesOfSlice } = sliceNamesOf(lowerlize(slice.refName), slice.sliceName);
   const scroll = useContext(listScrollContext);
   const readsBack = !!scroll?.readsBack;
@@ -29,9 +31,10 @@ export const GrowingWindow = ({ slice, isShown, box }: GrowingWindowProps) => {
   const isCurrent = usePageActivity() === "current";
   const isFirstPage = limit > 0 && page === 1;
   const isSliding = !isCumulative && isFirstPage;
-  const isGrown = isCumulative && isFirstPage && isCurrent;
+  //? A list that loads downward keeps what was loaded: its person goes on down from the top, by what they have seen.
+  const isGrown = !!scroll?.reverse && !isSorted && isCumulative && isFirstPage && isCurrent;
   const oldestKept = useRef<string | null>(null);
-  const newestThen = useRef<string | null>(null);
+  const known = useRef(new Set<string>());
   const far = useRef<FarRows | null>(null);
   const rowsNow = () => modelStateNow(namesOfSlice, "modelList").values as { id: string }[];
   useEffect(() => {
@@ -46,21 +49,26 @@ export const GrowingWindow = ({ slice, isShown, box }: GrowingWindowProps) => {
     }
   }, [readsBack, isSliding]);
   useEffect(() => {
-    newestThen.current = isCumulative ? (rowsNow()[0]?.id ?? null) : null;
+    known.current = new Set(isCumulative ? rowsNow().map(({ id }) => id) : []);
   }, [isCumulative]);
   useEffect(() => {
     if (!scroll || !isGrown) return;
     const rows = new FarRows({
       scroll,
       box: () => box.current ?? scroll.around.current,
-      hasNews: () => isShown() && rowsNow()[0]?.id !== newestThen.current,
+      hasNews: () => {
+        const newest = rowsNow().at(0);
+        return !!newest && isShown() && !known.current.has(newest.id);
+      },
+      held: () => rowsNow().length,
       keep: (share) => {
         const held = rowsNow();
         const size = Math.max(limit, Math.ceil(held.length * share));
         if (size >= held.length) return;
-        newestThen.current = held[0].id;
+        const kept = held.slice(0, size);
+        known.current = new Set(kept.map(({ id }) => id));
         st.set({
-          [namesOfSlice.modelList]: new DataList(held.slice(0, size)),
+          [namesOfSlice.modelList]: new DataList(kept),
           [namesOfSlice.hasMoreOfModel]: true,
           [namesOfSlice.isCumulativeOfModel]: size > limit,
         });
