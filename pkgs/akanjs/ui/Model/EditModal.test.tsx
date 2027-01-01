@@ -6,6 +6,7 @@ import { itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHel
 
 let EditModal: typeof import("./EditModal").default;
 let NewWrapper: typeof import("./NewWrapper").default;
+let PageActivity: typeof import("akanjs/client").pageActivityContext.Provider;
 let st: typeof import("akanjs/store").st;
 let DraftStore: typeof import("akanjs/store").DraftStore;
 let ItemFull: Awaited<ReturnType<typeof itemFixtureOf<"editModalTestItem">>>["Full"];
@@ -20,7 +21,8 @@ beforeAll(async () => {
   setTestEnv("editmodaltest");
   const { Full, storeMaker } = await itemFixtureOf("editModalTestItem");
   ItemFull = Full;
-  const { registerClientRuntime } = await import("akanjs/client");
+  const { pageActivityContext, registerClientRuntime } = await import("akanjs/client");
+  PageActivity = pageActivityContext.Provider;
   registerClientRuntime({
     usePage: () => ({ path: "/", lang: "en", l }),
     fetch: { sortKeyMap: new Map([["editModalTestItem", ["latest"]]]) },
@@ -355,6 +357,42 @@ describe("a dialog somebody asks for after a page's form", () => {
       await leave();
       expect(text()).not.toContain("dialog form");
       expect(itemState().editModalTestItemModal).toBeNull();
+      unmount();
+    });
+
+    test(`gives ${what} back to a page an app kept under it, once it is closed and its own page goes`, async () => {
+      makeStore();
+      st.set({ editModalTestItemModal: null } as never);
+      refetchOf = async (id) => new ItemFull().set({ id, title: "asked", updatedAt: savedAt } as never);
+      let show = (_: boolean) => undefined as void;
+      const Stack = () => {
+        const [isCovered, setCovered] = useState(false);
+        show = setCovered;
+        return (
+          <>
+            <PageActivity value={{ activity: isCovered ? "prev" : "current", focused: !isCovered }}>
+              <EditModal slice={slice} type="form" edit={edit as never} draft={false} renderSubmit={false}>
+                <div>page form</div>
+              </EditModal>
+            </PageActivity>
+            {isCovered ? dialogOf(id) : null}
+          </>
+        );
+      };
+      const { unmount } = await mountSuspense(
+        <AgentProvider surface={new AgenticSurface()}>
+          <Stack />
+        </AgentProvider>,
+      );
+      await waitFor(() => text().includes("page form"));
+      await act(async () => show(true));
+      await act(async () => void (await open(id)));
+      expect(text()).toContain("dialog form");
+      await act(async () => void ask("setEditModalTestItemModal", null));
+      expect(text()).not.toContain("page form");
+      await act(async () => show(false));
+      expect(text()).toContain("page form");
+      expect(itemState()).toMatchObject({ editModalTestItemModal: "edit", editModalTestItemForm: { title: "saved" } });
       unmount();
     });
   }

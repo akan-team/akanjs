@@ -4,7 +4,7 @@ import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { useEffect, useMemo, useRef } from "react";
 
-import { broughtIn, endBroughtIn, markBroughtIn, markLeftIn } from "../../store/openSeq";
+import { broughtIn, endBroughtIn, isBroughtAs, markBroughtIn, markLeftIn } from "../../store/openSeq";
 import { modelStateNow, namedStore } from "../namedStore";
 import { usePageKey } from "../usePageAddress";
 
@@ -66,12 +66,13 @@ export const useModalReset = ({ slice, modal, modalId, isModalOpen, kind, editor
         if (cancelled) return;
         if (modelStateNow(names, "modelModal") !== modalName) return;
         const formId = (modelStateNow(names, "modelForm") as { id: string | null } | undefined)?.id ?? null;
+        const brought = broughtIn(st, names.model);
         if (isBrought) {
           // Whatever has opened since was asked for, by the page that came or by the app on its way there.
-          if (broughtIn(st, names.model)?.by !== editor) return;
+          if (brought?.by !== editor) return;
           if (modalId) endBroughtIn(st, names.model);
           else markLeftIn(st, names.model);
-        } else if (formId !== (modalId ?? null)) return;
+        } else if (isBroughtAs(brought, modalName) || formId !== (modalId ?? null)) return;
         void namedStore.do[stateSetterName(names.modelModal)](null);
       });
     };
