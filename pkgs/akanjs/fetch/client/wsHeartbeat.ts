@@ -122,7 +122,7 @@ export class WsHeartbeat {
       return;
     }
     const { heardAt } = this;
-    const isReached = await isServerReached(ws.url, WsHeartbeat.wakeAnswerMs);
+    const isReached = await isServerReached(ws.url, WsHeartbeat.wakeAnswerMs, ws.url);
     if (this.#ws !== ws || this.#heardAt !== heardAt) return;
     if (!isReached || this.#isPatient || this.#sentSize > longFrames) return this.#beat();
     this.#isPatient = true;

@@ -4,9 +4,25 @@ import { WsHeartbeat } from "./wsHeartbeat";
 
 const second = 1_000;
 
+/** The question by a socket, which opens a connection of its own. */
+class StandInSocket {
+  static readonly OPEN = 1;
+  static isOpened = false;
+  static asked: string[] = [];
+  onopen?: () => void;
+  onclose?: () => void;
+  constructor(url: string) {
+    StandInSocket.asked.push(url);
+    setTimeout(() => (StandInSocket.isOpened ? this.onopen?.() : this.onclose?.()), 1);
+  }
+  close() {
+    this.onopen = undefined;
+  }
+}
+
 describe("a socket that says nothing", () => {
-  const scope = globalThis as { window?: unknown; document?: unknown };
-  const before = { window: scope.window, document: scope.document };
+  const scope = globalThis as { window?: unknown; document?: unknown; WebSocket?: unknown };
+  const before = { window: scope.window, document: scope.document, WebSocket: scope.WebSocket };
   const logger = new Logger("WsHeartbeatTest");
   let page: EventTarget & { visibilityState: string };
   let network: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
@@ -34,7 +50,8 @@ describe("a socket that says nothing", () => {
     jest.useFakeTimers();
     startedAt = Date.now();
     page = Object.assign(new EventTarget(), { visibilityState: "visible" });
-    Object.assign(scope, { window: new EventTarget(), document: page });
+    Object.assign(scope, { window: new EventTarget(), document: page, WebSocket: StandInSocket });
+    Object.assign(StandInSocket, { isOpened: false, asked: [] });
     isReached = true;
     pings = [];
     gaveUpAt = null;
@@ -62,6 +79,16 @@ describe("a socket that says nothing", () => {
     expect(gaveUpAt).toBe(45 + 45);
     expect(network).toHaveBeenCalledTimes(1);
     expect(String(network.mock.calls[0]?.[0])).toBe("https://app.test/_akan/app/health");
+  });
+
+  test("is replaced as soon where the browser asks by a connection as silent as the socket's", async () => {
+    network.mockImplementation((async (_url: string, { signal }: RequestInit) => {
+      await new Promise((_, reject) => signal?.addEventListener("abort", reject));
+    }) as unknown as typeof fetch);
+    StandInSocket.isOpened = true;
+    await pass(75);
+    expect(gaveUpAt).toBeCloseTo(45 + 22.5 + 2.5, 1);
+    expect(StandInSocket.asked).toEqual(["wss://app.test/ws"]);
   });
 
   test("keeps its place while it answers, or while the server stands still for 40 seconds", async () => {
