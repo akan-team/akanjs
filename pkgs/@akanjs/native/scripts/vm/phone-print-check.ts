@@ -53,26 +53,58 @@ async function paper(path: string): Promise<string> {
 
 const { adb } = platform === "android" ? androidTools() : { adb: "" };
 
-/** Presses the first thing on the screen that `wanted` matches, once it is there. */
-async function press(what: string, wanted: RegExp): Promise<void> {
-  const at = await until(what, () => {
-    run([adb, "shell", "uiautomator", "dump", "/sdcard/akan-native-print.xml"]);
-    const nodes = run([adb, "shell", "cat", "/sdcard/akan-native-print.xml"]).match(/<node [^>]*>/g) ?? [];
-    const node = nodes.find((node) => wanted.test(node) && node.includes('enabled="true"'));
-    return /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/
-      .exec(node ?? "")
-      ?.slice(1)
-      .map(Number);
-  });
-  const [left = 0, top = 0, right = 0, bottom = 0] = at;
-  run([adb, "shell", "input", "tap", String((left + right) / 2), String((top + bottom) / 2)]);
+interface Node {
+  text: string;
+  /** Where to press it. */
+  at: [x: number, y: number];
 }
+
+function nodesOnScreen(): Node[] {
+  run([adb, "shell", "uiautomator", "dump", "/sdcard/akan-native-print.xml"]);
+  const nodes = run([adb, "shell", "cat", "/sdcard/akan-native-print.xml"]).match(/<node [^>]*>/g) ?? [];
+  return nodes.flatMap((text) => {
+    const bounds = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(text)?.slice(1).map(Number);
+    if (!bounds || !text.includes('enabled="true"')) return [];
+    const [left = 0, top = 0, right = 0, bottom = 0] = bounds;
+    return [{ text, at: [(left + right) / 2, (top + bottom) / 2] }];
+  });
+}
+
+/** What tells one screen from another, for a check that waited in vain. */
+const namesOf = (nodes: Node[]) =>
+  [...new Set(nodes.map(({ text }) => /resource-id="([^"]+)"/.exec(text)?.[1] ?? /text="([^"]+)"/.exec(text)?.[1]))]
+    .filter(Boolean)
+    .slice(0, 20)
+    .join(", ");
+
+const tap = ({ at }: Node) => void run([adb, "shell", "input", "tap", ...at.map(String)]);
+
+/** Presses the first thing on the screen that `wanted` matches, once it is there. */
+async function press(what: string, wanted: RegExp, { before }: { before?: RegExp } = {}): Promise<void> {
+  let pressedAt = Date.now();
+  tap(
+    await until(what, () => {
+      const nodes = nodesOnScreen();
+      const node = nodes.find(({ text }) => wanted.test(text));
+      //? The dialog may be laying a long document out again just then, and take no press meanwhile.
+      const still = before && nodes.find(({ text }) => before.test(text));
+      if (!node && still && Date.now() - pressedAt > 5_000) {
+        tap(still);
+        pressedAt = Date.now();
+      }
+      if (!node) throw new Error(`on the screen: ${namesOf(nodes)}`);
+      return node;
+    }),
+  );
+}
+
+const PRINT_BUTTON = /resource-id="com\.android\.printspooler:id\/print_button"/;
 
 async function saveAsPdf(name: string): Promise<string> {
   await press("the list of printers", /resource-id="com\.android\.printspooler:id\/destination_spinner"/);
   await press("the PDF printer", /text="Save as PDF"/);
-  await press("the print dialog's button", /resource-id="com\.android\.printspooler:id\/print_button"/);
-  await press("the button that saves the file", /resource-id="android:id\/button1"/);
+  await press("the print dialog's button", PRINT_BUTTON);
+  await press("the button that saves the file", /resource-id="android:id\/button1"/, { before: PRINT_BUTTON });
   const file = join(scratch, `${name}.pdf`);
   await until(`the end of ${name}.pdf`, async () => {
     run([adb, "pull", `/sdcard/Download/${name} ${tag}.pdf`, file]);
