@@ -299,7 +299,7 @@ export class WsClient {
         this.#outboxDrops.noneWarned ||= keepsNone;
       }
       this.#outboxDrops.count = 0;
-      for (const frame of queued) this.#ws?.send(frame);
+      for (const frame of queued) this.#heartbeat.send(ws, frame);
       this.#handleMessage("connect", undefined);
     };
     this.#ws.onmessage = (e) => {
@@ -353,6 +353,7 @@ export class WsClient {
             break;
           }
           case "pong":
+            this.#heartbeat.answered();
             break;
           case "auth": {
             const ack = parsed as WebsocketAuthAck;
@@ -628,7 +629,7 @@ export class WsClient {
       this.#requireConnection("emit", key);
       return this;
     }
-    this.#ws.send(frame);
+    this.#heartbeat.send(this.#ws, frame);
     return this;
   }
   #enqueue(frame: string | Uint8Array<ArrayBuffer>) {
