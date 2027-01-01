@@ -3,7 +3,7 @@ import { cn, router, type usePage } from "akanjs/client";
 import { lowerlize, modelNames, type TextData } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import { type CreateOption, type ErrorReportOption, st } from "akanjs/store";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { AiOutlinePlus, AiOutlineSave } from "react-icons/ai";
 
 import { heldBackOf } from "../../store/heldBack";
@@ -22,6 +22,8 @@ interface SubmitButtonOptions<Full extends { id: string }> {
   submitOption?: CreateOption<Full>;
   renderSubmit?: boolean | ((arg: any) => ReactNode);
   onSubmit?: string | ((model: Full) => void);
+  /** Given for the form a page brings, which a reset brings again instead of closing it. */
+  bringSaved?: (saved: Full, typed: object) => void;
 }
 
 export const useSubmitButton = <Full extends { id: string }>({
@@ -35,6 +37,7 @@ export const useSubmitButton = <Full extends { id: string }>({
   submitOption,
   renderSubmit,
   onSubmit,
+  bringSaved,
 }: SubmitButtonOptions<Full>) => {
   const { refName, sliceName } = slice;
   const names = useMemo(() => modelNames(lowerlize(refName)), []);
@@ -48,10 +51,14 @@ export const useSubmitButton = <Full extends { id: string }>({
               const modelSubmit = useModelState(names, "modelSubmit");
               const isUploading = Object.keys(useModelState(names, "modelFormUploading", { agent: false })).length > 0;
               const isBlocked = modelSubmit.disabled || isUploading || !!disabled;
+              //? A browser takes the focus from a button as it is disabled, and a form brought again has nothing to save yet.
+              const [isFocused, setIsFocused] = useState(false);
+              const isHeld = isBlocked && isFocused;
               const handleSubmit = async ({ onError }: ErrorReportOption = {}) => {
                 await namedStore.do[names.submitModel]({
                   ...submitOption,
                   sliceName,
+                  onFormSaved: onSubmit === "reset" ? bringSaved : undefined,
                   onError: (error: string, data?: TextData) => {
                     onError?.(error, data);
                     submitOption?.onError?.(error, data);
@@ -60,8 +67,9 @@ export const useSubmitButton = <Full extends { id: string }>({
                     if (typeof onSubmit === "function") onSubmit(model);
                     void submitOption?.onSuccess?.(model);
                     if (onSubmit === "back") router.back();
-                    else if (onSubmit === "reset") void namedStore.do[names.resetModel]();
-                    else if (typeof onSubmit === "string")
+                    else if (onSubmit === "reset") {
+                      if (!bringSaved) void namedStore.do[names.resetModel]();
+                    } else if (typeof onSubmit === "string")
                       router.replace(onSubmit.replace(new RegExp(`\\[${names.modelId}\\]`, "g"), model.id));
                   },
                 });
@@ -79,11 +87,23 @@ export const useSubmitButton = <Full extends { id: string }>({
                     "w-full gap-2",
                     type === "modal" ? "leading-tight whitespace-normal" : "mt-4",
                     submitClassName,
+                    isHeld && "pointer-events-none opacity-50",
                   )}
-                  disabled={isBlocked}
-                  onClick={async (e, { onError }) => {
-                    await handleSubmit({ onError });
+                  disabled={isBlocked && !isHeld}
+                  {...(isHeld ? { "aria-disabled": true } : {})}
+                  onFocus={() => {
+                    setIsFocused(true);
                   }}
+                  onBlur={() => {
+                    setIsFocused(false);
+                  }}
+                  onClick={
+                    isHeld
+                      ? undefined
+                      : async (e, { onError }) => {
+                          await handleSubmit({ onError });
+                        }
+                  }
                 >
                   {modelFormId ? <AiOutlineSave /> : <AiOutlinePlus />}
                   {submitText ??

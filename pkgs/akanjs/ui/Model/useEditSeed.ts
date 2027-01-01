@@ -1,19 +1,16 @@
 "use client";
 import { isRscNavigationFromCache, usePageActivityState } from "akanjs/client";
-import { type DynamicRecord, lowerlize, modelNames, sliceNames, stateSetterName } from "akanjs/common";
-import { ConstantRegistry, immerify } from "akanjs/constant";
+import { lowerlize, modelNames, sliceNames, stateSetterName } from "akanjs/common";
 import type { ServerEdit, SliceMeta } from "akanjs/fetch";
-import { st, StoreRegistry } from "akanjs/store";
+import { st } from "akanjs/store";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
-import { noteGiven } from "../../store/newFormOf";
-import { broughtIn, isBroughtElsewhere, markBroughtIn, markStepIn, openSeqIn, seedOpen } from "../../store/openSeq";
-import { seedDatesOf } from "../../store/seedDates";
+import { broughtIn, isBroughtElsewhere, markBroughtIn, markStepIn, openSeqIn } from "../../store/openSeq";
 import { modelStateNow, namedStore } from "../namedStore";
 import { usePageAddress, usePageKey } from "../usePageAddress";
-import { type DraftProp, editDraftScope, newDraftScope } from "./draftScope";
+import type { DraftProp } from "./draftScope";
 import { EditSeed } from "./editSeed";
-import { NewFormOrigin } from "./newFormOrigin";
+import { openPageForm, recordOfEdit } from "./openPageForm";
 
 const EDIT_PAYLOAD_MAX_AGE_MS = 60_000;
 
@@ -38,7 +35,7 @@ export const useEditSeed = <Full extends { id: string }>({
   isModalOpen,
   kind,
 }: EditSeedOptions<Full>) => {
-  const { refName, sliceName } = slice;
+  const { refName } = slice;
   const modelName = lowerlize(refName);
   const names = useMemo(() => modelNames(modelName), []);
   const isEditPayloadStale = useCallback((viewAt?: Date | null) => {
@@ -84,8 +81,6 @@ export const useEditSeed = <Full extends { id: string }>({
     const isAskedFor = isNext && step?.modal === modalName && !modelStateNow(names, "modelModal");
     //? A new account has the pages under the one in front mount again, whose forms only a next step in front goes on with.
     if (!modelEdit || (isUnder && !isAskedFor)) return;
-    const served = (modelEdit as ServerEdit<string, Full>).refName;
-    const editType: "edit" | "new" = served && (modelEdit as DynamicRecord)[names.modelObj] ? "edit" : "new";
     const formKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
     //? A new form may open on the same values at every address of the page, and what is typed belongs to one of them.
     const seedKey = address ? `${address} ${formKey}` : formKey;
@@ -119,54 +114,14 @@ export const useEditSeed = <Full extends { id: string }>({
       if (!filledSeedRef.current) markOwn();
       return;
     }
-    const cnst = ConstantRegistry.getDatabase(modelName);
-    const modelRef = cnst.full;
-    if (editType === "edit") {
-      const modelObj = (modelEdit as DynamicRecord)[names.modelObj] as Full;
-      const viewAt = (modelEdit as DynamicRecord)[names.modelViewAt] as Date;
-      const crystal: Full = new modelRef().set(modelObj);
-      const draftScope = editDraftScope(draft, modelObj.id);
-      // Left armed, the previous slot would save this fill as typing; flush its pending write before dropping it.
-      StoreRegistry.instance.flushDrafts();
-      const form = immerify(modelRef, crystal);
-      seedOpen(st, names.model, "form", {
-        [names.model]: crystal,
-        [names.modelLoading]: false,
-        [names.modelForm]: form,
-        [names.modelFormLoading]: false,
-        [names.modelModal]: modalName,
-        [names.modelViewAt]: viewAt,
-        [names.modelDraft]: null,
-      });
-      //? A page over this one may have saved the record since.
-      const staleAt = namedStore.get()[sliceNames(modelName).state.modelStaleAt] as Date | undefined;
-      const isSavedSince = isBack && !!staleAt && staleAt > viewAt;
-      if (isSavedSince || isEditPayloadStale(viewAt))
-        void namedStore.do[names.editModel](modelObj.id, { modal, draftScope })
-          .catch(() => {
-            st.set({ [names.modelFormLoading]: false });
-          })
-          .then(async () => {
-            //? A failed read armed no draft. Words typed meanwhile would count as opened with, and a save leave them out.
-            const isAsOpened =
-              namedStore.get()[names.modelForm] === form && broughtIn(st, names.model)?.by === filledSeedRef;
-            if (isAsOpened && !modelStateNow(names, "modelDraft"))
-              await namedStore.do[names.loadModelFormDraft](draftScope);
-          });
-      // A fresh payload skips `edit<Model>`, so the draft load it would have ended with happens here.
-      else void namedStore.do[names.loadModelFormDraft](draftScope);
-    } else {
-      const crystal: Full = noteGiven(new modelRef().set(modelEdit), modelEdit);
-      const seedDates = seedDatesOf(modelRef, modelEdit, crystal);
-      const draftScope = newDraftScope(draft, {
-        seed: modelEdit,
-        modal: modalName,
-        sliceName,
-        routePath: path,
-      });
-      NewFormOrigin.clear(modelName);
-      void namedStore.do[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope, seedDates });
-    }
+    //? A page over this one may have saved the record since.
+    const staleAt = namedStore.get()[sliceNames(modelName).state.modelStaleAt] as Date | undefined;
+    const isStale = (viewAt: Date) => (isBack && !!staleAt && staleAt > viewAt) || isEditPayloadStale(viewAt);
+    const record = recordOfEdit<Full>(modelEdit, names);
+    openPageForm(
+      { slice, modelEdit, modal, draft, path, editor: filledSeedRef },
+      record && { ...record, isStale: isStale(record.viewAt) },
+    );
     filledSeedRef.current = seedKey;
     markOwn();
   }, [modelEdit, isEditPayloadStale, isFront, isUnder, isNext]);

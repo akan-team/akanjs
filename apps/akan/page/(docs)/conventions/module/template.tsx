@@ -1148,7 +1148,9 @@ export default page()
                         <code>onSubmit</code> and <code>onCancel</code> take <code>"back"</code>, <code>"reset"</code>{" "}
                         or a path.
                       </strong>{" "}
-                      In a path, <code>[ticketId]</code> becomes the id of the saved record.
+                      In a path, <code>[ticketId]</code> becomes the id of the saved record. After a save,{" "}
+                      <code>"reset"</code> closes a modal and opens the form of a page again: a new form with the values
+                      the page gave it, a record as it was saved.
                     </span>
                   ),
                   ko: (
@@ -1157,7 +1159,9 @@ export default page()
                         <code>onSubmit</code>과 <code>onCancel</code>은 <code>"back"</code>, <code>"reset"</code>, 경로
                         중 하나를 받습니다.
                       </strong>{" "}
-                      경로 안의 <code>[ticketId]</code>는 저장된 레코드의 id로 바뀝니다.
+                      경로 안의 <code>[ticketId]</code>는 저장된 레코드의 id로 바뀝니다. 저장한 뒤 <code>"reset"</code>
+                      은 모달을 닫고 페이지의 폼은 다시 엽니다. 새 폼은 페이지가 준 값으로, 레코드는 저장된 값으로
+                      채웁니다.
                     </span>
                   ),
                 })}
