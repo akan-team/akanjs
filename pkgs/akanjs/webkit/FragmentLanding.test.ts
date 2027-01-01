@@ -82,3 +82,20 @@ describe("a page read again at the place it was left at", () => {
     expect([top, FragmentLanding.isShort(location)]).toEqual([stands, false]);
   });
 });
+
+test("a page is at its section where the app's CSS has its box scroll smoothly", () => {
+  const scroller = document.body.appendChild(document.createElement("div"));
+  const section = scroller.appendChild(document.createElement("h2"));
+  section.id = "first";
+  const place = { top: 900, glidesTo: null as number | null };
+  Object.defineProperties(scroller, {
+    scrollTop: { get: () => place.top, set: (to: number) => (place.glidesTo = to) },
+    scrollTo: { value: ({ top }: { top: number }) => Object.assign(place, { top, glidesTo: null }) },
+  });
+  section.getClientRects = () => [new DOMRect()] as unknown as DOMRectList;
+  section.getBoundingClientRect = () => new DOMRect(0, 900 - place.top);
+  FragmentLanding.start({ ...location, hash: "#first" }, () => scroller);
+  expect(place).toEqual({ top: 900, glidesTo: null });
+  FragmentLanding.end();
+  scroller.remove();
+});

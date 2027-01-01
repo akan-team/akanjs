@@ -72,12 +72,14 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
         host.__e2ePlaces = seen;
         const start = performance.now();
         const look = () => {
-          const drawn = document.querySelector<HTMLElement>(`${current} [data-e2e="item-id"]`)?.textContent;
-          const top = document.querySelector<HTMLElement>(`${current} .akan-page-content`)?.scrollTop;
-          if (drawn) seen.add(`${drawn} at ${top}`);
+          //? React hides the page left at once, and writes that it is no longer the current one a render later.
+          const shown = [...document.querySelectorAll(current)].find((page) => page.getClientRects().length > 0);
+          const drawn = shown?.querySelector('[data-e2e="item-id"]')?.textContent;
+          if (drawn) seen.add(`${drawn} at ${shown?.querySelector(".akan-page-content")?.scrollTop}`);
           if (performance.now() - start < watch) requestAnimationFrame(look);
         };
-        requestAnimationFrame(look);
+        //? Before the move, which a slow machine makes sooner than the first frame.
+        look();
         if (to) host.__AKAN_ROUTER__.push(to);
         else host.__AKAN_ROUTER__.back();
       },
@@ -142,6 +144,8 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
       await place(300);
       await Bun.sleep(300);
       expect(await placesOver(null, 1_800)).toEqual(["b at 300", "a at 700"]);
+      await Bun.sleep(300);
+      expect(await placesOver(room("b"), 1_200)).toEqual(["a at 700", "b at 300"]);
     }, 60_000);
 
     test(`${kind}: opened again from another page is read again`, async () => {

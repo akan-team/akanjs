@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { PageConfig } from "akanjs/client";
-import { act, type ReactNode, useEffect, useState } from "react";
+import { act, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
 
@@ -120,6 +120,32 @@ test("a room that stays mounted is at its own place by the time the browser may 
   await back();
   await drawnWithin(500);
   expect(places).toEqual(["a at 0", "b at 0", "a at 700"]);
+});
+
+test.each<[string, PageConfig]>([
+  ["that turns in place", { transition: "none" }],
+  ["that slides in", { transition: "stack" }],
+])("a room %s, opened again, is where it was left by the time the browser may paint it", async (_name, config) => {
+  const places: string[] = [];
+  const Placed = ({ id }: { id: string }) => {
+    const { activity } = useContext(client.pageActivityContext);
+    const root = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+      const box = root.current?.closest(".akan-page-content");
+      if (activity === "current") places.push(`${id} at ${box?.scrollTop}`);
+    }, [activity]);
+    return <div ref={root}>{id}</div>;
+  };
+  await openAt("/en/room/a", roomOf({}, { config, draw: ({ id }: { id: string }) => <Placed id={id} /> }));
+  scroller().scrollTop = 700;
+  await pressLink("/room/b");
+  await drawnWithin(800);
+  scroller().scrollTop = 40;
+  await back();
+  await drawnWithin(800);
+  await pressLink("/room/b");
+  await drawnWithin(800);
+  expect(places).toEqual(["a at 0", "b at 0", "a at 700", "b at 40"]);
 });
 
 test("a room that stays mounted is read again at each Back, whatever layouts were read with it at first", async () => {

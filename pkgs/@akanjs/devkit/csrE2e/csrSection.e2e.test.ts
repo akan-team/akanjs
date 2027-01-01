@@ -69,6 +69,36 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link to a section of a CSR page (mini
     expect(await scrolled()).toBeLessThan(1_000);
   }, 60_000);
 
+  test("shows a page opened from another one at its section in every frame", async () => {
+    await csr.open("/e2e/line/home");
+    await csr.evaluate(() => {
+      const host = globalThis as unknown as { __e2eTops: Set<number>; __AKAN_ROUTER__: { push: (to: string) => void } };
+      host.__e2eTops = new Set();
+      const start = performance.now();
+      const look = () => {
+        const page = document.querySelector("[data-page-type=current]:has([data-e2e-probe=sections])");
+        if (page) host.__e2eTops.add(page.querySelector(".akan-page-content")?.scrollTop ?? Number.NaN);
+        if (performance.now() - start < 800) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+      host.__AKAN_ROUTER__.push("/e2e/sections#first");
+    });
+    await Bun.sleep(1_000);
+    const tops = await csr.evaluate(() => [...(globalThis as unknown as { __e2eTops: Set<number> }).__e2eTops]);
+    expect(tops).toEqual([await scrolled()]);
+    expect(await isAt("first", 40)).toBe(true);
+  }, 60_000);
+
+  test("opens at it and stays there where the app's CSS has everything scroll smoothly", async () => {
+    await csr.open("/e2e/line/home");
+    await csr.evaluate(() => {
+      const style = document.head.appendChild(document.createElement("style"));
+      style.textContent = "* { scroll-behavior: smooth; }";
+    });
+    await csr.navigate("/e2e/sections#first", "push", { settleMs: 1_000 });
+    expect(await isAt("first", 40)).toBe(true);
+  }, 60_000);
+
   test("goes to it from another page, back to where it was left, and to it again at a press", async () => {
     await csr.open("/e2e/line/home");
     await csr.navigate("/e2e/sections#first");
