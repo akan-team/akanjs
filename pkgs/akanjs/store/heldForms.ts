@@ -32,20 +32,25 @@ export class HeldForms {
     this.#forms = forms;
   }
 
-  /** Told of each key that a `set` writes; without the upload slot it replaces the whole form. */
-  write(key: string, prev: StateRecord, patch: StateRecord) {
+  /**
+   * Told of each key that a `set` writes; without the upload slot it replaces the whole form. Answers whether that form
+   * was of somebody who has gone, as its draft slot is theirs as well.
+   */
+  write(key: string, prev: StateRecord, patch: StateRecord): boolean {
     const meta = this.#forms.draftOf(key);
-    if (!meta) return;
+    if (!meta) return false;
     this.#hear();
     const { formKey, draftKey, uploadingKey } = meta;
     const isWhole = key === formKey && !(uploadingKey in patch);
     const opened = this.#forms.openedForms.get(formKey);
     //? An app may empty its forms by itself as the account moves, before this hears of it.
-    if (isWhole && opened?.isOfAnother) this.#forms.openedForms.delete(formKey);
+    const isLeft = isWhole && !!opened?.isOfAnother;
+    if (isLeft) this.#forms.openedForms.delete(formKey);
     else if (isWhole) opened?.setWhole(prev[key] as object, patch[key] as object);
     //? Opening, saving and resetting a form move its draft slot as well: nobody typed what it holds then.
     if (draftKey in patch && formKey in patch) this.#typed.delete(formKey);
     else this.#note(formKey, prev[formKey] as object, (patch[formKey] ?? prev[formKey]) as object, isWhole);
+    return isLeft;
   }
 
   /** Told of each key that an updater function changed. */

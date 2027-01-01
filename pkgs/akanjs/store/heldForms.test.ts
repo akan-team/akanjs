@@ -572,7 +572,9 @@ describe("an app that acts on `akan:auth` itself", () => {
   const bobsForm = { title: "for bob" };
   const opens = [
     ["the form of a record", (desk: Desk) => desk.edit()],
+    ["the form of a record with a draft", (desk: Desk) => desk.edit(STORED, { draftScope: `id:${STORED}` })],
     ["a new form", (desk: Desk) => desk.run("newHeldPaper", { title: "hers" })],
+    ["a new form with a draft", (desk: Desk) => desk.run("newHeldPaper", {}, { draftScope: "new:paper" })],
     ["fields nobody opened a form for", () => undefined],
   ] as const;
   const acts: [string, (desk: Desk) => void, object][] = [
@@ -623,6 +625,7 @@ describe("an app that acts on `akan:auth` itself", () => {
         desk.isOpen = true;
         await open(desk);
         desk.type("of ann");
+        const annsKey = desk.state.heldPaperFormDraft?.key ?? "none";
         if (!isFirst)
           window.addEventListener("akan:auth", () => {
             once(act)(desk);
@@ -633,6 +636,8 @@ describe("an app that acts on `akan:auth` itself", () => {
         desk.type("of bob");
         await signsIn(() => tokenOf("bob"))(desk);
         expect(desk.form).toMatchObject({ ...expected, body: "of bob" });
+        desk.drafts();
+        expect(window.localStorage.getItem(annsKey) ?? "").not.toContain("of bob");
       },
     );
 });

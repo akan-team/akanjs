@@ -106,9 +106,13 @@ export class StoreInstance {
     const changedKeys = new Set<string>();
     for (const key of Object.keys(patch)) {
       if (!Object.is(prev[key], patch[key])) changedKeys.add(key);
-      this.#persistence.forms.write(key, prev, patch);
+      const isLeft = this.#persistence.forms.write(key, prev, patch);
       const draft = this.#persistence.draftOf(key);
       if (draft?.formKey !== key || draft.uploadingKey in patch) continue;
+      if (isLeft && !(draft.draftKey in patch)) {
+        next[draft.draftKey] = null;
+        changedKeys.add(draft.draftKey);
+      }
       const uploading = prev[draft.uploadingKey] as object | undefined;
       if (!uploading || !Object.keys(uploading).length) continue;
       next[draft.uploadingKey] = {};
