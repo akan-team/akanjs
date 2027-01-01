@@ -49,6 +49,14 @@ export const foundPlans: { [person: string]: FormPlan } = {
       { after: 30, does: "visit", page: "b" },
     ],
   },
+  "uploads a picture, and sets off for another form by an action right after it is ready": {
+    opensOn: "new",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "upload", field: "photo" },
+      { after: 600, does: "send", by: "plain" },
+    ],
+  },
   "clears an optional text, and reloads before the save of it is answered": {
     opensOn: "a",
     signedIn: false,
