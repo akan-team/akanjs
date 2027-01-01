@@ -465,7 +465,7 @@ export class FormApp {
   }
 
   async #session(person: "ann" | "ben" | null, { isEnd = false } = {}) {
-    if (person) this.#judge.person = person;
+    if (person) this.#judge.signIn(person);
     else this.#judge.signOut({ isEnd });
     const { setAuth, resetAuth } = this.modules;
     await this.#act(() => (person ? setAuth({ jwt: jwtOf(person) }) : resetAuth({ sessionEnded: isEnd })));

@@ -1,6 +1,7 @@
 import { type ChangedFields, deepObjectify, isRecord } from "akanjs/common";
 import { type ConstantCls, FieldPlan } from "akanjs/constant";
 import { stableStringify } from "../common/stableHash";
+import type { DraftRecord } from "./draftStore";
 import { emptiedAsNone } from "./emptiedAsNone";
 import { FormPerson } from "./formPerson";
 import type { DraftState } from "./state";
@@ -27,6 +28,11 @@ export class OpenedForm {
   readonly #unanswered = new Set<string>();
   readonly #written = new Set<string>();
   readonly person = new FormPerson();
+  /**
+   * Where what is typed is kept: the key moves to who signs in, also for a save that began before. `older` is a draft
+   * of theirs on offer that is other text, so it is not kept together with what is typed.
+   */
+  draft: { scope: string; key: string; older?: DraftRecord } | null = null;
   #isTold = false;
 
   constructor(form: object, modelRef: ConstantCls, seedDates: readonly string[] = []) {

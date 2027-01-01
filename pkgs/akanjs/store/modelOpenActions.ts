@@ -3,6 +3,7 @@ import { type BaseObject, immerify } from "akanjs/constant";
 import type { EditOption, NewOption } from "./actionOption";
 import type { ModelActionContext, ReportingFetchPolicy } from "./modelActionContext";
 import { newFormOf, noteLike } from "./newFormOf";
+import { dropOlder } from "./olderDraft";
 import type { DraftState } from "./state";
 import type { SetGet } from "./types";
 
@@ -143,14 +144,20 @@ export const modelStateActionsOf = (ctx: ModelActionContext) => {
       const draft = (this.get() as { [key: string]: any })[names.modelDraft] as DraftState | null;
       if (!draft) return;
       restoreDraft(this, draft);
+      dropOlder(openedForm(this));
       keepShown(this);
     },
     [names.discardModelFormDraft]: function (this: SetGet) {
       const draft = (this.get() as { [key: string]: any })[names.modelDraft] as DraftState | null;
       if (!draft) return;
+      const opened = openedForm(this);
+      if (draft.pending && opened?.draft?.older) {
+        dropOlder(opened);
+        this.set({ [names.modelDraft]: { ...draft, pending: null } });
+        return;
+      }
       forgetDraft(this, draft);
       // Saving stays armed; dropping an applied draft puts back the form as the editor opened it.
-      const opened = openedForm(this);
       this.set({
         ...(draft.appliedAt && opened ? { [names.modelForm]: opened.form } : {}),
         [names.modelDraft]: { ...draft, pending: null, appliedAt: null, draftedHash: undefined },
