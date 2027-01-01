@@ -56,7 +56,10 @@ export class ToldRows {
 
   /** A read with its count is on screen: what was told before it began says nothing of a row that comes or goes now. */
   counted(read: number) {
-    for (const [id, { begun, isAwaited }] of this.#rows) if (begun < read - (isAwaited ? 1 : 0)) this.#rows.delete(id);
+    for (const [id, row] of this.#rows) {
+      if (row.begun < read - (row.isAwaited ? 1 : 0)) this.#rows.delete(id);
+      else if (row.begun < read) row.isUncounted = false;
+    }
   }
 
   placed(id: string) {

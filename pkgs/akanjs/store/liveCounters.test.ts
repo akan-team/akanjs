@@ -277,6 +277,22 @@ describe("the count of a live list", () => {
     expect([names(), counted()[1]]).toEqual([["Bread", "Eggs", "Milk"], 4]);
   });
 
+  test("falls for one's own new row that somebody removes once the page was turned", async () => {
+    const { act, counted, names, server, tell } = await open(shopping(), {
+      refName: "parcel",
+      sort: "named",
+      limit: 3,
+    });
+    await act.createParcel({ name: "Apples", done: false }, { sliceName: "parcelInGroup" });
+    const apples = server.rows.at(-1) as Row;
+    await pass(50);
+    tell({ op: "enter", id: apples.id, light: { ...apples } });
+    expect([names(), counted()[1]]).toEqual([["Apples", "Bread", "Eggs"], 5]);
+    await act.setPageOfParcelInGroup(2);
+    tell({ op: "leave", id: apples.id });
+    expect(counted()[1]).toBe(4);
+  });
+
   test("rises once for one's own new row on another page, whether its answer or its event comes first", async () => {
     const { act, counted, names, server, tell } = await open(shopping(), { refName: "parcel", limit: 3 });
     await act.setPageOfParcelInGroup(2);
