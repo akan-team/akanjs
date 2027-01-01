@@ -10,7 +10,8 @@ interface GrowingRoomProps {
 export const GrowingRoom = ({ className, id }: GrowingRoomProps) => {
   const [isGrown, setIsGrown] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setIsGrown(true), 150);
+    const { __e2eGrowsMs: ms = 150 } = globalThis as { __e2eGrowsMs?: number };
+    const timer = setTimeout(() => setIsGrown(true), ms);
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {

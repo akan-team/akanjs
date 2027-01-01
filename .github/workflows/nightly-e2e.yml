@@ -105,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/scrollbar.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/scrollbar.e2e.test.ts ./ui/Load/chat.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 10
         env:
@@ -146,7 +146,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: firefox --version
-      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/scrollbar.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts ./client/frozenWork.e2e.test.ts ./server/browser/rscEarlyInput.e2e.test.ts
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/scrollbar.e2e.test.ts ./ui/Load/chat.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts ./client/frozenWork.e2e.test.ts ./server/browser/rscEarlyInput.e2e.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 8
         env:

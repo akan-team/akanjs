@@ -17,6 +17,8 @@ export const pressedControls =
 //* that changed, and a submit of a form that names no `action`: the browser would answer that one by loading the page
 //* again with every typed value in its URL. A link, a summary or a form with an `action` is left to the browser, and a
 //* custom element to its own script. A press it keeps goes no further, so a listener outside React hears it once too.
+//* A form whose action is a function React draws with a `javascript:` one, and it is kept as well: React would answer it
+//* on a form it has drawn and not committed, and loses what the action sets if another part comes alive in between.
 //* Firefox also switches on a control the page drew disabled when it was on before the reload; React would leave it so.
 export const earlyInputSource = `
   var held = new Map();
@@ -37,7 +39,9 @@ export const earlyInputSource = `
       }
     }
     if (form) {
-      if (form.hasAttribute("action") || by.hasAttribute("formaction") || form.getAttribute("method") === "dialog") return;
+      var goes = by.getAttribute("formaction");
+      if (goes === null) goes = form.getAttribute("action");
+      if ((goes !== null && !/^javascript:/.test(goes)) || form.getAttribute("method") === "dialog") return;
       e.preventDefault();
     }
     if (e.type !== "input") e.stopImmediatePropagation();
