@@ -192,6 +192,57 @@ const held = (server: { hold: Promise<unknown> | null }) => {
   };
 };
 
+describe("a page of a live list whose rows have all left", () => {
+  test("is read again for the rows behind it, which an event of theirs would not bring", async () => {
+    const { drop, listOf, names } = await open(shopping(), { refName: "parcel", limit: 2 });
+    expect(names()).toEqual(["Tea", "Milk"]);
+    drop("Tea");
+    await pass(5_000);
+    expect(listOf).not.toHaveBeenCalled();
+    drop("Milk");
+    await pass(soon);
+    expect(names()).toEqual(["Eggs", "Bread"]);
+    expect(listOf).toHaveBeenCalledTimes(1);
+  });
+
+  test("gives way to the page before it where it was the last, once the rows are read again", async () => {
+    const { act, counted, drop, listOf, names, state } = await open(shopping(), { refName: "parcel", limit: 3 });
+    await act.setPageOfParcelInGroup(2);
+    listOf.mockClear();
+    drop("Bread");
+    expect(names()).toEqual([]);
+    await pass(5_000);
+    expect([names(), counted()[1]]).toEqual([["Tea", "Milk", "Eggs"], 3]);
+    expect([state().pageOfParcelInGroup, state().lastPageOfParcelInGroup]).toEqual([1, 1]);
+    expect(listOf).toHaveBeenCalledTimes(1);
+  });
+
+  test("is read at once where the person took the last one away", async () => {
+    const { act, counted, names, server } = await open(shopping(), { refName: "parcel", limit: 2 });
+    const [, , milk, tea] = server.rows;
+    await act.removeParcel(tea.id);
+    await act.removeParcel(milk.id);
+    await pass(0);
+    expect([names(), counted()[1]]).toEqual([["Eggs", "Bread"], 2]);
+  });
+
+  test("stays where it was turned to past the end, whatever leaves the pages before it", async () => {
+    const { act, drop, listOf, state } = await open(shopping(), { refName: "parcel", limit: 2 });
+    await act.setPageOfParcelInGroup(4);
+    listOf.mockClear();
+    drop("Tea");
+    await pass(5_000);
+    expect([state().pageOfParcelInGroup, listOf.mock.calls.length]).toEqual([4, 0]);
+  });
+
+  test("stays empty without a read where no row was behind it", async () => {
+    const { drop, listOf, names } = await open(shopping().slice(0, 1), { refName: "parcel", limit: 2 });
+    drop("Bread");
+    await pass(5_000);
+    expect([names(), listOf.mock.calls.length]).toEqual([[], 0]);
+  });
+});
+
 describe("the count of a live list", () => {
   test("follows a row of another page that leaves, without a read", async () => {
     const { counted, drop, insightOf, names, state } = await open(shopping(), { refName: "parcel", limit: 3 });
@@ -215,6 +266,45 @@ describe("the count of a live list", () => {
     tell({ op: "leave", id: milk.id });
     await act.removeParcel(milk.id);
     expect(counted()[1]).toBe(2);
+  });
+
+  test("is the same again after a row came and went before the list was read for it", async () => {
+    const { add, counted, drop, names, tell } = await open(shopping(), { refName: "parcel", sort: "named", limit: 3 });
+    const dates = rowOf("Dates");
+    add(dates);
+    tell({ op: "enter", id: dates.id, light: dates });
+    drop("Dates");
+    expect([names(), counted()[1]]).toEqual([["Bread", "Eggs", "Milk"], 4]);
+  });
+
+  test("falls once for one's own removal whose event comes after the list was read again", async () => {
+    const { act, counted, names, server, tell } = await open(shopping(), {
+      refName: "parcel",
+      sort: "named",
+      limit: 1,
+    });
+    await act.setPageOfParcelInGroup(4);
+    const [last, before] = server.rows.toSorted((a, b) => b.name.localeCompare(a.name));
+    await act.removeParcel(last.id);
+    await pass(50);
+    tell({ op: "leave", id: last.id });
+    expect([names(), counted()[1]]).toEqual([[before.name], 3]);
+  });
+
+  test("falls for one's own new row that somebody removes once the page was turned", async () => {
+    const { act, counted, names, server, tell } = await open(shopping(), {
+      refName: "parcel",
+      sort: "named",
+      limit: 3,
+    });
+    await act.createParcel({ name: "Apples", done: false }, { sliceName: "parcelInGroup" });
+    const apples = server.rows.at(-1) as Row;
+    await pass(50);
+    tell({ op: "enter", id: apples.id, light: { ...apples } });
+    expect([names(), counted()[1]]).toEqual([["Apples", "Bread", "Eggs"], 5]);
+    await act.setPageOfParcelInGroup(2);
+    tell({ op: "leave", id: apples.id });
+    expect(counted()[1]).toBe(4);
   });
 
   test("rises once for one's own new row on another page, whether its answer or its event comes first", async () => {

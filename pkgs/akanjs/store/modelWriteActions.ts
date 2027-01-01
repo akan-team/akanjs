@@ -119,7 +119,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
   const { names, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, withFlag, createdModelPatchOf, openModelPatchOf } = ctx;
   const { createdListPatchOf, applyLiveCreate } = ctx;
-  const { answeredListPatchOf, removedListPatchOf, applyLiveRemove } = ctx;
+  const { answeredListPatchOf, removedListPatchOf, tellRemoved } = ctx;
   return {
     [names.createModel]: async function (
       this: SetGet,
@@ -206,7 +206,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
             ...(modal !== undefined && holding.length ? { [names.modelModal]: modal } : {}),
             ...staleAtOfSlices(),
           });
-          applyLiveRemove.call(this, holding, id);
+          tellRemoved.call(this, holding, id);
         },
       });
     },

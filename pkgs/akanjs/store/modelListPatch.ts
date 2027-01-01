@@ -42,8 +42,7 @@ export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
       ...(listed.has(model.id) ? {} : countPatchOf(target, seen, 1)),
     };
   };
-  const tellLive = (self: SetGet, target: PatchedSlice, event: LiveEventPayload) => {
-    if (!target.slice.live) return;
+  const tellSlice = (self: SetGet, target: PatchedSlice, event: LiveEventPayload) => {
     const applyLive = (self as unknown as DynamicRecord)[target.keys.action.applyLiveModel] as
       | ((event: LiveEventPayload, option: { isOwn: boolean }) => void)
       | undefined;
@@ -52,7 +51,7 @@ export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
   function applyLiveCreate(this: SetGet, sliceName: string, model: ModelRow) {
     const target = sliceNamed(sliceName);
     if (!target?.slice.live) return;
-    tellLive(this, target, { op: "enter", id: model.id, light: lightOf(model) });
+    tellSlice(this, target, { op: "enter", id: model.id, light: lightOf(model) });
   }
   const removedListPatchOf = (state: { [key: string]: unknown }, id: string) => {
     RowChanges.removed(cnst.refName, id);
@@ -69,8 +68,8 @@ export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
     }
     return { patch, holding };
   };
-  function applyLiveRemove(this: SetGet, holding: PatchedSlice[], id: string) {
-    for (const target of holding) tellLive(this, target, { op: "leave", id });
+  function tellRemoved(this: SetGet, holding: PatchedSlice[], id: string) {
+    for (const target of holding) tellSlice(this, target, { op: "leave", id });
   }
   const listPatchOf = (state: { [key: string]: unknown }, updatedModels: ModelRow[], isAnswer: boolean) => {
     const lightModels = withSharedInstances(() => updatedModels.map(lightOf));
@@ -101,6 +100,6 @@ export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
     updatedListPatchOf,
     answeredListPatchOf,
     removedListPatchOf,
-    applyLiveRemove,
+    tellRemoved,
   };
 };
