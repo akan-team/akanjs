@@ -28,12 +28,14 @@ import { agentAttrs } from "../agentAttrs";
 import { badgeRecipe } from "../Badge";
 import { buttonRecipe } from "../Button";
 import { Dropdown } from "../Dropdown";
+import { useSlicePaging } from "../Load/useSlicePaging";
 import { Loading } from "../Loading";
 import { Model } from "../Model";
 import { type RowVerb, useRowVerbTool } from "../Model/useRowVerbTool";
 import { Select } from "../Select";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { UiError } from "../uiError";
+import { useListOutcome } from "../useListOutcome";
 import DataCardList from "./CardList";
 import { columnKey, downloadBlob, toCsvBlob, toJsonBlob } from "./dataExport";
 import { dictLabel } from "./dataText";
@@ -536,6 +538,7 @@ export default function ListContainer<
       }),
   });
 
+  useListOutcome(slice, useSlicePaging(slice));
   const modelLabel = dictLabel(l._, `${sliceName}.modelName`, refName);
   const RenderTitle = renderTitle ?? ((model: Full) => `${modelLabel} - ${model.id ? model.id : "New"}`);
   const renderViewAction = useViewActions<Full, Light>(slice, actions, viewInUrl && !!renderView, namesOfSlice);

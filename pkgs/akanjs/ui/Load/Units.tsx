@@ -13,6 +13,7 @@ import { More } from "../More";
 import { namedStore } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { UiError } from "../uiError";
+import { useListOutcome } from "../useListOutcome";
 import { GrowingWindow } from "./GrowingWindow";
 import { LoadingMark } from "./LoadingMark";
 import type { SliceClaim } from "./sliceClaim";
@@ -157,6 +158,7 @@ function Render<RefName extends string, Light extends { id: string }>({
     onSelect: (page) => moreProps.onPageSelect(page, { scrollToTop: false }),
   });
 
+  useListOutcome(init, { ...paging, isFollowed: loaded && !isKept });
   const count = useRowsCount(shownList);
   const modelDataList = useMemo(() => shownList.filter(filter).sort(sort), [shownList, filter, sort]);
   const orderedList = useMemo(() => (reverse ? [...modelDataList].reverse() : modelDataList), [modelDataList, reverse]);

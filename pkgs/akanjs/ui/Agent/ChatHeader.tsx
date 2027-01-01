@@ -46,7 +46,7 @@ export const ChatHeader = ({ title, running, context, controls, onClear, onClose
         ) : null}
         {onClose ? (
           <button
-            aria-label={l("base.cancel")}
+            aria-label={l("base.close")}
             className="text-foreground/60 hover:text-foreground"
             onClick={onClose}
             type="button"

@@ -8,7 +8,9 @@ export const announce = (text: string) => {
   }
   const output = region;
   //? Readers speak what changes in a region they already know, and stay silent about one that arrives filled.
-  setTimeout(() => {
+  const timer = setTimeout(() => {
     output.textContent = text;
   }, 50);
+  /** Keeps back what was not said yet. */
+  return () => clearTimeout(timer);
 };

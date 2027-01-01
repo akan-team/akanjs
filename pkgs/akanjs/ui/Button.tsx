@@ -88,16 +88,18 @@ const DefaultButton = <Result = unknown,>({
           if (!onClick) return;
           const { pathname } = ShellState.get();
           let errored = false;
+          let keepBack = () => undefined as void;
           const result = onClick(e, {
             onError: (error, data) => {
               errored = true;
+              keepBack();
               setState((s) => ({ ...s, mode: "error", error, data }));
             },
           });
           if (!isThenable(result)) return;
           if (!errored) {
             setState({ mode: "loading", error: null, shown: "loading" });
-            announce(l("base.processing"));
+            keepBack = announce(l("base.processing"));
           }
           void (async () => {
             try {
@@ -112,6 +114,7 @@ const DefaultButton = <Result = unknown,>({
               }, successDwellMs);
             } catch {
               if (errored) return;
+              keepBack();
               // The thrower already surfaced the error; `shown` stays "loading" so a failure never flashes a check.
               setState((s) => ({ ...s, mode: "idle", error: null }));
             }
