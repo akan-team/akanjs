@@ -10,6 +10,12 @@ import { UniqueKeys } from "./UniqueKeys";
 /** Sends a statement on a session's own connection, or refuses it once that connection is over. */
 export type PostgresSend = (text: string, params?: string[]) => Promise<Record<string, unknown>[]>;
 
+/** `letGo`: whoever worked over it waits no longer for what it was sent, so the pool takes it for lost. */
+export interface OwnConnection {
+  isCut: () => boolean;
+  letGo: () => void;
+}
+
 /** Work on one connection, which ends for good when that connection does. */
 export class PostgresTransaction {
   static readonly #begin = StatementProbe.fixed("BEGIN");
@@ -88,8 +94,9 @@ export class PostgresTransaction {
   }
 
   /** A connection that ends takes its session's locks with it and is not given back. */
-  static async onOne<T>(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<T>) {
-    const reserving: PostgresWork<T> = async (sql, taken, line) => {
+  static async onOne<T>(pool: PostgresPool, work: (send: PostgresSend, connection: OwnConnection) => Promise<T>) {
+    let ended: { value: T } | { refusal: unknown } | undefined;
+    const reserving: PostgresWork<void> = async (sql, taken, line) => {
       //? postgres.js never settles a reservation that has to open the connection when `fetch_types` is off.
       await sql.unsafe("SELECT 1");
       const reserved = await sql.reserve();
@@ -108,16 +115,22 @@ export class PostgresTransaction {
           line.heard();
         }
       };
+      const connection: OwnConnection = { isCut: () => !!cut, letGo: () => void (cut ??= PostgresFailure.lost()) };
       try {
-        return await work(send, () => !!cut);
-      } finally {
-        if (!cut) reserved.release();
+        ended = { value: await work(send, connection) };
+      } catch (refusal) {
+        ended = { refusal };
       }
+      //? Work may end without the connection it lost. The pool throws that one away only if it hears of it.
+      if (cut) throw cut;
+      reserved.release();
+      if ("refusal" in ended) throw ended.refusal;
     };
-    try {
-      return await pool.run(reserving, { alone: true });
-    } catch (error) {
-      throw PostgresFailure.of(error);
-    }
+    const failure = await pool.run(reserving, { alone: true }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    if (ended && "value" in ended) return ended.value;
+    throw PostgresFailure.of(ended ? ended.refusal : failure);
   }
 }
