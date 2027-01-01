@@ -33,6 +33,7 @@ type SheetService = DatabaseService & {
 type Do = Record<string, (...args: unknown[]) => Promise<void>>;
 type Body = { data: Record<string, unknown> } & Record<string, unknown>;
 
+const sentFromHere = globalThis.fetch;
 let dir: string;
 let server: InstanceType<typeof AkanServer>;
 let service: SheetService;
@@ -43,7 +44,13 @@ const wire = {
   isOldServer: false,
   isOldClient: false,
   losesAnswer: () => false,
-  reset: () => Object.assign(wire, { bodies: [], isOldServer: false, isOldClient: false, losesAnswer: () => false }),
+  cutsOff: false,
+  refused: [] as unknown[],
+  reset: () =>
+    Object.assign(wire, {
+      ...{ bodies: [], refused: [], cutsOff: false },
+      ...{ isOldServer: false, isOldClient: false, losesAnswer: () => false },
+    }),
 };
 
 beforeAll(async () => {
@@ -69,7 +76,10 @@ beforeAll(async () => {
         const { [changedFieldsKey]: _named, ...unnamed } = body;
         init.body = JSON.stringify(wire.isOldServer || wire.isOldClient ? unnamed : body);
       }
-      const answer = await fetch(`http://localhost:${port}${pathname}${search}`, init);
+      const answered = sentFromHere(`http://localhost:${port}${pathname}${search}`, init);
+      if (wire.cutsOff) return new Response("lost", { status: 502 });
+      const answer = await answered;
+      if (!answer.ok) wire.refused.push(((await answer.clone().json()) as { error?: unknown }).error);
       return req.method !== "GET" && wire.losesAnswer() ? new Response("lost", { status: 502 }) : answer;
     },
   });
@@ -94,7 +104,13 @@ const openTab = () => {
   class SheetStore extends store(sig.sheet, () => ({})) {}
   StoreRegistry.register(SheetStore as never);
   const st = new StoreInstance(StoreRegistry.merge(`sheetRoot${tabs++}`, SheetStore as never));
-  return { do: st.do as unknown as Do, set: st.set, form: () => st.get().sheetForm as SheetData, fetch };
+  return {
+    do: st.do as unknown as Do,
+    set: st.set,
+    form: () => st.get().sheetForm as SheetData,
+    state: () => st.get(),
+    fetch,
+  };
 };
 
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value ?? null)) as unknown;
@@ -448,6 +464,20 @@ describe("a new record whose save was answered by nobody", () => {
     await mina.do.submitSheet();
     expect(await madeAs("Lost")).toBe(1);
     expect(mina.form().title).toBe("");
+  });
+
+  test("is counted once in a list that was read meanwhile", async () => {
+    const mina = signIn("mina");
+    await mina.do.initSheet();
+    await fill(mina, "Listed");
+    wire.losesAnswer = () => true;
+    await refusalOf(mina.do.submitSheet());
+    wire.losesAnswer = () => false;
+    await mina.do.refreshSheet({ invalidate: true });
+    const counted = () => (mina.state().sheetInsight as { count: number }).count;
+    const read = counted();
+    await mina.do.submitSheet();
+    expect(counted()).toBe(read);
   });
 
   test("leaves the next one with the same words a record of its own", async () => {
