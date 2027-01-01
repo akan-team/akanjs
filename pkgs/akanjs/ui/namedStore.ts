@@ -5,6 +5,7 @@ interface NamedStore {
   do: { [action: string]: (...args: any[]) => Promise<void> };
   use: { [key: string]: (option?: { agent?: boolean }) => unknown };
   get: () => { [key: string]: unknown };
+  set: (updater: (state: { [key: string]: unknown }) => void) => void;
   sel: <Ret>(selector: (state: { [key: string]: unknown }) => Ret) => Ret;
 }
 

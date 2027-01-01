@@ -10,7 +10,7 @@ import { l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
 let EditModal: typeof import("./EditModal").default;
 let ViewEditModal: typeof import("./ViewEditModal").default;
 let st: typeof import("akanjs/store").st;
-let makeStore: () => { uploads: Deferred[] };
+let makeStore: () => { uploads: Deferred[]; handlers: { [key: string]: unknown } };
 
 interface Deferred {
   resolve: (files: ProtoFile[]) => void;
@@ -81,7 +81,7 @@ beforeAll(async () => {
     class UploadModalStore extends store(signal, () => ({})) {}
     StoreRegistry.register(UploadModalStore);
     StoreRegistry.build(StoreRegistry.merge("uploadModalRoot", UploadModalStore));
-    return { uploads };
+    return { uploads, handlers };
   };
   ({ st } = await import("akanjs/store"));
   ({ default: EditModal } = await import("./EditModal"));
@@ -215,6 +215,76 @@ describe("Model.EditModal upload gating", () => {
     });
     await waitFor(() => !submitDisabled());
     expect(submitDisabled()).toBeFalsy();
+    unmount();
+  });
+});
+
+describe("the form of a page, which a save resets", () => {
+  interface Picture {
+    id: string;
+    status: string;
+  }
+  const formNow = () => (st.get() as unknown as { uploadModalItemForm: { image: Picture | null } }).uploadModalItemForm;
+  const uploadingNow = () =>
+    (st.get() as unknown as { uploadModalItemFormUploading: object }).uploadModalItemFormUploading;
+  const pictureOf = (id: string, status: string) => ({ id, url: `/f/${id}`, status }) as unknown as ProtoFile;
+  const openPage = async () => {
+    const { uploads, handlers } = makeStore();
+    const save = Promise.withResolvers<object>();
+    handlers.createUploadModalItem = () => save.promise;
+    const { unmount } = await mountSuspense(
+      <AgentProvider surface={new AgenticSurface()}>
+        <EditModal slice={slice} type="form" edit={{ title: "given" } as never} onSubmit="reset">
+          <div>item form</div>
+        </EditModal>
+      </AgentProvider>,
+    );
+    const button = () =>
+      [...document.querySelectorAll("button")].find((each) => each.textContent?.includes("createModel"));
+    await waitFor(() => button()?.disabled === false);
+    const pick = () => act(async () => void (st.do as unknown as Do).uploadImageOnUploadModalItem?.(picked));
+    const land = (at: number, picture: ProtoFile) => act(async () => uploads[at]?.resolve([picture]));
+    const saved = () =>
+      act(async () =>
+        save.resolve({ id: "aaaaaaaaaaaaaaaaaaaaaaaa", title: "given", image: pictureOf("f1", "active") }),
+      );
+    return { unmount, handlers, button, pick, land, saved };
+  };
+
+  test("is without the picture of the last record, also where that became ready during the save", async () => {
+    const { unmount, handlers, button, pick, land, saved } = await openPage();
+    handlers.modalFile = async () => pictureOf("f1", "active");
+    handlers.lightModalFile = handlers.modalFile;
+    await pick();
+    await land(0, pictureOf("f1", "uploading"));
+    await waitFor(() => button()?.disabled === false);
+    await act(async () => button()?.click());
+    await waitFor(() => formNow().image?.status === "active");
+    await saved();
+    expect(document.body.textContent).toContain("item form");
+    expect(formNow().image).toBeNull();
+    unmount();
+  });
+
+  test("is without a picture chosen during the save that is not there by its end, and can be saved", async () => {
+    const { unmount, button, pick, land, saved } = await openPage();
+    await act(async () => button()?.click());
+    await pick();
+    await saved();
+    expect(uploadingNow()).toEqual({});
+    await land(0, pictureOf("f2", "active"));
+    expect(formNow().image).toBeNull();
+    await waitFor(() => button()?.disabled === false && !button()?.hasAttribute("aria-busy"));
+    unmount();
+  });
+
+  test("has the picture that was chosen and there before the save was done", async () => {
+    const { unmount, button, pick, land, saved } = await openPage();
+    await act(async () => button()?.click());
+    await pick();
+    await land(0, pictureOf("f2", "active"));
+    await saved();
+    expect(formNow().image?.id).toBe("f2");
     unmount();
   });
 });

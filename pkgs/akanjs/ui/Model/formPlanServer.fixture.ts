@@ -117,7 +117,7 @@ export class PlanServer {
     this.requests.push({ row: null, sent, changed: null });
     const created = await this.#answer(
       () => this.judge.store(row, { ...sent, pin: null }),
-      (answer) => save && this.judge.saved(save, answer),
+      (answer, stored) => save && this.judge.saved(save, answer, { stored }),
     );
     return fullOf(row, created);
   };
@@ -152,7 +152,7 @@ export class PlanServer {
           row,
           Object.fromEntries(changed.map((field) => [field, field === "pin" ? null : sent[field]])),
         ),
-      (answer) => save && this.judge.saved(save, answer),
+      (answer, stored) => save && this.judge.saved(save, answer, { stored }),
     );
     return fullOf(row, updated);
   };
