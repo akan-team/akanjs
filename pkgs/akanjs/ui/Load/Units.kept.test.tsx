@@ -231,6 +231,44 @@ describe("the way back to a page that was kept", () => {
     expect(drawnOn("a")).toEqual(["a:Saved"]);
   });
 
+  test("a last page whose only row the page in front removed gives way to the page before it", async () => {
+    lab.db.p1 = rowsOf("One", "Shared", "More");
+    const [a, b] = [listOf("a", "p1", { limit: 2 }), listOf("b", "p2")];
+    const { show, on } = await open([["a", "current", a]]);
+    await act(async () => await lab.slice.do.setPageOfKeptItem(2));
+    expect(on("a")).toEqual(["More"]);
+    await show([
+      ["a", "prev", a],
+      ["b", "current", b],
+    ]);
+    await act(async () => await lab.slice.do.removeKeptItem(idOf("More")));
+    forgetCalls();
+    await show([["a", "current", a]]);
+    await waitFor(() => on("a").length === 2);
+    expect([on("a"), lab.slice.get().pageOfKeptItem]).toEqual([["One", "Shared"], 1]);
+    expect(reads()).toEqual(["p1"]);
+  });
+
+  test.each(["prev", "hidden"] as const)(
+    "a last page whose only row was removed on a page without a list of its own, over it at %s, does so too",
+    async (under) => {
+      lab.db.p1 = rowsOf("One", "Shared", "More");
+      const a = listOf("a", "p1", { limit: 2 });
+      const { show, on } = await open([["a", "current", a]]);
+      await act(async () => await lab.slice.do.setPageOfKeptItem(2));
+      await show([
+        ["a", under, a],
+        ["detail", "current", <p key="detail">More</p>],
+      ]);
+      forgetCalls();
+      await act(async () => await lab.slice.do.removeKeptItem(idOf("More")));
+      await waitFor(() => lab.slice.get().pageOfKeptItem === 1);
+      await show([["a", "current", a]]);
+      expect([on("a"), lab.slice.get().pageOfKeptItem]).toEqual([["One", "Shared"], 1]);
+      expect(reads()).toEqual(["p1"]);
+    },
+  );
+
   test("a row removed while a page drawn anew waited behind is not drawn as it comes to the front", async () => {
     const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
     const { show, on } = await open([["b", "current", b]]);
