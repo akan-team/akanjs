@@ -16,7 +16,7 @@ export class FragmentLanding {
   static start(location: Location, scrollerOf: () => HTMLElement | null, top: number | null = null) {
     FragmentLanding.end();
     const scroller = scrollerOf();
-    if (scroller && top === null) scroller.scrollTop = 0;
+    if (top === null) scroller?.scrollTo({ top: 0, behavior: "instant" });
     const held = new FragmentLanding(location, scrollerOf, top);
     FragmentLanding.#held = held;
     held.#land();

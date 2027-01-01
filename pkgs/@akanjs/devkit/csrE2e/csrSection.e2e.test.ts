@@ -89,6 +89,16 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link to a section of a CSR page (mini
     expect(await isAt("first", 40)).toBe(true);
   }, 60_000);
 
+  test("opens at it and stays there where the app's CSS has everything scroll smoothly", async () => {
+    await csr.open("/e2e/line/home");
+    await csr.evaluate(() => {
+      const style = document.head.appendChild(document.createElement("style"));
+      style.textContent = "* { scroll-behavior: smooth; }";
+    });
+    await csr.navigate("/e2e/sections#first", "push", { settleMs: 1_000 });
+    expect(await isAt("first", 40)).toBe(true);
+  }, 60_000);
+
   test("goes to it from another page, back to where it was left, and to it again at a press", async () => {
     await csr.open("/e2e/line/home");
     await csr.navigate("/e2e/sections#first");
