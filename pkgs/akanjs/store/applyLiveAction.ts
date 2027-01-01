@@ -153,6 +153,7 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
       // A row already in the window is an echo of an applied insert, so the count must not rise twice.
       const isNew = !modelList.has(event.id);
       if (reread.open && isNew && !(light && isLiveOrderKnown(windowFor(light)))) {
+        if (isNews) told.uncounted(event.id);
         readAgain();
         return;
       }

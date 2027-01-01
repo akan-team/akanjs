@@ -4,6 +4,7 @@ import type { LiveEventPayload } from "akanjs/signal";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import { applyLiveActionOf, type LiveRereadSlot } from "./applyLiveAction";
+import { filledPageOf } from "./filledPageOf";
 import { LiveReread } from "./liveReread";
 import { owedRead } from "./owedRead";
 import type { ReadOrder } from "./ReadOrder";
@@ -45,6 +46,14 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
   const isCounting = hasLiveCounters(list);
   let liveWatchers = 0;
   let liveClosed: { signature: string; rows: unknown; begun: number } | null = null;
+  let filling: ReturnType<typeof setTimeout> | undefined;
+  const isEmptied = (self: SetGet) => !requests.isOpen && !!filledPageOf(self.get(), keys);
+  const actionsOf = (self: SetGet) => self as unknown as DynamicRecord;
+  const fill = (self: SetGet) => {
+    const refresh = actionsOf(self)[namesOfSlice.refreshModel] as (form: object) => Promise<void>;
+    const isOwed = () => isEmptied(self);
+    if (isOwed()) void owedRead(namesOfSlice.modelList, () => refresh({ untilAnswered: true }), isOwed).run();
+  };
   const rowsDrawnIn = (self: SetGet) => (self.get() as { [key: string]: unknown })[namesOfSlice.modelInitList];
   const closeLiveWatch = (self: SetGet) => {
     told.forget();
@@ -61,15 +70,23 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
     .filter((idx) => idx >= 0);
   return {
     [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload, { isOwn = false } = {}) {
+      //? A turn later, as the action that removed the row may read the list by itself.
+      if (isOwn && event.op === "leave") {
+        clearTimeout(filling);
+        filling = setTimeout(() => fill(this));
+      }
+      if (!slice.live) return;
       if (requests.isOpen) requests.passed.add(event.id);
       const { begun } = requests.rows;
-      told.follow(shownIn(this), begun);
+      told.follow(shownIn(this), begun, isOwn ? event.id : undefined);
       const isMove = event.op === "enter" || event.op === "leave";
       const isNews = !isMove || !reread.open || told.tell(event.id, event.op === "enter", { begun, isOwn });
       // One's own removal has dropped the row by now, and only the event of it is still to come.
       if (isOwn && event.op === "leave") return told.show(shownIn(this), event.id);
+      const hadRows = shownIn(this).rows.length > 0;
       applyRow.call(this, event, { isOwn, isNews });
       told.show(shownIn(this), event.id);
+      if (event.op === "leave" && hadRows && isEmptied(this)) reread.open?.ask({ viewers: event.viewers });
       // After the rows, whose own read may have begun by now and brings the counters too.
       if (isOwn || isNews || event.op !== "enter") reread.counters?.ask({ viewers: event.viewers, isOwn });
     },
@@ -97,7 +114,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       told.show(shownIn(this));
       if (room.signature) room.verify();
       if (!signature || room.signature) return;
-      const self = this as unknown as DynamicRecord;
+      const self = actionsOf(this);
       const applyLive = self[namesOfSlice.applyLiveModel] as (event: unknown) => void;
       // Rows of another query are on screen before the page moves the room to it, and an event till then is not of them.
       const apply = (event: unknown) => {
