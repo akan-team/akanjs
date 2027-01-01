@@ -78,7 +78,8 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
           if (drawn) seen.add(`${drawn} at ${shown?.querySelector(".akan-page-content")?.scrollTop}`);
           if (performance.now() - start < watch) requestAnimationFrame(look);
         };
-        requestAnimationFrame(look);
+        //? Before the move, which a slow machine makes sooner than the first frame.
+        look();
         if (to) host.__AKAN_ROUTER__.push(to);
         else host.__AKAN_ROUTER__.back();
       },
