@@ -1,10 +1,10 @@
 "use client";
 import { cn } from "akanjs/client";
 import { LineReturn } from "akanjs/common";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { BiLoaderAlt } from "react-icons/bi";
+import { isAtEnd, listScrollContext, scrollerOf } from "./listScroll";
 import { LoadFailed } from "./Load/LoadFailed";
-import { readsBackContext } from "./readsBackContext";
 
 export interface InfiniteScrollProps {
   hasMore: boolean;
@@ -28,20 +28,6 @@ const warnColumnReverse = (sentinel: Element | null) => {
   );
 };
 
-const scrollableOverflows = new Set(["auto", "scroll", "overlay"]);
-
-// Resolved per call, not once: which box scrolls is a layout outcome the caller cannot name.
-const scrollerOf = (sentinel: Element | null) => {
-  if (typeof document === "undefined") return null;
-  let el = sentinel?.parentElement ?? null;
-  while (el && el !== document.body && el !== document.documentElement) {
-    // Overflow alone is not enough: an `auto` box that fits its content scrolls nothing.
-    if (el.scrollHeight > el.clientHeight && scrollableOverflows.has(getComputedStyle(el).overflowY)) return el;
-    el = el.parentElement;
-  }
-  return document.scrollingElement;
-};
-
 const useReadsBack = (reverse: boolean, sentinel: RefObject<Element | null>) => {
   const [readsBack, setReadsBack] = useState(false);
   useEffect(() => {
@@ -50,12 +36,11 @@ const useReadsBack = (reverse: boolean, sentinel: RefObject<Element | null>) => 
     const onScroll = ({ target }: Event) => {
       const scroller = target === document ? document.scrollingElement : (target as Element);
       if (!scroller) return;
-      const { scrollTop, scrollHeight, clientHeight } = scroller;
+      const { scrollTop } = scroller;
       const isUpward = scrollTop < (tops.get(scroller) ?? 0);
       tops.set(scroller, scrollTop);
       if (!sentinel.current || !scroller.contains(sentinel.current)) return;
-      const padding = Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
-      if (scrollHeight - clientHeight - scrollTop <= padding + 1) setReadsBack(false);
+      if (isAtEnd(scroller)) setReadsBack(false);
       else if (isUpward) setReadsBack(true);
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
@@ -72,7 +57,12 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   const observerRef = useRef<IntersectionObserver | null>(null);
   const watchedChildren = useRef(children);
   const latestLoadMore = useRef(onLoadMore);
+  const around = useRef<Element | null>(null);
   const readsBack = useReadsBack(!!reverse, target);
+  const scroll = useMemo(
+    () => ({ readsBack, reverse: !!reverse, isFetching: isFetchingRef, around }),
+    [readsBack, reverse],
+  );
 
   useEffect(() => {
     latestLoadMore.current = onLoadMore;
@@ -80,6 +70,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
 
   useEffect(() => {
     const sentinel = hasMore ? target.current : null;
+    around.current = sentinel?.parentElement ?? around.current;
     // Rooted at the box that scrolls, or a sentinel atop its own scroll box may sit off the page and never fire.
     // Resolved at install: the sentinel is laid out only while `hasMore`, when the container already overflows.
     warnColumnReverse(sentinel);
@@ -160,7 +151,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
           {mark}
         </div>
       ) : null}
-      <readsBackContext.Provider value={readsBack}>{children}</readsBackContext.Provider>
+      <listScrollContext.Provider value={scroll}>{children}</listScrollContext.Provider>
       {!reverse && hasMore ? (
         <div ref={target} className="flex min-h-32 w-full justify-center pt-4">
           {mark}

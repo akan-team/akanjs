@@ -3,6 +3,7 @@ import { Translator } from "akanjs/client";
 import { isRecord, Logger, type TextData } from "akanjs/common";
 import { isFailedScript } from "../client/goneChunk";
 import { pageLocale } from "../client/makePageProto";
+import { asksForNewPage } from "../fetch/client/oldPage";
 import { actionErrorKey } from "./actionErrorKey";
 
 export const actionErrorDataOf = (error: unknown): TextData | undefined => {
@@ -30,9 +31,10 @@ export const actionErrorMessageOf = (error: unknown) => {
 };
 
 //? Never throws or rejects: the caller is a failed action, whose own rejection must stay the one its caller sees.
-export const showActionErrorMessage = (error: unknown, show: (content: string) => void) => {
+export const showActionErrorMessage = (error: unknown, show: (content: string) => void, isPressed = true) => {
   const warn = (cause: unknown) =>
     Logger.warn(`Failed to show action error message: ${cause instanceof Error ? cause.message : String(cause)}`);
+  if (asksForNewPage(error, isPressed)) return;
   try {
     const lang = pageLocale();
     const ready = Translator.ready(lang, actionErrorTextKey(error));

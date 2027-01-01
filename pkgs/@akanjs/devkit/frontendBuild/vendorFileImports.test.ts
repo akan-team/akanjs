@@ -179,6 +179,7 @@ const allowedInBoth: Record<string, string> = {
   "@akanjs/native/plugins/secure-storage/src/index.ts": underNativeBridge,
   "@akanjs/native/plugins/updates/src/index.ts": underNativeBridge,
   "@akanjs/native/plugins/volume/src/index.ts": underNativeBridge,
+  "akanjs/common/timerMs.ts": withoutState,
   "akanjs/fetch/client/readRound.ts": withoutState,
   "akanjs/store/actionTag.ts": withoutState,
 };
