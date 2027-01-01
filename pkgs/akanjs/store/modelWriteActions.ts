@@ -118,6 +118,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
             opened,
             sent: modelForm,
             typed,
+            answered: updatedModel,
             updatedAt: updatedAtOf(updatedModel),
           });
         },

@@ -132,6 +132,17 @@ export const foundPlans: { [person: string]: FormPlan } = {
       { after: 900, does: "save", ms: 60 },
     ],
   },
+  "types during a save over what somebody else has written into the same field since the form opened": {
+    opensOn: "a",
+    signedIn: true,
+    moves: [
+      { after: 900, does: "others", row: "a", field: "memo", to: 1 },
+      { after: 900, does: "type", field: "title", to: 2 },
+      { after: 900, does: "save", ms: 330 },
+      { after: 30, does: "type", field: "memo", to: 3 },
+      { after: 1_400, does: "reload" },
+    ],
+  },
   "types as a visitor, signs in, and finds the draft again after a reload": {
     opensOn: "new",
     signedIn: false,

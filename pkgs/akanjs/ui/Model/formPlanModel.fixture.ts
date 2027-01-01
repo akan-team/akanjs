@@ -486,8 +486,15 @@ export class FormJudge {
     if (isBroughtAgain && save.opens === this.opens) this.#bringAgain(save, stored);
   }
 
+  /** Typed over what somebody else wrote meanwhile, it is a draft of the record as the form opened with it. */
+  #versionUnder(typed: string[], { opening, sent, changed }: Save, { fields, version }: Stored) {
+    const ofOthers = movedBetween(sent, fields).filter((field) => !changed.includes(field));
+    return ofOthers.some((field) => typed.includes(field)) ? opening.version : version;
+  }
+
   /** What was typed into the form of a record while it was saved is a draft of the record as it is stored now. */
-  #keepTypedSince({ opening, sent }: Save, present: Opening, { version }: Stored) {
+  #keepTypedSince(save: Save, present: Opening, stored: Stored) {
+    const { opening, sent } = save;
     const { row, key, base, now } = present;
     //? A draft thrown away during the save has left the form as it opened, where nobody typed.
     if (!row || !key || now === base) return;
@@ -499,20 +506,25 @@ export class FormJudge {
     //? Another tab has a draft of it too: both are kept, and how they are offered is for `typedDuringSave.test.ts`.
     this.isUndecided ||= this.#drafts.has(key);
     const values = Object.fromEntries(changed.map((field) => [field, now[field]]));
+    const version = this.#versionUnder(changed, save, stored);
     this.#drafts.set(key, { values, leftOut: [], origin: {}, version, by: present, at: Date.now() });
   }
 
   /** The draft of a form that was left during its save goes on without what was saved. */
-  #keepUnsaved(key: string, kept: Kept, { sent, offered }: Save, { version }: Stored) {
-    if ((kept.version ?? 0) > version) return;
+  #keepUnsaved(key: string, kept: Kept, save: Save, stored: Stored) {
+    const { sent, offered } = save;
+    if ((kept.version ?? 0) > stored.version) return;
     const left = Object.entries(kept.values).filter(([field, value]) => !isSame(value, sent[field as PlanField]));
     if (!left.length) return void this.#drafts.delete(key);
     //? One with an older draft in it, which nobody chose yet, is offered as that was.
-    this.#drafts.set(key, {
-      ...kept,
-      values: Object.fromEntries(left),
-      version: offered ? kept.version : version,
-    });
+    const version = offered
+      ? kept.version
+      : this.#versionUnder(
+          left.map(([field]) => field),
+          save,
+          stored,
+        );
+    this.#drafts.set(key, { ...kept, values: Object.fromEntries(left), version });
   }
 
   /** What was typed while the save was under way goes on in the form that takes the place of the saved one. */

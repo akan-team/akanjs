@@ -89,6 +89,28 @@ describe("what is typed into the form of a record while it is saved", () => {
     expect(first.form).toMatchObject({ title: "of others", body: "typed since" });
   });
 
+  test.each([
+    ["the form stayed open", (_: Desk) => undefined],
+    ["another form was opened", (desk: Desk) => void desk.run("editHeldPaper", OTHER, { draftScope: "id:b" })],
+  ])("is on offer over what others saved in the same field before that save, where %s", async (_, leave) => {
+    using page = new Desk("");
+    await open(page);
+    page.type("sent");
+    const saving = page.run("submitHeldPaper");
+    await Bun.sleep(0);
+    void page.run("setTitleOnHeldPaper", "typed since");
+    leave(page);
+    [page.storedAt, page.storedTitle] = [savedAt, "of others"];
+    //? This server answers with all that it is sent, and the real one only with the fields that are named.
+    for (const call of page.calls) if (call.key === "update") (call.args[1] as { title: string }).title = "of others";
+    await page.settle();
+    await saving;
+    await open(page);
+    expect(page.form).toMatchObject({ title: "of others" });
+    await page.run("restoreHeldPaperFormDraft");
+    expect(page.form).toMatchObject({ title: "typed since" });
+  });
+
   test("is kept where it goes back to what the form opened with, and not where it is what was sent", async () => {
     for (const [title, kept] of [
       ["stored", [{ values: { title: "stored" }, baseUpdatedAt: savedAt }]],
