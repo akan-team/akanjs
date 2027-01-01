@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import type { Location } from "akanjs/client";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { FragmentLanding } from "./FragmentLanding";
@@ -13,6 +13,8 @@ const drawn = () => CsrPageReadiness.report("landing-a", "page", false);
 describe("a page read again at the place it was left at", () => {
   let scroller: HTMLElement;
   let top = 0;
+  /** How much longer its pictures have made the page, which no mutation tells of. */
+  let pictures = 0;
   /** What `parts` more parts of the page do, each a thousand pixels long, once the observers have heard of them. */
   const grow = async (parts: number) => {
     for (let part = 0; part < parts; part += 1) scroller.appendChild(document.createElement("div"));
@@ -21,8 +23,8 @@ describe("a page read again at the place it was left at", () => {
   const start = (at: number) => FragmentLanding.start(location, () => scroller, at);
   beforeEach(() => {
     jest.useFakeTimers();
-    [scroller, top] = [document.body.appendChild(document.createElement("div")), 0];
-    const furthest = () => scroller.children.length * 1000;
+    [scroller, top, pictures] = [document.body.appendChild(document.createElement("div")), 0, 0];
+    const furthest = () => scroller.children.length * 1000 + pictures;
     Object.defineProperties(scroller, {
       scrollHeight: { get: furthest },
       scrollTop: { get: () => top, set: (to: number) => (top = Math.min(to, furthest())) },
@@ -62,6 +64,38 @@ describe("a page read again at the place it was left at", () => {
     expect([top, FragmentLanding.isShort(location)]).toEqual([3000, false]);
   });
 
+  test.each([
+    ["is taken there as its pictures come", null, 3000],
+    ["is left at its end where a chat goes there as its pictures come", 5000, 5000],
+    ["is left where the page goes as its pictures come", 400, 400],
+  ])("%s", async (_, goesTo, ends) => {
+    const resized: (() => void)[] = [];
+    const sizes = spyOn(globalThis, "ResizeObserver").mockImplementation(((heard: () => void) => {
+      resized.push(heard);
+      return { observe: () => undefined, disconnect: () => undefined };
+    }) as never);
+    await grow(1);
+    drawn();
+    start(3000);
+    pictures = 4000;
+    if (goesTo !== null) {
+      top = goesTo;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+    for (const heard of resized) heard();
+    expect([top, FragmentLanding.isShort(location)]).toEqual([ends, false]);
+    sizes.mockRestore();
+  });
+
+  test("is taken there as late as in the fourth second", async () => {
+    await grow(1);
+    drawn();
+    start(3000);
+    await jest.advanceTimersByTimeAsync(3_900);
+    await grow(3);
+    expect([top, FragmentLanding.isShort(location)]).toEqual([3000, false]);
+  });
+
   test.each<[string, () => unknown]>([
     ["the visitor scrolls", () => window.dispatchEvent(new Event("wheel"))],
     [
@@ -71,7 +105,7 @@ describe("a page read again at the place it was left at", () => {
         scroller.dispatchEvent(new Event("scroll"));
       },
     ],
-    ["ten seconds have gone by", () => jest.advanceTimersByTimeAsync(10_000)],
+    ["four seconds have gone by", () => jest.advanceTimersByTimeAsync(4_000)],
   ])("is left alone once %s", async (_, stop) => {
     await grow(1);
     drawn();
@@ -96,6 +130,19 @@ test("a page is at its section where the app's CSS has its box scroll smoothly",
   section.getBoundingClientRect = () => new DOMRect(0, 900 - place.top);
   FragmentLanding.start({ ...location, hash: "#first" }, () => scroller);
   expect(place).toEqual({ top: 900, glidesTo: null });
+  FragmentLanding.end();
+  scroller.remove();
+});
+
+test("a page is at the place it was left at where the app's CSS has its box scroll smoothly", () => {
+  const scroller = document.body.appendChild(document.createElement("div"));
+  const place = { top: 0, glidesTo: null as number | null };
+  Object.defineProperties(scroller, {
+    scrollTop: { get: () => place.top, set: (to: number) => (place.glidesTo = to) },
+    scrollTo: { value: ({ top }: { top: number }) => Object.assign(place, { top, glidesTo: null }) },
+  });
+  FragmentLanding.start(location, () => scroller, 700);
+  expect(place).toEqual({ top: 700, glidesTo: null });
   FragmentLanding.end();
   scroller.remove();
 });
