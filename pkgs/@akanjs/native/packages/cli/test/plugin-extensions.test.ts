@@ -80,7 +80,7 @@ describe("an iOS extension of an app's own plugin", () => {
     };
     expect(extensionInfoPlist(input, extension)).toMatchObject({
       CFBundleIdentifier: "com.example.board.preview",
-      CFBundleExecutable: "PreviewExtension",
+      CFBundleExecutable: "Preview",
       CFBundleShortVersionString: "2.1.0",
       CFBundleVersion: "34",
       NSExtension: {

@@ -87,6 +87,7 @@ export default layout()
             href: "/cheatsheet/interface/agent-loop",
             audience: "both",
           },
+          { name: l.trans({ en: "Chat", ko: "채팅" }), href: "/cheatsheet/interface/chat", audience: "both" },
           {
             name: l.trans({ en: "Agent Chat", ko: "에이전트 채팅" }),
             href: "/cheatsheet/interface/agent-chat",

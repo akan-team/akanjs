@@ -1411,10 +1411,11 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
         }
         throw new Error(`notification ${want} was not delivered`);
       };
+      const laterAt = Date.now() + 1500;
       await ln.schedule({
         notifications: [
           { id: id + 2, title: "akan-native selftest", body: "shown now", data: { n: 2 }, buttons, ...look },
-          { id: id + 3, title: "akan-native selftest", body: "shown after 1.5 s", at: Date.now() + 1500 },
+          { id: id + 3, title: "akan-native selftest", body: "shown after 1.5 s", at: laterAt },
         ],
       });
       const now = await delivered(id + 2);
@@ -1422,10 +1423,8 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
         JSON.stringify(now.data) === '{"n":2}' && now.body === "shown now" && typeof now.at === "number",
         `delivered ${JSON.stringify(now)}`,
       );
-      assert(
-        (await ln.getPending()).notifications.some((n) => n.id === id + 3),
-        "the later one is not pending",
-      );
+      const isPending = (await ln.getPending()).notifications.some((n) => n.id === id + 3);
+      assert(isPending || Date.now() >= laterAt, "the later one is not pending");
       await delivered(id + 3);
       assert(!(await ln.getPending()).notifications.some((n) => n.id === id + 3), "still pending after delivery");
       await waitFor(

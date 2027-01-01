@@ -23,8 +23,10 @@ export const signedInPeople = (jwt: string | undefined): string | null => {
       const id = recordClaims.includes(claim) ? isRecord(value) && value.id : value;
       return typeof id === "string" || typeof id === "number" ? id : null;
     };
-    const beside = besideClaims.filter((claim) => idOf(claim) !== null);
-    const named = beside.length ? beside : personClaims.filter((claim) => idOf(claim) !== null).slice(0, 1);
+    const isHeld = (claim: string) => idOf(claim) !== null;
+    const beside = besideClaims.filter(isHeld);
+    const first = personClaims.filter(isHeld).slice(0, 1);
+    const named = beside.length ? beside : first[0] === "user" ? ["user", "admin"].filter(isHeld) : first;
     return named.map((claim) => hash8(stableStringify([claim, idOf(claim)]))).join(" ") || null;
   } catch {
     return null;

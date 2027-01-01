@@ -14,6 +14,7 @@ import DraftBar from "./DraftBar";
 import type { DraftProp } from "./draftScope";
 import { NewFormOrigin } from "./newFormOrigin";
 import { useEditSeed } from "./useEditSeed";
+import { useEmptiedForm } from "./useEmptiedForm";
 import { useModalReset } from "./useModalReset";
 import { useSubmitButton } from "./useSubmitButton";
 
@@ -163,6 +164,7 @@ export default function EditModal<Full extends { id: string }>({
   useEditSeed({ slice, modelEdit, modal, draft, path });
 
   useModalReset({ slice, modal, modalId, isModalOpen });
+  const fieldsKey = useEmptiedForm(slice, type === "modal" && !modelEdit && isModalOpen);
 
   const handleCancel = useCallback(() => {
     const modelForm = namedStore.get()[names.modelForm] as Full;
@@ -214,7 +216,7 @@ export default function EditModal<Full extends { id: string }>({
         action={<Submit />}
       >
         {isModalOpen ? (
-          <EditModel {...editProps} cancelEdit={handleCancel}>
+          <EditModel key={fieldsKey} {...editProps} cancelEdit={handleCancel}>
             {children}
           </EditModel>
         ) : null}
@@ -222,7 +224,7 @@ export default function EditModal<Full extends { id: string }>({
     );
   else if (isModalOpen)
     return (
-      <EditModel {...editProps}>
+      <EditModel key={fieldsKey} {...editProps}>
         <Title />
         {children}
         {type === "form" ? <Submit /> : null}

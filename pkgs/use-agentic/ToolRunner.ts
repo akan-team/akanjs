@@ -377,9 +377,8 @@ export class ToolRunner {
   static confirmMessage(name: string, entry: ToolEntry, args: Record<string, unknown>): string | null {
     const confirm = entry.confirm;
     if (confirm === undefined || confirm === false) return null;
-    if (typeof confirm === "string") return confirm;
-    const verdict = confirm === true ? true : confirm(args);
+    const verdict = typeof confirm === "function" ? confirm(args) : confirm;
     if (verdict === false) return null;
-    return verdict === true ? ToolRunner.#plainAsk(name) : verdict;
+    return typeof verdict === "string" && verdict ? verdict : ToolRunner.#plainAsk(name);
   }
 }

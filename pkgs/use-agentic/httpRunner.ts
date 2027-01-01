@@ -1,3 +1,4 @@
+import { StreamWatch } from "./StreamWatch";
 import type { AgentRunner, RunnerEvent, ToolCallRequest, TurnLimits, TurnOverflow, TurnUsage } from "./types";
 import { codeOfAnswer, codeOfStatus, isFailureCode } from "./wire/failureCode";
 
@@ -49,13 +50,22 @@ const isLineLost = (error: unknown): error is TypeError => error instanceof Type
 async function* streamedEvents(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<RunnerEvent> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
+  const watch = new StreamWatch();
   let buffer = "";
   let ended = false;
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const read = await watch.bounded(reader.read());
+      if (read === StreamWatch.silent) {
+        ended = true;
+        yield lineLost("The turn stream went silent.");
+        return;
+      }
+      const { done, value } = read;
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      const chunk = decoder.decode(value, { stream: true });
+      watch.heard(chunk, buffer);
+      buffer += chunk;
       for (let end = frameEnd.exec(buffer); end; end = frameEnd.exec(buffer)) {
         const frame = buffer.slice(0, end.index);
         buffer = buffer.slice(end.index + end[0].length);
