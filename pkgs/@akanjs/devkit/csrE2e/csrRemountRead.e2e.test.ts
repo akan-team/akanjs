@@ -218,6 +218,20 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
       expect(await place()).toBe(3000);
     }, 60_000);
 
+    test("is so too where a Back draws it anew, from further on than the stack keeps a page", async () => {
+      await csr.open(HOME);
+      await csr.navigate("/e2e/stay/sliding/a", "push", { settleMs: 1_000 });
+      await place(3000);
+      const further = ["1", "2", "3", "4", "5"];
+      for (const id of further) await csr.navigate(`/e2e/stay/still/${id}`, "push", { settleMs: 500 });
+      await set({ __e2eGrowsMs: 900 });
+      for (const _ of further) await csr.back({ settleMs: 500 });
+      expect(await place()).toBeLessThan(1_000);
+      await csr.waitFor(isLong, { timeout: 10_000 });
+      await Bun.sleep(100);
+      expect(await place()).toBe(3000);
+    }, 60_000);
+
     test("stays where the visitor scrolled it meanwhile", async () => {
       await openLong();
       await csr.navigate("/e2e/stay/sliding/a", "push", { settleMs: 500 });

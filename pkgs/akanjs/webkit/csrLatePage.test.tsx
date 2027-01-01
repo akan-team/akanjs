@@ -1,9 +1,10 @@
 import "../test/registerDom";
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { PageConfig } from "akanjs/client";
 import { act, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
+import { FragmentLanding } from "./FragmentLanding";
 
 let { client, drawnWithin, mountFrame } = {} as CsrFrame;
 const loadFrame = csrFrameOf((frame) => {
@@ -37,13 +38,18 @@ beforeAll(async () => {
   ({ CSR } = await import("../ui/System/CSR"));
 });
 afterAll(() => void Object.defineProperties(Element.prototype, { scrollTop: own, scrollHeight: ownHeight }));
-beforeEach(() => void window.dispatchEvent(new Event("pointerdown")));
 
 const press = (move: () => unknown) => act(async () => void VisitorMove.make(() => void move()));
 const pressLink = (href: string) => press(() => client.router.push(href));
 const back = () => press(() => client.router.back());
 
 const lateMs = 1000;
+/** The rows the list holds, which change while nobody looks at it, and how the one on screen is told. */
+const stored = { rows: 20, tell: (_: number) => undefined as unknown };
+beforeEach(() => {
+  stored.rows = 20;
+  window.dispatchEvent(new Event("pointerdown"));
+});
 /** Scrolls its page as it is drawn, as a chat does to its end or a day to its present hour. */
 const ScrollsTo = ({ top }: { top: number }) => {
   const mark = useRef<HTMLElement>(null);
@@ -61,7 +67,9 @@ interface ListProps {
 const List = ({ waiting, goesTo }: ListProps) => {
   const [rows, setRows] = useState(waiting);
   useEffect(() => {
-    const timer = setTimeout(() => setRows(20), lateMs);
+    stored.tell = setRows;
+    if (rows !== waiting) return;
+    const timer = setTimeout(() => setRows(stored.rows), lateMs);
     return () => clearTimeout(timer);
   }, []);
   return (
@@ -74,8 +82,8 @@ const List = ({ waiting, goesTo }: ListProps) => {
   );
 };
 const home = { config: { transition: "none", cache: false } } as const;
-const openHome = async (list: Screen) => {
-  mountFrame("/en/home", [{ ...home, segment: "home" }, list], {
+const openHome = async (list: Screen, further: Screen[] = []) => {
+  mountFrame("/en/home", [{ ...home, segment: "home" }, list, ...further], {
     draws: (values) => (
       <client.csrContext.Provider value={values}>
         <CSR.Wrapper appName="csrvaluestest" lang="en">
@@ -178,5 +186,79 @@ describe("a list that slides in and waits for its rows before it draws", () => {
     await openAgain(0);
     await drawnWithin(lateMs);
     expect(box().scrollTop).toBe(goesTo);
+  });
+});
+
+describe.each<[string, PageConfig]>([
+  ["slides", slides],
+  ["turns in place", turns],
+])("a list gone back to in an app whose pages %s", (_, config) => {
+  const list: Screen = { segment: "list", config, draw: () => <List waiting={3} /> };
+  const further = Array.from({ length: 10 }, (_, at): Screen => ({ segment: `page${at}`, config }));
+  /** Leaves the list at 900, `pages` pages further on. */
+  const leave = async (pages: number) => {
+    await openHome(list, further);
+    await pressLink("/list");
+    await drawnWithin(lateMs + 500);
+    box().scrollTop = 900;
+    for (const { segment } of further.slice(0, pages)) {
+      await pressLink(`/${segment}`);
+      await drawnWithin(600);
+    }
+  };
+  const at = () => [window.location.pathname, box().scrollTop];
+
+  test.each([1, 2, 4])("is at its place at once from %i pages on, where it has stayed mounted", async (pages) => {
+    await leave(pages);
+    for (let page = 1; page < pages; page += 1) {
+      await back();
+      await drawnWithin(600);
+    }
+    const starts = spyOn(FragmentLanding, "start");
+    await back();
+    await drawnWithin(600);
+    expect(at()).toEqual(["/en/list", 900]);
+    expect(starts).not.toHaveBeenCalled();
+    starts.mockRestore();
+  });
+
+  test("stands at its own end where it has grown shorter meanwhile, and stays there as it grows again", async () => {
+    await leave(1);
+    await act(async () => stored.tell(5));
+    await back();
+    await drawnWithin(600);
+    expect(at()).toEqual(["/en/list", 500]);
+    await act(async () => stored.tell(20));
+    await drawnWithin(600);
+    expect(at()).toEqual(["/en/list", 500]);
+  });
+
+  test.each([5, 6, 10])("is at its place from %i pages on, where it is drawn anew", async (pages) => {
+    await leave(pages);
+    for (let page = 0; page < pages; page += 1) {
+      await back();
+      await drawnWithin(600);
+    }
+    await drawnWithin(lateMs);
+    expect(at()).toEqual(["/en/list", 900]);
+  });
+
+  test("is so too gone back to in one move", async () => {
+    await leave(6);
+    await act(async () => window.history.go(-6));
+    await drawnWithin(lateMs + 600);
+    expect(at()).toEqual(["/en/list", 900]);
+  });
+
+  test("stays at its own end, drawn anew, once the visitor has pressed there", async () => {
+    await leave(6);
+    stored.rows = 5;
+    await act(async () => window.history.go(-6));
+    await drawnWithin(lateMs + 600);
+    expect(at()).toEqual(["/en/list", 500]);
+    window.dispatchEvent(new Event("pointerdown"));
+    await act(async () => stored.tell(20));
+    await drawnWithin(600);
+    expect(at()).toEqual(["/en/list", 500]);
   });
 });
