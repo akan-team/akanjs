@@ -49,7 +49,7 @@ export class FragmentLanding {
   readonly #scrollerOf: () => HTMLElement | null;
   readonly #top: number | null;
   readonly #mutations = new MutationObserver(() => this.#follow());
-  readonly #sizes = new ResizeObserver(() => this.#land());
+  readonly #sizes = new ResizeObserver(() => this.#follow());
   readonly #watched = new WeakSet<Element>();
   #landed: { gap: number; height: number } | null = null;
   #timer: ReturnType<typeof setTimeout>;
@@ -111,6 +111,10 @@ export class FragmentLanding {
   readonly #hearScroll = ({ target }: Event) => {
     const scroller = this.#scrollerOf();
     if (!scroller || target !== scroller) return;
+    if (this.#top !== null) {
+      if (this.#isMovedOn()) FragmentLanding.end();
+      return;
+    }
     const now = this.#landed ? this.#placeIn(scroller) : null;
     const isOwn = this.#landed
       ? !now || now.height !== this.#landed.height || Math.abs(now.gap - this.#landed.gap) <= 1

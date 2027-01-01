@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import type { Location } from "akanjs/client";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { FragmentLanding } from "./FragmentLanding";
@@ -13,6 +13,8 @@ const drawn = () => CsrPageReadiness.report("landing-a", "page", false);
 describe("a page read again at the place it was left at", () => {
   let scroller: HTMLElement;
   let top = 0;
+  /** How much longer its pictures have made the page, which no mutation tells of. */
+  let pictures = 0;
   /** What `parts` more parts of the page do, each a thousand pixels long, once the observers have heard of them. */
   const grow = async (parts: number) => {
     for (let part = 0; part < parts; part += 1) scroller.appendChild(document.createElement("div"));
@@ -21,8 +23,8 @@ describe("a page read again at the place it was left at", () => {
   const start = (at: number) => FragmentLanding.start(location, () => scroller, at);
   beforeEach(() => {
     jest.useFakeTimers();
-    [scroller, top] = [document.body.appendChild(document.createElement("div")), 0];
-    const furthest = () => scroller.children.length * 1000;
+    [scroller, top, pictures] = [document.body.appendChild(document.createElement("div")), 0, 0];
+    const furthest = () => scroller.children.length * 1000 + pictures;
     Object.defineProperties(scroller, {
       scrollHeight: { get: furthest },
       scrollTop: { get: () => top, set: (to: number) => (top = Math.min(to, furthest())) },
@@ -60,6 +62,29 @@ describe("a page read again at the place it was left at", () => {
     expect(top).toBe(1000);
     await grow(2);
     expect([top, FragmentLanding.isShort(location)]).toEqual([3000, false]);
+  });
+
+  test.each([
+    ["is taken there as its pictures come", null, 3000],
+    ["is left at its end where a chat goes there as its pictures come", 5000, 5000],
+    ["is left where the page goes as its pictures come", 400, 400],
+  ])("%s", async (_, goesTo, ends) => {
+    const resized: (() => void)[] = [];
+    const sizes = spyOn(globalThis, "ResizeObserver").mockImplementation(((heard: () => void) => {
+      resized.push(heard);
+      return { observe: () => undefined, disconnect: () => undefined };
+    }) as never);
+    await grow(1);
+    drawn();
+    start(3000);
+    pictures = 4000;
+    if (goesTo !== null) {
+      top = goesTo;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+    for (const heard of resized) heard();
+    expect([top, FragmentLanding.isShort(location)]).toEqual([ends, false]);
+    sizes.mockRestore();
   });
 
   test.each<[string, () => unknown]>([
