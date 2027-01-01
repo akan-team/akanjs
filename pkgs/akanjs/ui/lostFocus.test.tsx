@@ -184,6 +184,97 @@ describe("the focus of a control that goes with its row", () => {
     await frames();
     expect(at()).toBe("nothing");
   });
+
+  test("is left to the page a move leads to in the app's stack", async () => {
+    const Stack = () => {
+      const [isOpen, setIsOpen] = useState(true);
+      return (
+        <>
+          <a href="/record">The record</a>
+          {isOpen ? (
+            <div id="pageContainer-record">
+              <Button onClick={() => setIsOpen(false)}>Leave</Button>
+            </div>
+          ) : null}
+        </>
+      );
+    };
+    await draw(<Stack />);
+    await press("Leave");
+    expect(at()).toBe("nothing");
+  });
+
+  test("is left to the page a Back leads to, where the last press was, drawn after the event or within it", async () => {
+    const backOver = async (draws: (remove: () => void) => void) => {
+      let remove = () => undefined as void;
+      const leaving = (row: string, removeRow: () => void) => {
+        if (row === "one") remove = removeRow;
+        return plain(row, removeRow);
+      };
+      await draw(<List rows={["one", "two"]} renderRow={leaving} />);
+      pressKey(byRole("button", "New"), "Enter");
+      byRole("button", "Remove one").focus();
+      draws(() => act(remove));
+      await frames();
+      const focused = at();
+      unmount();
+      return focused;
+    };
+    const after = (remove: () => void) => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      remove();
+    };
+    //? happy-dom tells no `window.event`.
+    const within = (remove: () => void) => {
+      Object.defineProperty(window, "event", { configurable: true, value: new PopStateEvent("popstate") });
+      remove();
+      Reflect.deleteProperty(window, "event");
+    };
+    expect(await backOver((remove) => remove())).toBe("Remove two");
+    expect(await backOver(after)).toBe("nothing");
+    expect(await backOver(within)).toBe("nothing");
+  });
+
+  test("is not taken to the end of the page from a banner, nor back from where the wheel went on to", async () => {
+    const Notice = () => {
+      const [isOpen, setIsOpen] = useState(true);
+      return isOpen ? (
+        <div style={{ position: "fixed" }}>
+          <Button onClick={() => setIsOpen(false)}>Accept</Button>
+        </div>
+      ) : null;
+    };
+    const later = (row: string, remove: () => void) => (
+      <Button onClick={() => void setTimeout(() => act(remove), 30)}>{`Remove ${row}`}</Button>
+    );
+    await draw(
+      <>
+        <List rows={["one", "two"]} renderRow={later} />
+        <Notice />
+      </>,
+    );
+    await press("Accept");
+    expect(at()).toBe("nothing");
+    pressKey(byRole("button", "Remove one"), "Enter");
+    window.dispatchEvent(new Event("wheel"));
+    await frames();
+    expect(allByRole("button").map(nameOf)).not.toContain("Remove one");
+    expect(at()).toBe("nothing");
+  });
+
+  test("brings no press of a key still held down along to the next row", async () => {
+    const keyOn = (type: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent(type, { key: "Enter", bubbles: true, cancelable: true, ...init });
+      act(() => void document.activeElement?.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    await draw(<List rows={["one", "two", "three"]} renderRow={plain} />);
+    await press("Remove one");
+    expect(at()).toBe("Remove two");
+    expect(keyOn("keydown", { repeat: true })).toBe(true);
+    keyOn("keyup");
+    expect(keyOn("keydown", { repeat: true })).toBe(false);
+  });
 });
 
 describe("a pager at its ends", () => {

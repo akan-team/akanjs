@@ -68,22 +68,56 @@ export const keepTabInside = (event: KeyboardEvent<HTMLElement>, panel: HTMLElem
 };
 
 //? A live range stays at the place of what it stood before once that is removed, as the browser's own start of a Tab does.
-const placeOf = (el: Element, place = document.createRange()) => {
-  place.setStartBefore(el);
-  place.collapse(true);
-  return place;
+const rangeBefore = (el: Element, range = document.createRange()) => {
+  range.setStartBefore(el);
+  range.collapse(true);
+  return range;
 };
 
 const OVERLAY = "[data-akan-overlay]";
+const PAGE_OF_STACK = '[id^="pageContainer-"]';
 const isNothingFocused = () => !document.activeElement || document.activeElement === document.body;
 
-/** Focuses what follows `place` now, or else what is before it, in the smallest part of the page that holds either. */
-const focusAt = (place: Range) => {
-  for (let part: Node | null = place.startContainer; part instanceof Element; part = part.parentNode) {
+interface Place {
+  range: Range;
+  /** The innermost box that stands apart from the page around it, as an overlay or a banner fixed to the window does. */
+  frame: Element | null;
+}
+const frameOf = (el: Element) => {
+  for (let box: Element | null = el; box && box !== document.body; box = box.parentElement)
+    if (box.matches(`${OVERLAY}, ${PAGE_OF_STACK}`) || getComputedStyle(box).position === "fixed") return box;
+  return null;
+};
+const placeOf = (el: Element): Place => ({ range: rangeBefore(el), frame: frameOf(el) });
+
+const isPressKey = ({ key }: { key: string }) => key === "Enter" || key === " ";
+
+//? A key held down presses what has the focus again and again, so it would take away one row after another.
+const dropRepeat = (event: globalThis.KeyboardEvent) => {
+  if (!event.repeat || !isPressKey(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+};
+const dropRepeats = () => {
+  document.addEventListener("keydown", dropRepeat, true);
+  document.addEventListener("keyup", () => document.removeEventListener("keydown", dropRepeat, true), {
+    capture: true,
+    once: true,
+  });
+};
+
+/** Focuses what follows `place` now, or else what is before it, in the smallest part of its frame that holds either. */
+const focusAt = ({ range, frame }: Place) => {
+  //? An overlay returns the focus itself, a page moved to has its own start, and a banner has nothing of the page by it.
+  if (frame?.isConnected === false) return;
+  for (let part: Node | null = range.startContainer; part instanceof Element; part = part.parentNode) {
     const stops = focusablesIn(part);
-    const next = stops.find((stop) => place.comparePoint(stop, 0) > 0) ?? stops.at(-1);
-    if (next) return next.focus();
-    if (part.matches(OVERLAY)) return;
+    const next = stops.find((stop) => range.comparePoint(stop, 0) > 0) ?? stops.at(-1);
+    if (next) {
+      dropRepeats();
+      return next.focus();
+    }
+    if (part === frame) return;
   }
 };
 
@@ -92,11 +126,19 @@ let pressedOn: string | undefined;
 const notePress = () => {
   pressedOn = window.location.pathname;
 };
+//? A Back may lead to the very page of the last press, and one who scrolls on with the wheel is not pulled back.
+const forgetPress = () => {
+  pressedOn = undefined;
+};
 const watchPresses = () => {
   InputModality.watch();
   document.addEventListener("click", notePress, true);
+  window.addEventListener("popstate", forgetPress, true);
+  window.addEventListener("wheel", forgetPress, { capture: true, passive: true });
 };
-const isPressedHere = () => InputModality.usesKeyboard() && pressedOn === window.location.pathname;
+//? The router may hear a Back first, and React draws the page it leads to within that very event.
+const isInBack = () => window.event?.type === "popstate";
+const isPressedHere = () => InputModality.usesKeyboard() && pressedOn === window.location.pathname && !isInBack();
 
 /**
  * A control that goes with the focus on it, as the button that removes its own row does, hands the focus to what stands
@@ -104,21 +146,20 @@ const isPressedHere = () => InputModality.usesKeyboard() && pressedOn === window
  * control opened, drawn elsewhere.
  */
 export const useFocusHandOver = (ref: RefObject<HTMLElement | null>, panelRef?: RefObject<HTMLElement | null>) => {
-  const left = useRef<{ place: Range; overlay: Element | null } | null>(null);
+  const left = useRef<Place | null>(null);
   useLayoutEffect(() => {
     watchPresses();
     const el = ref.current;
     return () => {
       const at = document.activeElement;
       const isLeft = (!!el?.contains(at) || !!panelRef?.current?.contains(at)) && isPressedHere();
-      left.current = el && isLeft ? { place: placeOf(el), overlay: el.closest(OVERLAY) } : null;
+      left.current = el && isLeft ? placeOf(el) : null;
     };
   }, []);
   useEffect(
     () => () => {
-      //? An overlay that goes as a whole returns the focus by itself.
-      if (!left.current || left.current.overlay?.isConnected === false) return;
-      const { place } = left.current;
+      const place = left.current;
+      if (!place) return;
       //? After the other effects of this update, one of which may give the focus a place of its own.
       queueMicrotask(() => {
         if (isNothingFocused()) focusAt(place);
@@ -132,7 +173,7 @@ export const useFocusHandOver = (ref: RefObject<HTMLElement | null>, panelRef?: 
 interface Surface {
   panelRef: RefObject<HTMLElement | null>;
   from: Element | null;
-  place?: Range;
+  place?: Place;
   under?: Surface;
 }
 const openSurfaces = new Set<Surface>();
@@ -148,7 +189,7 @@ const openerOf = (surface: Surface) => {
 
 let lastFocused: Range | null = null;
 const noteFocus = ({ target }: FocusEvent) => {
-  if (target instanceof Element && target.parentNode) lastFocused = placeOf(target, lastFocused ?? undefined);
+  if (target instanceof Element && target.parentNode) lastFocused = rangeBefore(target, lastFocused ?? undefined);
 };
 
 const isShown = (panel: HTMLElement | null) =>
@@ -216,8 +257,6 @@ export const useFocusInside = (open: boolean, panelRef: RefObject<HTMLElement | 
     };
   }, [open]);
 };
-
-const isPressKey = (event: KeyboardEvent) => event.key === "Enter" || event.key === " ";
 
 /** Props for an element that takes a click but is no button of its own. */
 export const pressableProps = {
