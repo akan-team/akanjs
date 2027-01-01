@@ -1,7 +1,7 @@
 "use client";
 import { clamp } from "akanjs/common";
 import { useDebounce } from "akanjs/webkit";
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { isEnterPress, isEscapePress } from "./enterPress";
 import { useOverlayLayerProps, useOverlayPortal } from "./overlayLayer";
 import { useOverlayPosition } from "./overlayPosition";
@@ -179,6 +179,20 @@ const useDrawn = (isOpen: boolean) => {
   return isOpen || isDrawn;
 };
 
+/** Closes the list at a press outside of `insides`: the field, and the options, which portal out of it. */
+const useOutsidePress = (isOpen: boolean, insides: RefObject<HTMLElement | null>[], close: () => void) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPress = ({ target }: Event) => {
+      if (!insides.some(({ current }) => current?.contains(target as Node))) close();
+    };
+    document.addEventListener("mousedown", onPress);
+    return () => {
+      document.removeEventListener("mousedown", onPress);
+    };
+  }, [isOpen]);
+};
+
 interface UseSelectOptions<T> {
   labeledOptions: LabelOption<T>[];
   value: T | T[];
@@ -243,12 +257,6 @@ export const useSelect = <T>({
     (fieldRef.current?.querySelector("input") ?? fieldRef.current)?.focus();
   };
 
-  const handleClickOutside = (event: Event) => {
-    const target = event.target as Node;
-    // The options portal out of this subtree.
-    if (optionsRef.current?.contains(target)) return;
-    if (dropdownRef.current && !dropdownRef.current.contains(target)) close();
-  };
   const onSelect = (v: T) => {
     if (multiple) {
       const next = selectedValues.includes(v) ? selectedValues.filter((rev) => rev !== v) : [...selectedValues, v];
@@ -293,14 +301,7 @@ export const useSelect = <T>({
     });
   };
 
-  useEffect(() => {
-    if (isOpen) document.addEventListener("mousedown", handleClickOutside);
-    else document.removeEventListener("mousedown", handleClickOutside);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isOpen]);
+  useOutsidePress(isOpen, [dropdownRef, optionsRef], close);
 
   useEffect(() => {
     if (isOpen) onOpen?.();
