@@ -108,16 +108,31 @@ export class PostgresIndexLock {
       if (!holder) return await this.#lookAtHolder(send, wait, pool.pooled);
       const watcher = pool.lone();
       const ask: PostgresSend = async (text) => await watcher.run(async (sql) => [...(await sql.unsafe(text))]);
-      try {
-        const run = async (marking: (send: PostgresSend) => PostgresSend) => await work(marking(send));
-        const worker = this.#workerUnder(holder, { isBound: false });
-        return await pool.patiently(async () => await this.#watched({ worker, ask, wait }, run));
-      } finally {
-        if (!isCut() && !(await PostgresWaits.giveBack(send, wait.locks, holder)))
-          await this.#giveBackBeside(pool, wait.locks, holder);
-        await watcher.end({ atOnce: true });
-      }
+      //? The giving back too: it asks for more connections than the pooler has, and would be taken for its lack of them.
+      return await pool.patiently(async () => {
+        try {
+          const run = async (marking: (send: PostgresSend) => PostgresSend) => await work(marking(send));
+          return await this.#watched({ worker: this.#workerUnder(holder, { isBound: false }), ask, wait }, run);
+        } finally {
+          await watcher.end({ atOnce: true });
+          if (!isCut()) await this.#giveBack(pool, { send, isCut }, wait.locks, holder);
+        }
+      });
     });
+  }
+
+  async #giveBack(
+    pool: PostgresPool,
+    { send, isCut }: { send: PostgresSend; isCut: () => boolean },
+    locks: string[],
+    holder: number,
+  ) {
+    const isGiven = await PostgresWaits.giveBack(send, locks, holder).catch((error: unknown) => {
+      if (!isCut()) throw error;
+      //? The work is done by now. A session of its own took its locks with it, and a pooler's has them still.
+      return !pool.pooled;
+    });
+    if (!isGiven) await this.#giveBackBeside(pool, locks, holder);
   }
 
   //? A pooler cannot be asked for the connection that has the lock. The more are taken at once, the sooner it is one of

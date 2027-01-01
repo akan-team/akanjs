@@ -461,46 +461,44 @@ for (const way of ["postgres", "pooler"] as const)
           expect(await locksLeft(name)).toBe(0);
         }, 30_000);
 
-        test("gives its lock back though somebody else works for seconds over the connection that has it", async () => {
-          const database = tight[0]?.database as PostgresDatabase;
-          await keeping(2, async () => await building(`${table}_step`).build(database));
-          const name = `${table}_busy`;
-          const others = postgres(through, { max: 3, prepare: false });
-          await Promise.all([0, 1, 2].map(async () => await others.unsafe("SELECT pg_sleep(0.05)")));
-          const { promise: allBegan, resolve: haveBegun } = Promise.withResolvers<void>();
-          let begun = 0;
-          const heldBy = async (pid: number) =>
-            (
-              await outside.unsafe(
-                `SELECT 1 FROM pg_locks WHERE "locktype" = 'advisory' AND "pid" = $1 AND "objid" = (${lockOf(name)}::bigint & 4294967295)::oid`,
-                [pid],
-              )
-            ).length > 0;
-          const busy: Promise<boolean>[] = [];
-          await database.buildIndexConcurrently({
-            name,
-            next: `${name}_next`,
-            create: (index) => {
+        for (const [whose, isBusyOver] of [
+          ["the connection that has it", (isHolder: boolean) => isHolder],
+          ["every connection of the pooler", () => true],
+        ] as const)
+          test(`gives its lock back though somebody else works for seconds over ${whose}`, async () => {
+            const database = tight[0]?.database as PostgresDatabase;
+            await keeping(2, async () => await building(`${table}_step`).build(database));
+            const name = `${table}_busy_${isBusyOver(false)}`;
+            const others = postgres(through, { max: 3, prepare: false });
+            await Promise.all([0, 1, 2].map(async () => await others.unsafe("SELECT pg_sleep(0.05)")));
+            const { promise: allBegan, resolve: haveBegun } = Promise.withResolvers<void>();
+            let begun = 0;
+            const busy: Promise<boolean>[] = [];
+            const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+            const giving = spyOn(PostgresWaits, "giveBack").mockImplementation(async (send, keys, pid) => {
               //? One for each connection of the pooler: the one that has the lock is kept, the others are free at once.
-              for (let n = 0; n < 3; n++)
+              //? Not before the index is there, as its build may wait for the end of a transaction that began meanwhile.
+              while (busy.length < 3)
                 busy.push(
                   others.begin(async (session) => {
                     const [row] = await session.unsafe("SELECT pg_backend_pid() AS pid");
                     if (++begun === 3) haveBegun();
                     await allBegan;
-                    const isHolder = await heldBy(Number(row?.pid));
-                    if (isHolder) await Bun.sleep(3_000);
+                    const isHolder = Number(row?.pid) === pid;
+                    if (isBusyOver(isHolder)) await Bun.sleep(3_000);
                     return isHolder;
                   }) as Promise<boolean>,
                 );
-              return `CREATE INDEX CONCURRENTLY "${index}" ON "${table}" ("title")`;
-            },
-            replace: false,
-          });
-          expect(await locksLeft(name)).toBe(0);
-          expect(await Promise.all(busy)).toContain(true);
-          await others.end();
-        }, 30_000);
+              await allBegan;
+              return await giveBack(send, keys, pid);
+            });
+            await building(name)
+              .build(database)
+              .finally(() => giving.mockRestore());
+            expect(await locksLeft(name)).toBe(0);
+            expect(await Promise.all(busy)).toContain(true);
+            await others.end();
+          }, 30_000);
 
         /** Runs `work` on the pooler's connection to process `pid`: one of its three, all taken for that moment. */
         const onProcess = async (pid: number, work: (send: PostgresSend) => Promise<unknown>) => {
@@ -535,6 +533,23 @@ for (const way of ["postgres", "pooler"] as const)
             .build(database)
             .finally(() => giving.mockRestore());
           expect(performance.now() - goneAt).toBeLessThan(5_000);
+        }, 30_000);
+
+        test("is built though the connection that is to give its lock back ends just then", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_step`).build(database));
+          const name = `${table}_cut`;
+          const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+          let asked = 0;
+          const giving = spyOn(PostgresWaits, "giveBack").mockImplementation(async (send, keys, pid) => {
+            if (!asked++) await send("SELECT pg_terminate_backend(pg_backend_pid())");
+            return await giveBack(send, keys, pid);
+          });
+          await building(name)
+            .build(database)
+            .finally(() => giving.mockRestore());
+          expect(asked).toBeGreaterThan(1);
+          expect(await locksLeft(name)).toBe(0);
         }, 30_000);
 
         test("leaves another server the lock it takes on that connection after this one gave it back", async () => {
