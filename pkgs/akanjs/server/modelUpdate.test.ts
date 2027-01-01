@@ -17,6 +17,7 @@ const { FetchClient } = await import("akanjs/fetch");
 const { store, StoreInstance, StoreRegistry } = await import("akanjs/store");
 const { CookiePage } = await import("../client/cookiePage.fixture");
 const { registerClientRuntime } = await import("../client/clientRuntime");
+const { OtherOriginPage } = await import("../fetch/client/otherOriginPage.fixture");
 const { AkanServer } = await import("./akanServer");
 const { createSheetLib, firstSheet, sheetConstant, sheetSeen, sheetSignal } = await import("./modelUpdate.fixture");
 
@@ -450,6 +451,7 @@ describe("a new record whose save was answered by nobody", () => {
     const tab = openTab();
     tab.fetch.setJwt(jwt);
     browser = new CookiePage(jwt);
+    globalThis.location.href = line.url.href;
     registerClientRuntime({ fetch: { instance: { jwt }, setJwt: () => undefined } });
     return tab;
   };
@@ -503,6 +505,26 @@ describe("a new record whose save was answered by nobody", () => {
     const read = counted();
     await mina.do.submitSheet();
     expect(counted()).toBe(read);
+  });
+
+  test("is made by an app whose proxy lets through the headers it knows", async () => {
+    const mina = signIn("mina");
+    const granted = { "access-control-allow-origin": "app://localhost" };
+    using _page = new OtherOriginPage("app://localhost", {
+      server: line.url.origin,
+      send: (async (url: string, init: RequestInit) => {
+        const names = { "access-control-allow-headers": "authorization, content-type, x-akan-session-tokens" };
+        if (init.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...granted, ...names } });
+        const answer = await sentFromHere(url, init);
+        return new Response(answer.body, {
+          status: answer.status,
+          headers: { ...granted, "content-type": "application/json" },
+        });
+      }) as unknown as typeof fetch,
+    });
+    await fill(mina, "From an app");
+    await mina.do.submitSheet();
+    expect(await madeAs("From an app")).toBe(1);
   });
 
   test("leaves the next one with the same words a record of its own", async () => {

@@ -1,6 +1,7 @@
 import { Backoff, sleep } from "akanjs/common";
 import { askingToken, isOfFormerPerson } from "../client/sessionIdentity";
 import { randomUuid } from "../common/randomUuid";
+import { PageCall } from "../fetch/client/pageCall";
 import { actionErrorKey } from "./actionErrorKey";
 
 type Send<T> = (...named: [policy?: { idempotencyKey: string }]) => Promise<T>;
@@ -29,11 +30,14 @@ const answerOf = async <T>({ idempotencyKey, asker }: Save, send: Send<T>): Prom
   }
 };
 
-/** A form saved again as it was is the save whose answer was lost, so the server makes one record of them. */
-export const createOnce = async <T>(form: object, send: Send<T>): Promise<T> => {
+/**
+ * A form saved again as it was is the save whose answer was lost, so the server makes one record of them. `base` is
+ * where that server's API begins.
+ */
+export const createOnce = async <T>(form: object, send: Send<T>, base: string): Promise<T> => {
   const asker = askingToken();
   //? No server keeps the answer of a signed-out call: its repeat would be refused, with no record to go on to.
-  if (!asker) return await send();
+  if (!asker || !PageCall.takesAnyHeader(base)) return await send();
   const kept = saves.get(form);
   const save = kept && !isOfFormerPerson(kept.asker) ? kept : { idempotencyKey: randomUuid(), asker };
   saves.set(form, save);
