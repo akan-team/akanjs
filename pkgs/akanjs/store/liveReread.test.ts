@@ -573,6 +573,25 @@ describe("a live list whose rows the page cannot place", () => {
     expect(names()).toEqual(["Bread", "Cheese", "Figs"]);
   });
 
+  test.each([
+    ["fails", 3],
+    ["is answered", 2],
+  ])("owes the read that the person's own refresh cut off only where that one %s", async (ends, reads) => {
+    const { act, enter, listOf, names, server } = await arrange("named", [rowOf("Bread")]);
+    server.slowMs = 100;
+    enter(rowOf("Dates"));
+    await pass(firstWait - 20);
+    while (!listOf.mock.calls.length) await pass(10);
+    const refreshing = act.refreshRereadItemInGroup().catch(() => undefined);
+    await pass(50);
+    server.isAway = ends === "fails";
+    await pass(100);
+    await refreshing;
+    server.isAway = false;
+    await pass(60_000);
+    expect([names(), listOf.mock.calls.length]).toEqual([["Bread", "Dates"], reads]);
+  });
+
   test("is not read once nobody watches it, and a read on its way ends", async () => {
     const { act, enter, listOf, server, signals } = await arrange("named", [rowOf("Bread")]);
     enter(rowOf("Apples"));

@@ -116,7 +116,7 @@ export class LiveReread {
 
   async #read() {
     this.#letGo?.();
-    const { order, read } = this.#target;
+    const { order, read, isLoading } = this.#target;
     if (order.hasReadSince(this.#begunBefore)) return;
     const startedAt = performance.now();
     this.#lastAfter = order.begun;
@@ -128,7 +128,9 @@ export class LiveReread {
       this.#endedAt = performance.now();
       this.#tookMs = this.#endedAt - startedAt;
     }
-    if (!this.signal.aborted && order.hasReadSince(this.#lastAfter) && !order.hasReadSince(this.#begunBefore))
-      this.#plan();
+    if (this.signal.aborted || order.hasReadSince(this.#begunBefore)) return;
+    if (order.hasReadSince(this.#lastAfter)) this.#plan();
+    //? Another load cut this one off, and where that one fails no event is told again.
+    else if (isLoading()) this.#wait(LiveReread.#quietMs / 2);
   }
 }
