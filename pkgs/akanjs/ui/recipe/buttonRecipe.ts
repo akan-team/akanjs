@@ -4,7 +4,7 @@ import { recipe, tv } from "./factory";
 export const buttonRecipe = /* @__PURE__ */ recipe(
   tv({
     // `transition`, not transition-colors, so the press scale animates; pointer-events-none already stops :active.
-    base: "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-field font-medium transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+    base: "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-field font-medium transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
     variants: {
       variant: {
         // The muted surface, not the `neutral` color token — two fills that coexist.

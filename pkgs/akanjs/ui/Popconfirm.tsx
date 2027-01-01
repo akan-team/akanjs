@@ -90,7 +90,7 @@ export const DefaultPopconfirm = ({
       />
       <div
         {...overlayLayerProps}
-        className="w-64 animate-fadeIn rounded-box border border-border bg-popover p-4 text-popover-foreground shadow-xl outline-none"
+        className="w-64 animate-fadeIn rounded-box border border-border bg-popover p-4 text-popover-foreground shadow-xl focus:outline-hidden"
         // Inline, because a computed position cannot be a class.
         style={{
           position: "fixed",
