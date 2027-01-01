@@ -50,12 +50,16 @@ export const useCsrTurn = ({ setLocationState }: CsrLocationState) => {
   }, [turn]);
 };
 
-/** Puts an address at its own place before it is painted: the one before it was scrolled in the very same scroller. */
+/**
+ * Puts an address at its own place before it is painted: a page that stays mounted was scrolled to that of the one
+ * before in the very same scroller, and one drawn ahead stands at its top.
+ */
 export const useCsrPlace = ({ pageContentRef }: CsrRefs, { location, getScrollTop }: CsrLocationState) => {
   useLayoutEffect(() => CsrInstances.show(location), [location.entryId]);
   useLayoutEffect(() => {
-    if (!CsrInstances.stays(location)) return;
+    const scrollTop = getScrollTop(location);
+    if (scrollTop === null && !CsrInstances.stays(location)) return;
     FragmentLanding.end();
-    if (pageContentRef.current) pageContentRef.current.scrollTop = getScrollTop(location) ?? 0;
+    if (pageContentRef.current) pageContentRef.current.scrollTop = scrollTop ?? 0;
   }, [location.href]);
 };
