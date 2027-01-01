@@ -46,6 +46,8 @@ export class StandingRead<Value> {
         return this.#answered.value;
       },
     );
+    //? React may drop a drawing before anything in it waits; whoever does wait still gets the refusal.
+    void standing.catch(() => undefined);
     this.#reads.set(read, standing);
     return standing;
   }
