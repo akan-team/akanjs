@@ -1,6 +1,6 @@
 "use client";
 import { isRscNavigationFromCache, usePageActivityState } from "akanjs/client";
-import { type DynamicRecord, lowerlize, modelNames, stateSetterName } from "akanjs/common";
+import { type DynamicRecord, lowerlize, modelNames, sliceNames, stateSetterName } from "akanjs/common";
 import { ConstantRegistry, immerify } from "akanjs/constant";
 import type { ServerEdit, SliceMeta } from "akanjs/fetch";
 import { st, StoreRegistry } from "akanjs/store";
@@ -126,7 +126,10 @@ export const useEditSeed = <Full extends { id: string }>({
         [names.modelViewAt]: viewAt,
         [names.modelDraft]: null,
       });
-      if (isEditPayloadStale(viewAt))
+      //? A page over this one may have saved the record since.
+      const staleAt = namedStore.get()[sliceNames(modelName).state.modelStaleAt] as Date | undefined;
+      const isSavedSince = isBack && !!staleAt && staleAt > viewAt;
+      if (isSavedSince || isEditPayloadStale(viewAt))
         void namedStore.do[names.editModel](modelObj.id, { modal, draftScope }).catch(() => {
           st.set({ [names.modelFormLoading]: false });
         });

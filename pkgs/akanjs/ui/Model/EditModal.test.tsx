@@ -499,6 +499,21 @@ describe("a dialog somebody asks for after a page's form", () => {
             unmount();
           });
 
+    if (id)
+      for (const hides of [false, true])
+        test(`a page an app ${hides ? "kept and hid" : "kept"} reads ${what} again once it was saved over it`, async () => {
+          const { back, unmount } = await overIn({ hides });
+          await act(async () => void (await open(id)));
+          updateOf = async () => new ItemFull().set({ id, title: "asked", updatedAt: new Date() } as never);
+          await act(async () => itemDo().setTitleOnEditModalTestItem("asked"));
+          await act(async () => void (await itemDo().submitEditModalTestItem()));
+          expect(text()).not.toContain("dialog form");
+          await back();
+          await waitFor(() => held().title === "asked");
+          expect(held()).toEqual({ modal: "edit", id, title: "asked", isShown: true });
+          unmount();
+        });
+
     test(`a page an app kept and hid opens ${what} anew where it was closed before`, async () => {
       const { back, cover, unmount } = await overIn({ hides: true });
       await back();
