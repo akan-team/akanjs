@@ -106,6 +106,14 @@ export const keptPlans: Record<string, LivePlan> = {
       by(0, { do: "refresh", slice: "inSpace" }, { after: 60 }),
     ],
   }),
+  "a change shown ahead is taken back by a read that the line refuses": plan({
+    pages: [tab(list()), other],
+    steps: [
+      by(0, { do: "refuse" }),
+      by(0, { do: "ahead", row: "r3", data: row(9) }),
+      by(1, { do: "remove", row: "r0" }),
+    ],
+  }),
   "row after row is written to a list that must be read for them": plan({
     pages: [tab(list({ sort: "byTitle", limit: 20 })), other],
     isSettled: true,

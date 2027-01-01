@@ -73,6 +73,10 @@ export class PlanLine {
     return `http://127.0.0.1:${this.port}`;
   }
 
+  get isRefusing() {
+    return this.#isRefusing;
+  }
+
   #carry(client: Socket) {
     if (this.#isRefusing) return void client.destroy();
     const upstream = connect({ host: "127.0.0.1", port: this.#to });
