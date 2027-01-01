@@ -132,11 +132,7 @@ export const foundPlans: { [person: string]: FormPlan } = {
       { after: 900, does: "save", ms: 60 },
     ],
   },
-};
-
-/** The smallest plan of each way in which a page opens the editor of another, where the judge gives no verdict. */
-export const unjudgedPlans: { [person: string]: FormPlan } = {
-  "comes back to a new form in a stack, where the page beneath fills its own form": {
+  "comes back to a new form in a stack, over the page of another form": {
     opensOn: "new",
     signedIn: false,
     keepsPages: "live",
@@ -147,7 +143,7 @@ export const unjudgedPlans: { [person: string]: FormPlan } = {
       { after: 900, does: "back" },
     ],
   },
-  "saves a new form in a stack and refreshes, where the page beneath fills its own form": {
+  "saves a new form in a stack and refreshes, over the page of another form": {
     opensOn: "new",
     signedIn: false,
     keepsPages: "live",

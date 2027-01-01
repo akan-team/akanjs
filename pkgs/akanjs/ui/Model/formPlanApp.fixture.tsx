@@ -576,17 +576,7 @@ export class FormApp {
   get #isOpenedOtherwise() {
     const { isEditorShown, opens } = this.#judge;
     const opened = openSeqIn(this.modules.st as never, planModel).form - this.#opensBefore;
-    return this.#hasMoved && (opened !== opens || !!this.#editor !== isEditorShown || this.#isFilledFromUnder);
-  }
-  /** As many forms were opened as the judge knows of, but the last by the page under the one in front, which is live. */
-  get #isFilledFromUnder() {
-    const [page = "away", { DraftStore }] = [this.#pages.at(-2)?.page, this.modules];
-    if (this.#plan.keepsPages !== "live" || this.#judge.isFormOf(page) || !(isRow(page) || isNewPage(page)))
-      return false;
-    const scope = isRow(page)
-      ? DraftStore.editScope(idOf(page))
-      : DraftStore.newScope({ seed: heldSeeds[page], modal: "edit", sliceName: planModel, routePath: `/${page}` });
-    return !!this.#draftKey?.endsWith(`.${planModel}.${scope}`);
+    return this.#hasMoved && (opened !== opens || !!this.#editor !== isEditorShown);
   }
   get #verdict() {
     return this.#judge.isUndecided || this.#isOpenedOtherwise ? "none" : (this.#fault ?? "fine");
