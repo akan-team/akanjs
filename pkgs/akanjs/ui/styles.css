@@ -337,6 +337,8 @@ body.akan-mobile-document {
     forced-color-adjust: none;
     background-color: Highlight;
     color: HighlightText;
+    /* For the same reason the browser gives the outline of the focus no color here. */
+    outline-color: CanvasText;
     & * {
       color: inherit;
     }

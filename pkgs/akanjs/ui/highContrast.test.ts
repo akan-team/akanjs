@@ -18,9 +18,19 @@ test("a control that takes the browser's outline away keeps one for high contras
   expect(found).toEqual([]);
 });
 
-test("the states a background alone told apart have a color of high contrast", async () => {
+const highContrast = async () => {
   const styles = await Bun.file(path.join(root, "styles.css")).text();
-  const block = /@media \(forced-colors: active\) \{\n([\s\S]*?)\n\}/.exec(styles)?.[1] ?? "";
+  return /@media \(forced-colors: active\) \{\n([\s\S]*?)\n\}/.exec(styles)?.[1] ?? "";
+};
+
+test("what keeps its own colors there gives the outline of the focus one too, as the browser does not", async () => {
+  const rules = (await highContrast()).split("\n  }\n").filter((rule) => rule.includes("forced-color-adjust: none"));
+  expect(rules).toHaveLength(1);
+  expect(rules[0]).toContain("outline-color: CanvasText;");
+});
+
+test("the states a background alone told apart have a color of high contrast", async () => {
+  const block = await highContrast();
   const colorOf = (selector: string) => {
     const from = block.indexOf(selector);
     return from < 0 ? null : /background-color: (\w+);/.exec(block.slice(from))?.[1];
