@@ -63,6 +63,13 @@ const show = async (edit: unknown, props: { loading?: ReactNode } = {}) => {
   return mounted;
 };
 describe("Load.Edit", () => {
+  test("its save button keeps its words on one line, also in a row where the field takes the room", async () => {
+    await show({ title: "new" });
+    await waitFor(() => text().includes("item form"));
+    const classes = [...(document.querySelector("button")?.classList ?? [])];
+    expect(classes.filter((name) => name.startsWith("whitespace-"))).toEqual(["whitespace-nowrap"]);
+  });
+
   test("opens a stored record's form under its id, and a new one on the values it was given", async () => {
     await show(savedItem);
     await waitFor(() => text().includes("item form"));

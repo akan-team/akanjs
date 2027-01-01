@@ -76,8 +76,8 @@ export const useSubmitButton = <Full extends { id: string }>({
                 <Button
                   {...agentAttrs(submitModel)}
                   className={cn(
-                    "w-full gap-2 leading-tight whitespace-normal",
-                    type !== "modal" && "mt-4",
+                    "w-full gap-2",
+                    type === "modal" ? "leading-tight whitespace-normal" : "mt-4",
                     submitClassName,
                   )}
                   disabled={isBlocked}
