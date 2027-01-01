@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,11 +9,15 @@ import { changedFieldsKey } from "../common/changedFields";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
 import { TestPort } from "../test/testPort";
+import { until } from "../test/until";
 import type { Sheet, SheetData } from "./modelUpdate.fixture";
 
 setTestEnv("sheetTest");
 const { FetchClient } = await import("akanjs/fetch");
 const { store, StoreInstance, StoreRegistry } = await import("akanjs/store");
+const { CookiePage } = await import("../client/cookiePage.fixture");
+const { registerClientRuntime } = await import("../client/clientRuntime");
+const { OtherOriginPage } = await import("../fetch/client/otherOriginPage.fixture");
 const { AkanServer } = await import("./akanServer");
 const { createSheetLib, firstSheet, sheetConstant, sheetSeen, sheetSignal } = await import("./modelUpdate.fixture");
 
@@ -21,11 +25,17 @@ type SheetService = DatabaseService & {
   createSheet: (data: SheetData) => Promise<Sheet>;
   updateSheet: (id: string, data: SheetData) => Promise<Sheet>;
   getSheet: (id: string) => Promise<Sheet>;
-  sheetModel: { Sheet: { pickById: (id: string, select: unknown) => Promise<Sheet> } };
+  sheetModel: {
+    Sheet: {
+      pickById: (id: string, select: unknown) => Promise<Sheet>;
+      find: (query: Partial<Sheet> & { title: string }) => Promise<Sheet[]>;
+    };
+  };
 };
 type Do = Record<string, (...args: unknown[]) => Promise<void>>;
 type Body = { data: Record<string, unknown> } & Record<string, unknown>;
 
+const sentFromHere = globalThis.fetch;
 let dir: string;
 let server: InstanceType<typeof AkanServer>;
 let service: SheetService;
@@ -36,7 +46,13 @@ const wire = {
   isOldServer: false,
   isOldClient: false,
   losesAnswer: () => false,
-  reset: () => Object.assign(wire, { bodies: [], isOldServer: false, isOldClient: false, losesAnswer: () => false }),
+  cutsOff: false,
+  refused: [] as unknown[],
+  reset: () =>
+    Object.assign(wire, {
+      ...{ bodies: [], refused: [], cutsOff: false },
+      ...{ isOldServer: false, isOldClient: false, losesAnswer: () => false },
+    }),
 };
 
 beforeAll(async () => {
@@ -62,7 +78,10 @@ beforeAll(async () => {
         const { [changedFieldsKey]: _named, ...unnamed } = body;
         init.body = JSON.stringify(wire.isOldServer || wire.isOldClient ? unnamed : body);
       }
-      const answer = await fetch(`http://localhost:${port}${pathname}${search}`, init);
+      const answered = sentFromHere(`http://localhost:${port}${pathname}${search}`, init);
+      if (wire.cutsOff) return new Response("lost", { status: 502 });
+      const answer = await answered;
+      if (!answer.ok) wire.refused.push(((await answer.clone().json()) as { error?: unknown }).error);
       return req.method !== "GET" && wire.losesAnswer() ? new Response("lost", { status: 502 }) : answer;
     },
   });
@@ -87,7 +106,13 @@ const openTab = () => {
   class SheetStore extends store(sig.sheet, () => ({})) {}
   StoreRegistry.register(SheetStore as never);
   const st = new StoreInstance(StoreRegistry.merge(`sheetRoot${tabs++}`, SheetStore as never));
-  return { do: st.do as unknown as Do, set: st.set, form: () => st.get().sheetForm as SheetData, fetch };
+  return {
+    do: st.do as unknown as Do,
+    set: st.set,
+    form: () => st.get().sheetForm as SheetData,
+    state: () => st.get(),
+    fetch,
+  };
 };
 
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value ?? null)) as unknown;
@@ -411,6 +436,125 @@ describe("a repeated save", () => {
     await service.updateSheet(id, { title: "Jun's", body: "jun" });
     await save();
     expect(await storedOf(id)).toMatchObject({ title: "Jun's", body: "jun" });
+  });
+});
+
+describe("a new record whose save was answered by nobody", () => {
+  let browser: InstanceType<typeof CookiePage> | undefined;
+  const fill = async (tab: ReturnType<typeof openTab>, title: string) => {
+    await tab.do.newSheet();
+    await tab.do.setTitleOnSheet(title);
+  };
+  const madeAs = async (title: string) => (await service.sheetModel.Sheet.find({ title })).length;
+  const signIn = (id: string) => {
+    const jwt = `h.${Buffer.from(JSON.stringify({ id })).toString("base64url")}.s`;
+    const tab = openTab();
+    tab.fetch.setJwt(jwt);
+    browser = new CookiePage(jwt);
+    globalThis.location.href = line.url.href;
+    registerClientRuntime({ fetch: { instance: { jwt }, setJwt: () => undefined } });
+    return tab;
+  };
+  afterEach(() => browser?.leave());
+
+  test("is made once, however often its person presses save", async () => {
+    const mina = signIn("mina");
+    await fill(mina, "Lost");
+    wire.losesAnswer = () => true;
+    expect(await refusalOf(mina.do.submitSheet())).toMatchObject({ key: "base.error.serverUnavailable" });
+    expect(await refusalOf(mina.do.submitSheet())).toMatchObject({ key: "base.error.serverUnavailable" });
+    wire.losesAnswer = () => false;
+    await mina.do.submitSheet();
+    expect(await madeAs("Lost")).toBe(1);
+    expect(mina.form().title).toBe("");
+  });
+
+  test("is waited for while it is still being made", async () => {
+    const mina = signIn("mina");
+    await fill(mina, "Slow");
+    const { promise: made, resolve: make } = Promise.withResolvers<void>();
+    sheetSeen.beforeCreate = async () => await made;
+    wire.cutsOff = true;
+    expect(await refusalOf(mina.do.submitSheet())).toMatchObject({ key: "base.error.serverUnavailable" });
+    wire.cutsOff = false;
+    const again = mina.do.submitSheet();
+    await until(() => wire.refused.includes("base.error.idempotencyInFlight"));
+    make();
+    await again;
+    expect(await madeAs("Slow")).toBe(1);
+  });
+
+  test("is one record for two presses at once", async () => {
+    const mina = signIn("mina");
+    await fill(mina, "Twice");
+    await Promise.all([mina.do.submitSheet(), mina.do.submitSheet()]);
+    expect(wire.bodies).toHaveLength(1);
+    expect(await madeAs("Twice")).toBe(1);
+    expect(mina.form().title).toBe("");
+  });
+
+  test("is counted once in a list that was read meanwhile", async () => {
+    const mina = signIn("mina");
+    await mina.do.initSheet();
+    await fill(mina, "Listed");
+    wire.losesAnswer = () => true;
+    await refusalOf(mina.do.submitSheet());
+    wire.losesAnswer = () => false;
+    await mina.do.refreshSheet({ invalidate: true });
+    const counted = () => (mina.state().sheetInsight as { count: number }).count;
+    const read = counted();
+    await mina.do.submitSheet();
+    expect(counted()).toBe(read);
+  });
+
+  test("is made by an app whose proxy lets through the headers it knows", async () => {
+    const mina = signIn("mina");
+    const granted = { "access-control-allow-origin": "app://localhost" };
+    using _page = new OtherOriginPage("app://localhost", {
+      server: line.url.origin,
+      send: (async (url: string, init: RequestInit) => {
+        const names = { "access-control-allow-headers": "authorization, content-type, x-akan-session-tokens" };
+        if (init.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...granted, ...names } });
+        const answer = await sentFromHere(url, init);
+        return new Response(answer.body, {
+          status: answer.status,
+          headers: { ...granted, "content-type": "application/json" },
+        });
+      }) as unknown as typeof fetch,
+    });
+    await fill(mina, "From an app");
+    await mina.do.submitSheet();
+    expect(await madeAs("From an app")).toBe(1);
+  });
+
+  test("leaves the next one with the same words a record of its own", async () => {
+    const mina = signIn("mina");
+    for (const _ of [1, 2]) {
+      await fill(mina, "Again");
+      await mina.do.submitSheet();
+    }
+    expect(await madeAs("Again")).toBe(2);
+  });
+
+  test("is saved as it reads once it was changed", async () => {
+    const mina = signIn("mina");
+    await fill(mina, "First words");
+    wire.losesAnswer = () => true;
+    await refusalOf(mina.do.submitSheet());
+    wire.losesAnswer = () => false;
+    await mina.do.setTitleOnSheet("Other words");
+    await mina.do.submitSheet();
+    expect(await madeAs("Other words")).toBe(1);
+  });
+
+  test("is not refused to a visitor, whose answer no server keeps", async () => {
+    const visitor = openTab();
+    await fill(visitor, "Visitor's");
+    wire.losesAnswer = () => true;
+    await refusalOf(visitor.do.submitSheet());
+    wire.losesAnswer = () => false;
+    await visitor.do.submitSheet();
+    expect(visitor.form().title).toBe("");
   });
 });
 

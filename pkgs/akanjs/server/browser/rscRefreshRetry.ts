@@ -3,6 +3,7 @@ import { RscFetchFailed } from "./rscMoveErrors";
 
 interface AskedRefresh {
   replayed?: boolean;
+  isForRest?: boolean;
 }
 
 /** The refresh nobody answered yet: the page on screen stays as it is, and is asked for again as the line returns. */
@@ -16,6 +17,14 @@ export class RscRefreshRetry {
   constructor(refresh: (asked: AskedRefresh) => void) {
     this.#refresh = refresh;
     this.#line = new LineReturn(() => refresh(this.#asked));
+  }
+
+  get isOwed() {
+    return this.#isOwed;
+  }
+
+  get isForRest() {
+    return this.#isOwed && !!this.#asked.isForRest;
   }
 
   asked(refresh: AskedRefresh) {

@@ -60,8 +60,9 @@ export const sheetSeen = {
   hooked: [] as SheetData[],
   refuses: false,
   beforeWrite: null as (() => Promise<void>) | null,
+  beforeCreate: null as (() => Promise<void>) | null,
   reset() {
-    Object.assign(sheetSeen, { guarded: [], hooked: [], refuses: false, beforeWrite: null });
+    Object.assign(sheetSeen, { guarded: [], hooked: [], refuses: false, beforeWrite: null, beforeCreate: null });
   },
 };
 
@@ -76,6 +77,10 @@ class CanEditSheet implements Guard {
   }
 }
 class SheetService extends serve(sheetDatabase, () => ({})) {
+  override async _preCreate<Data>(data: Data) {
+    await sheetSeen.beforeCreate?.();
+    return data;
+  }
   override async _preUpdate(_id: string, data: Partial<SheetDoc>) {
     sheetSeen.hooked.push(plainOf(data));
     await sheetSeen.beforeWrite?.();

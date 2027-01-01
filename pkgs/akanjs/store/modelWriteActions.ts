@@ -13,7 +13,7 @@ type Full = BaseObject;
 export const formSaveActionsOf = (ctx: ModelActionContext) => {
   const { modelRef, names, isUploadingIn, defaultModelOf, purified, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, createdModelPatchOf, openModelPatchOf } = ctx;
-  const { clearDraft, savingDraft, namingChanges } = ctx;
+  const { clearDraft, savingDraft, namingChanges, createFormOnce } = ctx;
   const { createdListPatchOf, applyLiveCreate, answeredListPatchOf } = ctx;
   return {
     [names.createModelInForm]: async function (
@@ -31,7 +31,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       const model = await withFlag(this, {
         flag: { key: names.modelLoading, value: true },
         onError,
-        request: () => savingDraft(this, draft, modelForm, () => servedFetch<Full>(names.createModel)(modelInput)),
+        request: () => savingDraft(this, draft, modelForm, () => createFormOnce(modelForm, modelInput)),
         land: (model, ownsFlag) => {
           this.set({
             ...(isSavedFormOpen(this, openSeq, modelForm)
