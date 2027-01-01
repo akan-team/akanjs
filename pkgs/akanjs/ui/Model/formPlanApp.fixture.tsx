@@ -20,7 +20,7 @@ import {
   type Row,
   rows,
 } from "./formPlan.fixture";
-import { blank, type Fields, FormJudge, isNewPage, isSame } from "./formPlanModel.fixture";
+import { blank, type Fields, FormJudge, isSame } from "./formPlanModel.fixture";
 import {
   fieldsOf,
   firstFieldsOf,
