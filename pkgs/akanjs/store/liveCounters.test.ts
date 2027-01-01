@@ -277,6 +277,20 @@ describe("the count of a live list", () => {
     expect([names(), counted()[1]]).toEqual([["Bread", "Eggs", "Milk"], 4]);
   });
 
+  test("falls once for one's own removal whose event comes after the list was read again", async () => {
+    const { act, counted, names, server, tell } = await open(shopping(), {
+      refName: "parcel",
+      sort: "named",
+      limit: 1,
+    });
+    await act.setPageOfParcelInGroup(4);
+    const [last, before] = server.rows.toSorted((a, b) => b.name.localeCompare(a.name));
+    await act.removeParcel(last.id);
+    await pass(50);
+    tell({ op: "leave", id: last.id });
+    expect([names(), counted()[1]]).toEqual([[before.name], 3]);
+  });
+
   test("falls for one's own new row that somebody removes once the page was turned", async () => {
     const { act, counted, names, server, tell } = await open(shopping(), {
       refName: "parcel",

@@ -78,7 +78,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       if (!slice.live) return;
       if (requests.isOpen) requests.passed.add(event.id);
       const { begun } = requests.rows;
-      told.follow(shownIn(this), begun);
+      told.follow(shownIn(this), begun, isOwn ? event.id : undefined);
       const isMove = event.op === "enter" || event.op === "leave";
       const isNews = !isMove || !reread.open || told.tell(event.id, event.op === "enter", { begun, isOwn });
       // One's own removal has dropped the row by now, and only the event of it is still to come.

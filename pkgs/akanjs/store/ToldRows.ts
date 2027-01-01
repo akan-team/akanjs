@@ -36,7 +36,7 @@ export class ToldRows {
     const isNews = last?.isIn !== isIn && !last?.isUncounted;
     this.#rows.delete(id);
     const isUncounted = last?.isIn === isIn && last.isUncounted;
-    this.#rows.set(id, { isIn, begun, isAwaited: isOwn && isNews, isUncounted });
+    this.#rows.set(id, { isIn, begun, isAwaited: isOwn && (isNews || !!last?.isAwaited), isUncounted });
     if (this.#rows.size > ToldRows.#most) this.#rows.delete([...this.#rows.keys()][0]);
     return isNews;
   }
@@ -91,14 +91,14 @@ export class ToldRows {
   }
 
   /** Rows the app took out of the list or put in by itself, and counted, are told by that. */
-  follow({ window, rows, count }: ShownRows, begun: number) {
+  follow({ window, rows, count }: ShownRows, begun: number, own?: string) {
     const was = this.#shown;
     if (!was || was.count === count || !this.#isOf(window)) return;
     const now = new Set(rows.map(({ id }) => id));
     const left = [...this.#placed.keys()].filter((id) => !now.has(id));
     const came = [...now].filter((id) => !this.#placed.has(id));
     if (came.length - left.length !== count - was.count) return;
-    for (const id of left) this.tell(id, false, { begun });
+    for (const id of left) this.tell(id, false, { begun, isOwn: id === own });
     for (const id of came) this.tell(id, true, { begun });
   }
 
