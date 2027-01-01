@@ -123,6 +123,8 @@ interface Stack {
   cover: (over?: ReactNode) => Promise<void>;
   /** The same with a page that is drawn before it comes in. */
   coverAhead: (over: ReactNode) => Promise<void>;
+  /** Only draws it, with the page still in front. */
+  drawAhead: (over: ReactNode) => Promise<void>;
   back: () => Promise<void>;
   redraw: (page: ReactNode) => Promise<void>;
   shown: () => string[];
@@ -168,16 +170,19 @@ const stackOf = async (first: ReactNode, [, under, isStrict]: Place, does: (stac
   await waitFor(() => shown().length > 0);
   drawn = [];
   acted = [];
+  const drawAhead = (over: ReactNode) =>
+    act(async () => {
+      setAhead(true);
+      setOver(over);
+    });
   try {
     await does({
       cover: (over = <p>another page</p>) => act(async () => setOver(over)),
       coverAhead: async (over) => {
-        await act(async () => {
-          setAhead(true);
-          setOver(over);
-        });
+        await drawAhead(over);
         await act(async () => setAhead(false));
       },
+      drawAhead,
       back: () => act(async () => setOver(null)),
       redraw: (page) => act(async () => setPage(page)),
       shown,
@@ -394,6 +399,22 @@ describe.each(places)("a detail page kept %s", (...place) => {
       await ask("newFrontViewItem");
       await back();
       expect(shown()).toEqual(opened);
+    });
+  });
+
+  test("has its own record open where the next page is given up before it came in", async () => {
+    await stackOf(detailOf(ann), place, async ({ drawAhead, back, shown }) => {
+      await drawAhead(pageOfBob());
+      await back();
+      expect(shown()).toEqual(["Ann"]);
+      expect(state().frontViewItem?.id).toBe(ann);
+      titles[ann] = "Anna";
+      await drawAhead(pageOfBob());
+      await pause(2);
+      await ask("invalidateFrontViewItem");
+      await back();
+      await waitFor(() => shown()[0] === "Anna");
+      expect(state().frontViewItem?.title).toBe("Anna");
     });
   });
 

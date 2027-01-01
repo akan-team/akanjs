@@ -7,7 +7,7 @@ import { st } from "akanjs/store";
 import { useScreenScope } from "akanjs/webkit";
 import { type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
-import { endAheadIn, isAheadIn, openSeqIn, seedOpen } from "../../store/openSeq";
+import { endAheadIn, giveUpAheadIn, isAheadIn, markFrontIn, openSeqIn, seedOpen } from "../../store/openSeq";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { modelStateNow, namedStore, useModelState } from "../namedStore";
@@ -43,8 +43,10 @@ function Render<T extends string, Full extends { id: string }>({
   const loadedId = useRef<string | null>(null);
   const { activity } = usePageActivityState();
   const isFront = activity === "current";
+  const isAhead = activity === "pending";
   const isUnder = activity === "prev" || activity === "hidden";
   const wasFrontRef = useRef(isFront);
+  const isAheadRef = useRef(isAhead);
   const [kept] = useState(() => new KeptRecord<Full>());
   const [, redraw] = useReducer((turn: number) => turn + 1, 0);
   const { refName } = view;
@@ -104,7 +106,7 @@ function Render<T extends string, Full extends { id: string }>({
         [names.modelModal]: isUnder ? null : "view",
         [names.modelViewAt]: viewAt,
       },
-      { isAhead: activity === "pending" },
+      { isAhead },
     );
     loadedId.current = modelObj.id;
   };
@@ -121,14 +123,31 @@ function Render<T extends string, Full extends { id: string }>({
   useEffect(() => {
     const isBack = isFront && !wasFrontRef.current;
     wasFrontRef.current = isFront;
+    isAheadRef.current = isAhead;
     openOwn(isBack);
     readStale(isBack);
-    if (isFront) kept.comeBack();
-    if (!isBack) return;
-    endAheadIn(st, names.model);
-    //? Another view of this page may have its record open by now, with nothing changed in the store to draw this one for.
-    redraw();
+    if (!isFront) return;
+    kept.comeBack();
+    if (isBack) {
+      endAheadIn(st, names.model);
+      //? Another view of this page may have its record open by now, with nothing changed in the store to draw this one for.
+      redraw();
+    }
+    const reopen = () => {
+      openOwn(true);
+      readStale(true);
+    };
+    return markFrontIn(st, names.model, { reopen });
   }, [modelViewAt, modelObj.id, isFront]);
+  //? Somebody who goes back before the page is drawn is still on the one in front, and presses what acts on its record.
+  useEffect(
+    () => () => {
+      if (!isAheadRef.current) return;
+      giveUpAheadIn(st, names.model);
+      loadedId.current = null;
+    },
+    [],
+  );
   //? Cleanups run ahead of what the next page opens, also as an app hides this one, whose refs stay as they are.
   useEffect(() => {
     if (!isFront) return;

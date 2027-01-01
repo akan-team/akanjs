@@ -17,6 +17,10 @@ interface BroughtForm {
 }
 /** The next step of a form on a page in front, which has none of its own to open. */
 type FormStep = Pick<BroughtForm, "by" | "modal" | "page">;
+interface DetailInFront {
+  /** Opens its own record again. */
+  reopen: () => void;
+}
 export interface OpenSeq {
   open: number;
   form: number;
@@ -28,6 +32,7 @@ export interface OpenSeq {
   emptied?: { at: number; form: object };
   brought?: BroughtForm;
   step?: FormStep;
+  front?: DetailInFront;
 }
 type StateOf = Pick<SetGet, "get">;
 type OpenSeqs = WeakMap<SetGet["get"], Map<string, OpenSeq>>;
@@ -81,6 +86,20 @@ export const endAheadIn = (store: StateOf, model: string) => {
   const seen = openSeqIn(store, model);
   const brought = seen.brought && { ...seen.brought, isAhead: false };
   if (isAheadIn(store, model)) keep(store, model, { ...seen, isAhead: false, brought });
+};
+
+/** Keeps word of the detail page in front until the returned function runs. */
+export const markFrontIn = (store: StateOf, model: string, front: DetailInFront) => {
+  keep(store, model, { ...openSeqIn(store, model), front });
+  return () => {
+    const seen = openSeqIn(store, model);
+    if (seen.front === front) keep(store, model, { ...seen, front: undefined });
+  };
+};
+
+/** A page is given up on its way in, and what it opened makes way for the record of the page still in front. */
+export const giveUpAheadIn = (store: StateOf, model: string) => {
+  if (isAheadIn(store, model)) openSeqIn(store, model).front?.reopen();
 };
 
 /** Whether the form open under `modal` is there because a page brought it. */
