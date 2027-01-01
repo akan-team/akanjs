@@ -22,20 +22,24 @@ const isOwnServer = (url: string) => {
   }
 };
 
-/** Asks the person to take the newer version where `error` is the refusal of a call it has no more; `true` if asked. */
-export const asksForNewPage = (error: unknown): boolean =>
-  typeof error === "object" &&
-  !!error &&
-  mark in error &&
-  !!globalThis.__AKAN_ASK_RELOAD__?.(() => window.location.reload(), true, "base.newVersion");
+/**
+ * Asks the person to take the newer version where `error` is the refusal of a call it has no more; `true` if asked.
+ * What no press began (`isPressed`) asks once in the page's life, or it would bring back what the person has closed.
+ */
+export const asksForNewPage = (error: unknown, isPressed = true): boolean => {
+  if (typeof error !== "object" || !error || !(mark in error)) return false;
+  if (isTold && !isPressed) return true;
+  const isAsked = !!globalThis.__AKAN_ASK_RELOAD__?.(() => window.location.reload(), true, "base.newVersion");
+  isTold ||= isAsked;
+  return isAsked;
+};
 
 /** Marks the refusal of a call that the page's own server, of a later build than the page, has no more. */
-//? A call of the page's own asks once: a list read every few seconds would bring back what the person has closed.
 export const notedOldPage = <E extends object>(error: E, refusal: unknown, url: string): E => {
   const { builtAt } = refusal as { builtAt?: unknown };
   if (typeof document === "undefined" || typeof builtAt !== "number") return error;
   if (!(pageBuiltAt() < builtAt) || !isOwnServer(url)) return error;
   Reflect.defineProperty(error, mark, { value: true });
-  isTold ||= asksForNewPage(error);
+  asksForNewPage(error, false);
   return error;
 };
