@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { resetEnvCache } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
+import { until } from "../test/until";
 import { planFields } from "../ui/Model/formPlan.fixture";
 import { blank, type Fields } from "../ui/Model/formPlanModel.fixture";
 import { firstFieldsOf, fullOf, heldOf, newValueOf, visitConstant } from "../ui/Model/formPlanRecords.fixture";
@@ -153,13 +154,14 @@ describe("what is typed into the form of a record while it is saved", () => {
   });
 
   test.each([
-    ["reset", "resetHeldPaper"],
-    ["reset after it was left", "resetHeldPaper", "viewHeldPaper"],
-  ])("goes where the form was %s before the answer", async (_, ...actions) => {
+    ["reset", () => undefined],
+    ["left and reset", (desk: Desk) => void desk.run("viewHeldPaper", OTHER)],
+  ])("goes where the form was %s before the answer", async (_, leave) => {
     const { desk, answered } = await pressed();
     using page = desk;
     page.type("typed since");
-    for (const action of actions.reverse()) void page.run(action, ...(action.startsWith("view") ? [OTHER] : []));
+    leave(page);
+    void page.run("resetHeldPaper");
     await answered();
     expect(keptIn(page)).toEqual([]);
   });
@@ -207,7 +209,7 @@ describe("what is typed into the form of a record while it is saved", () => {
     const [first, second] = page.calls.splice(0);
     void page.run("setTitleOnHeldPaper", "typed last");
     first?.answer();
-    await Bun.sleep(5);
+    await until(() => page.form.id === null);
     expect(keptIn(page)).toEqual([{ values: { title: "typed last", body: "sent next" }, baseUpdatedAt: savedAt }]);
     page.storedAt = laterAt;
     second?.answer();
