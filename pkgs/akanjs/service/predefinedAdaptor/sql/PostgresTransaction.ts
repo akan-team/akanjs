@@ -10,6 +10,12 @@ import { UniqueKeys } from "./UniqueKeys";
 /** Sends a statement on a session's own connection, or refuses it once that connection is over. */
 export type PostgresSend = (text: string, params?: string[]) => Promise<Record<string, unknown>[]>;
 
+/** `letGo`: whoever worked over it waits no longer for what it was sent, so the pool takes it for lost. */
+export interface OwnConnection {
+  isCut: () => boolean;
+  letGo: () => void;
+}
+
 /** Work on one connection, which ends for good when that connection does. */
 export class PostgresTransaction {
   static readonly #begin = StatementProbe.fixed("BEGIN");
@@ -88,7 +94,7 @@ export class PostgresTransaction {
   }
 
   /** A connection that ends takes its session's locks with it and is not given back. */
-  static async onOne<T>(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<T>) {
+  static async onOne<T>(pool: PostgresPool, work: (send: PostgresSend, connection: OwnConnection) => Promise<T>) {
     let ended: { value: T } | { refusal: unknown } | undefined;
     const reserving: PostgresWork<void> = async (sql, taken, line) => {
       //? postgres.js never settles a reservation that has to open the connection when `fetch_types` is off.
@@ -109,8 +115,9 @@ export class PostgresTransaction {
           line.heard();
         }
       };
+      const connection: OwnConnection = { isCut: () => !!cut, letGo: () => void (cut ??= PostgresFailure.lost()) };
       try {
-        ended = { value: await work(send, () => !!cut) };
+        ended = { value: await work(send, connection) };
       } catch (refusal) {
         ended = { refusal };
       }

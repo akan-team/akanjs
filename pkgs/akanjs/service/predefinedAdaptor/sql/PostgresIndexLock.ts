@@ -1,6 +1,6 @@
 import { PostgresFailure } from "./driver/postgresFailure";
 import type { PostgresPool } from "./driver/postgresPool";
-import { type PostgresSend, PostgresTransaction } from "./PostgresTransaction";
+import { type OwnConnection, type PostgresSend, PostgresTransaction } from "./PostgresTransaction";
 import { type IndexWorker, PostgresWaits } from "./PostgresWaits";
 
 type IndexWork = (send: PostgresSend) => Promise<void>;
@@ -103,7 +103,7 @@ export class PostgresIndexLock {
   //? Behind a pooler this is what 4.0.0 does, for which one connection is enough: the lock is a session's, on whatever
   //? connection it was taken.
   async #within(pool: PostgresPool, wait: Wait, work: IndexWork): Promise<Outcome> {
-    return await PostgresTransaction.onOne(pool, async (send, isCut) => {
+    return await PostgresTransaction.onOne(pool, async (send, connection) => {
       const holder = await PostgresWaits.takeForSession(send, wait.locks);
       if (!holder) return await this.#lookAtHolder(send, wait, pool.pooled);
       const watcher = pool.lone();
@@ -115,7 +115,7 @@ export class PostgresIndexLock {
           return await this.#watched({ worker: this.#workerUnder(holder, { isBound: false }), ask, wait }, run);
         } finally {
           await watcher.end({ atOnce: true });
-          if (!isCut()) await this.#giveBack(pool, { send, isCut }, wait.locks, holder);
+          if (!connection.isCut()) await this.#giveBack(pool, { send, connection }, wait, holder);
         }
       });
     });
@@ -123,29 +123,34 @@ export class PostgresIndexLock {
 
   async #giveBack(
     pool: PostgresPool,
-    { send, isCut }: { send: PostgresSend; isCut: () => boolean },
-    locks: string[],
+    { send, connection }: { send: PostgresSend; connection: OwnConnection },
+    { name, locks }: Wait,
     holder: number,
   ) {
-    const isGiven = await PostgresWaits.giveBack(send, locks, holder).catch((error: unknown) => {
-      if (!isCut()) throw error;
-      //? The work is done by now. A session of its own took its locks with it, and a pooler's has them still.
-      return !pool.pooled;
+    const { givingBack, abandoned } = PostgresIndexLock.times;
+    const until = performance.now() + givingBack;
+    const giving = PostgresWaits.giveBack(send, locks, holder).catch((error: unknown) => {
+      if (!connection.isCut()) throw error;
+      return false;
     });
-    if (!isGiven) await this.#giveBackBeside(pool, locks, holder);
+    const { promise: late, resolve: isLate } = Promise.withResolvers<"late">();
+    const timer = setTimeout(() => isLate("late"), givingBack);
+    const given = await Promise.race([giving, late]).finally(() => clearTimeout(timer));
+    //? The statement still waits in the pooler, and would hold up whatever is sent after it.
+    if (given === "late") connection.letGo();
+    //? The work is done by now. A session of its own takes its locks with it, and a pooler's has them still.
+    if (given === true || !pool.pooled) return;
+    if (given === false && (await this.#giveBackBeside(pool, locks, holder, until))) return;
+    this.#props.warn(
+      `The lock of index ${name} could not be given back in ${givingBack / 1000} s, as the pooler's connections to Postgres were busy. It may stay on one of them until a server that wants it has found it unused for ${abandoned / 1000} s`,
+    );
   }
 
   //? A pooler cannot be asked for the connection that has the lock. The more are taken at once, the sooner it is one of
   //? them. If it is busy for long, the lock stays there until a server that wants it finds it unused.
-  async #giveBackBeside(pool: PostgresPool, locks: string[], holder: number) {
-    const from = performance.now();
-    for (let atOnce = 2; ; atOnce *= 2) {
-      if (atOnce > 16) {
-        if (performance.now() - from > PostgresIndexLock.times.givingBack) return;
-        //? Each round keeps every connection of the pooler for a moment, which others wait for.
-        await Bun.sleep(PostgresIndexLock.#retryMs.most);
-        atOnce = 8;
-      }
+  async #giveBackBeside(pool: PostgresPool, locks: string[], holder: number, until: number) {
+    const left = (atMost: number) => Math.min(atMost, until - performance.now());
+    for (let atOnce = 2; left(1_000) > 0; atOnce *= 2) {
       const pools = Array.from({ length: atOnce }, () => pool.lone());
       const round = { isLast: false };
       const giving = pools.map(async (one) => {
@@ -153,12 +158,17 @@ export class PostgresIndexLock {
         //? A pooler that is gone took its connections to Postgres with it.
         if (await given.catch((error: { cause?: unknown }) => PostgresFailure.isAway(error.cause))) round.isLast = true;
       });
-      await Promise.race([Promise.all(giving), Bun.sleep(1_000)]);
+      await Promise.race([Promise.all(giving), Bun.sleep(left(1_000))]);
       //? One is enough, whatever the others wait for: asked again, that connection may have the lock of another server.
       const { isLast } = round;
       await Promise.all(pools.map(async (one) => await one.end({ atOnce: true })));
-      if (isLast) return;
+      if (isLast) return true;
+      if (atOnce < 16) continue;
+      //? Each round keeps every connection of the pooler for a moment, which others wait for.
+      await Bun.sleep(left(PostgresIndexLock.#retryMs.most));
+      atOnce = 4;
     }
+    return false;
   }
 
   //? A pooler gives each statement any connection to Postgres, so a session's lock would stay on one nobody has. A
