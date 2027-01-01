@@ -622,7 +622,7 @@ describe("Select searched by keyboard", () => {
   const activeOf = (container: HTMLElement) =>
     document.getElementById(comboboxOf(container).getAttribute("aria-activedescendant") ?? "")?.textContent;
 
-  test("marks the first match, which Enter picks, and an arrow goes on from it", async () => {
+  test("marks the first match, which Enter picks, and takes the first arrow for it and the next one on", async () => {
     const writes: unknown[] = [];
     const { container, unmount } = await mountAsync(
       <Select<string, false, true>
@@ -636,6 +636,8 @@ describe("Select searched by keyboard", () => {
     expect(activeOf(container)).toBe("south");
     await press(container, "Enter");
     await type(container, "sou");
+    await press(container, "ArrowDown");
+    expect(activeOf(container)).toBe("south");
     await press(container, "ArrowDown");
     expect(activeOf(container)).toBe("southwest");
     await press(container, "Enter");

@@ -12,6 +12,8 @@ interface SelectKeyState {
   searchable?: boolean;
   isOpen: boolean;
   activeIdx: number;
+  /** The active row is the match of what is typed, and no key has gone to it. */
+  isSuggested: boolean;
   /** The row the keys begin at: the chosen one, else the first that is an option. */
   startIdx: number;
   hasChosen: boolean;
@@ -32,6 +34,7 @@ const handleSelectKey = (
     searchable,
     isOpen,
     activeIdx,
+    isSuggested,
     startIdx,
     hasChosen,
     multiple,
@@ -60,6 +63,8 @@ const handleSelectKey = (
       setIsOpen(true);
       setActiveIdx(e.key === "ArrowUp" && !hasChosen ? rowCount - 1 : startIdx);
     } else if (activeIdx < 0) setActiveIdx(startIdx);
+    //? Typed, arrow down, Enter has always taken the first match, and a second row there would be a wrong one unseen.
+    else if (isSuggested) setActiveIdx(activeIdx);
     else if (rowCount) setActiveIdx(clamp(activeIdx + (e.key === "ArrowDown" ? 1 : -1), 0, rowCount - 1));
     return;
   }
@@ -275,6 +280,7 @@ export const useSelect = <T>({
       searchable,
       isOpen,
       activeIdx: markedIdx,
+      isSuggested: activeIdx < 0,
       startIdx,
       hasChosen,
       multiple,
