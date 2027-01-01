@@ -108,6 +108,7 @@ function Root(): ReactNode {
   const [scrollRequest, setScrollRequest] = useState<ScrollRequest | null>(null);
 
   useLayoutEffect(() => RscMoveLine.pageDrawn(thenable), [thenable]);
+  useLayoutEffect(() => documentLine.drawn(), []);
 
   useLayoutEffect(() => {
     if (scrollRequest?.hash) scroll.scrollToHash(scrollRequest.hash, scrollRequest.scrollY);
