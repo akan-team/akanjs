@@ -144,8 +144,8 @@ export default page()
         key: "onSubmit",
         type: "string",
         desc: l.trans({
-          en: "After saving: a path, `back`, or `reset`, which closes a modal and opens the form of a page again. `[articleId]` in a path becomes the saved id.",
-          ko: "저장한 뒤 할 일입니다. 경로, `back`, `reset` 중 하나이고, `reset`은 모달을 닫고 페이지의 폼은 다시 엽니다. 경로의 `[articleId]`는 저장된 id로 바뀝니다.",
+          en: "After saving: a path, `back`, or `reset` for the next entry. `[articleId]` in a path becomes the saved id.",
+          ko: "저장한 뒤 할 일입니다. 경로, `back`, 다음 입력을 받는 `reset` 중 하나이고, 경로의 `[articleId]`는 저장된 id로 바뀝니다.",
         }),
       },
       {

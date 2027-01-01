@@ -1615,6 +1615,23 @@ export default page()
           ko: "새로 고치면 남아 있는 마지막 페이지를 보여 줍니다. 그대로 두려면 `{ page: 5 }`처럼 페이지를 넘기세요.",
         }),
       },
+      {
+        name: l.trans({ en: "A page form with onSubmit reset", ko: "onSubmit이 reset인 페이지 폼" }),
+        desc: l.trans({
+          en: "It opens again after a save. To hide it then, give `onSubmit` a callback that hides it.",
+          ko: "저장한 뒤 다시 열립니다. 저장 뒤에 감추려면 `onSubmit`에 폼을 감추는 콜백을 넘기세요.",
+        }),
+      },
+      {
+        name: l.trans({
+          en: "A page form beside a dialog of its model",
+          ko: "같은 모델의 다이얼로그가 있는 페이지 폼",
+        }),
+        desc: l.trans({
+          en: "The page shows its own form as it opens. The dialog opens when somebody presses its button.",
+          ko: "페이지가 열리면 페이지의 폼이 보입니다. 다이얼로그는 버튼을 눌렀을 때 열립니다.",
+        }),
+      },
     ];
     const readRows = [
       {
