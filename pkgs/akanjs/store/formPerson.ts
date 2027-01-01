@@ -1,4 +1,5 @@
 import { askingToken, isOfFormerPerson } from "../client/sessionIdentity";
+import { signedInPeople } from "../common/signedInPeople";
 
 /** Whose words a form holds. */
 export class FormPerson {
@@ -9,8 +10,8 @@ export class FormPerson {
     return isOfFormerPerson(this.#token);
   }
 
-  /** What a visitor typed is theirs who sign in next. */
+  /** What a visitor typed is theirs who sign in next, also where a visitor has a token that names nobody. */
   join() {
-    this.#token ??= askingToken();
+    if (!signedInPeople(this.#token)) this.#token = askingToken();
   }
 }
