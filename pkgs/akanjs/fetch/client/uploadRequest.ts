@@ -20,8 +20,9 @@ const headOf = (xhr: XMLHttpRequest): ResponseInit & { status: number } => {
   return { status: xhr.status, headers };
 };
 
+const lost = (message: string) => new DOMException(message, "NetworkError");
 const brokenOff = (head: ResponseInit) =>
-  new Response(new ReadableStream({ start: (body) => body.error(new TypeError("The answer broke off.")) }), head);
+  new Response(new ReadableStream({ start: (body) => body.error(lost("The answer broke off.")) }), head);
 
 /**
  * Sends files as `fetch` does, and rejects as it does for a lost line once nothing of them, nor of the page's other
@@ -42,8 +43,7 @@ export const sendUpload = async (
   try {
     return await new Promise<Response>((resolve, reject) => {
       let head: ReturnType<typeof headOf> | undefined;
-      const lose = () =>
-        head ? resolve(brokenOff(head)) : reject(new DOMException("The upload was lost on its way.", "NetworkError"));
+      const lose = () => (head ? resolve(brokenOff(head)) : reject(lost("The upload was lost on its way.")));
       const answerTurns = Math.max(answerMs, declaredTimeout) / turnMs;
       //? One that waits for a connection, of six over HTTP/1.1, tells nothing until its turn comes, and one that a
       //? service worker sends on by itself never does.
