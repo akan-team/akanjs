@@ -116,11 +116,11 @@ describe("the extensions of an iOS app", () => {
   test("the widgets keep their bundle, their App Intents metadata and their debug symbols", async () => {
     const { path } = await embedExtension(build(), widgets({ kinds: [{ id: "order", name: "Order" }] }));
     expect(path).toBe(join(root, "W.app/PlugIns/Widgets.appex"));
-    expect(readdirSync(path).sort()).toEqual(["AkanNativeWidgets", "Info.plist", "PrivacyInfo.xcprivacy"]);
+    expect(readdirSync(path).sort()).toEqual(["Info.plist", "PrivacyInfo.xcprivacy", "Widgets"]);
     expect(plist(join(path, "Info.plist"))).toEqual({
       CFBundleDevelopmentRegion: "en",
       CFBundleLocalizations: ["en", "ko"],
-      CFBundleExecutable: "AkanNativeWidgets",
+      CFBundleExecutable: "Widgets",
       CFBundleIdentifier: "com.akanjs.w.widgets",
       CFBundleName: "AkanNativeWidgets",
       CFBundleDisplayName: "W",
@@ -133,6 +133,7 @@ describe("the extensions of an iOS app", () => {
       DTXcodeBuild: "17F113",
       MinimumOSVersion: "18.4",
       UIDeviceFamily: [1, 2],
+      UIRequiredDeviceCapabilities: ["arm64"],
       NSExtension: { NSExtensionPointIdentifier: "com.apple.widgetkit-extension" },
       AkanNativeAppGroup: "group.com.akanjs.w",
     });
@@ -152,7 +153,9 @@ describe("the extensions of an iOS app", () => {
     expect(compile).toContain("-application-extension");
     expect(compile).toContain("_NSExtensionMain");
     expect(compile).toContain("-const-gather-protocols-file");
-    expect(named("appintentsmetadataprocessor")).toHaveLength(1);
+    const [metadata, ...more] = named("appintentsmetadataprocessor");
+    expect(more).toEqual([]);
+    expect(metadata).toEqual(expect.arrayContaining(["--binary-file", join(path, "Widgets")]));
     expect(existsSync(join(root, "symbols/Widgets.appex.dSYM"))).toBe(true);
   });
 
@@ -161,10 +164,10 @@ describe("the extensions of an iOS app", () => {
       build({ device: false, platformName: "iphonesimulator", ctx: context(true), symbols: null }),
       plain(),
     );
-    expect(readdirSync(path).sort()).toEqual(["Info.plist", "Logo.png", "PrivacyInfo.xcprivacy", "ShareSheet"]);
+    expect(readdirSync(path).sort()).toEqual(["Info.plist", "Logo.png", "PrivacyInfo.xcprivacy", "Share"]);
     expect(plist(join(path, "Info.plist"))).toMatchObject({
       CFBundleIdentifier: "com.akanjs.w.share",
-      CFBundleExecutable: "ShareSheet",
+      CFBundleExecutable: "Share",
       NSExtension: { NSExtensionPointIdentifier: "com.apple.share-services" },
     });
     expect(named("appintentsmetadataprocessor")).toEqual([]);

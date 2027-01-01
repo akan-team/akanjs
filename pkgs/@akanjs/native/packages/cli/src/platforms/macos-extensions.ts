@@ -58,7 +58,7 @@ export async function embedMacosExtension(
     { echo: false, cwd: gen },
   );
   if (!ctx.dev) await stripSwift(exe);
-  cpSync(exe, join(inner, "MacOS", extension.module));
+  cpSync(exe, join(inner, "MacOS", extension.name));
   if (ctx.symbols) cpSync(`${exe}.dSYM`, join(ctx.symbols, `${extension.name}.appex.dSYM`), { recursive: true });
   const info = {
     appId: app.id,
