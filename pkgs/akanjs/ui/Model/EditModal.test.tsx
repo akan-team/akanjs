@@ -1,6 +1,6 @@
 import "../../test/registerDom";
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
-import { act, type ReactNode, useEffect, useState } from "react";
+import { act, Activity, type ReactNode, useEffect, useState } from "react";
 import { AgenticSurface, AgentProvider } from "use-agentic";
 import { itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
 
@@ -360,7 +360,7 @@ describe("a dialog somebody asks for after a page's form", () => {
       unmount();
     });
 
-    const overIn = async ({ beside }: { beside?: ReactNode } = {}) => {
+    const overIn = async ({ beside, hides }: { beside?: ReactNode; hides?: boolean } = {}) => {
       makeStore();
       st.set({ editModalTestItemModal: null } as never);
       refetchOf = async (id) => new ItemFull().set({ id, title: "asked", updatedAt: savedAt } as never);
@@ -370,12 +370,16 @@ describe("a dialog somebody asks for after a page's form", () => {
         cover = setCovered;
         return (
           <>
-            <PageActivity value={{ activity: isCovered ? "prev" : "current", focused: !isCovered }}>
-              <EditModal slice={slice} type="form" edit={edit as never} draft={false} renderSubmit={false}>
-                <div>page form</div>
-              </EditModal>
-              {beside}
-            </PageActivity>
+            <Activity mode={isCovered && hides ? "hidden" : "visible"}>
+              <PageActivity
+                value={{ activity: !isCovered ? "current" : hides ? "hidden" : "prev", focused: !isCovered }}
+              >
+                <EditModal slice={slice} type="form" edit={edit as never} draft={false} renderSubmit={false}>
+                  <div>page form</div>
+                </EditModal>
+                {beside}
+              </PageActivity>
+            </Activity>
             {isCovered ? (
               <>
                 {dialogOf(id)}
@@ -393,7 +397,7 @@ describe("a dialog somebody asks for after a page's form", () => {
       await waitFor(() => text().includes(beside ? "second form" : "page form"));
       await act(async () => itemDo().setTitleOnEditModalTestItem("typed"));
       await act(async () => cover(true));
-      return { unmount, back: () => act(async () => cover(false)) };
+      return { unmount, back: () => act(async () => cover(false)), cover: () => act(async () => cover(true)) };
     };
     const held = () => ({
       modal: itemState().editModalTestItemModal,
@@ -402,20 +406,35 @@ describe("a dialog somebody asks for after a page's form", () => {
       isShown: text().includes("page form"),
     });
 
-    for (const [which, own] of [
-      ["of the same one", id],
-      ["of another", id ? undefined : itemId],
+    for (const [how, hides] of [
+      ["kept", false],
+      ["kept and hid", true],
     ] as const)
-      for (const isClosed of [true, false])
-        test(`over a page an app kept gives ${what} back, ${which} and ${isClosed ? "closed" : "open"} as its page goes`, async () => {
-          const { back, unmount } = await overIn();
-          await act(async () => void (await open(own)));
-          expect(text()).toContain("dialog form");
-          if (isClosed) await act(async () => void ask("setEditModalTestItemModal", null));
-          await back();
-          expect(held()).toEqual({ modal: "edit", id: id ?? null, title: "saved", isShown: true });
-          unmount();
-        });
+      for (const [which, own] of [
+        ["of the same one", id],
+        ["of another", id ? undefined : itemId],
+      ] as const)
+        for (const isClosed of [true, false])
+          test(`over a page an app ${how} gives ${what} back, ${which} and ${isClosed ? "closed" : "open"} as its page goes`, async () => {
+            const { back, unmount } = await overIn({ hides });
+            await act(async () => void (await open(own)));
+            expect(text()).toContain("dialog form");
+            if (isClosed) await act(async () => void ask("setEditModalTestItemModal", null));
+            await back();
+            expect(held()).toEqual({ modal: "edit", id: id ?? null, title: "saved", isShown: true });
+            unmount();
+          });
+
+    test(`a page an app kept and hid opens ${what} anew where it was closed before`, async () => {
+      const { back, cover, unmount } = await overIn({ hides: true });
+      await back();
+      await act(async () => itemDo().resetEditModalTestItem());
+      expect(text()).not.toContain("page form");
+      await cover();
+      await back();
+      expect(held()).toEqual({ modal: "edit", id: id ?? null, title: "saved", isShown: true });
+      unmount();
+    });
 
     test(`a second editor beside ${what} on a page an app kept still holds what was typed in it`, async () => {
       const { back, unmount } = await overIn({

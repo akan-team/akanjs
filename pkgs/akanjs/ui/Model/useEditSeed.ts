@@ -47,6 +47,13 @@ export const useEditSeed = <Full extends { id: string }>({
   const page = usePageKey();
   const isFront = usePageActivityState().activity === "current";
   const standingRef = useRef({ isFront, isClosed: false });
+  //? A page that an app hides has its effects taken down and set up again later, with its refs as they were.
+  useEffect(
+    () => () => {
+      standingRef.current = { ...standingRef.current, isFront: false };
+    },
+    [],
+  );
   useEffect(() => {
     const { isFront: wasFront, isClosed } = standingRef.current;
     const isBack = isFront && !wasFront;
