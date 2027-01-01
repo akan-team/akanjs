@@ -176,7 +176,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
     }, 60_000);
   }
 
-  const set = async (values: { __e2eMs?: { [id: string]: number }; __e2eWritesMs?: number }) =>
+  const set = async (values: { __e2eMs?: { [id: string]: number }; __e2eWritesMs?: number; __e2eGrowsMs?: number }) =>
     await csr.evaluate((given: object) => void Object.assign(globalThis, given), values);
 
   test.each([100, 2_600])(
@@ -194,6 +194,52 @@ describe.skipIf(!CsrE2eHarness.enabled)("a room under the app's frame in a brows
     },
     60_000,
   );
+
+  describe("a page that slides in and is longer only after it has landed", () => {
+    const openLong = async () => {
+      await csr.open(HOME);
+      await csr.navigate("/e2e/stay/sliding/a", "push", { settleMs: 1_000 });
+      await place(3000);
+      expect(await place()).toBe(3000);
+      await set({ __e2eGrowsMs: 900 });
+      await csr.back({ settleMs: 1_000 });
+    };
+    const isLong = () =>
+      [...document.querySelectorAll("#pageContainers > [data-page-type='current'] .akan-page-content")].some(
+        (box) => box.scrollHeight > 4_000,
+      );
+
+    test("is where it was left once it is, opened again", async () => {
+      await openLong();
+      await csr.navigate("/e2e/stay/sliding/a", "push", { settleMs: 500 });
+      expect(await place()).toBeLessThan(1_000);
+      await csr.waitFor(isLong, { timeout: 10_000 });
+      await Bun.sleep(100);
+      expect(await place()).toBe(3000);
+    }, 60_000);
+
+    test("stays where the visitor scrolled it meanwhile", async () => {
+      await openLong();
+      await csr.navigate("/e2e/stay/sliding/a", "push", { settleMs: 500 });
+      await csr.scroll(-5_000);
+      await csr.waitFor(isLong, { timeout: 10_000 });
+      await Bun.sleep(100);
+      expect(await place()).toBe(0);
+    }, 60_000);
+
+    test("stands there without a glide where the app's CSS has everything scroll smoothly", async () => {
+      await openLong();
+      await csr.evaluate(() => {
+        const style = document.head.appendChild(document.createElement("style"));
+        style.textContent = "* { scroll-behavior: smooth; }";
+      });
+      await set({ __e2eGrowsMs: 0 });
+      const places = await placesOver("/e2e/stay/sliding/a", 1_500);
+      expect(places.at(-1)).toBe("a at 3000");
+      //? Short as it opens, it may stand at its end first. A glide passes through places in between.
+      expect(places.filter((seen) => seen.startsWith("a at ")).length).toBeLessThanOrEqual(2);
+    }, 60_000);
+  });
 
   test("a room that writes its own address as it is gone back from takes no other's", async () => {
     const ends: string[] = [];
