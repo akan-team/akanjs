@@ -331,3 +331,25 @@ test("the page's own bundle is told of each answer once its cookies are in", asy
   }
   expect(told).toEqual(["asked /en/a", "answered", "asked /en/b", "answered"]);
 });
+
+test("the page's own bundle is told who asked for the page that is to be shown, and of no other", async () => {
+  const told: unknown[] = [];
+  const asker = { people: "mina", signOuts: 0, isFormers: () => false };
+  const left = new AbortController();
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    if (String(input).includes("left")) left.abort(new DOMException("left", "AbortError"));
+    return new Response(null, { status: 404 });
+  }) as unknown as typeof fetch;
+  globalThis.__AKAN_PAGE_ASKED__ = () => asker;
+  globalThis.__AKAN_PAGE_ANSWERED__ = (by) => void told.push(by);
+  try {
+    await fetchRscNavigationResponse("/en/a", { currentRouterState: null });
+    await fetchRscPrefetchResponse("/en/b", new AbortController().signal);
+    const leaving = fetchRscNavigationResponse("/en/left", { currentRouterState: null, signal: left.signal });
+    await expect(leaving).rejects.toThrow("left");
+  } finally {
+    globalThis.__AKAN_PAGE_ASKED__ = undefined;
+    globalThis.__AKAN_PAGE_ANSWERED__ = undefined;
+  }
+  expect(told).toEqual([asker, undefined, undefined]);
+});

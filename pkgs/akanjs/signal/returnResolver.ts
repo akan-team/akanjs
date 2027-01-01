@@ -158,6 +158,30 @@ export class ReturnResolver {
     if (pending.length) await Promise.all(pending);
     return resolvedValue;
   }
+  /** The fields of `modelRef` that depend on who asks, one with such a field somewhere inside it among them. */
+  static ownFieldsOf(modelRef: ConstantCls, live: LiveRegistry, within: readonly ConstantCls[] = []): string[] {
+    const plan = FieldPlan.of(modelRef);
+    if (!plan.resolvesAsync || within.includes(modelRef)) return [];
+    const isOwn = (ref: unknown) =>
+      !PrimitiveRegistry.has(ref as Cls) &&
+      ReturnResolver.ownFieldsOf(ref as ConstantCls, live, [...within, modelRef]).length > 0;
+    return plan.entries.flatMap(({ key, field, kind }) => {
+      if (kind === "masked" || kind === "value") return [];
+      if (kind === "map") return isOwn(FieldPlan.mapValueOf(field).valueRef) ? [key] : [];
+      const asksWho =
+        kind === "computed" && ReturnResolver.#computedBy(modelRef, key, live).info.internalArgs.length > 0;
+      return asksWho || isOwn(field.modelRef) ? [key] : [];
+    });
+  }
+  static #computedBy(modelRef: ConstantFieldTypeInput, key: string, live: LiveRegistry) {
+    const refName = ConstantRegistry.getRefName(modelRef as ConstantCls);
+    const internal = live.internal.get(`${refName}Internal`);
+    if (!internal) throw new SignalContractError("notRegistered", `Internal ${refName} is not registered`);
+    const internalCls = internal.constructor as InternalCls;
+    const info = internalCls[INTERNAL_META][key] as InternalInfo<"resolveField"> | undefined;
+    if (!info) throw new SignalContractError("notRegistered", `Internal info ${key} is not found`);
+    return { internal, info };
+  }
   // The same walk as `resolveReturn` for a class whose plan holds no relation or resolve field, in one pass.
   static #resolveSync(value: unknown, plan: FieldPlan, arrDepth: number): unknown {
     if (value === null || value === undefined) return value;
@@ -216,12 +240,7 @@ export class ReturnResolver {
       path: string;
     },
   ): Promise<unknown> {
-    const refName = ConstantRegistry.getRefName(returnRef as ConstantCls);
-    const internal = live.internal.get(`${refName}Internal`);
-    if (!internal) throw new SignalContractError("notRegistered", `Internal ${refName} is not registered`);
-    const internalCls = internal.constructor as InternalCls;
-    const internalInfo = internalCls[INTERNAL_META][key] as InternalInfo<"resolveField"> | undefined;
-    if (!internalInfo) throw new SignalContractError("notRegistered", `Internal info ${key} is not found`);
+    const { internal, info: internalInfo } = ReturnResolver.#computedBy(returnRef, key, live);
     const resolveFieldContext = new ResolveFieldContext(valueRecord, { signalContext, internalInfo, internal });
     const resolved = await resolveFieldContext.exec();
     return await ReturnResolver.resolveReturn(resolved, {

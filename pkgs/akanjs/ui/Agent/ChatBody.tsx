@@ -38,6 +38,7 @@ import { useChatReferences } from "./useChatReferences";
 import { useChatVoice } from "./useChatVoice";
 import { useDraftRecall } from "./useDraftRecall";
 import { useKeyboardFrame } from "./useKeyboardFrame";
+import { isNobody, usePersonChange } from "./usePersonChange";
 import { type ReferenceSource, useReferenceMenu } from "./useReferenceMenu";
 import { useSlashMenu } from "./useSlashMenu";
 
@@ -609,6 +610,19 @@ export const ChatBody = ({
   }));
   const onUse = usePanelFocus(open, session, takesFocus, focusComposer);
   useAbortOwnedSession(provided, session);
+  usePersonChange(
+    (left) => {
+      //? What nobody signed in wrote is most often the words of the one who signs in for them.
+      if (isNobody(left)) return;
+      queue.take();
+      files.clear();
+      session.clearStaged();
+      recall.forget();
+      speech.forget();
+      setDraft("");
+    },
+    { outlastsSession: true },
+  );
   const { dispatch, ...composer } = useChatComposer({
     session,
     l,

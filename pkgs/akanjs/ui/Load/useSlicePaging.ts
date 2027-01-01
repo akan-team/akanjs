@@ -21,13 +21,17 @@ export const pagingOf = ({
 
 const lastPageOf = (total: number, limit: number) => (limit > 0 ? Math.max(Math.ceil(total / limit), 1) : 1);
 
-/** `isSeeding` is for the list, which takes no rows for its own while they are read again. A pager only follows them. */
-export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">, isSeeding = false) => {
+/**
+ * `isSeeding` is for the list, which takes no rows for its own while they are read again. A pager only follows them.
+ * `turn` counts how often `source` passed to another person: until it is marked, the store holds the former one's.
+ */
+export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">, isSeeding = false, turn = 0) => {
   const model = lowerlize(source.refName);
   const { names, namesOfSlice } = sliceNamesOf(model, source.sliceName);
   const init = names.modelInitAt in source ? (source as DynamicRecord) : null;
   const address = useAddressOf(init);
   const loadedInit = useRef<{ view: unknown[]; address?: string }>({ view: [] });
+  const loadedTurn = useRef(0);
   const modelListLoading = useModelState(namesOfSlice, "modelListLoading");
   const modelInsight = useModelState(namesOfSlice, "modelInsight");
   const limitOfModel = useModelState(namesOfSlice, "limitOfModel");
@@ -40,6 +44,7 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">,
     init[names.limitOfModel],
     init[names.sortOfModel],
   ];
+  const isOfTurn = loadedTurn.current === turn;
   if (init && initView) {
     const storeView = [
       modelStateNow(namesOfSlice, "queryArgsOfModel"),
@@ -59,7 +64,7 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">,
   // Keyed on the view, not the mount: one slice store serves every route, and a route change swaps `init` in place. On a
   // page that stays mounted the same list read at the next address is another one.
   const loadedView = loadedInit.current.address === address ? loadedInit.current.view : [];
-  const loaded = !initView || isQueryEqual(loadedView, initView);
+  const loaded = !initView || (isOfTurn && isQueryEqual(loadedView, initView));
 
   const from = loaded || !init ? null : init;
   // `{ insight: false }` skips the aggregate query, so the rows in hand are the whole count there is.
@@ -72,9 +77,12 @@ export const useSlicePaging = (source: Pick<SliceMeta, "refName" | "sliceName">,
     model,
     loaded,
     initView,
-    viewSignature: JSON.stringify([initView, address]),
+    viewSignature: JSON.stringify([turn, initView, address]),
+    /** Whether that took the list from the former person. */
     markLoaded: () => {
       if (initView) loadedInit.current = { view: initView, address };
+      loadedTurn.current = turn;
+      return !isOfTurn;
     },
     page: from ? (from[names.pageOfModel] as number) : pageOfModel,
     limit,

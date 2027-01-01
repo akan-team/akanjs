@@ -1,6 +1,7 @@
 import type { Options, PostgresType, Sql, TransactionSql, UnsafeQueryOptions } from "postgres";
 import { errorCodeOf } from "../../../common/errorCodeOf";
 import { InsightQueryError } from "../../insightQueryError";
+import { DatabaseAddress } from "../databaseAddress";
 import { PostgresFailure } from "./driver/postgresFailure";
 import { PostgresTransaction } from "./PostgresTransaction";
 import type { InsightSession, TransactionContext } from "./types";
@@ -37,10 +38,12 @@ export class PostgresInsightSession implements InsightSession {
 
   static async open({ url, schema, options }: PostgresInsightSessionProps) {
     const { default: postgres } = await import("postgres");
-    const sql = postgres(url, { ...options, max: 1, connection: { application_name: "akan-insight" } });
+    const all = { ...options, max: 1, connection: { application_name: "akan-insight" } };
+    const address = new DatabaseAddress("POSTGRES_INSIGHT_URL", url);
+    const sql = address.read(() => postgres(url, all));
     const session = new PostgresInsightSession(sql, schema);
     try {
-      await session.#assertRestricted();
+      await address.reach(async () => await session.#assertRestricted());
       await session.#shadowDocuments();
     } catch (error) {
       await session.close();

@@ -1,5 +1,5 @@
 "use client";
-import type { DataList } from "akanjs/base";
+import { DataList } from "akanjs/base";
 import { isRscNavigationFromCache, usePathCtx } from "akanjs/client";
 import { type DynamicRecord, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
@@ -12,11 +12,13 @@ import { pageLeavingContext } from "../pageLeavingContext";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { putBackOf, SliceClaim } from "./sliceClaim";
 import { drawnOf, isOfAnother, isUnread, storePatchOf, windowOfInit } from "./sliceWindow";
+import { useGrowingWindow } from "./useGrowingWindow";
 import { pagingOf, useSlicePaging } from "./useSlicePaging";
+import { type Reader, useTurn } from "./useTurn";
 
 export const useUnitsSlice = <RefName extends string, Light extends { id: string }>(
   init: ServerInit<RefName, Light>,
-  asker?: string,
+  { asker, people }: Reader,
   staleTime?: number,
 ) => {
   const storeUse = st.use as { [key: string]: (option?: { agent?: boolean }) => unknown };
@@ -32,7 +34,8 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
   const isRefreshing = storeUse[namesOfSlice.isRefreshingOfModel]({ agent: false }) as boolean;
   const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const paging = useSlicePaging(init, true);
+  const turn = useTurn(((init as DynamicRecord)[names.modelInitAt] as Date).getTime(), people, claim.readFor);
+  const paging = useSlicePaging(init, true, turn);
   const { loaded, initView, viewSignature } = paging;
   const initQueryArgs = (init as DynamicRecord)[names.queryArgsOfModel] as object[];
   const initWindow = useMemo(
@@ -43,17 +46,19 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   useEffect(() => {
     if (initView) claim.follow(initView);
     if (loaded || !initWindow) return;
-    paging.markLoaded();
+    const isPassedOn = paging.markLoaded();
     if (claim.waits(initWindow, activity)) return;
     const chosen = claim.ticksIn(initWindow.list);
-    claim.seeded(initWindow, activity);
+    claim.seeded(initWindow, activity, people);
     if (isOfAnother(initWindow)) {
       claim.readAnew(initWindow);
       return;
     }
     //? A replayed payload is read again below in any case, and asking about its rows as well could cost a third read.
     if (!isRscNavigationFromCache()) LiveReads.seed(init, initWindow.list);
-    st.set(storePatchOf(init, { ...initWindow, chosen }));
+    //? What the former person selected goes with their rows, as where the store reads those of the next one.
+    const unticked = isPassedOn ? { [namesOfSlice.modelSelection]: new DataList() } : {};
+    st.set({ ...storePatchOf(init, { ...initWindow, chosen }), ...unticked });
   }, [viewSignature]);
 
   // A no-op without `.live()`. Follows the store's args, not `init` (a browser filter changes only the store), read
@@ -72,6 +77,7 @@ export const useUnitsSlice = <RefName extends string, Light extends { id: string
   const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
   const pageOfModel = storeUse[namesOfSlice.pageOfModel]() as number;
   const sortOfModel = storeUse[namesOfSlice.sortOfModel]({ agent: false }) as string;
+  useGrowingWindow(init, () => claim.holds);
   useEffect(() => claim.show(redraw), []);
   useEffect(() => {
     claim.sync(activity);

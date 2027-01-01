@@ -3,6 +3,7 @@ import { type DynamicRecord, type FetchPolicy, isQueryEqual } from "akanjs/commo
 import { type BaseInsight, type BaseObject, MAX_PAGE_SIZE, resolvePageLimit } from "akanjs/constant";
 import type { BaseFilterSortKey, FilterInstance } from "akanjs/document";
 import type { FetchInitForm } from "akanjs/fetch";
+import { askingToken, isOfFormerPerson } from "../client/sessionIdentity";
 import { LiveReads } from "../fetch/client/liveReads";
 import { ReadRound } from "../fetch/client/readRound";
 import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
@@ -13,6 +14,7 @@ import { noteGiven } from "./newFormOf";
 import { SliceRequest, type SliceWindow } from "./SliceRequest";
 import { type ShownRows, ToldRows } from "./ToldRows";
 import type { SetGet } from "./types";
+import { withPushedOut } from "./withPushedOut";
 
 type Input = BaseObject;
 type Full = BaseObject;
@@ -33,7 +35,37 @@ interface WindowRead {
 }
 
 const isSameWindow = (a: SliceWindow, b: SliceWindow) => isQueryEqual({ ...a, insight: b.insight }, b);
+const isRefusal = (error: unknown) => [401, 403].includes((Object(error) as { statusCode: number }).statusCode);
 const servedOf = (limit: number) => resolvePageLimit(limit, MAX_PAGE_SIZE);
+
+/** A list that holds no rows; its arguments, and when it was last read, stay as they are. */
+const emptyListOf = ({ state: names }: SliceEntry["keys"], insight: object) => ({
+  [names.modelList]: new DataList(),
+  [names.modelInitList]: new DataList(),
+  [names.modelSelection]: new DataList(),
+  [names.modelInsight]: insight,
+  [names.pageOfModel]: 1,
+  [names.lastPageOfModel]: 1,
+  [names.hasMoreOfModel]: false,
+  [names.isCumulativeOfModel]: false,
+});
+
+/** With whose token each list was last read, by its first rows; not known of one that came with its page. */
+const askers = new WeakMap<object, string | undefined>();
+
+// One answer holds `MAX_PAGE_SIZE` rows at most, so a longer loaded-more list is read again part by part.
+const readLoaded = async (read: (skip: number, take: number) => Promise<Light[]>, loadedLength: number) => {
+  let part = await read(0, Math.min(loadedLength, MAX_PAGE_SIZE));
+  let rows = part;
+  while (part.length === MAX_PAGE_SIZE && rows.length < loadedLength) {
+    part = await read(rows.length, Math.min(loadedLength - rows.length, MAX_PAGE_SIZE));
+    rows = LiveReads.carry(rows, [...rows, ...part]);
+  }
+  return rows;
+};
+
+/** For what the rows in hand are held back for: it is not waited for as the first answer is. */
+const secondRead = { untilAnswered: false, timeout: 10_000 } satisfies FetchPolicy;
 
 /** Reads which rows are on screen, and of which arguments. */
 const shownListOf = ({ state: names }: SliceEntry["keys"], roomArgsOf: (queryArgs: unknown[]) => unknown[]) => {
@@ -54,7 +86,38 @@ const shownListOf = ({ state: names }: SliceEntry["keys"], roomArgsOf: (queryArg
       count: (state[names.modelInsight] as Insight).count,
     };
   };
-  return { queryArgsIn, signatureIn, shownIn };
+  //? Its first rows stay the same object as events and further pages change the list.
+  const firstRowsIn = (self: SetGet) => (self.get() as { [key: string]: any })[names.modelInitList] as object;
+  const askedAs = (self: SetGet, asker: string | undefined) => void askers.set(firstRowsIn(self), asker);
+  /** Whether the rows on screen were read for somebody whom another person has taken the place of. */
+  const isFormersIn = (self: SetGet) => isOfFormerPerson(askers.get(firstRowsIn(self)));
+  return { queryArgsIn, signatureIn, shownIn, askedAs, isFormersIn };
+};
+
+const windowOf = (state: { [key: string]: any }, { state: names }: SliceEntry["keys"]): SliceWindow => ({
+  queryArgs: state[names.queryArgsOfModel],
+  page: state[names.pageOfModel],
+  limit: state[names.limitOfModel],
+  sort: state[names.sortOfModel],
+  insight: state[names.hasInsightOfModel],
+});
+
+/** The two requests of a list: its rows, and what is counted over all of them. */
+const listFetchesOf = (fetch: ModelActionContext["fetch"], { keys, slice }: Pick<SliceEntry, "keys" | "slice">) => {
+  const fetchList = (queryArgs: unknown[], skip: number, limit: number, sort: Sort, options?: object) =>
+    (fetch[keys.endpoint.list] as (...args: any[]) => Promise<Light[]>)(
+      ...expandQueryArgs(queryArgs, slice.args),
+      skip,
+      limit,
+      sort,
+      options,
+    );
+  const fetchInsight = (queryArgs: unknown[], options?: object) =>
+    (fetch[keys.endpoint.insight] as (...args: any[]) => Promise<Insight & BaseInsight>)(
+      ...expandQueryArgs(queryArgs, slice.args),
+      options,
+    );
+  return { fetchList, fetchInsight };
 };
 
 export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: SliceEntry) => {
@@ -69,47 +132,17 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const lastPageFrom = (count: number, limit: number) => ({
     [namesOfSlice.lastPageOfModel]: lastPageOf(count, limit),
   });
-  const fetchList = (queryArgs: unknown[], skip: number, limit: number, sort: Sort, options?: object) =>
-    (fetch[keys.endpoint.list] as (...args: any[]) => Promise<Light[]>)(
-      ...expandQueryArgs(queryArgs, slice.args),
-      skip,
-      limit,
-      sort,
-      options,
-    );
-  const fetchInsight = (queryArgs: unknown[], options?: object) =>
-    (fetch[keys.endpoint.insight] as (...args: any[]) => Promise<Insight & BaseInsight>)(
-      ...expandQueryArgs(queryArgs, slice.args),
-      options,
-    );
+  const { fetchList, fetchInsight } = listFetchesOf(fetch, { keys, slice });
   const insightOf = (modelObjInsight: (Insight & BaseInsight) | null, modelDataList: Light[]) =>
     modelObjInsight ??
     (new ctx.cnst.insight().set({ count: modelDataList.length }) as unknown as Insight & BaseInsight);
-  const { queryArgsIn, signatureIn, shownIn } = shownListOf(keys, roomArgsOf);
+  const { queryArgsIn, signatureIn, shownIn, askedAs, isFormersIn } = shownListOf(keys, roomArgsOf);
   // What the store shows, and what was last asked for: an action moves on from the second, as if it had landed.
   const windowsOf = (self: SetGet) => {
     const state = self.get() as { [key: string]: any };
-    const shown: SliceWindow = {
-      queryArgs: state[namesOfSlice.queryArgsOfModel],
-      page: state[namesOfSlice.pageOfModel],
-      limit: state[namesOfSlice.limitOfModel],
-      sort: state[namesOfSlice.sortOfModel],
-      insight: state[namesOfSlice.hasInsightOfModel],
-    };
+    const shown = windowOf(state, keys);
     // Arguments a page has seeded since own the slice, so what was asked before them is not built on.
     return { state, shown, asked: requests.asked?.over === shown.queryArgs ? requests.asked.window : shown };
-  };
-  // One answer holds `MAX_PAGE_SIZE` rows at most, so a longer loaded-more list is read again part by part.
-  const readRows = async ({ queryArgs, page, limit, sort }: SliceWindow, loadedLength: number, options: object) => {
-    const skip = (page - 1) * limit;
-    let part = await fetchList(queryArgs, skip, Math.min(loadedLength, MAX_PAGE_SIZE) || limit, sort, options);
-    let rows = part;
-    while (part.length === MAX_PAGE_SIZE && rows.length < loadedLength) {
-      const rest = Math.min(loadedLength - rows.length, MAX_PAGE_SIZE);
-      part = await fetchList(queryArgs, skip + rows.length, rest, sort, options);
-      rows = LiveReads.carry(rows, [...rows, ...part]);
-    }
-    return rows;
   };
   // A row stamped stale while the request ran may be missing from its rows, so they are read once more, and only once.
   const loadWindow = async (
@@ -122,6 +155,12 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     self.set({ [namesOfSlice.modelListLoading]: true, [namesOfSlice.isRefreshingOfModel]: isRefresh });
     const asked = { window: next, over: queryArgsIn(self), counts: countsRows };
     const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal, asked);
+    let isForNextPerson = false;
+    const { rows: held, count: heldCount } = shownIn(self);
+    const read = (from: number, take: number, policy: FetchPolicy = {}) => {
+      const skip = (next.page - 1) * next.limit + from;
+      return fetchList(next.queryArgs, skip, take, next.sort, { ...options, ...policy, signal });
+    };
     try {
       for (let round = 0; round < 2; round += 1) {
         // Taken before the request: a write stamped while it runs may be missing from the rows it returns.
@@ -129,17 +168,36 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         // Rows read for another page or sort bring their count too where an event still waits for one.
         const counts = countsRows || (next.insight && requests.isCountOwed);
         const isCounted = counts || !next.insight;
-        const read = requests.rows.begin();
+        const begun = requests.rows.begin();
         const counting = counts && next.insight ? requests.counters.begin() : null;
         const { covering } = room;
         const queryArgs = queryArgsIn(self);
+        const asker = askingToken();
         const loaded = await Promise.all([
-          readRows(next, loadedLength, { ...options, signal }),
+          loadedLength ? readLoaded(read, loadedLength) : read(0, next.limit),
           counting ? fetchInsight(next.queryArgs, { ...options, signal }) : null,
         ]);
         // Arguments seeded meanwhile, as by a `Load.Units` of another page, own the slice now.
-        if (!requests.isCurrent(ticket) || queryArgsIn(self) !== queryArgs) return;
-        const [rows, counted] = loaded;
+        const isOver = () => !requests.isCurrent(ticket) || queryArgsIn(self) !== queryArgs;
+        if (isOver()) return;
+        const [answer, counted] = loaded;
+        // Off the rows, not the insight count: that is absent under `{ insight: false }` and drifts with live events.
+        const isFull = answer.length >= (loadedLength || servedOf(next.limit));
+        const grownBy = counted ? counted.count - heldCount : 0;
+        const isSameReader = !isOfFormerPerson(asker) && !isFormersIn(self);
+        const { rows, hasMore } =
+          isFull && isRefresh && loadedLength && slice.live && isSameReader
+            ? await withPushedOut(answer, { held, grownBy, read: (from, take) => read(from, take, secondRead) })
+            : { rows: answer, hasMore: isFull };
+        if (isOver() || endsQuietly()) return;
+        if (isOfFormerPerson(asker)) {
+          if (!askingToken()) return;
+          //? A visitor's token may name them as a person's does: whoever signs in is not left with an empty list.
+          isForNextPerson = true;
+          askedAs(self, asker);
+          round = -1;
+          continue;
+        }
         const modelList = new DataList(rows);
         const modelInsight: Insight = counts
           ? insightOf(counted, rows)
@@ -149,22 +207,22 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
           [namesOfSlice.modelInsight]: modelInsight,
           [namesOfSlice.hasInsightOfModel]: next.insight,
           ...lastPageFrom(modelInsight.count, next.limit),
-          // Off the rows, not the insight count: that is absent under `{ insight: false }` and drifts with live events.
-          [namesOfSlice.hasMoreOfModel]: rows.length >= (loadedLength || servedOf(next.limit)),
+          [namesOfSlice.hasMoreOfModel]: hasMore,
           [namesOfSlice.queryArgsOfModel]: next.queryArgs,
           [namesOfSlice.pageOfModel]: next.page,
           [namesOfSlice.limitOfModel]: next.limit,
           [namesOfSlice.sortOfModel]: next.sort,
           [namesOfSlice.isCumulativeOfModel]: loadedLength > 0,
-          ...(clearsSelection ? { [namesOfSlice.modelSelection]: new DataList() } : {}),
+          ...(clearsSelection || isFormersIn(self) ? { [namesOfSlice.modelSelection]: new DataList() } : {}),
           ...patch?.(modelList, requestedAt),
         });
+        askedAs(self, asker);
         const state = self.get() as { [key: string]: any };
         if (slice.live) {
-          requests.rows.landed(read);
+          requests.rows.landed(begun);
           requests.isCountBehind = !isCounted;
           if (counting) requests.counters.landed(counting);
-          if (isCounted) told.counted(read);
+          if (isCounted) told.counted(begun);
           told.loaded(shownIn(self));
           const seed = state[namesOfSlice.modelInitList] as object;
           const begunAt = requestedAt.getTime();
@@ -177,7 +235,10 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
       }
     } catch (error) {
       if (endsQuietly()) return;
-      throw error;
+      if (isFormersIn(self) && queryArgsIn(self) === asked.over)
+        self.set({ ...emptyListOf(keys, insightOf(null, [])), [ctx.names.modelOperation]: "sleep" });
+      //? Whoever signed in did not ask for the list of the one before: that they may not see it is no failure of theirs.
+      if (!isForNextPerson || !isRefusal(error)) throw error;
     } finally {
       dispose();
       if (requests.isCurrent(ticket)) {
@@ -227,6 +288,8 @@ const moveSlice = async <Key extends keyof SliceWindow>(
 };
 
 const freshLoad = Symbol("freshLoad");
+/** Asks a refresh for the rows alone, where nothing that happened since the count was read can have changed it. */
+export const rowsAlone = Symbol("rowsAlone");
 
 export const sliceLoadActionsOf = (list: SliceListContext) => {
   const { cnst, names, slice, namesOfSlice, windowsOf, loadWindow } = list;
@@ -252,7 +315,8 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
     },
     [namesOfSlice.refreshModel]: async function (
       this: SetGet,
-      initForm: FetchInitForm<Input, Filter> & FetchPolicy & { queryArgs?: any[]; [freshLoad]?: boolean } = {},
+      initForm: FetchInitForm<Input, Filter> &
+        FetchPolicy & { queryArgs?: any[]; [freshLoad]?: boolean; [rowsAlone]?: boolean } = {},
     ) {
       const args = initForm.queryArgs ?? [];
       const { state, shown, asked } = windowsOf(this);
@@ -266,6 +330,7 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
         invalidate = true,
         queryArgs: queryArgsFromInitForm,
         [freshLoad]: fresh = false,
+        [rowsAlone]: isUncounted = false,
         ...fetchPolicy
       } = initForm;
       const next = { queryArgs, page, limit, sort, insight: insight !== false };
@@ -281,7 +346,7 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
           : 0,
         isRefresh: isShown && (state[namesOfSlice.modelInitAt] as Date).getTime() > 0,
         clearsSelection: !isQueryEqual(asked.queryArgs, shown.queryArgs),
-        countsRows: true,
+        countsRows: !isUncounted || !next.insight,
         patch: (modelList, requestedAt) => ({
           [namesOfSlice.modelInitList]: modelList,
           [namesOfSlice.modelInitAt]: requestedAt,
@@ -334,6 +399,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
       for (let round = 0; round < 2; round += 1) {
         const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal);
         const { held, take } = shownNow;
+        const asker = askingToken();
         const modelDataList = await fetchList(queryArgs, (page - 1) * limit + held.length, take, sort, {
           ...options,
           signal,
@@ -344,6 +410,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
           })
           .finally(dispose);
         if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgs) return;
+        if (isOfFormerPerson(asker)) return;
         // Re-read: a live event may have placed a row meanwhile, and `DataList` collapses the shifted duplicate.
         shownNow = standingIn(this.get() as { [key: string]: any });
         const current = shownNow.held;

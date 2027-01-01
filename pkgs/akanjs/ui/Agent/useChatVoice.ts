@@ -18,6 +18,8 @@ export const useChatVoice = ({ session, engine, version, onTranscript, onFailed 
   const held = useRef<VoiceEngine | undefined>(engine);
   held.current = engine;
   const listener = useRef<VoiceListener | null>(null);
+  // Counted, as a final result may still arrive after `stop`, and what one person said is not the next one's draft.
+  const talker = useRef(0);
   const reader = useRef<VoiceReader | null>(null);
   reader.current ??= new VoiceReader(() => held.current);
   const byVoice = useRef(false);
@@ -82,6 +84,12 @@ export const useChatVoice = ({ session, engine, version, onTranscript, onFailed 
   };
   return {
     listening,
+    forget: () => {
+      talker.current += 1;
+      lift();
+      silence();
+      endListening();
+    },
     canListen: !!engine && (engine.available?.() ?? true),
     silence,
     lift,
@@ -100,14 +108,20 @@ export const useChatVoice = ({ session, engine, version, onTranscript, onFailed 
       const voiceEngine = held.current;
       if (!voiceEngine) return;
       silence();
+      const own = talker.current;
+      const isGone = () => own !== talker.current;
       listener.current = voiceEngine.listen({
-        onInterim: onTranscript,
+        onInterim: (text) => {
+          if (!isGone()) onTranscript(text);
+        },
         onFinal: (text) => {
+          if (isGone()) return;
           onTranscript(text);
           byVoice.current = true;
           endListening();
         },
         onError: (message) => {
+          if (isGone()) return;
           console.warn(`[akan] voice input failed: ${message}`);
           onFailed();
           endListening();

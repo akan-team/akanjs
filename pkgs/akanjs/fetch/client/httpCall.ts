@@ -10,10 +10,18 @@ import { FetchClientError } from "./fetchClientError";
 import type { FetchBridge, FetchHandler } from "./fetchClientTypes";
 import { classifyArgs } from "./httpArgs";
 import { HttpClient } from "./httpClient";
+import { PageWrite } from "./pageWrite";
 import { deepCopy, makeRequestQueryCacheKey } from "./requestScope";
 import { makeArgSerializer, makeReturnParser, refusingUndeclaredNull } from "./signalCatalog";
 import { assertStreamable } from "./streamCall";
 import { type BridgedCall, ViewBridge } from "./viewBridge";
+
+interface CallRequest {
+  option: FetchPolicy | undefined;
+  argMap: Map<string, unknown>;
+  changed: ReturnType<typeof ChangedInput.of>;
+  url: string;
+}
 
 export class HttpCall {
   readonly #serializerMap: ReturnType<typeof makeArgSerializer>;
@@ -56,7 +64,7 @@ export class HttpCall {
     }
   }
 
-  #requestOf(argData: unknown[]) {
+  #requestOf(argData: unknown[]): CallRequest {
     const argLength = this.endpoint.args.length;
     const args = argData.slice(0, argLength);
     const option = argData[argLength] as FetchPolicy | undefined;
@@ -130,12 +138,26 @@ export class HttpCall {
   async #mutate(argData: unknown[]) {
     const { key, endpoint, host } = this;
     if (this.#streams) return await this.#open(argData, endpoint.method ?? "POST");
-    const { option, argMap, changed, url } = this.#requestOf(argData);
+    const request = this.#requestOf(argData);
+    const { option, argMap, url } = request;
+    const to = `${key} ${option?.origin ?? host.target.origin} ${url}`;
+    const isOfPage = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" && !!option?.duringRender;
+    //? A file says nothing of itself that could be compared.
+    const isKept = isOfPage && !this.#args.uploadArgs.length;
+    const response = await (isKept
+      ? PageWrite.send({ to, args: argMap }, () => this.#send(request))
+      : this.#send(request));
+    return this.#parseReturn(response, { crystalize: option?.crystalize ?? true });
+  }
+
+  async #send({ option, argMap, changed, url }: CallRequest) {
+    const { key, endpoint, host } = this;
     const bridge = host.caller.bridgeOf(option?.origin);
-    if (bridge) {
-      const call = { key, type: "mutation", endpoint, option, argMap: changed?.narrowed(argMap) ?? argMap } as const;
-      return this.#parseReturn(await this.#viaBridge(bridge, call), { crystalize: option?.crystalize ?? true });
-    }
+    if (bridge)
+      return await this.#viaBridge(bridge, {
+        ...{ key, type: "mutation", endpoint, option },
+        argMap: changed?.narrowed(argMap) ?? argMap,
+      });
     const whole = HttpClient.makeBody(this.#args.bodyArgs, this.#args.uploadArgs, argMap);
     const body = changed && !(whole instanceof FormData) ? changed.named(whole) : whole;
     const headers = host.caller.headersOf(option);
@@ -150,7 +172,7 @@ export class HttpCall {
       keepalive: option?.keepalive,
     });
     taken?.();
-    return this.#parseReturn(response, { crystalize: option?.crystalize ?? true });
+    return response;
   }
 
   #viaBridge(bridge: FetchBridge, call: BridgedCall) {

@@ -872,6 +872,7 @@ export interface LiveEventPayload {
     op: "enter" | "invalidate" | "leave" | "update";
     id: string;
     light?: null | object;
+    own?: string[];
     viewers?: number;
 }
 
@@ -1490,6 +1491,7 @@ export declare class ReturnResolver {
         path?: string;
         heldBy?: null | string;
     }): Promise<unknown>;
+    static ownFieldsOf(modelRef: ConstantCls, live: LiveRegistry, within?: readonly ConstantCls[]): string[];
     static loadNested(value: unknown, service: DatabaseService, { arrDepth }: {
         arrDepth: number;
     }): Promise<unknown>;

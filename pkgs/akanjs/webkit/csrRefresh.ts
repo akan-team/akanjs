@@ -26,6 +26,12 @@ export class CsrRefresh {
     for (const listener of CsrRefresh.#listeners) listener();
   }
 
+  /** Whether one asked since `epoch` draws all of the page there, or of any. */
+  static isUnderWay(epoch: number, there: Location | null | undefined): boolean {
+    const { epoch: latest, locationId, scope } = CsrRefresh.#request;
+    return latest > epoch && scope === "all" && (!there || locationId === CsrRefresh.idOf(there));
+  }
+
   static subscribe(listener: () => void): () => void {
     CsrRefresh.#listeners.add(listener);
     return () => {
