@@ -1,13 +1,13 @@
 "use client";
 import { isRscNavigationFromCache } from "akanjs/client";
-import { type DynamicRecord, lowerlize, modelNames } from "akanjs/common";
+import { type DynamicRecord, lowerlize, modelNames, stateSetterName } from "akanjs/common";
 import { ConstantRegistry, immerify } from "akanjs/constant";
 import type { ServerEdit, SliceMeta } from "akanjs/fetch";
 import { st, StoreRegistry } from "akanjs/store";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { noteGiven } from "../../store/newFormOf";
-import { seedOpen } from "../../store/openSeq";
+import { broughtIn, markBroughtIn, seedOpen } from "../../store/openSeq";
 import { seedDatesOf } from "../../store/seedDates";
 import { modelStateNow, namedStore } from "../namedStore";
 import { usePageAddress } from "../usePageAddress";
@@ -51,6 +51,12 @@ export const useEditSeed = <Full extends { id: string }>({
     const formKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
     //? A new form may open on the same values at every address of the page, and what is typed belongs to one of them.
     const seedKey = address ? `${address} ${formKey}` : formKey;
+    //? An app keeps a page under the next one and shows it again as it was, with what was typed in its form.
+    if (seedKey === filledSeedRef.current && broughtIn(st, names.model)?.isLeft) {
+      markBroughtIn(st, names.model);
+      void namedStore.do[stateSetterName(names.modelModal)](modal ?? "edit");
+      return;
+    }
     // `edit<Model>` may have read this very version already, for a page replayed from the navigation cache.
     const filled =
       seedKey === filledSeedRef.current ||
@@ -93,5 +99,6 @@ export const useEditSeed = <Full extends { id: string }>({
       });
       void namedStore.do[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope, seedDates });
     }
+    markBroughtIn(st, names.model);
   }, [modelEdit, isEditPayloadStale]);
 };

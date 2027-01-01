@@ -194,6 +194,66 @@ describe("Model.EditModal", () => {
   });
 });
 
+describe("a page's form that is left for another page", () => {
+  const savedAt = new Date("2026-10-24T00:00:00.000Z");
+  const leaveFormFor = async (edit: Seed, next: ReactNode) => {
+    makeStore();
+    st.set({ editModalTestItemModal: null } as never);
+    let leave = () => undefined as void;
+    const Pages = () => {
+      const [isLeft, setLeft] = useState(false);
+      leave = () => setLeft(true);
+      if (isLeft) return <section key="next">{next}</section>;
+      return (
+        <section key="form">
+          <EditModal slice={slice} type="form" edit={edit as never} draft={false} renderSubmit={false}>
+            <div>page form</div>
+          </EditModal>
+        </section>
+      );
+    };
+    const mounted = await mountSuspense(
+      <AgentProvider surface={new AgenticSurface()}>
+        <Pages />
+      </AgentProvider>,
+    );
+    await waitFor(() => document.body.textContent?.includes("page form") ?? false);
+    await act(async () => leave());
+    return mounted;
+  };
+
+  test("opens no dialog of the same model there, for a new record and for a stored one", async () => {
+    for (const [edit, id] of [
+      [{ title: "saved" }, undefined],
+      [editOf("saved", savedAt), itemId],
+    ] as const) {
+      const { unmount } = await leaveFormFor(
+        edit,
+        <EditModal slice={slice} id={id} draft={false}>
+          <div>dialog form</div>
+        </EditModal>,
+      );
+      expect(itemState().editModalTestItemModal).toBeNull();
+      expect(document.body.textContent).not.toContain("dialog form");
+      unmount();
+    }
+  });
+
+  test("leaves the next page's own form of the same model open", async () => {
+    for (const edit of [{ title: "saved" }, editOf("saved", savedAt)]) {
+      const { unmount } = await leaveFormFor(
+        edit,
+        <EditModal slice={slice} type="form" edit={edit as never} draft={false} renderSubmit={false}>
+          <div>next form</div>
+        </EditModal>,
+      );
+      expect(itemState().editModalTestItemModal).toBe("edit");
+      expect(document.body.textContent).toContain("next form");
+      unmount();
+    }
+  });
+});
+
 describe("Model.EditModal seeding while a save is in flight", () => {
   const savedAt = new Date("2026-10-24T00:00:00.000Z");
   const holdUpdate = () => {

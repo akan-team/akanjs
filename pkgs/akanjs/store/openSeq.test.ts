@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { markOpenedIn, openSeqIn, seedOpen } from "./openSeq";
+import { broughtIn, markBroughtIn, markEmptiedIn, markOpenedIn, openSeqIn, seedOpen } from "./openSeq";
 
 type OpenSeqModule = typeof import("./openSeq");
 
@@ -22,5 +22,16 @@ describe("open counters", () => {
     markOpenedIn(store, "item", { form: false });
     expect(routeCopy.openSeqIn(store, "item")).toMatchObject({ open: 2, form: 1 });
     expect(openSeqIn(store, "other")).toEqual({ open: 0, form: 0 });
+  });
+
+  test("a form that its page brought stays the page's as it is emptied, until somebody opens another", () => {
+    const store = { get: () => ({}) };
+    markOpenedIn(store, "item", { form: true });
+    expect(broughtIn(store, "item")).toBeUndefined();
+    markBroughtIn(store, "item");
+    markEmptiedIn(store, "item", {});
+    expect(broughtIn(store, "item")).toMatchObject({ isLeft: false });
+    markOpenedIn(store, "item", { form: true });
+    expect(broughtIn(store, "item")).toBeUndefined();
   });
 });

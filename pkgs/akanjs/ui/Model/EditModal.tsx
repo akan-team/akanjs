@@ -7,6 +7,7 @@ import { useDebounce } from "akanjs/webkit";
 import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { askedDateChanges, onAskedDates } from "../../store/askedDates";
 import { modelStateAt } from "../../store/modelState";
+import { broughtIn } from "../../store/openSeq";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Modal } from "../Modal";
 import { namedStore, useModelState } from "../namedStore";
@@ -153,9 +154,11 @@ export default function EditModal<Full extends { id: string }>({
   const modelFormId = namedStore.sel((state) => modelStateAt(state, names, "modelForm").id);
   const modelFormLoading = useModelState(names, "modelFormLoading");
   const modalId = id ?? ((modelEdit as DynamicRecord)?.[names.modelObj] as Full | undefined)?.id ?? undefined;
+  const isOfPage = namedStore.sel(() => !!broughtIn(st, names.model));
   const opensNewForm = NewFormOrigin.useEditor(modelName, sliceName, modal ?? "edit", !modalId);
   const isModalOpen =
     modelModal === (modal ?? "edit") &&
+    (!!modelEdit || !isOfPage) &&
     (modelFormLoading === false || modelFormLoading === modalId) &&
     ((!modelFormId && !modalId && opensNewForm) || (!!modalId && modalId === modelFormId));
   useEffect(() => {
@@ -163,7 +166,7 @@ export default function EditModal<Full extends { id: string }>({
   }, [modelModal]);
   useEditSeed({ slice, modelEdit, modal, draft, path });
 
-  useModalReset({ slice, modal, modalId, isModalOpen });
+  useModalReset({ slice, modal, modalId, isModalOpen, isSeeded: !!modelEdit });
   const fieldsKey = useEmptiedForm(slice, type === "modal" && !modelEdit && isModalOpen);
 
   const handleCancel = useCallback(() => {
