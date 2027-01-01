@@ -14,6 +14,8 @@ interface BroughtForm {
   /** Whether that editor closed it as its page was left. */
   isLeft?: boolean;
 }
+/** The next step of a form on a page in front, which has none of its own to open. */
+type FormStep = Pick<BroughtForm, "by" | "modal" | "page">;
 export interface OpenSeq {
   open: number;
   form: number;
@@ -22,6 +24,7 @@ export interface OpenSeq {
   /** The form as it was left, by its `form` count, when what its person typed went with them. */
   emptied?: { at: number; form: object };
   brought?: BroughtForm;
+  step?: FormStep;
 }
 type StateOf = Pick<SetGet, "get">;
 type OpenSeqs = WeakMap<SetGet["get"], Map<string, OpenSeq>>;
@@ -67,6 +70,15 @@ export const isBroughtAs = (brought: BroughtForm | undefined, modal: string) =>
 /** Whether it is open on a page that an app keeps under `page`. */
 export const isBroughtElsewhere = (brought: BroughtForm | undefined, page: string | undefined) =>
   !!page && !!brought?.page && !brought.isLeft && brought.page !== page;
+
+/** Keeps word of that step until the returned function runs. */
+export const markStepIn = (store: StateOf, model: string, step: FormStep) => {
+  keep(store, model, { ...openSeqIn(store, model), step });
+  return () => {
+    const seen = openSeqIn(store, model);
+    if (seen.step === step) keep(store, model, { ...seen, step: undefined });
+  };
+};
 
 /** The page of a new form was left with it open, and comes back to it. */
 export const markLeftIn = (store: StateOf, model: string) => {

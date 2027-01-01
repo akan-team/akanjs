@@ -71,8 +71,8 @@ function Render<T extends string, Full extends { id: string }>({
       st.set({ [refName]: new cnst.full().set(modelObj), [names.modelViewAt]: modelViewAt });
       return;
     }
-    //? A new account has the pages under the one in front mount again, where their records are not the open one.
-    if (!mayOpen) return;
+    //? A new account has the pages under the one in front mount again, and the record open then is that of the one in front.
+    if (!mayOpen && (modelStateNow(names, "modelModal") || modelStateNow(names, "model"))) return;
     seedOpen(st, names.model, "view", {
       [refName]: modelInit,
       [names.modelLoading]: false,

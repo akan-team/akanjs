@@ -4,10 +4,10 @@ import { type DynamicRecord, lowerlize, modelNames, sliceNames, stateSetterName 
 import { ConstantRegistry, immerify } from "akanjs/constant";
 import type { ServerEdit, SliceMeta } from "akanjs/fetch";
 import { st, StoreRegistry } from "akanjs/store";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { noteGiven } from "../../store/newFormOf";
-import { broughtIn, isBroughtElsewhere, markBroughtIn, openSeqIn, seedOpen } from "../../store/openSeq";
+import { broughtIn, isBroughtElsewhere, markBroughtIn, markStepIn, openSeqIn, seedOpen } from "../../store/openSeq";
 import { seedDatesOf } from "../../store/seedDates";
 import { modelStateNow, namedStore } from "../namedStore";
 import { usePageAddress, usePageKey } from "../usePageAddress";
@@ -25,6 +25,7 @@ interface EditSeedOptions<Full> {
   path: string;
   modelModal: string | null;
   isModalOpen: boolean;
+  kind: "page" | "dialog" | "step";
 }
 
 export const useEditSeed = <Full extends { id: string }>({
@@ -35,6 +36,7 @@ export const useEditSeed = <Full extends { id: string }>({
   path,
   modelModal,
   isModalOpen,
+  kind,
 }: EditSeedOptions<Full>) => {
   const { refName, sliceName } = slice;
   const modelName = lowerlize(refName);
@@ -52,9 +54,14 @@ export const useEditSeed = <Full extends { id: string }>({
   const page = usePageKey();
   const { activity } = usePageActivityState();
   const isFront = activity === "current";
-  const isUnder = activity === "prev" || activity === "hidden";
+  const isNext = activity === "prev";
+  const isUnder = isNext || activity === "hidden";
   const standingRef = useRef({ isFront, isClosed: false });
   const isShutRef = useRef(false);
+  useLayoutEffect(() => {
+    if (kind !== "step" || !isFront || isShutRef.current) return;
+    return markStepIn(st, names.model, { by: filledSeedRef, modal: modal ?? "edit", page });
+  }, [kind, isFront]);
   //? A page that an app hides has its effects taken down and set up again later, with its refs as they were.
   useEffect(
     () => () => {
@@ -71,16 +78,19 @@ export const useEditSeed = <Full extends { id: string }>({
       //? Nothing of a page changes as another one comes over it, and a form closed on it stays closed as it comes back.
       if (wasFront || isClosed) return;
     }
-    //? A new account has the pages under the one in front mount again, where their forms are not the open one.
-    if (!modelEdit || isUnder) return;
+    const modalName = modal ?? "edit";
+    const { step } = openSeqIn(st, names.model);
+    const isAskedFor = isNext && step?.modal === modalName && !modelStateNow(names, "modelModal");
+    //? A new account has the pages under the one in front mount again, whose forms only a next step in front goes on with.
+    if (!modelEdit || (isUnder && !isAskedFor)) return;
     const served = (modelEdit as ServerEdit<string, Full>).refName;
     const editType: "edit" | "new" = served && (modelEdit as DynamicRecord)[names.modelObj] ? "edit" : "new";
     const formKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
     //? A new form may open on the same values at every address of the page, and what is typed belongs to one of them.
     const seedKey = address ? `${address} ${formKey}` : formKey;
-    const modalName = modal ?? "edit";
+    const shown = isUnder && step ? step : { by: filledSeedRef, page };
     const markOwn = () =>
-      markBroughtIn(st, names.model, { from: filledSeedRef, by: filledSeedRef, modal: modalName, page });
+      markBroughtIn(st, names.model, { from: filledSeedRef, by: shown.by, modal: modalName, page: shown.page });
     const isFilled = filledSeedRef.current === seedKey;
     const brought = broughtIn(st, names.model);
     const openModal = modelStateNow(names, "modelModal");
@@ -130,9 +140,16 @@ export const useEditSeed = <Full extends { id: string }>({
       const staleAt = namedStore.get()[sliceNames(modelName).state.modelStaleAt] as Date | undefined;
       const isSavedSince = isBack && !!staleAt && staleAt > viewAt;
       if (isSavedSince || isEditPayloadStale(viewAt))
-        void namedStore.do[names.editModel](modelObj.id, { modal, draftScope }).catch(() => {
-          st.set({ [names.modelFormLoading]: false });
-        });
+        void namedStore.do[names.editModel](modelObj.id, { modal, draftScope })
+          .catch(() => {
+            st.set({ [names.modelFormLoading]: false });
+          })
+          .then(async () => {
+            //? A read that failed has armed no draft, and the words typed in the form are on offer all the same.
+            const isStillOwn = broughtIn(st, names.model)?.by === filledSeedRef;
+            if (isStillOwn && !modelStateNow(names, "modelDraft"))
+              await namedStore.do[names.loadModelFormDraft](draftScope);
+          });
       // A fresh payload skips `edit<Model>`, so the draft load it would have ended with happens here.
       else void namedStore.do[names.loadModelFormDraft](draftScope);
     } else {
@@ -149,7 +166,7 @@ export const useEditSeed = <Full extends { id: string }>({
     }
     filledSeedRef.current = seedKey;
     markOwn();
-  }, [modelEdit, isEditPayloadStale, isFront, isUnder]);
+  }, [modelEdit, isEditPayloadStale, isFront, isUnder, isNext]);
   //? The next page opens its own while this one is still in front, so the modal alone does not tell it at that point.
   useEffect(() => {
     if (!isFront || isBroughtElsewhere(broughtIn(st, names.model), page)) return;
