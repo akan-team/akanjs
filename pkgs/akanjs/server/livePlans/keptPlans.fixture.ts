@@ -62,6 +62,11 @@ export const keptPlans: Record<string, LivePlan> = {
     isSettled: true,
     steps: [by(0, { do: "ahead", row: "r1", data: row(0) })],
   }),
+  "the last row is shown changed ahead of the server in an order that events cannot place": plan({
+    pages: [tab(list({ sort: "byTitle" }))],
+    isSettled: true,
+    steps: [by(0, { do: "ahead", row: "r2", data: row(9) })],
+  }),
   "a row of a later page changes its place": plan({
     pages: [tab(list({ sort: "byScore", page: 2 })), other],
     isSettled: true,

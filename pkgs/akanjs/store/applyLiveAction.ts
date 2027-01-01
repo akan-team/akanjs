@@ -141,7 +141,7 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
         told.stands(event.id, isLivePlaceSure(places, placed[at], move?.index ?? at, sure));
         if (!move) {
           this.set({ [namesOfSlice.modelList]: new DataList(modelList).set(light).save() });
-          if (mayLiveRowMove(windowFor(light), held as unknown as LiveSortableRow)) readAgain();
+          if (mayLiveRowMove(places, placed[at])) readAgain();
           return;
         }
         this.set({
