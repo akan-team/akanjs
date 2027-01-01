@@ -1548,6 +1548,46 @@ export default page()
         }),
       },
     ];
+    const emptiedFormRows = [
+      {
+        name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
+        desc: l.trans({
+          en: "`akan update` calls them older. The commands it names change only the version noted in their `package.json`.",
+          ko: "`akan update`가 이전 버전이라고 알려 줍니다. 거기 나온 명령은 `package.json`에 적힌 버전만 바꿉니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "An open form at a sign-out", ko: "로그아웃할 때 열려 있던 폼" }),
+        desc: l.trans({
+          en: "It goes back to what it opened with, and a dialog closes. So it does when another person signs in.",
+          ko: "처음 열었을 때의 값으로 돌아가고, 다이얼로그는 닫힙니다. 다른 사람으로 로그인할 때도 같습니다.",
+        }),
+      },
+      {
+        name: l.trans({
+          en: "Your own resetAuth() after a session ended",
+          ko: "세션이 끝난 뒤 직접 부르는 resetAuth()",
+        }),
+        desc: l.trans({
+          en: "It empties open forms too. `resetAuth({ sessionEnded: true })` keeps them for the same person coming back.",
+          ko: "열린 폼도 비웁니다. 같은 사람이 돌아올 때까지 남기려면 `resetAuth({ sessionEnded: true })`를 쓰세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Visitors whose token has an id", ko: "token에 id가 있는 방문자" }),
+        desc: l.trans({
+          en: "Their form is emptied as they sign in. To keep the words, read the form before `setAuth` and set it again after.",
+          ko: "로그인할 때 폼이 비워집니다. 쓰던 글을 남기려면 `setAuth` 전에 폼을 읽어 두었다가 다시 넣으세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A tool whose confirm gives no words", ko: "confirm이 빈 문자열을 주는 도구" }),
+        desc: l.trans({
+          en: "The in-page assistant asks its plain question now. To run the tool without asking, give `false`.",
+          ko: "이제 페이지 안 어시스턴트가 기본 문구로 묻습니다. 묻지 않고 실행하려면 `false`를 주세요.",
+        }),
+      },
+    ];
     const readRows = [
       {
         name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
@@ -2568,6 +2608,39 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
               items={ownMethodRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-9" title={l.trans({ en: "From 4.0.9 To 4.0.10", ko: "4.0.9에서 4.0.10으로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.9 To 4.0.10", ko: "4.0.9에서 4.0.10으로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.10"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "Nothing in your code has to change, unless your app calls `resetAuth()` for a session that ended by itself (see the table). `libs/util` and `libs/shared` are those of 4.0.9. Servers of both versions can run over one database and one Redis. Installed phone apps take 4.0.10 as a web update.",
+                ko: "저절로 끝난 세션에서 앱이 직접 `resetAuth()`를 부른다면 아래 표를 확인하세요. 그 밖에 고칠 코드는 없습니다. `libs/util`과 `libs/shared`는 4.0.9 그대로입니다. 두 버전의 서버가 데이터베이스 하나와 Redis 하나를 함께 써도 됩니다. 이미 설치된 폰 앱은 4.0.10을 웹 업데이트로 받습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "To go back to 4.0.9, `git revert` the commit of the update, run `bun install` and build again.",
+                ko: "4.0.9로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
+              items={emptiedFormRows}
             />
           </Docs.Description>
         </Scroll.Slide>
