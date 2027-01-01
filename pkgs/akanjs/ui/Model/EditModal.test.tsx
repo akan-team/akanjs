@@ -256,6 +256,37 @@ describe("a page's form that is left for another page", () => {
     }
   });
 
+  test("opens again on the same version after a detail page of any record", async () => {
+    const { default: LoadView } = await import("../Load/View");
+    for (const id of [itemId, otherItemId]) {
+      makeStore();
+      st.set({ editModalTestItemModal: null } as never);
+      const view = { ...editOf("saved", savedAt, id), editModalTestItemViewAt: new Date() };
+      let go = (_: "form" | "detail") => undefined as void;
+      const Pages = () => {
+        const [at, setAt] = useState<"form" | "detail">("form");
+        go = setAt;
+        if (at === "detail") return <LoadView view={view as never} renderView={() => <div>detail</div>} />;
+        return (
+          <EditModal slice={slice} type="form" edit={editOf("saved", savedAt) as never} renderSubmit={false}>
+            <div>page form</div>
+          </EditModal>
+        );
+      };
+      const { unmount } = await mountSuspense(
+        <AgentProvider surface={new AgenticSurface()}>
+          <Pages />
+        </AgentProvider>,
+      );
+      await waitFor(() => document.body.textContent?.includes("page form") ?? false);
+      await act(async () => go("detail"));
+      expect(document.body.textContent).toContain("detail");
+      await act(async () => go("form"));
+      expect(document.body.textContent).toContain("page form");
+      unmount();
+    }
+  });
+
   test("leaves the next page's own form of the same model open", async () => {
     for (const edit of [{ title: "saved" }, editOf("saved", savedAt)]) {
       const { unmount } = await leaveFormFor(

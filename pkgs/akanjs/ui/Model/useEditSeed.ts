@@ -7,7 +7,7 @@ import { st, StoreRegistry } from "akanjs/store";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { noteGiven } from "../../store/newFormOf";
-import { broughtIn, isBroughtElsewhere, markBroughtIn, seedOpen } from "../../store/openSeq";
+import { broughtIn, isBroughtElsewhere, markBroughtIn, openSeqIn, seedOpen } from "../../store/openSeq";
 import { seedDatesOf } from "../../store/seedDates";
 import { modelStateNow, namedStore } from "../namedStore";
 import { usePageAddress, usePageKey } from "../usePageAddress";
@@ -84,7 +84,10 @@ export const useEditSeed = <Full extends { id: string }>({
       return;
     }
     // `edit<Model>` may have read this very version already, for a page replayed from the navigation cache.
-    const isHeld = () => EditSeed.isHeld(modelEdit, names.modelObj, namedStore.get()[names.modelForm] as Full | null);
+    // With a detail page before this one it is the view that is open, and the form held beside it is out of sight.
+    const isHeld = () =>
+      !openSeqIn(st, names.model).isView &&
+      EditSeed.isHeld(modelEdit, names.modelObj, namedStore.get()[names.modelForm] as Full | null);
     //? What the page over this one left open, as it went, is not the form that its person comes back to.
     const filled = (isFilled || isHeld()) && (!isBack || (!!brought && brought.page === page));
     // While any form of the model is open it may hold typing, this editor's or another's; a closed one reopens as before.
