@@ -35,9 +35,11 @@ export const makeModelListPatches = ({ cnst, slices }: ListPatchSource) => {
     const target = sliceNamed(sliceName);
     if (!target || target.slice.live || seen[target.keys.state.modelListLoading]) return {};
     const { modelList } = target.keys.state;
+    const listed = seen[modelList] as DataList<ModelRow>;
     return {
-      [modelList]: new DataList([model, ...(seen[modelList] as DataList<ModelRow>)]),
-      ...countPatchOf(target, seen, 1),
+      [modelList]: new DataList([model, ...listed]),
+      //? A save whose answer was lost may stand in the list by the time it is answered.
+      ...(listed.has(model.id) ? {} : countPatchOf(target, seen, 1)),
     };
   };
   const tellLive = (self: SetGet, target: PatchedSlice, event: LiveEventPayload) => {
