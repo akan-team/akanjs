@@ -57,6 +57,16 @@ export const keptPlans: Record<string, LivePlan> = {
       by(1, { do: "create", row: "r4", data: row(1), slice: "inSpace" }),
     ],
   }),
+  "a new row comes beside one that fell to the end": plan({
+    rows: stored(5, 4, 3, 2, 2),
+    pages: [tab(list({ sort: "byScore", limit: 3 })), other],
+    isSettled: true,
+    steps: [
+      by(1, { do: "remove", row: "r0" }, { after: 30 }),
+      by(1, { do: "update", row: "r2", data: row(0) }, { after: 30 }),
+      by(1, { do: "create", row: "r5", data: row(1), slice: "inSpace" }),
+    ],
+  }),
   "the last row is shown changed ahead of the server": plan({
     pages: [tab(list({ sort: "byScore" }), { tardy: 40 })],
     isSettled: true,

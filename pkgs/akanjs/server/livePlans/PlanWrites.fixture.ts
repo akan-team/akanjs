@@ -17,10 +17,13 @@ export class PlanWrites {
     this.#ids = ids;
   }
 
-  /** Rows that fell to the end of a page stay there until its next read, and each hides one row at most. */
+  /** Rows that fell to the end of a page stay there until its next read, and one of them or beside them hides one row. */
   mayEnd(list: Pick<PlanList, "slice" | "page"> & { sort: string }, tail: { id: string }[], lost: number) {
     const written = new Set(this.#writings.map(({ row }) => this.#ids.get(row)));
-    return PlanReads.keepsFallen(list) && lost <= this.#falls && tail.every(({ id }) => written.has(id));
+    const fallen = this.#fallen.map((row) => this.#ids.get(row));
+    const beside = tail.filter(({ id }) => !fallen.includes(id)).length;
+    const mayHide = fallen.length && fallen.length + beside;
+    return PlanReads.keepsFallen(list) && lost <= mayHide && tail.every(({ id }) => written.has(id));
   }
 
   /** How many rows may have left a list, which leave its page as much shorter. */
@@ -30,9 +33,9 @@ export class PlanWrites {
   }
 
   //? Two people may write one row in either order, so each value below another it had counts.
-  get #falls() {
+  get #fallen() {
     const highest = new Map(Object.entries(this.#rows).map(([name, { score }]) => [name, score]));
     for (const { row, data } of this.#writings) highest.set(row, Math.max(highest.get(row) ?? data.score, data.score));
-    return this.#writings.filter(({ row, data }) => data.score < (highest.get(row) ?? 0)).length;
+    return this.#writings.filter(({ row, data }) => data.score < (highest.get(row) ?? 0)).map(({ row }) => row);
   }
 }
