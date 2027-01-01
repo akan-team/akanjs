@@ -3,7 +3,7 @@ import { fetch, usePage } from "akanjs/client";
 import { capitalize, modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { AiOutlineEdit, AiOutlineSave } from "react-icons/ai";
 import { BiDotsVertical, BiTrash } from "react-icons/bi";
 
@@ -14,6 +14,7 @@ import { buttonRecipe } from "../Button";
 import { dictLabel } from "../Data/dataText";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Dropdown } from "../Dropdown";
+import { useFocusHandOver } from "../focusables";
 import { Modal } from "../Modal";
 import { namedStore, useModelState } from "../namedStore";
 import Remove from "./Remove";
@@ -46,6 +47,8 @@ interface ActionProps {
 }
 
 const EditAction = ({ modelName, label, onAct, closeView }: ActionProps) => {
+  const ref = useRef<HTMLButtonElement>(null);
+  useFocusHandOver(ref);
   useCloseViewTool(modelName, closeView);
   const editModel = st
     .tool(modelNames(modelName).editModel)
@@ -53,6 +56,7 @@ const EditAction = ({ modelName, label, onAct, closeView }: ActionProps) => {
     .exec(onAct);
   return (
     <button
+      ref={ref}
       type="button"
       className={buttonRecipe({ variant: "primary" }, "w-full")}
       onClick={editModel}
@@ -64,6 +68,8 @@ const EditAction = ({ modelName, label, onAct, closeView }: ActionProps) => {
 };
 
 const SaveAction = ({ modelName, label, onAct, closeView, isBlocked = false }: ActionProps) => {
+  const ref = useRef<HTMLButtonElement>(null);
+  useFocusHandOver(ref);
   useCloseViewTool(modelName, closeView);
   const submitModel = st
     .tool(modelNames(modelName).submitModel, {
@@ -73,6 +79,7 @@ const SaveAction = ({ modelName, label, onAct, closeView, isBlocked = false }: A
     .exec(onAct);
   return (
     <button
+      ref={ref}
       type="button"
       className={buttonRecipe({ variant: "primary" }, "w-full")}
       disabled={isBlocked}

@@ -172,21 +172,21 @@ describe("Data.QueryMaker", () => {
     const { unmount } = await mountSuspense(<QueryMaker slice={slice} query={{ queryKey: "byOwner" }} />);
     const rowsShown = () =>
       [...document.querySelectorAll("[role=dialog] button")].filter((node) => node.textContent?.startsWith("@owner"));
-    const pagerButton = (text: string) =>
-      [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
-        (node) => node.textContent === text,
-      );
+    const isOff = (text: string) =>
+      [...document.querySelectorAll("[role=dialog] button")]
+        .find((node) => node.textContent === text)
+        ?.getAttribute("aria-disabled") === "true";
 
     await clickButton("base.selectModel");
     expect(ownerList.mock.calls).toEqual([["any", [], 0, 21, "latest"]]);
     expect(rowsShown()).toHaveLength(20);
-    expect(pagerButton("base.prev")?.disabled).toBe(true);
-    expect(pagerButton("base.next")?.disabled).toBe(false);
+    expect(isOff("base.prev")).toBe(true);
+    expect(isOff("base.next")).toBe(false);
 
     await clickButton("base.next");
     expect(ownerList.mock.lastCall).toEqual(["any", [], 20, 21, "latest"]);
     expect(rowsShown().map((node) => node.textContent?.slice(0, 8))).toEqual(["@owner20"]);
-    expect(pagerButton("base.next")?.disabled).toBe(true);
+    expect(isOff("base.next")).toBe(true);
 
     await clickButton("@owner20");
     await clickButton("@owner20");
@@ -199,7 +199,7 @@ describe("Data.QueryMaker", () => {
       const modal = document.querySelector("[role=dialog]");
       expect(modal?.textContent).toContain("owner list refused");
       expect(rowsShown()).toHaveLength(0);
-      expect(pagerButton("base.next")?.disabled).toBe(true);
+      expect(isOff("base.next")).toBe(true);
     } finally {
       ownerListFails = false;
     }

@@ -1,8 +1,8 @@
 import "../../test/registerDom";
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, mock, test } from "bun:test";
 import { act } from "react";
 import { AgenticSurface, AgentProvider } from "use-agentic";
-import { itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
+import { itemFixtureOf, l, mountSuspense, nameOf, pressKey, setTestEnv, waitFor } from "../testHelpers.fixture";
 
 let ViewEditModal: typeof import("./ViewEditModal").default;
 let st: typeof import("akanjs/store").st;
@@ -19,7 +19,8 @@ beforeAll(async () => {
   const { registerClientRuntime } = await import("akanjs/client");
   ({ st } = await import("akanjs/store"));
   registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), fetch: runtimeFetch } as never);
-  makeStore = fixture.storeMaker({ root: "viewEditModalRoot" });
+  const calls = { viewEditTestItem: mock(async (id: string) => new Full({ id, title: "Ada" })) };
+  makeStore = fixture.storeMaker({ root: "viewEditModalRoot", calls });
   ({ default: ViewEditModal } = await import("./ViewEditModal"));
 });
 
@@ -61,6 +62,15 @@ describe("Model.ViewEditModal", () => {
     const { unmount } = await openView();
     expect(document.body.querySelector("[role=dialog]")?.getAttribute("aria-label")).toBe("View Edit Test Item");
     expect(menuButton()?.getAttribute("aria-label")).toBe("base.more");
+    unmount();
+  });
+
+  test("turned into the form by a key, it leaves the focus on the button that saves it", async () => {
+    runtimeFetch.updateViewEditTestItem = async () => null;
+    const { unmount } = await openView();
+    await act(async () => pressKey(editButton() as HTMLElement, "Enter"));
+    await waitFor(() => !editButton());
+    expect(nameOf(document.activeElement ?? document.body)).toBe("base.save");
     unmount();
   });
 

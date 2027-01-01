@@ -128,14 +128,14 @@ const useSelectSearch = <T>(labeledOptions: LabelOption<T>[], onSearch?: (text: 
 
 interface SelectRowsOptions<T> {
   searchOptions: LabelOption<T>[];
-  isSearched: boolean;
+  searchText: string;
   nullable?: boolean;
   selectedValues: T[];
   hasSelection: boolean;
 }
 const useSelectRows = <T>({
   searchOptions,
-  isSearched,
+  searchText,
   nullable,
   selectedValues,
   hasSelection,
@@ -148,8 +148,12 @@ const useSelectRows = <T>({
   //? By value: options written inline are a new array on every render of the parent.
   const rowValues = useMemo(() => JSON.stringify(rows.map((row) => row && row.value)), [rows]);
   const chosenIdx = rows.findIndex((row) => (row ? selectedValues.includes(row.value) : !hasSelection));
-  const hasChosen = chosenIdx >= 0 && !isSearched;
-  return { rows, rowValues, chosenIdx, hasChosen, startIdx: hasChosen ? chosenIdx : rows.findIndex((row) => !!row) };
+  //? By its label too where the app searches: until it answers, the rows are those of the search before.
+  const typed = searchText.toLowerCase();
+  const foundIdx = typed ? rows.findIndex((row) => row?.label.toString().toLowerCase().includes(typed)) : -1;
+  const hasChosen = chosenIdx >= 0 && !typed;
+  const startIdx = hasChosen ? chosenIdx : rows.findIndex((row) => !!row);
+  return { rows, rowValues, chosenIdx, foundIdx, hasChosen, startIdx };
 };
 
 /** A list holds its rows while it is open or closing. Kept while closed, they were eight elements an option in the page. */
@@ -211,14 +215,15 @@ export const useSelect = <T>({
   // Off the prop, not mirrored in state: a parent that refuses a change must keep its own value on screen.
   const selectedValues: T[] = multiple ? ((value as T[]) ?? []) : [value as T];
   const hasSelection = multiple ? selectedValues.length > 0 : value !== null && value !== undefined;
-  const { rows, rowValues, chosenIdx, hasChosen, startIdx } = useSelectRows({
+  const { rows, rowValues, chosenIdx, foundIdx, hasChosen, startIdx } = useSelectRows({
     searchOptions,
-    isSearched: !!searchText,
+    searchText,
     nullable,
     selectedValues,
     hasSelection,
   });
-  const findTyped = useTypedOption(rows, activeIdx < 0 ? startIdx : activeIdx);
+  const markedIdx = activeIdx < 0 ? foundIdx : activeIdx;
+  const findTyped = useTypedOption(rows, markedIdx < 0 ? startIdx : markedIdx);
   const isDrawn = useDrawn(isOpen);
 
   const close = () => {
@@ -254,6 +259,7 @@ export const useSelect = <T>({
   };
   const commit = (idx: number) => {
     const row = rows[idx];
+    if (row === undefined && searchText) return;
     const isChosen = !multiple && idx === chosenIdx;
     if (row === undefined || isChosen) close();
     else if (row === null) onClear();
@@ -266,7 +272,7 @@ export const useSelect = <T>({
       disabled,
       searchable,
       isOpen,
-      activeIdx,
+      activeIdx: markedIdx,
       startIdx,
       hasChosen,
       multiple,
@@ -296,7 +302,7 @@ export const useSelect = <T>({
     setActiveIdx(-1);
   }, [rowValues]);
 
-  const shownIdx = activeIdx < 0 && !multiple ? startIdx : activeIdx;
+  const shownIdx = markedIdx < 0 && !multiple ? startIdx : markedIdx;
   useEffect(() => {
     if (!isOpen || shownIdx < 0) return;
     optionsRef.current?.querySelector<HTMLElement>(`[data-idx="${shownIdx}"]`)?.scrollIntoView({ block: "nearest" });
@@ -310,7 +316,7 @@ export const useSelect = <T>({
     searchOptions,
     onSearchText,
     portal,
-    activeIdx,
+    activeIdx: markedIdx,
     listId,
     dropdownRef,
     fieldRef,

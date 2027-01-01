@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { agentAttrs } from "./agentAttrs";
 import { buttonRecipe } from "./Button";
 import { FieldNamingProvider, noFieldNaming } from "./controlName";
-import { usePressable } from "./focusables";
+import { useFocusHandOver, usePressable } from "./focusables";
 import {
   isOwnOverlayClick,
   OverlayOwnerProvider,
@@ -105,6 +105,7 @@ export const DefaultDropdown = ({
   }, [opened, scope]);
   const keys = useDropdownKeys({ opened, rootRef: ref, menuRef, close: () => setOpened(false) });
   const pressable = usePressable(ref);
+  useFocusHandOver(ref, menuRef);
   const menu = (
     <ul
       ref={menuRef}
