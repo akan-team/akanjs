@@ -49,6 +49,7 @@ export const useEditSeed = <Full extends { id: string }>({
   const standingRef = useRef({ isFront, isClosed: false });
   useEffect(() => {
     const { isFront: wasFront, isClosed } = standingRef.current;
+    const isBack = isFront && !wasFront;
     if (wasFront !== isFront) {
       standingRef.current = { isFront, isClosed: wasFront && !modelStateNow(names, "modelModal") };
       //? Nothing of a page changes as another one comes over it, and a form closed on it stays closed as it comes back.
@@ -65,17 +66,20 @@ export const useEditSeed = <Full extends { id: string }>({
       markBroughtIn(st, names.model, { from: filledSeedRef, by: filledSeedRef, modal: modalName, page });
     const isFilled = filledSeedRef.current === seedKey;
     const brought = broughtIn(st, names.model);
-    const isOpen = !!modelStateNow(names, "modelModal");
+    const openModal = modelStateNow(names, "modelModal");
+    const isOpen = !!openModal;
     const isStill = isFilled && brought?.from === filledSeedRef;
+    const isCovered = isOpen && isFront && (brought?.by !== filledSeedRef || (isBack && openModal !== modalName));
     //? An app keeps a page under the next one and shows it again as it was, with what was typed in its form.
-    if (isStill && (brought.isLeft || (isOpen && isFront && brought.by !== filledSeedRef))) {
+    if (isStill && (brought.isLeft || isCovered)) {
       markOwn();
       void namedStore.do[stateSetterName(names.modelModal)](modalName);
       return;
     }
     // `edit<Model>` may have read this very version already, for a page replayed from the navigation cache.
-    const filled =
-      isFilled || EditSeed.isHeld(modelEdit, names.modelObj, namedStore.get()[names.modelForm] as Full | null);
+    const isHeld = () => EditSeed.isHeld(modelEdit, names.modelObj, namedStore.get()[names.modelForm] as Full | null);
+    //? What the page over this one left open, as it went, is not the form that its person comes back to.
+    const filled = (isFilled || isHeld()) && (!isBack || (!!brought && brought.page === page));
     // While any form of the model is open it may hold typing, this editor's or another's; a closed one reopens as before.
     // The form that a page over this one left open is none of them: this page has its own back.
     const isOthers = isFront && isBroughtElsewhere(brought, page);

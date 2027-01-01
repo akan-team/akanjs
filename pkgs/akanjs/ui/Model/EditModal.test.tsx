@@ -360,22 +360,28 @@ describe("a dialog somebody asks for after a page's form", () => {
       unmount();
     });
 
-    test(`gives ${what} back to a page an app kept under it, once it is closed and its own page goes`, async () => {
+    const overIn = async ({ beside }: { beside?: ReactNode } = {}) => {
       makeStore();
       st.set({ editModalTestItemModal: null } as never);
       refetchOf = async (id) => new ItemFull().set({ id, title: "asked", updatedAt: savedAt } as never);
-      let show = (_: boolean) => undefined as void;
+      let cover = (_: boolean) => undefined as void;
       const Stack = () => {
         const [isCovered, setCovered] = useState(false);
-        show = setCovered;
+        cover = setCovered;
         return (
           <>
             <PageActivity value={{ activity: isCovered ? "prev" : "current", focused: !isCovered }}>
               <EditModal slice={slice} type="form" edit={edit as never} draft={false} renderSubmit={false}>
                 <div>page form</div>
               </EditModal>
+              {beside}
             </PageActivity>
-            {isCovered ? dialogOf(id) : null}
+            {isCovered ? (
+              <>
+                {dialogOf(id)}
+                {dialogOf(id ? undefined : itemId)}
+              </>
+            ) : null}
           </>
         );
       };
@@ -384,18 +390,105 @@ describe("a dialog somebody asks for after a page's form", () => {
           <Stack />
         </AgentProvider>,
       );
-      await waitFor(() => text().includes("page form"));
-      await act(async () => show(true));
-      await act(async () => void (await open(id)));
-      expect(text()).toContain("dialog form");
-      await act(async () => void ask("setEditModalTestItemModal", null));
+      await waitFor(() => text().includes(beside ? "second form" : "page form"));
+      await act(async () => itemDo().setTitleOnEditModalTestItem("typed"));
+      await act(async () => cover(true));
+      return { unmount, back: () => act(async () => cover(false)) };
+    };
+    const held = () => ({
+      modal: itemState().editModalTestItemModal,
+      id: itemState().editModalTestItemForm.id || null,
+      title: itemState().editModalTestItemForm.title,
+      isShown: text().includes("page form"),
+    });
+
+    for (const [which, own] of [
+      ["of the same one", id],
+      ["of another", id ? undefined : itemId],
+    ] as const)
+      for (const isClosed of [true, false])
+        test(`over a page an app kept gives ${what} back, ${which} and ${isClosed ? "closed" : "open"} as its page goes`, async () => {
+          const { back, unmount } = await overIn();
+          await act(async () => void (await open(own)));
+          expect(text()).toContain("dialog form");
+          if (isClosed) await act(async () => void ask("setEditModalTestItemModal", null));
+          await back();
+          expect(held()).toEqual({ modal: "edit", id: id ?? null, title: "saved", isShown: true });
+          unmount();
+        });
+
+    test(`a second editor beside ${what} on a page an app kept still holds what was typed in it`, async () => {
+      const { back, unmount } = await overIn({
+        beside: (
+          <EditModal
+            slice={slice}
+            type="form"
+            modal="more"
+            edit={{ title: "second" } as never}
+            draft={false}
+            renderSubmit={false}
+          >
+            <div>second form</div>
+          </EditModal>
+        ),
+      });
+      await back();
+      expect(text()).toContain("second form");
+      expect(held()).toEqual({ modal: "more", id: null, title: "typed", isShown: false });
+      unmount();
+    });
+
+    test(`a detail page over a page an app kept gives ${what} back with what was typed`, async () => {
+      const { back, unmount } = await overIn();
+      await act(async () => void ask("setEditModalTestItemModal", "view"));
       expect(text()).not.toContain("page form");
-      await act(async () => show(false));
-      expect(text()).toContain("page form");
-      expect(itemState()).toMatchObject({ editModalTestItemModal: "edit", editModalTestItemForm: { title: "saved" } });
+      await back();
+      expect(held()).toEqual({ modal: "edit", id: id ?? null, title: "typed", isShown: true });
       unmount();
     });
   }
+});
+
+test("a page that waited behind a dialog of its record goes on with what was typed there", async () => {
+  makeStore();
+  st.set({ editModalTestItemModal: null } as never);
+  const savedAt = new Date("2026-10-24T00:00:00.000Z");
+  const edit = editOf("saved", savedAt);
+  refetchOf = async (id) => new ItemFull().set({ id, title: "saved", updatedAt: savedAt } as never);
+  let turn = (_: "list" | "waits" | "front") => undefined as void;
+  const Stack = () => {
+    const [at, setAt] = useState<"list" | "waits" | "front">("list");
+    turn = setAt;
+    return (
+      <>
+        {at === "front" ? null : (
+          <EditModal slice={slice} id={itemId} draft={false}>
+            <div>dialog form</div>
+          </EditModal>
+        )}
+        {at === "list" ? null : (
+          <PageActivity value={{ activity: at === "front" ? "current" : "pending", focused: at === "front" }}>
+            <EditModal slice={slice} type="form" edit={edit as never} draft={false} renderSubmit={false}>
+              <div>page form</div>
+            </EditModal>
+          </PageActivity>
+        )}
+      </>
+    );
+  };
+  const { unmount } = await mountSuspense(
+    <AgentProvider surface={new AgenticSurface()}>
+      <Stack />
+    </AgentProvider>,
+  );
+  const { editEditModalTestItem } = st.do as unknown as { editEditModalTestItem: (id: string) => Promise<void> };
+  await act(async () => await editEditModalTestItem(itemId));
+  await act(async () => itemDo().setTitleOnEditModalTestItem("typed"));
+  for (const at of ["waits", "front"] as const) await act(async () => turn(at));
+  expect(document.body.textContent).toContain("page form");
+  expect(itemState().editModalTestItemModal).toBe("edit");
+  expect(itemState().editModalTestItemForm.title).toBe("typed");
+  unmount();
 });
 
 describe("Model.EditModal seeding while a save is in flight", () => {
