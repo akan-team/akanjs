@@ -378,7 +378,7 @@ describe("Agent.Chat", () => {
         expect(document.activeElement).toBe(panel.querySelector("textarea"));
       }
       const close = [...panels[1].querySelectorAll("button")].find(
-        (b) => b.getAttribute("aria-label") === "base.cancel",
+        (b) => b.getAttribute("aria-label") === "base.close",
       );
       act(() => close?.click());
       expect(panels[1].isConnected).toBe(false);
@@ -693,11 +693,11 @@ describe("Agent.Chat", () => {
   test("a panel the app controls without listening draws no close button instead of an inert one", () => {
     const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "hi" }));
     const { container, unmount } = mountChat(session, { inline: true, open: true });
-    expect(container.querySelector('button[aria-label="base.cancel"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="base.close"]')).toBeNull();
     unmount();
     const heard: boolean[] = [];
     const listening = mountChat(session, { inline: true, onOpenChange: (next) => heard.push(next), open: true });
-    const close = document.body.querySelector<HTMLButtonElement>('button[aria-label="base.cancel"]');
+    const close = document.body.querySelector<HTMLButtonElement>('button[aria-label="base.close"]');
     act(() => close?.click());
     expect(heard).toEqual([false]);
     listening.unmount();

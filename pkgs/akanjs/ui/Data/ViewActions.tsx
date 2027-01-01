@@ -7,6 +7,7 @@ import { AiOutlineDelete, AiOutlineEdit } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
 import { namedStore } from "../namedStore";
 import { Popconfirm } from "../Popconfirm";
+import { announceRemoved } from "../removed";
 
 interface ViewActionsProps {
   model: { id: string };
@@ -20,7 +21,10 @@ export default function ViewActions({ model, slice, actions, onEdit }: ViewActio
   const remove = () => {
     //? The action has already shown the error; the view stays open on the record it failed to remove.
     void namedStore.do[names.removeModel](model.id).then(
-      () => namedStore.do[names.resetModel](),
+      () => {
+        announceRemoved(l, slice.refName);
+        return namedStore.do[names.resetModel]();
+      },
       () => null,
     );
   };

@@ -4,7 +4,7 @@ import type { PageState, PathContextType } from "akanjs/client";
 import { act, type ReactNode } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
-import { mount, setTestEnv } from "../testHelpers.fixture";
+import { l, mount, setTestEnv } from "../testHelpers.fixture";
 
 let FrameSlotPortal: typeof import("./FrameSlotPortal").FrameSlotPortal;
 let Layout: typeof import("./index").Layout;
@@ -20,6 +20,7 @@ beforeAll(async () => {
   ({ SSR } = await import("../System/SSR"));
   client = await import("akanjs/client");
   base = await import("akanjs/base");
+  client.registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), fetch: {} } as never);
 });
 
 const renderToText = async (node: ReactNode) => new Response(await renderToReadableStream(node)).text();

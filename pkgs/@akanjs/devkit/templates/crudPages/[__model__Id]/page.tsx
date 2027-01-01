@@ -32,14 +32,14 @@ export default page()
     const { l } = usePage();
 ${FmtForm.assign("    ", `const { ${dict.model}View }`, `fetch.view${dict.Model}`, [`${dict.model}Id`], ";")}
     return (
-      <div className="container flex flex-col gap-4">
+      <main className="container flex flex-col gap-4">
         <div className="flex items-center gap-4 text-lg font-bold">
 ${FmtForm.element({ tag: `${own}.Zone.View`, attrs: [`view={${dict.model}View}`] }, "          ")}
 ${FmtForm.openingTag({ tag: "Link", attrs: ["className={buttonRecipe()}", `href={\`/${dict.model}/\${${dict.model}Id}/edit\`}`] }, "          ")}
             {l("base.updateModel", { model: l("${dict.model}.modelName") })}
           </Link>
         </div>
-      </div>
+      </main>
     );
   });
 `,

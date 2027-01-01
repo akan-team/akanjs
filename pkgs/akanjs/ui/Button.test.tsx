@@ -105,6 +105,24 @@ describe("Button while it works", () => {
     unmount();
   });
 
+  test("does not say that it works once it was refused", async () => {
+    for (const onClick of [
+      async (_e: unknown, { onError }: { onError: (error: string) => void }) => {
+        await Promise.resolve();
+        onError("order.error.notWorking");
+      },
+      () => Promise.reject(new Error("refused")),
+    ]) {
+      const { container, unmount } = mount(<Button onClick={onClick}>finish</Button>);
+      const region = document.body.querySelector("output");
+      if (region) region.textContent = "";
+      await act(async () => container.querySelector("button")?.click());
+      await later(100);
+      expect(document.body.querySelector("output")?.textContent).toBe("");
+      unmount();
+    }
+  });
+
   test("turns its spinner while it works, and not at rest, where nobody sees it", async () => {
     for (const loadingMode of ["hold", "replace"] as const) {
       const work = Promise.withResolvers<void>();
