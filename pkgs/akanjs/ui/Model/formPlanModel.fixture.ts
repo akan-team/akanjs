@@ -64,6 +64,8 @@ interface Kept {
   by: Opening | null;
   at: number;
 }
+/** After so long the draft of what was typed is written. */
+export const draftMs = 450;
 /** How long a draft is kept after somebody last typed into it. */
 const keptMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -439,6 +441,12 @@ export class FormJudge {
     this.#keep(opening);
   }
 
+  /** A file is asked for again once it is in, and the form that holds it by then is written once more. */
+  lookedAt(name: string) {
+    const { opening } = this;
+    if (opening && [opening.now.photo, ...(opening.now.photos as string[])].includes(name)) this.#keep(opening);
+  }
+
   save(): Save | null {
     const { opening } = this;
     if (!opening) return null;
@@ -456,6 +464,18 @@ export class FormJudge {
     return save;
   }
 
+  #isTakenBack({ opening: { base, now }, sent }: Save, field: PlanField) {
+    return isSame(now[field], base[field]) && !isSame(now[field], sent[field]);
+  }
+
+  /** Whether a press that sent nothing is one more on a new form that is being saved as it is, which makes one record. */
+  joins(save: Save) {
+    this.#saving.splice(this.#saving.indexOf(save), 1);
+    return (
+      !save.opening.row && this.#saving.some(({ opening, sent }) => opening === save.opening && sent === save.sent)
+    );
+  }
+
   /** `stored` is the record as the server answers it. */
   saved(save: Save, answer: PlanAnswer, { isOverwrite, stored }: { isOverwrite?: true; stored?: Stored | null } = {}) {
     this.#saving.splice(this.#saving.indexOf(save), 1);
@@ -464,6 +484,10 @@ export class FormJudge {
       const isTakenBack = !this.#drafts.has(opening.key ?? "") && movedBetween(save.sent, opening.now).length > 0;
       const isReopened = this.opening !== opening && (this.opening?.key === opening.key || isTakenBack);
       this.isUndecided ||= !!opening.key && isReopened;
+      //? Taken back during the save, a field is a change again once that fails: a draft still to be written has it too.
+      const kept = this.#drafts.get(opening.key ?? "");
+      const isWaiting = !!opening.row && !!kept && Date.now() - kept.at < draftMs;
+      this.isUndecided ||= isWaiting && save.changed.some((field) => this.#isTakenBack(save, field));
       if (!isOverwrite) for (const field of save.changed) opening.unanswered.add(field);
       return;
     }
@@ -477,8 +501,6 @@ export class FormJudge {
       if (stored && !isBroughtAgain) this.#keepTypedSince(save, present, stored);
     } else if (opening.key) {
       const kept = this.#drafts.get(opening.key);
-      //? A record is known again by the millisecond it was saved in.
-      this.isUndecided ||= !!kept && kept !== save.kept && kept.at === save.kept?.at;
       if (kept && isSavedWith(kept, save)) this.#drafts.delete(opening.key);
       else if (kept?.by && opening.row && stored) this.#keepUnsaved(opening.key, kept, save, stored);
     }
@@ -528,7 +550,7 @@ export class FormJudge {
   }
 
   /** What was typed while the save was under way goes on in the form that takes the place of the saved one. */
-  #bringAgain({ opening: { now, base }, sent }: Save, stored?: Stored | null) {
+  #bringAgain({ opening: { row, now, base }, sent }: Save, stored?: Stored | null) {
     const { page } = this.page;
     if (isNewPage(page)) this.openNew(page, `new:${page}`);
     else if (isRow(page) && stored) {
@@ -536,7 +558,10 @@ export class FormJudge {
       this.#openRow(page, stored);
       this.isShown = true;
     }
-    if (now !== base) for (const field of movedBetween(sent, now)) this.type(field, now[field]);
+    //? What a discard has put back into a new form is in the next one too, but for the code that its model made.
+    const typed = row ? planFields : movedBetween(base, now);
+    if (now === base) return;
+    for (const field of movedBetween(sent, now)) if (typed.includes(field)) this.type(field, now[field]);
   }
 
   cancel() {

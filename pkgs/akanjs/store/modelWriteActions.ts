@@ -2,6 +2,7 @@ import type { Dayjs, GetStateObject } from "akanjs/base";
 import { type DynamicRecord, plainFieldsOf } from "akanjs/common";
 import type { BaseObject } from "akanjs/constant";
 import type { CreateOption } from "./actionOption";
+import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import type { ModelActionContext, ReportingFetchPolicy } from "./modelActionContext";
 import { modelStateAt } from "./modelState";
 import { newFormOf } from "./newFormOf";
@@ -30,8 +31,8 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
     const present = openedForm(ctx);
     //? A discard puts back the very form that was opened, and nobody typed that.
     if (form === present?.form) return {};
-    //? A read that was under way as the save began opens the form anew, with the values from before it.
-    const typed = present === opened ? null : present?.changedIn(form);
+    //? Opened anew by a read under way it has the values from before the save, and a new one those its model made for it.
+    const typed = present === opened && saved.id ? null : present?.changedIn(form);
     const changed = new OpenedForm(saved, modelRef).changedIn(form).filter((field) => typed?.includes(field) ?? true);
     const fields = plainFieldsOf(form);
     return Object.fromEntries(changed.map((field) => [field, fields[field]]));
@@ -86,6 +87,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       const openSeq = openSeqOf(this);
       const draft = modelStateAt(currentState, names, "modelDraft");
       const opened = openedForm(this);
+      const named = opened?.changedIn(modelForm) ?? [];
       const updatedModel = await withFlag(this, {
         flag: model?.id === modelForm.id ? { key: names.modelLoading, value: modelForm.id } : null,
         onError,
@@ -113,10 +115,13 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
           if (typed && isLast) onFormSaved?.(updatedModel, typed);
           //? A form that is brought again holds what was typed.
           if (typed && openSeqOf(this).form !== openSeq.form) return;
+          //? Of a form that was left, what was typed last may still wait to be written.
+          if (!typed) (this as SetGet & Partial<DraftFlushing>)[flushDraftsKey]?.();
           keepTypedDuringSave(refName, {
             draft,
             opened,
             sent: modelForm,
+            named,
             typed,
             answered: updatedModel,
             updatedAt: updatedAtOf(updatedModel),

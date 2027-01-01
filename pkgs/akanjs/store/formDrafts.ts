@@ -286,13 +286,14 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     const thisSave: DraftSave = { restore: true, key: () => opened?.draft?.key ?? draft.key };
     draftSaves.add(ctx, thisSave);
     keepOlder(opened);
-    // Beside a draft on offer the record holds more than the form does, so only its time tells that it is the same.
+    // Beside a draft on offer the record holds more than the form does, and two can be written in one millisecond.
     const keptAt = draft.pending ? DraftStore.ownSavedAt(draft) : draft.appliedAt?.getTime();
+    const kept = JSON.stringify(draftRecordAt(draft.key));
     try {
       const answer = await save();
       // A form opened under the key during the save may have written its own record since.
       const record = await DraftStore.read(thisSave.key());
-      const isKept = !!record && new Date(record.savedAt).getTime() === keptAt;
+      const isKept = !!record && new Date(record.savedAt).getTime() === keptAt && JSON.stringify(record) === kept;
       if (record && (isKept || holdsForm(refName, record, form))) await DraftStore.remove(thisSave.key());
       return answer;
     } catch (error) {

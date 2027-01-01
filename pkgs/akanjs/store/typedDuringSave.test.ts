@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { resetEnvCache } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { until } from "../test/until";
@@ -109,6 +109,43 @@ describe("what is typed into the form of a record while it is saved", () => {
     expect(page.form).toMatchObject({ title: "of others" });
     await page.run("restoreHeldPaperFormDraft");
     expect(page.form).toMatchObject({ title: "typed since" });
+  });
+
+  test("is on offer over what others saved in the same field, where it was brought back from a draft", async () => {
+    using first = new Desk("");
+    first.storedAt = "2026-12-30";
+    await open(first);
+    void first.run("setTitleOnHeldPaper", "older title");
+    using page = first.reopened("");
+    await open(page);
+    const saving = page.run("submitHeldPaper");
+    await Bun.sleep(0);
+    await page.run("restoreHeldPaperFormDraft");
+    [page.storedAt, page.storedTitle] = [savedAt, "of others"];
+    for (const call of page.calls) if (call.key === "update") (call.args[1] as { title: string }).title = "of others";
+    await page.settle();
+    await saving;
+    await open(page);
+    expect(page.form).toMatchObject({ title: "of others" });
+    await page.run("restoreHeldPaperFormDraft");
+    expect(page.form).toMatchObject({ title: "older title" });
+  });
+
+  test("is there at once where the form is asked for again right after it was typed", async () => {
+    using page = new Desk("");
+    await open(page);
+    const saving = page.run("submitHeldPaper");
+    await Bun.sleep(0);
+    const reading = page.run("editHeldPaper", STORED, { draftScope: `id:${STORED}` });
+    void page.run("setTitleOnHeldPaper", "typed since");
+    const [update, read] = page.calls.splice(0);
+    page.storedAt = savedAt;
+    update?.answer();
+    await saving;
+    read?.answer();
+    await reading;
+    expect(page.form).toMatchObject({ title: "typed since" });
+    expect(page.state.heldPaperFormDraft).toMatchObject({ pending: null, appliedAt: expect.any(Date) });
   });
 
   test("is kept where it goes back to what the form opened with, and not where it is what was sent", async () => {
@@ -263,8 +300,6 @@ describe("what is typed during a save beside another draft", () => {
     expect(desk.state.heldPaperFormDraft?.pending).not.toBeNull();
     desk.type("sent");
     const saving = desk.run("submitHeldPaper");
-    //? A record is known again by the millisecond it was saved in.
-    await Bun.sleep(5);
     desk.storedAt = savedAt;
     desk.type("typed since");
     return { desk, saving };
@@ -276,6 +311,27 @@ describe("what is typed during a save beside another draft", () => {
     await page.settle();
     await saving;
     expect(keptIn(page)).toEqual([{ values: { body: "typed since" }, baseUpdatedAt: savedAt }]);
+  });
+
+  test("is kept where it was typed, and the form left, in the very millisecond of the press", async () => {
+    using first = new Desk("");
+    first.storedAt = "2026-12-30";
+    await open(first);
+    void first.run("setTitleOnHeldPaper", "older title");
+    using page = first.reopened("");
+    await open(page);
+    page.type("sent");
+    setSystemTime(new Date());
+    try {
+      const saving = page.run("submitHeldPaper");
+      page.type("typed since");
+      void page.run("editHeldPaper", OTHER, { draftScope: "id:b" });
+      await page.settle();
+      await saving;
+    } finally {
+      setSystemTime();
+    }
+    expect(keptIn(page)).toMatchObject([{ values: { body: "typed since" } }]);
   });
 
   test("stays with one that is on offer, and both are offered again, where another form was opened", async () => {
@@ -378,6 +434,10 @@ describe("of every kind of field", () => {
         await answer.promise;
         return readOf(version);
       },
+      [`create${Model}`]: async () => {
+        await answer.promise;
+        return readOf(version);
+      },
     });
     class KindStore extends store(signal, () => ({})) {}
     StoreRegistry.register(KindStore);
@@ -399,7 +459,7 @@ describe("of every kind of field", () => {
       await edit();
       return formOf()[field];
     };
-    return { typedDuring, run, named, Model };
+    return { typedDuring, run, named, Model, formOf, answer };
   };
 
   test.each(planFields.filter((field) => field !== "pin"))("comes back as it was typed: %s", async (field) => {
@@ -409,6 +469,28 @@ describe("of every kind of field", () => {
     expect(JSON.stringify(await visits.typedDuring(field, typed))).toBe(JSON.stringify(typed));
     await visits.run("submitPlanVisit");
     expect(visits.named.at(-1)).toEqual([field]);
+  });
+
+  test("goes on in a new form that is brought again, without what the model had made for one thrown away", async () => {
+    using _page = new Desk("");
+    const visits = storeOf("planVisit", visitConstant, (version) => fullOf("a", { fields: first, version }));
+    const { title, day, stay } = heldOf(first);
+    const open = async () => {
+      await visits.run("newPlanVisit", { title, day, stay }, { draftScope: "new:visit" });
+      await Bun.sleep(1);
+    };
+    await open();
+    await visits.run("setTitleOnPlanVisit", "half typed");
+    await open();
+    expect(visits.formOf().title).toBe("half typed");
+    const typed: object[] = [];
+    const onFormSaved = (_: object, since: object) => void typed.push(since);
+    const saving = visits.run("createPlanVisitInForm", { onFormSaved });
+    await visits.run("discardPlanVisitFormDraft");
+    await visits.run("setMemoOnPlanVisit", "typed since");
+    visits.answer.resolve();
+    await saving;
+    expect(typed).toEqual([{ memo: "typed since" }]);
   });
 
   test("leaves a secret out", async () => {
