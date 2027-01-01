@@ -13,18 +13,26 @@ interface BroughtForm {
   page?: string;
   /** Whether that editor closed it as its page was left. */
   isLeft?: boolean;
+  isAhead?: boolean;
 }
 /** The next step of a form on a page in front, which has none of its own to open. */
 type FormStep = Pick<BroughtForm, "by" | "modal" | "page">;
+interface DetailInFront {
+  /** Opens its own record again. */
+  reopen: () => void;
+}
 export interface OpenSeq {
   open: number;
   form: number;
   /** Whether the last that opened is a view, whose the modal is then. */
   isView?: boolean;
+  /** Whether a page opened it on its way in, with the one it goes over still in front. */
+  isAhead?: boolean;
   /** The form as it was left, by its `form` count, when what its person typed went with them. */
   emptied?: { at: number; form: object };
   brought?: BroughtForm;
   step?: FormStep;
+  front?: DetailInFront;
 }
 type StateOf = Pick<SetGet, "get">;
 type OpenSeqs = WeakMap<SetGet["get"], Map<string, OpenSeq>>;
@@ -44,9 +52,14 @@ const keep = (store: StateOf, model: string, seq: OpenSeq) => {
   return seq;
 };
 
-export const markOpenedIn = (store: StateOf, model: string, { form }: { form: boolean }) => {
+export const markOpenedIn = (
+  store: StateOf,
+  model: string,
+  { form, isAhead = false }: { form: boolean; isAhead?: boolean },
+) => {
   const seen = openSeqIn(store, model);
-  return keep(store, model, { ...seen, open: seen.open + 1, form: form ? seen.form + 1 : seen.form, isView: !form });
+  const count = { open: seen.open + 1, form: form ? seen.form + 1 : seen.form };
+  return keep(store, model, { ...seen, ...count, isView: !form, isAhead });
 };
 
 export const markBroughtIn = (store: StateOf, model: string, brought: Omit<BroughtForm, "at">) => {
@@ -61,6 +74,32 @@ export const endBroughtIn = (store: StateOf, model: string) =>
 export const broughtIn = (store: StateOf, model: string) => {
   const { brought, form } = openSeqIn(store, model);
   return brought?.at === form ? brought : undefined;
+};
+
+/** Whether what is open is of a page on its way in, until `endAheadIn` says that it is in front. */
+export const isAheadIn = (store: StateOf, model: string) => {
+  const { isView, isAhead } = openSeqIn(store, model);
+  return !!(isView ? isAhead : broughtIn(store, model)?.isAhead);
+};
+
+export const endAheadIn = (store: StateOf, model: string) => {
+  const seen = openSeqIn(store, model);
+  const brought = seen.brought && { ...seen.brought, isAhead: false };
+  if (isAheadIn(store, model)) keep(store, model, { ...seen, isAhead: false, brought });
+};
+
+/** Keeps word of the detail page in front until the returned function runs. */
+export const markFrontIn = (store: StateOf, model: string, front: DetailInFront) => {
+  keep(store, model, { ...openSeqIn(store, model), front });
+  return () => {
+    const seen = openSeqIn(store, model);
+    if (seen.front === front) keep(store, model, { ...seen, front: undefined });
+  };
+};
+
+/** A page is given up on its way in, and what it opened makes way for the record of the page still in front. */
+export const giveUpAheadIn = (store: StateOf, model: string) => {
+  if (isAheadIn(store, model)) openSeqIn(store, model).front?.reopen();
 };
 
 /** Whether the form open under `modal` is there because a page brought it. */
@@ -111,7 +150,8 @@ export const seedOpen = (
   model: string,
   opens: "view" | "form",
   seed: { [key: string]: unknown },
+  { isAhead }: { isAhead?: boolean } = {},
 ) => {
-  markOpenedIn(store, model, { form: opens === "form" });
+  markOpenedIn(store, model, { form: opens === "form", isAhead });
   store.set(seed);
 };

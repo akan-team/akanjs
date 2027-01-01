@@ -56,6 +56,7 @@ export const useEditSeed = <Full extends { id: string }>({
   const isFront = activity === "current";
   const isNext = activity === "prev";
   const isUnder = isNext || activity === "hidden";
+  const isAhead = activity === "pending";
   const standingRef = useRef({ isFront, isClosed: false });
   const isShutRef = useRef(false);
   useLayoutEffect(() => {
@@ -88,9 +89,9 @@ export const useEditSeed = <Full extends { id: string }>({
     const formKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
     //? A new form may open on the same values at every address of the page, and what is typed belongs to one of them.
     const seedKey = address ? `${address} ${formKey}` : formKey;
-    const shown = isUnder && step ? step : { by: filledSeedRef, page };
+    const own = isUnder && step ? step : { by: filledSeedRef, page };
     const markOwn = () =>
-      markBroughtIn(st, names.model, { from: filledSeedRef, by: shown.by, modal: modalName, page: shown.page });
+      markBroughtIn(st, names.model, { from: filledSeedRef, by: own.by, modal: modalName, page: own.page, isAhead });
     const isFilled = filledSeedRef.current === seedKey;
     const brought = broughtIn(st, names.model);
     const openModal = modelStateNow(names, "modelModal");
