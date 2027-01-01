@@ -50,12 +50,12 @@ const laysReread = (
 /** Draws the page on screen again from the server, at the address the tab shows. */
 export const refreshOf =
   (navigation: RscNavigation, setThenable: SetThenable): NonNullable<typeof globalThis.__AKAN_RSC_REFRESH__> =>
-  async ({ replayed, buildId } = {}) => {
+  async ({ replayed, buildId, isForRest } = {}) => {
     const { caches, entries, requests, retry, screen } = navigation;
     const isRebuild = buildId !== undefined;
     //? Cutting the move would lose a press: a page refreshes unasked when its session renews or its screen differs.
     if (!isRebuild && requests.isLeaving(entries.renderedHref)) return await requests.oweRefresh();
-    retry.asked({ replayed });
+    retry.asked({ replayed, isForRest });
     const navId = requests.supersedeForRefresh();
     const asker = globalThis.__AKAN_PAGE_ASKED__?.();
     const target = normalizeHref(csrLocation.shownHref);

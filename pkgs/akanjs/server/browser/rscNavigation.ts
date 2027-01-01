@@ -140,6 +140,19 @@ export class RscNavigation {
     );
   }
 
+  /** The document broke off: its page is read again for the rest, now or when somebody comes back to it. */
+  askForRest(): void {
+    if (!this.screen.isOf(this.initialPage)) this.caches.noteFailedRender(this.initialPage.thenable);
+    else if (!this.retry.isOwed) void globalThis.__AKAN_RSC_REFRESH__?.({ isForRest: true });
+  }
+
+  /** The document came whole after all, so nobody waits for the page that was asked for in its place. */
+  restCame(): void {
+    if (!this.retry.isForRest || !this.screen.isOf(this.initialPage)) return;
+    this.retry.settled();
+    if (this.requests.isRefresh(this.requests.navId)) this.requests.supersede();
+  }
+
   /** The document's own page redirects, once its first HTML was sent. */
   followInitialRedirect(method: "assign" | "replace", location: string): void {
     const node = this.initialPage;

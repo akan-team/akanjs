@@ -42,10 +42,13 @@ globalThis.__AKAN_IMPORT__ = chunkImportOf((id) => import(id));
 RscDocumentLoad.watchRestore();
 
 const documentLine = new RscDocumentLine(() => {
-  if (isBuildBundle() && screen.isOf(initialPage)) void globalThis.__AKAN_RSC_REFRESH__?.();
+  if (isBuildBundle()) navigation.askForRest();
 });
 const initialRsc = readInitialRsc(() => documentLine.heard());
-void initialRsc.streamed.then(() => documentLine.end());
+void initialRsc.streamed.then(() => {
+  documentLine.end();
+  navigation.restCame();
+});
 const navigation = new RscNavigation(initialRsc);
 const { caches, entries, initialPage, requests, screen, scroll } = navigation;
 
