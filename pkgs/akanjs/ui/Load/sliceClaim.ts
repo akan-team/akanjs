@@ -393,8 +393,16 @@ export class SliceClaim {
       this.readAnew(windowOfStore(this.slice));
       return;
     }
-    if (signatureOf(shown) === signatureOf(viewOfStore(this.slice))) this.retry();
+    if (this.#hasMovedUp(shown)) this.#shown = viewOfStore(this.slice);
+    if (signatureOf(this.#shown ?? shown) === signatureOf(viewOfStore(this.slice))) this.retry();
     else this.#restore(shown, own);
+  }
+
+  /** Whether the page it showed is past the end by now, and the slice shows another of the same list. */
+  #hasMovedUp(shown: SliceView) {
+    const now = viewOfStore(this.slice);
+    const isSameList = signatureOf({ ...shown, page: now.page }) === signatureOf(now);
+    return isSameList && shown.page > modelStateNow(this.names, "lastPageOfModel");
   }
 
   /** Whether somebody else is signed in than its rows were read for. */
