@@ -150,7 +150,9 @@ const useSelectRows = <T>({
   const chosenIdx = rows.findIndex((row) => (row ? selectedValues.includes(row.value) : !hasSelection));
   //? By its label too where the app searches: until it answers, the rows are those of the search before.
   const typed = searchText.toLowerCase();
-  const foundIdx = typed ? rows.findIndex((row) => row?.label.toString().toLowerCase().includes(typed)) : -1;
+  const labels = typed ? rows.map((row) => row?.label.toString().toLowerCase()) : [];
+  const namedIdx = labels.indexOf(typed);
+  const foundIdx = namedIdx < 0 ? labels.findIndex((label) => label?.includes(typed)) : namedIdx;
   const hasChosen = chosenIdx >= 0 && !typed;
   const startIdx = hasChosen ? chosenIdx : rows.findIndex((row) => !!row);
   return { rows, rowValues, chosenIdx, foundIdx, hasChosen, startIdx };

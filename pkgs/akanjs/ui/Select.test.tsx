@@ -643,6 +643,26 @@ describe("Select searched by keyboard", () => {
     unmount();
   });
 
+  test("marks the option that is named as typed before one that only holds the words", async () => {
+    const writes: unknown[] = [];
+    const { container, unmount } = await mountAsync(
+      <Select<string, false, true>
+        searchable
+        nullable
+        value=""
+        options={["Equatorial Guinea", "Guinea", "Guinea-Bissau"]}
+        onChange={(next) => void writes.push(next)}
+      />,
+    );
+    await type(container, "guinea");
+    expect(activeOf(container)).toBe("Guinea");
+    await press(container, "Enter");
+    await type(container, "guinea-");
+    await press(container, "Enter");
+    expect(writes).toEqual(["Guinea", "Guinea-Bissau"]);
+    unmount();
+  });
+
   test("picks nothing by a search without a match, and keeps what was typed", async () => {
     const writes: unknown[] = [];
     const { container, unmount } = await mountAsync(
