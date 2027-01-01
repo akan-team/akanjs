@@ -461,8 +461,8 @@ export default page()
       {
         name: ["FormUploading", "DraftState"],
         desc: l.trans({
-          en: "The uploads in flight per `File` field, and the unsaved draft of an open form.",
-          ko: "`File` 필드마다 진행 중인 업로드와, 열린 폼의 저장하지 않은 초안입니다.",
+          en: "The uploads in flight per `File` field, and the unsaved draft of an open form. Both go with the person who typed.",
+          ko: "`File` 필드마다 진행 중인 업로드와, 열린 폼의 저장하지 않은 초안입니다. 둘 다 입력하던 사람이 바뀌면 비워집니다.",
         }),
       },
       {

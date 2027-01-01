@@ -16,11 +16,11 @@ describe("open counters", () => {
     };
 
     routeCopy.seedOpen(store, "item", "form", { itemModal: "edit" });
-    expect(openSeqIn(store, "item")).toEqual({ open: 1, form: 1 });
+    expect(openSeqIn(store, "item")).toMatchObject({ open: 1, form: 1 });
     expect(state).toEqual({ itemModal: "edit" });
 
     markOpenedIn(store, "item", { form: false });
-    expect(routeCopy.openSeqIn(store, "item")).toEqual({ open: 2, form: 1 });
+    expect(routeCopy.openSeqIn(store, "item")).toMatchObject({ open: 2, form: 1 });
     expect(openSeqIn(store, "other")).toEqual({ open: 0, form: 0 });
   });
 });

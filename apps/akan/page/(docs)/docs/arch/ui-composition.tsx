@@ -217,8 +217,8 @@ export default page()
       {
         name: "draft",
         desc: l.trans({
-          en: "Form recovery, on by default. The shell saves the whole form as the user types and offers it back on the next open. The scope is the record id for an edit and the seed plus the route for a new form, per signed-in user. Secret and hidden values are never saved.",
-          ko: "폼 복구이며 기본으로 켜져 있습니다. 사용자가 입력하는 동안 폼 전체를 저장했다가 다음에 열 때 돌려줍니다. scope는 edit이면 레코드 id, new면 seed와 route이고, 로그인한 사용자별로 나뉩니다. secret과 hidden 값은 저장하지 않습니다.",
+          en: "Form recovery, on by default. The shell saves the form as the user types and offers it on the next open. Its scope is the record id, or for a new form the seed and the route, per signed-in user. An open form is back as it opened once another person takes over. Secret and hidden values are never saved.",
+          ko: "폼 복구이며 기본으로 켜져 있습니다. 사용자가 입력하는 동안 폼 전체를 저장했다가 다음에 열 때 돌려줍니다. scope는 edit이면 레코드 id, new면 seed와 route이고, 로그인한 사용자별로 나뉩니다. 열린 폼은 쓰던 사람이 바뀌면 처음 열린 상태로 돌아갑니다. secret과 hidden 값은 저장하지 않습니다.",
         }),
       },
       {

@@ -2,11 +2,13 @@ import { Logger } from "akanjs/common";
 import { pageStorage } from "../common/pageStorage";
 import { DraftStore } from "./draftStore";
 import { draftRecordOf, isUntyped } from "./formDrafts";
+import { HeldForms } from "./heldForms";
 import type { OpenedForm } from "./openedForm";
 import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
 import type { DraftMeta, PersistSessionMeta, StateDerivedMeta } from "./stateBuilder";
 import { tabKeyOf } from "./tabKey";
+import type { SetGet } from "./types";
 
 type StoreStateRecord = Record<string, unknown>;
 
@@ -16,6 +18,7 @@ const DRAFT_DEBOUNCE_MS = 400;
 export class StorePersistence {
   /** By form key; an action opens and closes them, and a store's whole-form `set` is told to the one it lands on. */
   readonly openedForms = new Map<string, OpenedForm>();
+  readonly forms: HeldForms;
   #draftByKey = new Map<string, DraftMeta>();
   #draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #tabsFollowed = false;
@@ -24,15 +27,18 @@ export class StorePersistence {
   constructor(
     private readonly meta: StateDerivedMeta,
     private readonly readState: () => StoreStateRecord,
-    private readonly setState: (patch: StoreStateRecord) => void,
-  ) {}
+    private readonly store: Pick<SetGet, "get" | "set">,
+  ) {
+    this.forms = new HeldForms(store, this);
+  }
 
   addDraft(draft: DraftMeta) {
     this.#draftByKey.set(draft.formKey, draft);
     this.#draftByKey.set(draft.draftKey, draft);
+    this.#draftByKey.set(draft.uploadingKey, draft);
   }
 
-  /** The draft a form key or draft key belongs to. */
+  /** The draft that a form, its draft slot or its upload slot belongs to. */
   draftOf(key: string) {
     return this.#draftByKey.get(key);
   }
@@ -89,7 +95,7 @@ export class StorePersistence {
     const patch = keptPatchOf(this.meta, this.readState(), storageKey, isChanged);
     if (!patch) return;
     this.#isFollowing = true;
-    this.setState(patch);
+    this.store.set(patch);
   }
 
   save(next: StoreStateRecord, changedKeys: ReadonlySet<string>) {

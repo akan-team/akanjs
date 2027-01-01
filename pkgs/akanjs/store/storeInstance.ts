@@ -73,11 +73,6 @@ export class StoreInstance {
   #derivedMeta: StateDerivedMeta = { drafts: {}, persistSession: {}, search: {}, computed: {}, derivedKeys: new Set() };
   #computedByDep = new Map<string, string[]>();
   #computedOrder = new Map<string, number>();
-  readonly #persistence = new StorePersistence(
-    this.#derivedMeta,
-    () => this.#state,
-    (patch) => this.set(patch),
-  );
   readonly #built = new StoreBuilt();
 
   get = (): StoreStateRecord => this.#waiting.current(this.#state);
@@ -95,6 +90,8 @@ export class StoreInstance {
             return (replaced === view ? draft : replaced) as StoreStateRecord | undefined;
           })
         : this.#patch(prev, stateOrUpdater);
+    if (typeof stateOrUpdater === "function")
+      for (const key of changedKeys) this.#persistence.forms.update(key, prev, next);
     this.#derive(next, changedKeys);
     this.#state = next;
     this.#persistence.save(next, changedKeys);
@@ -102,14 +99,20 @@ export class StoreInstance {
     this.#notify();
   };
 
+  readonly #persistence = new StorePersistence(this.#derivedMeta, () => this.#state, { get: this.get, set: this.set });
+
   #patch(prev: StoreStateRecord, patch: StoreStateRecord) {
     const next = { ...prev, ...patch };
     const changedKeys = new Set<string>();
     for (const key of Object.keys(patch)) {
       if (!Object.is(prev[key], patch[key])) changedKeys.add(key);
+      const isLeft = this.#persistence.forms.write(key, prev, patch);
       const draft = this.#persistence.draftOf(key);
       if (draft?.formKey !== key || draft.uploadingKey in patch) continue;
-      this.#persistence.openedForms.get(key)?.setWhole(prev[key] as object, patch[key] as object);
+      if (isLeft && !(draft.draftKey in patch)) {
+        next[draft.draftKey] = null;
+        changedKeys.add(draft.draftKey);
+      }
       const uploading = prev[draft.uploadingKey] as object | undefined;
       if (!uploading || !Object.keys(uploading).length) continue;
       next[draft.uploadingKey] = {};
