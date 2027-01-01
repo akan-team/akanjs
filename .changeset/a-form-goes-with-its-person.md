@@ -8,4 +8,6 @@ An open form no longer keeps the words of somebody who left the page. When anoth
 - A draft on offer, an upload or a save on its way no longer reaches the form of the next person.
 - Nothing is emptied when a visitor signs in, when a session is renewed, gains a role or ends by itself and the same person comes back.
 - A visitor whose token carries an id of its own counts as a person, so their form is emptied as they sign in. An app that wants to keep those words reads the form before `setAuth` and sets it again right after.
+- An app that calls `resetAuth()` for a session that ended by itself now empties its open forms as well: `resetAuth({ sessionEnded: true })` keeps them, and the drafts, for the same person coming back.
+- A token that holds the records `user` and `admin` names both people, as one with `self` and `me` does: an admin who signs in as a user too, or leaves that account, moves nothing on the page.
 - State that an app keeps in its stores beside the forms is still its own to clear on `akan:auth`.
