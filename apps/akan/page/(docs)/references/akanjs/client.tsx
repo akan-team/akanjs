@@ -1328,8 +1328,8 @@ export default page()
       {
         name: "resetAuth({ sessionEnded? })",
         desc: l.trans({
-          en: "Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely. The person's form drafts go with it, unless `sessionEnded` says nobody signed out.",
-          ko: "`fetch`, cookie, 클라이언트 storage에서 token을 모두 지웁니다. 세션을 완전히 버릴 때 씁니다. 그 사람의 폼 draft도 함께 지우며, 로그아웃이 아니라 세션이 끝난 것이면 `sessionEnded`를 줘서 남깁니다.",
+          en: "Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely. The person's drafts and open forms go with it, unless `sessionEnded` says nobody signed out.",
+          ko: "`fetch`, cookie, 클라이언트 storage에서 token을 모두 지웁니다. 세션을 완전히 버릴 때 씁니다. 그 사람의 draft와 열린 폼의 입력도 함께 지우며, 로그아웃이 아니라 세션이 끝난 것이면 `sessionEnded`를 줘서 남깁니다.",
         }),
       },
       {
@@ -3319,7 +3319,7 @@ export class MemberStore extends store(sig.member, () => ({})) {
                       <code>resetAuth</code> changes who is signed in, the origin's other tabs take over the new
                       credential, reconnect their socket and run <code>router.refresh()</code>, guards included; a token
                       refresh moves none, even with a new role. Call <code>resetAuth</code> after the server ended its
-                      session. Clear your stores on the window's <code>akan:auth</code> event with{" "}
+                      session. Clear your own state on the window's <code>akan:auth</code> event with{" "}
                       <code>event.detail.fromTab</code>.
                     </span>
                   ),
@@ -3328,9 +3328,29 @@ export class MemberStore extends store(sig.member, () => ({})) {
                       <strong>모든 탭이 계정을 따라갑니다.</strong> <code>setAuth</code>나 <code>resetAuth</code>로
                       로그인한 계정이 바뀌면, 같은 origin의 다른 탭도 새 인증을 넘겨받고 socket을 다시 연결한 뒤 guard를
                       포함해 <code>router.refresh()</code>를 합니다. token 갱신에는 역할이 바뀌어도 움직이지 않습니다.{" "}
-                      <code>resetAuth</code>는 서버가 세션을 끝낸 뒤에 부르세요. store에 남은 상태는 window의{" "}
+                      <code>resetAuth</code>는 서버가 세션을 끝낸 뒤에 부르세요. store에 직접 둔 상태는 window의{" "}
                       <code>akan:auth</code> 이벤트에서 <code>event.detail.fromTab</code>이 <code>true</code>일 때 직접
                       비웁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>An open form loses what somebody else typed.</strong> Once another person signs in, or its
+                      person signs out, it is back as it opened. A visitor who signs in keeps theirs, unless their token
+                      carries an id, which makes them a person too: to keep those words, read the form before{" "}
+                      <code>setAuth</code> and set it again right after.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>열린 폼에 다른 사람의 입력은 남지 않습니다.</strong> 다른 사람이 로그인하거나 쓰던 사람이
+                      로그아웃하면 폼은 처음 열린 상태로 돌아갑니다. 방문자가 쓰던 폼은 로그인해도 그대로지만, token에
+                      id가 있는 방문자는 한 사람으로 칩니다. 그 입력을 남기려면 <code>setAuth</code> 전에 폼을 읽어 두고
+                      바로 뒤에 다시 넣으세요.
                     </span>
                   ),
                 })}

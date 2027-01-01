@@ -17,6 +17,7 @@ import { Dropdown } from "../Dropdown";
 import { Modal } from "../Modal";
 import { namedStore, useModelState } from "../namedStore";
 import Remove from "./Remove";
+import { useEmptiedForm } from "./useEmptiedForm";
 import View from "./View";
 
 // Declared from whichever face is mounted (the view's body when it offers no edit), so the shared close verb is
@@ -120,6 +121,7 @@ export default function ViewEditModal({
   const canUpdate = !!servedEndpointOf(fetch, names.updateModel);
   const canRemove = !!servedEndpointOf(fetch, names.removeModel);
   const isModalOpen = modelModal === "view" || (modelModal === "edit" && (!!modelFormLoading || !!modelFormId));
+  useEmptiedForm(slice, modelModal === "edit");
   const Title = () => {
     if (!model || modelLoading || !renderTitle) return null;
     const render = renderTitle(model);

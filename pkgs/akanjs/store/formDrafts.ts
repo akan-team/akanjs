@@ -121,7 +121,7 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
   ) {
     //? What is still to be written was typed into the form opened before, and only that one tells what was typed.
     if (draftScope) (this as SetGet & Partial<DraftFlushing>)[flushDraftsKey]?.();
-    openedFormsOf(this)?.set(names.modelForm, new OpenedForm(form, modelRef, seedDates));
+    openedFormsOf(this)?.set(names.modelForm, new OpenedForm(form, modelRef, Object.keys(seedDates ?? {})));
     if (!draftScope) return null;
     // Catches a sign-out and sign-in that happened without a reload.
     void DraftStore.reconcileIdentity();
