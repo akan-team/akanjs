@@ -288,6 +288,21 @@ describe("a form that a page brings and a save resets", () => {
     expect(buttonOf()?.hasAttribute("disabled")).toBe(true);
   });
 
+  for (const [what, onSubmit, attributes] of [
+    ["an ordinary form", () => undefined, ["", null]],
+    ["a form that a save brings again", "reset", [null, "true"]],
+  ] as const)
+    test(`has the button of ${what} ${attributes[1] ? "only marked as off" : "off"} where it is blocked under the focus`, async () => {
+      await showPage({}, { onSubmit });
+      await type("title", "typed");
+      await settled();
+      const button = buttonOf();
+      await act(async () => button?.focus());
+      await act(async () => void (st.do as unknown as Record<string, (title: string) => void>).setTitleOnResetItem(""));
+      await settled();
+      expect(["disabled", "aria-disabled"].map((name) => button?.getAttribute(name))).toEqual([...attributes]);
+    });
+
   test("is saved and brought again for an assistant too", async () => {
     await showPage({ title: "given" });
     await act(async () => void (await surface.current.call("submitResetItem", {})));

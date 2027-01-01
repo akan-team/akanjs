@@ -41,6 +41,7 @@ export const useSubmitButton = <Full extends { id: string }>({
 }: SubmitButtonOptions<Full>) => {
   const { refName, sliceName } = slice;
   const names = useMemo(() => modelNames(lowerlize(refName)), []);
+  const bringAgain = onSubmit === "reset" ? bringSaved : undefined;
   return useMemo<() => ReactNode>(
     () =>
       renderSubmit === false
@@ -53,12 +54,12 @@ export const useSubmitButton = <Full extends { id: string }>({
               const isBlocked = modelSubmit.disabled || isUploading || !!disabled;
               //? A browser takes the focus from a button as it is disabled, and a form brought again has nothing to save yet.
               const [isFocused, setIsFocused] = useState(false);
-              const isHeld = isBlocked && isFocused;
+              const isHeld = !!bringAgain && isBlocked && isFocused;
               const handleSubmit = async ({ onError }: ErrorReportOption = {}) => {
                 await namedStore.do[names.submitModel]({
                   ...submitOption,
                   sliceName,
-                  onFormSaved: onSubmit === "reset" ? bringSaved : undefined,
+                  onFormSaved: bringAgain,
                   onError: (error: string, data?: TextData) => {
                     onError?.(error, data);
                     submitOption?.onError?.(error, data);
@@ -68,7 +69,7 @@ export const useSubmitButton = <Full extends { id: string }>({
                     void submitOption?.onSuccess?.(model);
                     if (onSubmit === "back") router.back();
                     else if (onSubmit === "reset") {
-                      if (!bringSaved) void namedStore.do[names.resetModel]();
+                      if (!bringAgain) void namedStore.do[names.resetModel]();
                     } else if (typeof onSubmit === "string")
                       router.replace(onSubmit.replace(new RegExp(`\\[${names.modelId}\\]`, "g"), model.id));
                   },
@@ -91,12 +92,9 @@ export const useSubmitButton = <Full extends { id: string }>({
                   )}
                   disabled={isBlocked && !isHeld}
                   {...(isHeld ? { "aria-disabled": true } : {})}
-                  onFocus={() => {
-                    setIsFocused(true);
-                  }}
-                  onBlur={() => {
-                    setIsFocused(false);
-                  }}
+                  {...(bringAgain
+                    ? { onFocus: () => void setIsFocused(true), onBlur: () => void setIsFocused(false) }
+                    : {})}
                   onClick={
                     isHeld
                       ? undefined
