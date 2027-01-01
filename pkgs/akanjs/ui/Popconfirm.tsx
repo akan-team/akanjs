@@ -98,6 +98,7 @@ export const DefaultPopconfirm = ({
           zIndex: overlayZ.popconfirm,
           top: position?.top ?? 0,
           left: position?.left ?? 0,
+          maxWidth: "calc(100vw - 1rem)",
           visibility: position ? undefined : "hidden",
         }}
         ref={panelRef}

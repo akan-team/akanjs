@@ -29,7 +29,7 @@ export default function ViewActions({ model, slice, actions, onEdit }: ViewActio
     );
   };
   return (
-    <>
+    <div className="flex flex-wrap justify-end gap-2">
       {actions.map((action, idx) =>
         action === "edit" ? (
           <button
@@ -55,6 +55,6 @@ export default function ViewActions({ model, slice, actions, onEdit }: ViewActio
           <Fragment key={idx}>{action}</Fragment>
         ),
       )}
-    </>
+    </div>
   );
 }
