@@ -107,7 +107,7 @@ export async function embedExtension(build: ExtensionBuild, extension: IosExtens
   const path = join(build.appPath, "PlugIns", `${extension.name}.appex`);
   rmSync(path, { recursive: true, force: true });
   mkdirSync(path, { recursive: true });
-  copyFileSync(exe, join(path, extension.module));
+  copyFileSync(exe, join(path, extension.name));
   if (build.symbols) cpSync(`${exe}.dSYM`, join(build.symbols, `${extension.name}.appex.dSYM`), { recursive: true });
   const buildEnvironment = Object.fromEntries(
     Object.entries(build.appInfo).filter(([k, v]) => /^(DT|BuildMachineOSBuild)/.test(k) && typeof v === "string"),
@@ -124,7 +124,15 @@ export async function embedExtension(build: ExtensionBuild, extension: IosExtens
   };
   writeFileSync(join(path, "Info.plist"), toPlist(extensionInfoPlist(info, extension)));
   if (extension.appIntents)
-    await intentsMetadata({ ...build, module: extension.module, bundle: path, gen, sources, constValues });
+    await intentsMetadata({
+      ...build,
+      module: extension.module,
+      bundle: path,
+      executable: extension.name,
+      gen,
+      sources,
+      constValues,
+    });
   writeFileSync(
     join(path, "PrivacyInfo.xcprivacy"),
     toPlist(privacyManifest([{ who: `the ${label}`, apis: extension.privacyApis }])),
