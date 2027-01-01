@@ -211,6 +211,34 @@ describe("Model.EditModal", () => {
   });
 });
 
+test("a page brings its new form also where another slice's dialog is still open under it", async () => {
+  let cover = () => undefined as void;
+  const Stack = () => {
+    const [isCovered, setCovered] = useState(false);
+    cover = () => setCovered(true);
+    return (
+      <>
+        <PageActivity value={{ activity: isCovered ? "prev" : "current", focused: !isCovered }}>
+          <EditModal slice={inParent} draft={false}>
+            <div>parent form</div>
+          </EditModal>
+        </PageActivity>
+        {isCovered ? (
+          <EditModal slice={slice} type="form" edit={{ title: "page" } as never} draft={false} renderSubmit={false}>
+            <div>page form</div>
+          </EditModal>
+        ) : null}
+      </>
+    );
+  };
+  const { unmount } = await openFromParentTrigger(<Stack />);
+  expect(document.body.textContent).toContain("parent form");
+  await act(async () => cover());
+  expect(document.body.textContent).toContain("page form");
+  await waitFor(() => !document.body.textContent?.includes("parent form"));
+  unmount();
+});
+
 describe("a page's form that is left for another page", () => {
   const savedAt = new Date("2026-10-24T00:00:00.000Z");
   const leaveFormFor = async (edit: Seed, next: ReactNode) => {

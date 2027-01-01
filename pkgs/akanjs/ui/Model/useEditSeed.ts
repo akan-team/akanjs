@@ -13,6 +13,7 @@ import { modelStateNow, namedStore } from "../namedStore";
 import { usePageAddress, usePageKey } from "../usePageAddress";
 import { type DraftProp, editDraftScope, newDraftScope } from "./draftScope";
 import { EditSeed } from "./editSeed";
+import { NewFormOrigin } from "./newFormOrigin";
 
 const EDIT_PAYLOAD_MAX_AGE_MS = 60_000;
 
@@ -131,6 +132,7 @@ export const useEditSeed = <Full extends { id: string }>({
         sliceName,
         routePath: path,
       });
+      NewFormOrigin.clear(modelName);
       void namedStore.do[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope, seedDates });
     }
     filledSeedRef.current = seedKey;
