@@ -13,9 +13,10 @@ let isTold = false;
 const pageBuiltAt = () =>
   globalThis.__AKAN_BUILT_AT__ ?? Number(document.querySelector<HTMLElement>("base")?.dataset.akanBuiltAt);
 
+//? Another app may answer on the same host, under a path of its own.
 const isOwnServer = (url: string) => {
   try {
-    return new URL(url).host === new URL(getEnv().serverHttpUri).host;
+    return url.replace(/^ws/, "http").startsWith(`${getEnv().serverHttpUri}/`);
   } catch {
     return false;
   }

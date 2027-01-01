@@ -155,6 +155,8 @@ test("the words stay for a page of the same build, of a later one and of one tha
 test("the words stay for a call to another server, whose builds are not the page's", async () => {
   openPage(before);
   expect(await pressed(gone, { origin: elsewhere })).toEqual([["base.error.requestFailed"], []]);
+  const { origin } = new URL(getEnv().serverHttpUri);
+  expect(await pressed(gone, { origin: `${origin}/apps/ticket/api` })).toEqual([["base.error.requestFailed"], []]);
   client = new FetchClient(elsewhere, {}, { order: { endpoint } });
   expect(await pressed(gone)).toEqual([["base.error.requestFailed"], []]);
 });
