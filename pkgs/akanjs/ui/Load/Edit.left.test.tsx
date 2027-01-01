@@ -191,15 +191,25 @@ describe("a form page under another page of an app", () => {
     expect(shown()).toEqual({ dialog: false, page: "typed on" });
   });
 
-  test("stays closed as its person closed it", async () => {
-    const app = await openForm();
-    await act(async () => slice.do.resetStackItem());
-    await app.push("/list");
-    await elapse(1_500);
-    await app.back();
-    await elapse(1_500);
-    expect(shown()).toEqual({ dialog: false, page: null });
-  });
+  for (const [what, ...hrefs] of [
+    ["a list", "/list"],
+    ["the form of another page", "/other"],
+    ["the detail page of a record", "/detail"],
+    ["two pages", "/other", "/list"],
+  ] as const)
+    test(`stays closed as its person closed it, with ${what} over it`, async () => {
+      const app = await openForm();
+      await act(async () => slice.do.resetStackItem());
+      for (const href of hrefs) {
+        await app.push(href);
+        await elapse(1_500);
+      }
+      for (const _ of hrefs) {
+        await app.back();
+        await elapse(1_500);
+      }
+      expect(shown()).toEqual({ dialog: false, page: null });
+    });
 
   for (const under of ["other", "detail"])
     test(`is there for who signs in on it, and on the page before it, a ${under} page`, async () => {

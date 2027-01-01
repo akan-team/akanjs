@@ -166,7 +166,7 @@ export default function EditModal<Full extends { id: string }>({
   useEffect(() => {
     if (!modelModal) NewFormOrigin.clear(modelName);
   }, [modelModal]);
-  const seedRef = useEditSeed({ slice, modelEdit, modal, draft, path });
+  const seedRef = useEditSeed({ slice, modelEdit, modal, draft, path, modelModal, isModalOpen });
 
   useModalReset({ slice, modal, modalId, isModalOpen, kind, editor: seedRef });
   const fieldsKey = useEmptiedForm(slice, kind === "dialog" && isModalOpen);

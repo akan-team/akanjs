@@ -23,6 +23,8 @@ interface EditSeedOptions<Full> {
   modal?: string;
   draft?: DraftProp;
   path: string;
+  modelModal: string | null;
+  isModalOpen: boolean;
 }
 
 export const useEditSeed = <Full extends { id: string }>({
@@ -31,6 +33,8 @@ export const useEditSeed = <Full extends { id: string }>({
   modal,
   draft,
   path,
+  modelModal,
+  isModalOpen,
 }: EditSeedOptions<Full>) => {
   const { refName, sliceName } = slice;
   const modelName = lowerlize(refName);
@@ -50,6 +54,7 @@ export const useEditSeed = <Full extends { id: string }>({
   const isFront = activity === "current";
   const isUnder = activity === "prev" || activity === "hidden";
   const standingRef = useRef({ isFront, isClosed: false });
+  const isShutRef = useRef(false);
   //? A page that an app hides has its effects taken down and set up again later, with its refs as they were.
   useEffect(
     () => () => {
@@ -61,7 +66,8 @@ export const useEditSeed = <Full extends { id: string }>({
     const { isFront: wasFront, isClosed } = standingRef.current;
     const isBack = isFront && !wasFront;
     if (wasFront !== isFront) {
-      standingRef.current = { isFront, isClosed: wasFront && !modelStateNow(names, "modelModal") };
+      const isShut = isShutRef.current || !modelStateNow(names, "modelModal");
+      standingRef.current = { isFront, isClosed: wasFront && isShut };
       //? Nothing of a page changes as another one comes over it, and a form closed on it stays closed as it comes back.
       if (wasFront || isClosed) return;
     }
@@ -141,5 +147,11 @@ export const useEditSeed = <Full extends { id: string }>({
     filledSeedRef.current = seedKey;
     markOwn();
   }, [modelEdit, isEditPayloadStale, isFront, isUnder]);
+  //? The next page opens its own while this one is still in front, so the modal alone does not tell it at that point.
+  useEffect(() => {
+    if (!isFront || isBroughtElsewhere(broughtIn(st, names.model), page)) return;
+    if (isModalOpen) isShutRef.current = false;
+    else if (!modelStateNow(names, "modelModal")) isShutRef.current = true;
+  }, [isFront, isModalOpen, modelModal]);
   return filledSeedRef;
 };
