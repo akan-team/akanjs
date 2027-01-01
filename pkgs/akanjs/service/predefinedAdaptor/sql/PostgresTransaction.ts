@@ -89,7 +89,7 @@ export class PostgresTransaction {
 
   /** A connection that ends takes its session's locks with it and is not given back. */
   static async onOne<T>(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<T>) {
-    const done: T[] = [];
+    let ended: { value: T } | { refusal: unknown } | undefined;
     const reserving: PostgresWork<void> = async (sql, taken, line) => {
       //? postgres.js never settles a reservation that has to open the connection when `fetch_types` is off.
       await sql.unsafe("SELECT 1");
@@ -110,18 +110,20 @@ export class PostgresTransaction {
         }
       };
       try {
-        done.push(await work(send, () => !!cut));
-      } finally {
-        if (!cut) reserved.release();
+        ended = { value: await work(send, () => !!cut) };
+      } catch (refusal) {
+        ended = { refusal };
       }
-      //? Work may end well without the connection it lost. The pool throws that one away only if it hears of it.
+      //? Work may end without the connection it lost. The pool throws that one away only if it hears of it.
       if (cut) throw cut;
+      reserved.release();
+      if ("refusal" in ended) throw ended.refusal;
     };
-    try {
-      await pool.run(reserving, { alone: true });
-    } catch (error) {
-      if (!done.length) throw PostgresFailure.of(error);
-    }
-    return done[0] as T;
+    const failure = await pool.run(reserving, { alone: true }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    if (ended && "value" in ended) return ended.value;
+    throw PostgresFailure.of(ended ? ended.refusal : failure);
   }
 }

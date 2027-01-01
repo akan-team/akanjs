@@ -552,6 +552,30 @@ for (const way of ["postgres", "pooler"] as const)
           expect(await locksLeft(name)).toBe(0);
         }, 30_000);
 
+        test("is refused for what its rows hold though that connection ends then, and no later statement is", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_step`).build(database));
+          const twice = `${table}_twice`;
+          await outside.unsafe(
+            `CREATE TABLE "${twice}" ("title" TEXT); INSERT INTO "${twice}" VALUES ('same'), ('same')`,
+          );
+          const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+          const giving = spyOn(PostgresWaits, "giveBack").mockImplementationOnce(async (send, keys, pid) => {
+            await send("SELECT pg_terminate_backend(pg_backend_pid())");
+            return await giveBack(send, keys, pid);
+          });
+          const build = database.buildIndexConcurrently({
+            name: `${twice}_title`,
+            next: `${twice}_title_next`,
+            create: (index) => `CREATE UNIQUE INDEX CONCURRENTLY "${index}" ON "${twice}" ("title")`,
+            replace: false,
+          });
+          await expect(build.finally(() => giving.mockRestore())).rejects.toThrow("could not create unique index");
+          expect(await database.getConnection().prepare("SELECT 1 AS n").get()).toEqual({ n: 1 });
+          expect(await locksLeft(`${twice}_title`)).toBe(0);
+          await outside.unsafe(`DROP TABLE "${twice}"`);
+        }, 30_000);
+
         test("leaves another server the lock it takes on that connection after this one gave it back", async () => {
           const database = tight[0]?.database as PostgresDatabase;
           await keeping(2, async () => await building(`${table}_step`).build(database));
