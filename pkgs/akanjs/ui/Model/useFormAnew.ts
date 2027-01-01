@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { broughtIn, markBroughtIn } from "../../store/openSeq";
 import { typingSelector } from "../focusables";
-import { namedStore } from "../namedStore";
+import { modelStateNow, namedStore } from "../namedStore";
 import { usePageKey } from "../usePageAddress";
 import { editDraftScope } from "./draftScope";
 import { openPageForm, type PageForm, recordOfEdit } from "./openPageForm";
@@ -44,6 +44,7 @@ export const useFormAnew = <Full extends { id: string }>({ slice, modelEdit, ...
     },
     left: () => {
       if (broughtIn(st, names.model)?.from !== page.editor || !modelEdit) return;
+      if (modelStateNow(names, "modelModal") !== (page.modal ?? "edit")) return;
       const record = recordOfEdit(modelEdit, names);
       if (!record) openAnew();
       else void namedStore.do[names.loadModelFormDraft](editDraftScope(page.draft, record.model.id));

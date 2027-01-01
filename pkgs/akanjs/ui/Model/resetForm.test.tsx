@@ -345,3 +345,25 @@ describe("a reset of any other form", () => {
       expect(state().resetItemModal).toBeNull();
     });
 });
+
+describe("a dialog that a page brings and somebody closed", () => {
+  const tokenOf = (id: string) => `h.${btoa(JSON.stringify({ self: { id }, exp: Date.now() / 1000 + 3_600 }))}.s`;
+  for (const next of ["eve", null])
+    test(`does not come up by itself as ${next ? "the next person signs in" : "they sign out"}`, async () => {
+      await show(
+        <Load.Edit slice={slice} edit={{ title: "given" } as never}>
+          <Fields />
+        </Load.Edit>,
+      );
+      const dialogs = () => allByRole("dialog").length;
+      await waitFor(() => dialogs() === 1);
+      await type("title", "of ann");
+      await act(async () => void (await surface.current.call("cancelEditOfResetItem", {})));
+      await waitFor(() => dialogs() === 0);
+      await settled();
+      await act(async () => void (next ? auth.setAuth({ jwt: tokenOf(next) }) : auth.resetAuth()));
+      await settled();
+      expect(state().resetItemModal).toBeNull();
+      expect(dialogs()).toBe(0);
+    });
+});
