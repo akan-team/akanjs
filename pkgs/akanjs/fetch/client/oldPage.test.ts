@@ -163,6 +163,33 @@ describe("a page whose server is of a later build", () => {
     expect(await pressed(gone)).toEqual([[], [notice]]);
   });
 
+  test("asks as well where an upload is refused, which goes by a request of another kind", async () => {
+    class Refused {
+      upload = {};
+      status = 404;
+      response = new TextEncoder().encode(JSON.stringify(gone)).buffer;
+      onload?: () => void;
+      open = () => undefined;
+      setRequestHeader = () => undefined;
+      getAllResponseHeaders = () => "content-type: application/json\r\n";
+      send = () => this.onload?.();
+      abort = () => undefined;
+    }
+    Object.assign(globalThis, { window: new EventTarget(), XMLHttpRequest: Refused });
+    Object.assign(globalThis.window, { XMLHttpRequest: Refused });
+    try {
+      openPage(before);
+      const addFiles = { ...endpoint.startRepair, args: [], fileUpload: true };
+      const shop = new FetchClient(getEnv().serverHttpUri, {}, { file: { endpoint: { addFiles } } });
+      const sent = shop.handler.uploadFiles([new File(["a"], "bike.jpg")], "order") as Promise<unknown>;
+      const error = await sent.catch((refusal: unknown) => refusal);
+      asked = [];
+      expect([wordsOf(error), asked]).toEqual([[], [notice]]);
+    } finally {
+      for (const name of ["window", "XMLHttpRequest"]) Reflect.deleteProperty(globalThis, name);
+    }
+  });
+
   test("says what failed where the root layout wants no notice, and for any other refusal", async () => {
     openPage(before, { asks: false });
     expect(await pressed(gone)).toEqual([["base.error.requestFailed"], []]);

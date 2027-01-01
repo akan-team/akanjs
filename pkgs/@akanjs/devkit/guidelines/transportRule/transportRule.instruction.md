@@ -130,8 +130,10 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   the endpoint declared; `{ timeout: false }` waits as long as the runtime will. An app moves its own default
   with `fetch.instance.setTimeout(ms)` — `lib/useClient.ts` is generated, so the `timeout` option on
   `FetchClient.build` belongs to the template that writes it, not to app code.
-- **A file upload is never bounded**, on any of those paths: a large body on a slow uplink is a request that is
-  working, and the request body is the only thing the client can tell that from.
+- **A file upload takes none of those defaults**: a large body on a slow uplink is a request that is working. From a
+  page it goes by `XMLHttpRequest` and ends as on a lost line once neither it nor another upload there has sent a part
+  for a minute. After the last byte the server has ten minutes to answer, or the endpoint's `timeout` where that is
+  longer, and two small requests in a row that it leaves unanswered end it before.
 - **The deadline answers the caller; it does not undo the call.** `Promise.race` cannot cancel `next()`, so a
   handler that timed out keeps running and keeps writing. Reach for a `timeout` to bound what a *caller* waits
   for, not to bound an effect — make a write that may land after the 504 idempotent, or check the clock inside

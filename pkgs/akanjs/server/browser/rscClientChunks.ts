@@ -10,6 +10,7 @@ import {
   watchChunkFetches,
 } from "../../client/goneChunk";
 import { serveLateFiles } from "../../client/lateFiles";
+import { watchStylesheets } from "../../client/lostStylesheets";
 import type { PageErrorReport } from "../../client/pageErrorReporter";
 import { quietAnswered } from "../../common/answeredFailure";
 import type { FlightLineRowHandler } from "../shared/flightRowReader";
@@ -19,6 +20,7 @@ import { isDocumentCutShort } from "./rscInlineStream";
 quietAnswered();
 watchChunkFetches();
 serveLateFiles();
+watchStylesheets();
 
 export interface ChunkNavigation {
   navId: number;
