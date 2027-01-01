@@ -99,3 +99,16 @@ test("a page is at its section where the app's CSS has its box scroll smoothly",
   FragmentLanding.end();
   scroller.remove();
 });
+
+test("a page is at the place it was left at where the app's CSS has its box scroll smoothly", () => {
+  const scroller = document.body.appendChild(document.createElement("div"));
+  const place = { top: 0, glidesTo: null as number | null };
+  Object.defineProperties(scroller, {
+    scrollTop: { get: () => place.top, set: (to: number) => (place.glidesTo = to) },
+    scrollTo: { value: ({ top }: { top: number }) => Object.assign(place, { top, glidesTo: null }) },
+  });
+  FragmentLanding.start(location, () => scroller, 700);
+  expect(place).toEqual({ top: 700, glidesTo: null });
+  FragmentLanding.end();
+  scroller.remove();
+});

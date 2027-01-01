@@ -44,13 +44,12 @@ export const useCsrStackLifecycle = ({
     const [content, under] = [pageContentRef.current, prevPageContentRef.current];
     const scrollTop = getScrollTop(location);
     if (scrollTop === null) FragmentLanding.start(location, () => pageContentRef.current);
-    else if (content) content.scrollTop = scrollTop;
-    //? Read again, a page that stays mounted (`remount: false`) is too short for the place it was left at until it is
-    //? drawn, or a late part of it is.
-    const isRead = !!scrollTop && CsrInstances.stays(location);
+    else content?.scrollTo({ top: scrollTop, behavior: "instant" });
+    //? Read again, a page is too short for the place it was left at until it is drawn, or a late part of it is.
+    const isRead = !!scrollTop && (history.current.type !== "back" || CsrInstances.stays(location));
     if (isRead) FragmentLanding.start(location, () => pageContentRef.current, scrollTop);
     const underTop = prevLocation ? getScrollTop(prevLocation) : 0;
-    if (under && underTop !== null) under.scrollTop = underTop;
+    if (underTop !== null) under?.scrollTo({ top: underTop, behavior: "instant" });
     else if (under && prevLocation) FragmentLanding.scrollTo(under, prevLocation.hash);
     return FragmentLanding.end;
   }, [location.href]);

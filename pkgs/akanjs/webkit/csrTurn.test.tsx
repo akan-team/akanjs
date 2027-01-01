@@ -126,3 +126,25 @@ test("a page opened at a section that comes late is not at the place of the one 
   expect(scroller.scrollTop).toBe(0);
   unmount();
 });
+
+test.each([
+  ["opened again is where it was left", 700],
+  ["opened for the first time is at its top", 0],
+])("a page %s without a glide, where the app's CSS has its box scroll smoothly", (_, left) => {
+  const place = { top: 300, glidesTo: null as number | null };
+  const scroller = document.createElement("div");
+  Object.defineProperties(scroller, {
+    scrollTop: { get: () => place.top, set: (to: number) => (place.glidesTo = to) },
+    scrollTo: { value: ({ top }: { top: number }) => Object.assign(place, { top, glidesTo: null }) },
+  });
+  const Place = () => {
+    useCsrPlace(
+      { pageContentRef: { current: scroller } } as CsrRefs,
+      { location: a, getScrollTop: () => left } as unknown as CsrLocationState,
+    );
+    return null;
+  };
+  const { unmount } = mount(<Place />);
+  expect(place).toEqual({ top: left, glidesTo: null });
+  unmount();
+});

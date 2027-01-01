@@ -21,7 +21,7 @@ export class FragmentLanding {
     FragmentLanding.#held = held;
     held.#land();
     if (top === null || !location.entryId || FragmentLanding.#held !== held) return;
-    held.#unwatch = CsrPageReadiness.onceDrawn(location.entryId, () => held.#land());
+    held.#unwatch = CsrPageReadiness.onceDrawn(location.entryId, () => held.#follow());
   }
 
   /** Whether the page is on its way to the place it was left at, which is then not where it stands. */
@@ -48,7 +48,7 @@ export class FragmentLanding {
   readonly #location: Location;
   readonly #scrollerOf: () => HTMLElement | null;
   readonly #top: number | null;
-  readonly #mutations = new MutationObserver(() => this.#land());
+  readonly #mutations = new MutationObserver(() => this.#follow());
   readonly #sizes = new ResizeObserver(() => this.#land());
   readonly #watched = new WeakSet<Element>();
   #landed: { gap: number; height: number } | null = null;
@@ -79,8 +79,23 @@ export class FragmentLanding {
     else if (FragmentLanding.scrollTo(scroller, this.#location.hash)) this.#landed = this.#placeIn(scroller);
   }
 
+  #follow() {
+    if (this.#isMovedOn()) FragmentLanding.end();
+    else this.#land();
+  }
+
+  //? A chat goes to its end as its rows are drawn, before its page is heard to scroll. A page that grew shorter stands
+  //? at its own end.
+  #isMovedOn() {
+    const scroller = this.#scrollerOf();
+    if (this.#top === null || !this.#landed || !scroller || !CsrPageReadiness.isOnScreen(this.#location)) return false;
+    const { scrollTop, scrollHeight, clientHeight } = scroller;
+    const isAtEnd = scrollTop >= scrollHeight - clientHeight - 1;
+    return scrollTop > this.#landed.gap + 1 || (scrollTop < this.#landed.gap - 1 && !isAtEnd);
+  }
+
   #scrollBack(scroller: HTMLElement, top: number) {
-    scroller.scrollTop = top;
+    scroller.scrollTo({ top, behavior: "instant" });
     this.#landed = this.#placeIn(scroller);
     if (Math.abs(scroller.scrollTop - top) <= 1 && CsrPageReadiness.isOnScreen(this.#location)) FragmentLanding.end();
   }
