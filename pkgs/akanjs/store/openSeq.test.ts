@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   broughtIn,
+  endAheadIn,
   forgetLeftIn,
+  isAheadIn,
   isBroughtAs,
   isBroughtElsewhere,
   markBroughtIn,
@@ -60,5 +62,24 @@ describe("open counters", () => {
     expect(isBroughtAs(broughtIn(store, "item"), "edit")).toBe(false);
     forgetLeftIn(store, "item");
     expect(broughtIn(store, "item")).toBeUndefined();
+  });
+
+  test("what a page opens on its way in is told from what the one in front does", () => {
+    const store = { get: () => ({}), set: () => undefined };
+    const bring = (isAhead: boolean) => {
+      markOpenedIn(store, "item", { form: true });
+      markBroughtIn(store, "item", { from: store, by: store, modal: "edit", isAhead });
+    };
+    seedOpen(store, "item", "view", {}, { isAhead: true });
+    expect(isAheadIn(store, "item")).toBe(true);
+    markOpenedIn(store, "item", { form: false });
+    expect(isAheadIn(store, "item")).toBe(false);
+    bring(true);
+    expect(isAheadIn(store, "item")).toBe(true);
+    endAheadIn(store, "item");
+    expect(isAheadIn(store, "item")).toBe(false);
+    bring(true);
+    markOpenedIn(store, "item", { form: false });
+    expect(isAheadIn(store, "item")).toBe(false);
   });
 });
