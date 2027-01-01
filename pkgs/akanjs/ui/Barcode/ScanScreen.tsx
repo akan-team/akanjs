@@ -32,7 +32,7 @@ export const ScanScreen = ({ formats, onDone }: ScanScreenProps) => {
       aria-modal="true"
       aria-label={l.trans(scanTexts.scan)}
       tabIndex={-1}
-      className="fixed inset-0 bg-black outline-none"
+      className="fixed inset-0 bg-black focus:outline-hidden"
       style={{ zIndex: overlayZ.modal }}
       onKeyDown={(event) => keepTabInside(event, panelRef.current)}
     >

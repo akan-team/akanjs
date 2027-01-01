@@ -23,11 +23,11 @@ export default page()
     const { l } = usePage();
 ${FmtForm.fits(`${form} {};`) ? `${form} {};` : `${form}\n      {};`}
     return (
-      <div className="container">
+      <main className="container">
         <div className="m-4 mt-8 flex justify-between">
-          <div className="flex items-center gap-2 text-xl text-primary">
+          <h1 className="flex items-center gap-2 text-xl text-primary">
             + {l("base.createModel", { model: l("${dict.model}.modelName") })}
-          </div>
+          </h1>
         </div>
         <Load.Edit
           className="flex flex-col items-center"
@@ -39,7 +39,7 @@ ${FmtForm.fits(`${form} {};`) ? `${form} {};` : `${form}\n      {};`}
         >
           <${own}.Template.General />
         </Load.Edit>
-      </div>
+      </main>
     );
   });
 `,

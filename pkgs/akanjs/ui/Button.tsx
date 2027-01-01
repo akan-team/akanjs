@@ -2,9 +2,10 @@
 import { cn, ShellState, usePage } from "akanjs/client";
 import { isThenable, type TextData } from "akanjs/common";
 import type React from "react";
-import { type ButtonHTMLAttributes, type ComponentType, createElement, useState } from "react";
+import { type ButtonHTMLAttributes, type ComponentType, createElement, useRef, useState } from "react";
 import { agentAttrs } from "./agentAttrs";
 import { announce } from "./announce";
+import { useFocusHandOver } from "./focusables";
 import { Icon } from "./Icon";
 import { buttonRecipe, type ButtonVariants } from "./recipe";
 import { useUiOverride, useUiRecipe } from "./UiOverride";
@@ -58,12 +59,15 @@ const DefaultButton = <Result = unknown,>({
     data?: TextData;
     shown: "loading" | "success";
   }>({ mode: "idle", error: null, shown: "loading" });
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useFocusHandOver(buttonRef);
   const busy = state.mode === "loading" || state.mode === "success";
   //? At rest it is only out of sight, and a turning icon there has the browser compute styles for every frame.
   const spinnerClass = cn("animate-spin", !busy && "[animation-play-state:paused]");
   return (
     <>
       <button
+        ref={buttonRef}
         type={type}
         className={recipe(
           { variant, size, shape, outline },
@@ -84,16 +88,18 @@ const DefaultButton = <Result = unknown,>({
           if (!onClick) return;
           const { pathname } = ShellState.get();
           let errored = false;
+          let keepBack = () => undefined as void;
           const result = onClick(e, {
             onError: (error, data) => {
               errored = true;
+              keepBack();
               setState((s) => ({ ...s, mode: "error", error, data }));
             },
           });
           if (!isThenable(result)) return;
           if (!errored) {
             setState({ mode: "loading", error: null, shown: "loading" });
-            announce(l("base.processing"));
+            keepBack = announce(l("base.processing"));
           }
           void (async () => {
             try {
@@ -108,6 +114,7 @@ const DefaultButton = <Result = unknown,>({
               }, successDwellMs);
             } catch {
               if (errored) return;
+              keepBack();
               // The thrower already surfaced the error; `shown` stays "loading" so a failure never flashes a check.
               setState((s) => ({ ...s, mode: "idle", error: null }));
             }

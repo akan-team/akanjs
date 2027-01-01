@@ -301,6 +301,15 @@ describe("Data.ListContainer", () => {
     unmount();
   });
 
+  test("the actions of an opened record have the whole line, and a second where large text leaves no room", async () => {
+    const { default: ViewActions } = await import("./ViewActions");
+    const actions = <ViewActions model={{ id: "a" }} slice={slice} actions={["edit"]} onEdit={() => undefined} />;
+    const { container, unmount } = await mountSuspense(actions);
+    const { classList } = byRole("button", "base.edit", container).parentElement as HTMLElement;
+    expect(["flex-wrap", "w-full"].filter((name) => classList.contains(name))).toEqual(["flex-wrap", "w-full"]);
+    unmount();
+  });
+
   test("one editor serves a record the list does not hold and then a new form", async () => {
     const renderTemplate = ({ listContainerTestItemId }: { listContainerTestItemId?: string }) => (
       <i data-template={listContainerTestItemId ?? "new"} />

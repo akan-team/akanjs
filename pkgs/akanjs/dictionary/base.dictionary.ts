@@ -169,6 +169,11 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     pages: ["Pages", "페이지"],
     previousPage: ["Previous page", "이전 페이지"],
     nextPage: ["Next page", "다음 페이지"],
+    pageOf: ["page {page} of {lastPage}", "{lastPage}페이지 중 {page}페이지"],
+    listFound: [
+      "{total, plural, =0 {No results} one {# result} other {# results}}",
+      "{total, plural, =0 {결과 없음} other {결과 #개}}",
+    ],
     prev: ["Prev", "이전"],
     next: ["Next", "다음"],
     pageLoadFailed: ["This page could not be loaded.", "이 화면을 불러오지 못했습니다."],

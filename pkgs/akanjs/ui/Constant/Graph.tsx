@@ -88,7 +88,7 @@ export const Graph = ({ className, title, nodes, edges, selectedId, onSelect }: 
           const selected = node.id === selectedId;
           return (
             <g
-              className="cursor-pointer outline-none"
+              className="cursor-pointer focus:outline-hidden"
               key={node.id}
               onClick={() => onSelect?.(node.id)}
               onKeyDown={(event) => {

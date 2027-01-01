@@ -45,6 +45,12 @@ describe("crud page scaffolds", () => {
       if (content.includes("/client")) expect(content).toContain('from "@libs/shared/client"');
     });
 
+    test(`${name}: has the landmark and, past a record of no known name, the heading a move to it is led to`, async () => {
+      const content = await renderContent(path);
+      expect(content.match(/<main\b/g)).toHaveLength(1);
+      expect(content.match(/<h1\b/g) ?? []).toHaveLength(name === "crudPages detail" ? 0 : 1);
+    });
+
     test(`${name}: no unused named imports`, async () => {
       const content = await renderContent(path);
       for (const [, names] of content.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from/g)) {

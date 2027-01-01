@@ -151,7 +151,7 @@ describe("a closed Agent.Chat", () => {
     await waitFor(() => !!editor());
     expect(document.activeElement).toBe(editor());
 
-    act(() => document.querySelector<HTMLButtonElement>('aside [aria-label="base.cancel"]')?.click());
+    act(() => document.querySelector<HTMLButtonElement>('aside [aria-label="base.close"]')?.click());
     expect(document.activeElement).toBe(launcher());
     press();
     await waitFor(() => !!editor());
@@ -179,7 +179,7 @@ describe("a closed Agent.Chat", () => {
     mount(<DefaultChat code={code} defaultDraft="half a question" />);
     press();
     await arrive();
-    act(() => document.querySelector<HTMLButtonElement>('aside [aria-label="base.cancel"]')?.click());
+    act(() => document.querySelector<HTMLButtonElement>('aside [aria-label="base.close"]')?.click());
     expect(panel()).toBeNull();
     expect(document.activeElement).toBe(launcher());
     press();

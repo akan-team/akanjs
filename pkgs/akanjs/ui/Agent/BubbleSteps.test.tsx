@@ -43,6 +43,12 @@ describe("Bubble progress steps", () => {
   });
 });
 
+test("breaks a word of the person's message that is longer than the bubble", () => {
+  const { container: host, unmount } = mount(<Bubble message={{ role: "user", text: "6b374ea2".repeat(9) }} />);
+  expect(host.querySelector("p")?.classList.contains("wrap-anywhere")).toBe(true);
+  unmount();
+});
+
 test("a page that draws an agent's messages does not load the chat's session", async () => {
   const built = await Bun.build({
     entrypoints: [`${import.meta.dir}/Bubble.tsx`],
