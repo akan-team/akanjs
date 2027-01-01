@@ -165,7 +165,8 @@ export class PostgresIndexLock {
   //? transaction keeps its own. Sent without parameters, as one with them keeps its snapshot until the next statement
   //? and `CREATE INDEX CONCURRENTLY` waits for it.
   async #beside(pool: PostgresPool, holder: PostgresPool, wait: Wait, work: IndexWork): Promise<Outcome> {
-    return await PostgresTransaction.run(holder, { afterCommit: [] }, async (transaction) => {
+    let outcome: Outcome | undefined;
+    const holding = PostgresTransaction.run(holder, { afterCommit: [] }, async (transaction) => {
       const held: PostgresSend = async (text) => [...(await transaction.unsafe(text))];
       //? A statement that fails would end the transaction, and with it the lock.
       const within: PostgresSend = async (text) => {
@@ -189,10 +190,16 @@ export class PostgresIndexLock {
         return rows;
       };
       try {
-        return await pool.patiently(async () => await this.#overAnother(pool, pid, { ask, within, wait }, work));
+        outcome = await pool.patiently(async () => await this.#overAnother(pool, pid, { ask, within, wait }, work));
+        return outcome;
       } finally {
         await watcher.end({ atOnce: true });
       }
+    });
+    return await holding.catch((error: unknown) => {
+      //? The work went over another connection. What ended with this one is its lock alone.
+      if (outcome) return outcome;
+      throw error;
     });
   }
 

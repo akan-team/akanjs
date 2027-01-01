@@ -3,7 +3,7 @@ import postgres, { type Sql } from "postgres";
 import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
 import type { PostgresDatabase } from "../database.adaptor";
 import { PostgresIndexLock } from "./PostgresIndexLock";
-import type { PostgresSend } from "./PostgresTransaction";
+import { type PostgresSend, PostgresTransaction } from "./PostgresTransaction";
 import { PostgresWaits } from "./PostgresWaits";
 
 const usualTimes = { ...PostgresIndexLock.times };
@@ -352,6 +352,25 @@ for (const way of ["postgres", "pooler"] as const)
         },
         10_000,
       );
+
+      test("is built though the connection with its lock ends once the index is there", async () => {
+        const name = `${table}_ended`;
+        const { built, build } = building(name);
+        const onOne = PostgresTransaction.onOne.bind(PostgresTransaction);
+        const working = spyOn(PostgresTransaction, "onOne").mockImplementationOnce((async (
+          ...work: Parameters<typeof onOne>
+        ) => {
+          const outcome = await onOne(...work);
+          await outside.unsafe(
+            `SELECT pg_terminate_backend("pid") FROM pg_locks WHERE "locktype" = 'advisory' AND "objid" = (${lockOf(name)}::bigint & 4294967295)::oid`,
+          );
+          return outcome;
+        }) as typeof onOne);
+        await build(first).finally(() => working.mockRestore());
+        expect(built).toEqual([name]);
+        expect(await first.hasValidIndex(name)).toBe(true);
+        expect(await locksLeft(name)).toBe(0);
+      });
 
       describe.if(way === "pooler")("on the connections others leave", () => {
         const poolerTimeoutMs = 1_500;
