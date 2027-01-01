@@ -1618,8 +1618,8 @@ export default page()
       {
         name: l.trans({ en: "A page form with onSubmit reset", ko: "onSubmit이 reset인 페이지 폼" }),
         desc: l.trans({
-          en: "It opens again after a save. To hide it then, give `onSubmit` a callback that hides it.",
-          ko: "저장한 뒤 다시 열립니다. 저장 뒤에 감추려면 `onSubmit`에 폼을 감추는 콜백을 넘기세요.",
+          en: "It opens again after a save. Leave `onSubmit` out and the form goes away then, as it did before.",
+          ko: "저장한 뒤 다시 열립니다. `onSubmit`을 빼면 전처럼 저장 뒤에 폼이 사라집니다.",
         }),
       },
       {
@@ -1628,8 +1628,8 @@ export default page()
           ko: "같은 모델의 다이얼로그가 있는 페이지 폼",
         }),
         desc: l.trans({
-          en: "The page shows its own form as it opens. The dialog opens when somebody presses its button.",
-          ko: "페이지가 열리면 페이지의 폼이 보입니다. 다이얼로그는 버튼을 눌렀을 때 열립니다.",
+          en: "The page shows its own form as it opens. `Model.Edit` opens when pressed; `Model.New` is off while that form is open.",
+          ko: "페이지가 열리면 페이지의 폼이 보입니다. `Model.Edit`은 누르면 열리고, `Model.New`는 그 폼이 열려 있는 동안 꺼져 있습니다.",
         }),
       },
     ];
