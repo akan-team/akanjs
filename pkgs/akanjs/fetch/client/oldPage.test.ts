@@ -1,0 +1,160 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { getEnv, resetEnvCache } from "../../base/baseEnv";
+import type { SerializedEndpoint } from "../../signal/types";
+import { showActionErrorMessage } from "../../store/actionErrorMessage";
+import { FetchClient } from "./fetchClient";
+import { argOf, SentRequests } from "./sentRequests.fixture";
+
+const builtAt = Date.parse("2026-12-24T09:00:00Z");
+const before = builtAt - 60_000;
+const elsewhere = "https://hub.example/api";
+const notice = "base.newVersion true";
+
+const text = { refName: "String" };
+const endpoint: { [key: string]: SerializedEndpoint } = {
+  startRepair: { type: "mutation", args: [argOf("param", "id", "ID")], returns: text },
+  orders: { type: "query", args: [], returns: text },
+  desk: { type: "pubsub", args: [argOf("room", "no")], returns: text },
+};
+const gone = { error: "Not Found", statusCode: 404, code: "routeNotFound", builtAt };
+const lacking = { error: "base.error.requiredArgument", statusCode: 400, data: { name: "reason" }, builtAt };
+
+class Socket {
+  static readonly OPEN = 1;
+  static readonly CLOSED = 3;
+  static opened: Socket[] = [];
+  readyState = 0;
+  sent: { key?: string; token?: number }[] = [];
+  onopen?: (event: unknown) => void;
+  onmessage?: (event: { data: string }) => void;
+  constructor(readonly url: string) {
+    Socket.opened.push(this);
+  }
+  open() {
+    this.readyState = Socket.OPEN;
+    this.onopen?.({});
+  }
+  refuse() {
+    const { key, token } = this.sent.at(-1) ?? {};
+    this.onmessage?.({ data: JSON.stringify({ ...gone, key, token }) });
+  }
+  send(frame: string) {
+    this.sent.push(JSON.parse(frame) as { key?: string; token?: number });
+  }
+  close() {
+    this.readyState = Socket.CLOSED;
+  }
+}
+
+const publicEnv = {
+  AKAN_PUBLIC_APP_NAME: "shop",
+  AKAN_PUBLIC_REPO_NAME: "akanjs",
+  AKAN_PUBLIC_SERVE_DOMAIN: "example.test",
+  AKAN_PUBLIC_OPERATION_MODE: "cloud",
+};
+const given = { env: { ...process.env }, WebSocket: globalThis.WebSocket };
+
+let asked: string[] = [];
+let client: FetchClient;
+const openPage = (pageBuiltAt: number | string | undefined, { asks = true } = {}) => {
+  asked = [];
+  const isOfCsr = typeof pageBuiltAt === "string";
+  Object.assign(globalThis, {
+    document: { querySelector: () => (isOfCsr ? { dataset: { akanBuiltAt: pageBuiltAt } } : null) },
+    __AKAN_BUILT_AT__: isOfCsr ? undefined : pageBuiltAt,
+    __AKAN_ASK_RELOAD__: (_reload: unknown, isUnsure: boolean, words: string) => {
+      if (asks) asked.push(`${words} ${isUnsure}`);
+      return asks;
+    },
+  });
+};
+const refusalOf = async (answer: { statusCode: number }, option?: { origin: string }) => {
+  using _sent = new SentRequests(Response.json(answer, { status: answer.statusCode }));
+  const startRepair = client.handler.startRepair as (...args: unknown[]) => Promise<unknown>;
+  return await startRepair("1234567890abcdef12345678", option).catch((error: unknown) => error);
+};
+const wordsOf = (error: unknown) => {
+  const words: string[] = [];
+  showActionErrorMessage(error, (content) => words.push(content));
+  return words;
+};
+/** What a press whose action meets `answer` shows: its own words, and what the page asks. */
+const pressed = async (answer: { statusCode: number }, option?: { origin: string }) => {
+  const error = await refusalOf(answer, option);
+  asked = [];
+  return [wordsOf(error), asked];
+};
+
+beforeAll(() => {
+  Object.assign(process.env, publicEnv);
+  resetEnvCache();
+  globalThis.WebSocket = Socket as unknown as typeof WebSocket;
+});
+beforeEach(() => {
+  Socket.opened = [];
+  client = new FetchClient(getEnv().serverHttpUri, {}, { order: { endpoint } });
+});
+afterEach(() => {
+  client.ws.destroy();
+  for (const name of ["document", "__AKAN_BUILT_AT__", "__AKAN_ASK_RELOAD__"]) Reflect.deleteProperty(globalThis, name);
+});
+afterAll(() => {
+  process.env = given.env;
+  globalThis.WebSocket = given.WebSocket;
+  resetEnvCache();
+});
+
+describe("a page whose server is of a later build", () => {
+  //? First in its file: the page asks for its own calls once in its life.
+  test("asks for the new version once by itself, for a room or a call that is gone", async () => {
+    openPage(before);
+    const subscribeDesk = client.handler.subscribeDesk as (...args: unknown[]) => () => void;
+    client.connect();
+    subscribeDesk("1", () => undefined, { origin: elsewhere });
+    subscribeDesk("1", () => undefined);
+    const other = Socket.opened.find(({ url }) => url.includes("hub.example"));
+    const own = Socket.opened.find((socket) => socket !== other);
+    other?.open();
+    other?.refuse();
+    expect([other?.sent.length, asked]).toEqual([1, []]);
+
+    own?.open();
+    own?.refuse();
+    expect([own?.sent.length, asked]).toEqual([1, [notice]]);
+    own?.refuse();
+    await refusalOf(gone);
+    expect(asked).toEqual([notice]);
+  });
+
+  test("asks at every press, in place of the words to try again", async () => {
+    openPage(before);
+    for (const answer of [gone, gone, lacking]) expect(await pressed(answer)).toEqual([[], [notice]]);
+  });
+
+  test("reads its own build off the document of an app drawn in the browser too", async () => {
+    openPage(String(before));
+    expect(await pressed(gone)).toEqual([[], [notice]]);
+  });
+
+  test("says what failed where the root layout wants no notice, and for any other refusal", async () => {
+    openPage(before, { asks: false });
+    expect(await pressed(gone)).toEqual([["base.error.requestFailed"], []]);
+    openPage(before);
+    const { builtAt: _mark, ...unmarked } = lacking;
+    expect(await pressed(unmarked)).toEqual([["base.error.requiredArgument"], []]);
+  });
+});
+
+test("the words stay for a page of the same build, of a later one and of one that names none, as an installed app's", async () => {
+  for (const pageBuiltAt of [builtAt, String(builtAt), builtAt + 1, undefined]) {
+    openPage(pageBuiltAt);
+    expect(await pressed(gone)).toEqual([["base.error.requestFailed"], []]);
+  }
+});
+
+test("the words stay for a call to another server, whose builds are not the page's", async () => {
+  openPage(before);
+  expect(await pressed(gone, { origin: elsewhere })).toEqual([["base.error.requestFailed"], []]);
+  client = new FetchClient(elsewhere, {}, { order: { endpoint } });
+  expect(await pressed(gone)).toEqual([["base.error.requestFailed"], []]);
+});

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,6 +8,7 @@ import { TestFolders } from "../../test/testFolders";
 import { ROUTE_SEED_INDEX_JSON } from "../artifact";
 import { getWebConfigFromEnv } from "../buildArtifact";
 import { defaultAkanImageConfig } from "../imageConfig";
+import { AppInfo } from "../ops/appInfo";
 import { CsrOnlyPages } from "../proxy/csrOnlyPages";
 import { CsrHeadWriter } from "./csrHead";
 import { WebCsrRouter } from "./webCsrRouter";
@@ -90,6 +91,14 @@ describe("WebCsrRouter", () => {
     }
     expect(await (await get("/en/admin/users")).text()).toContain("<title>admin</title>");
     expect(await (await get("/__csr")).text()).toContain("<title>root</title>");
+  });
+
+  test("names the build's time in the document as it goes out, and leaves the built file alone", async () => {
+    expect(await (await get("/en/home")).text()).toContain(`<base href="/" />`);
+    const builtAt = spyOn(AppInfo, "builtAt").mockReturnValue(1_798_776_686_315);
+    const html = await (await get("/en/home")).text();
+    builtAt.mockRestore();
+    expect(html).toContain(`<base data-akan-built-at="1798776686315" href="/" />`);
   });
 
   test("under a path a trusted hop forwarded, the document loads its files and reads its mount from that path", async () => {
