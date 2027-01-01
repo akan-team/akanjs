@@ -170,6 +170,23 @@ describe("ToolRunner approval", () => {
     expect((await runner.run(call("bump"), new AbortController().signal)).result).toBe("done");
   });
 
+  test("a confirm without words asks the plain question: only `false` lets a call run unasked", async () => {
+    const noWords: Record<string, string> = {};
+    for (const confirm of ["", () => "", () => noWords.removeTask]) {
+      const ran: string[] = [];
+      const asked: string[] = [];
+      const runner = new ToolRunner(surfaceWith({ name: "removeTask", confirm, run: () => void ran.push("ran") }), {
+        approve: async (request) => {
+          asked.push(request.message);
+          return "The user declined.";
+        },
+      });
+      expect((await runner.run(call("removeTask"), new AbortController().signal)).error).toBe("The user declined.");
+      expect(asked).toEqual(["Run removeTask?"]);
+      expect(ran).toEqual([]);
+    }
+  });
+
   test("confirmMessage reads the entry's own verdict, arguments included", () => {
     const entry = (confirm: ToolEntry["confirm"]): ToolEntry => ({ name: "x", confirm, run: () => undefined });
     expect(ToolRunner.confirmMessage("x", entry(undefined), {})).toBeNull();

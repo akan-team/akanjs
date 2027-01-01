@@ -1,4 +1,4 @@
-import { type Cls, FIELD_META, PrimitiveRegistry } from "akanjs/base";
+import { type Cls, FIELD_META, ID, PrimitiveRegistry } from "akanjs/base";
 import { capitalize, formSetterNames, isRecord } from "akanjs/common";
 import { type ConstantField, ConstantRegistry, type ParamFieldType } from "akanjs/constant";
 import type { JsonSchema } from "use-agentic";
@@ -112,8 +112,19 @@ export class FormFields {
     const modelRef = field.modelRef;
     if (modelRef === Map) return FormFields.#checkedMap(action, path, field, value);
     if (field.enum || PrimitiveRegistry.has(modelRef))
-      return StToolBuilder.checkedValue(action, path, (field.enum ?? modelRef) as ParamFieldType, value);
+      return FormFields.#checkedLeaf(action, path, (field.enum ?? modelRef) as ParamFieldType, value);
     return FormFields.#checkedObject(action, path, modelRef, value, depth);
+  }
+
+  //? Only a form's field: an `st.tool` may name rows of its own by an `ID`. The empty one clears the field.
+  static #checkedLeaf(action: string, path: string, type: ParamFieldType, value: unknown): unknown {
+    const checked = StToolBuilder.checkedValue(action, path, type, value);
+    if (type === ID && checked !== "" && !ID.validate(checked as string))
+      throw new AgentToolError(
+        "invalidArgument",
+        `Argument "${path}" of ${action} must be the id of a record: 24 hexadecimal characters, never its name.`,
+      );
+    return checked;
   }
 
   static #checkedArray(action: string, path: string, field: ConstantField, value: unknown, depth: number) {
@@ -130,7 +141,7 @@ export class FormFields {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        StToolBuilder.checkedValue(action, `${path}.${key}`, field.of as unknown as ParamFieldType, item),
+        FormFields.#checkedLeaf(action, `${path}.${key}`, field.of as unknown as ParamFieldType, item),
       ]),
     );
   }

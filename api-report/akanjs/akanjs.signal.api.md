@@ -270,7 +270,6 @@ export type BuildInternal<SrvModule extends ServiceModel, ParentDoc = DbDoc<SrvM
     ], Returns, never, Nullable>;
 };
 
-/** @internal */
 export declare class CallerAccount implements InternalArg<unknown> {
     getArg(context: SignalContext): unknown;
 }
