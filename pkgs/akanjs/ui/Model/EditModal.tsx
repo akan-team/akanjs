@@ -7,6 +7,7 @@ import { useDebounce } from "akanjs/webkit";
 import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { askedDateChanges, onAskedDates } from "../../store/askedDates";
 import { modelStateAt } from "../../store/modelState";
+import { broughtIn, isBroughtAs } from "../../store/openSeq";
 import { dictLabel } from "../Data/dataText";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Modal } from "../Modal";
@@ -154,18 +155,21 @@ export default function EditModal<Full extends { id: string }>({
   const modelFormId = namedStore.sel((state) => modelStateAt(state, names, "modelForm").id);
   const modelFormLoading = useModelState(names, "modelFormLoading");
   const modalId = id ?? ((modelEdit as DynamicRecord)?.[names.modelObj] as Full | undefined)?.id ?? undefined;
+  const kind = modelEdit ? "page" : type === "modal" ? "dialog" : "step";
+  const isOfPage = namedStore.sel(() => isBroughtAs(broughtIn(st, names.model), modal ?? "edit"));
   const opensNewForm = NewFormOrigin.useEditor(modelName, sliceName, modal ?? "edit", !modalId);
   const isModalOpen =
     modelModal === (modal ?? "edit") &&
+    !(kind === "dialog" && isOfPage) &&
     (modelFormLoading === false || modelFormLoading === modalId) &&
     ((!modelFormId && !modalId && opensNewForm) || (!!modalId && modalId === modelFormId));
   useEffect(() => {
     if (!modelModal) NewFormOrigin.clear(modelName);
   }, [modelModal]);
-  useEditSeed({ slice, modelEdit, modal, draft, path });
+  const seedRef = useEditSeed({ slice, modelEdit, modal, draft, path, modelModal, isModalOpen, kind });
 
-  useModalReset({ slice, modal, modalId, isModalOpen });
-  const fieldsKey = useEmptiedForm(slice, type === "modal" && !modelEdit && isModalOpen);
+  useModalReset({ slice, modal, modalId, isModalOpen, kind, editor: seedRef });
+  const fieldsKey = useEmptiedForm(slice, kind === "dialog" && isModalOpen);
 
   const handleCancel = useCallback(() => {
     const modelForm = namedStore.get()[names.modelForm] as Full;

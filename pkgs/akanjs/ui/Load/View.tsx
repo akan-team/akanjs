@@ -1,11 +1,11 @@
 "use client";
-import { cn } from "akanjs/client";
+import { cn, usePageActivityState } from "akanjs/client";
 import { type DynamicRecord, modelNames, sliceNames } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientView, ServerView } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { useScreenScope } from "akanjs/webkit";
-import { type ReactNode, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { seedOpen } from "../../store/openSeq";
 import { Empty } from "../Empty";
@@ -40,6 +40,9 @@ function Render<T extends string, Full extends { id: string }>({
   renderView,
 }: RenderProps<T, Full>) {
   const loadedId = useRef<string | null>(null);
+  const { activity } = usePageActivityState();
+  const [mayOpen, setMayOpen] = useState(activity === "current" || activity === "pending");
+  if (!mayOpen && activity === "current") setMayOpen(true);
   const { refName } = view;
   const names = modelNames(refName);
   const model = useModelState(names, "model") as Full | null;
@@ -68,23 +71,26 @@ function Render<T extends string, Full extends { id: string }>({
       st.set({ [refName]: new cnst.full().set(modelObj), [names.modelViewAt]: modelViewAt });
       return;
     }
+    //? A new account has the pages under the one in front mount again, and the record open then is that of the one in front.
+    if (!mayOpen && (modelStateNow(names, "modelModal") || modelStateNow(names, "model"))) return;
     seedOpen(st, names.model, "view", {
       [refName]: modelInit,
       [names.modelLoading]: false,
-      [names.modelModal]: "view",
+      //? A viewer dialog of the page in front opens on that word, which a page under it does not say.
+      [names.modelModal]: mayOpen ? "view" : null,
       [names.modelViewAt]: modelViewAt,
     });
     loadedId.current = modelObj.id;
-  }, [modelViewAt, modelObj.id]);
+  }, [modelViewAt, modelObj.id, mayOpen]);
 
   useEffect(() => {
     // A payload older than the last local write is an RSC-cache replay, so the model hydrated above is stale.
     // `<refName>StaleAt` is the root slice's stamp, absent only when the signal declares no slice.
     const modelStaleAt = namedStore.get()[sliceNames(refName).state.modelStaleAt] as Date | undefined;
     if (!modelStaleAt || modelStateNow(names, "modelViewAt").getTime() >= modelStaleAt.getTime()) return;
-    if (modelStateNow(names, "modelLoading")) return;
+    if (modelStateNow(names, "modelLoading") || !mayOpen) return;
     void namedStore.do[names.viewModel](modelObj.id);
-  }, [modelViewAt, modelObj.id]);
+  }, [modelViewAt, modelObj.id, mayOpen]);
 
   const renderModel = loadedId.current === modelObj.id ? model : modelInit;
   const scopePath = useScreenScope({

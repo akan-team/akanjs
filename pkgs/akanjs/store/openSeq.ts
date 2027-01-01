@@ -1,5 +1,21 @@
 import type { SetGet } from "./types";
 
+/** A form that a page brought by itself, which no dialog was asked for. */
+interface BroughtForm {
+  /** Its `form` count. */
+  at: number;
+  /** The editor of the page that brought it. */
+  from: object;
+  /** The one that shows it: that editor, or the next step of the same form. */
+  by: object;
+  modal: string;
+  /** The page it is on, where an app keeps pages under the one in front. */
+  page?: string;
+  /** Whether that editor closed it as its page was left. */
+  isLeft?: boolean;
+}
+/** The next step of a form on a page in front, which has none of its own to open. */
+type FormStep = Pick<BroughtForm, "by" | "modal" | "page">;
 export interface OpenSeq {
   open: number;
   form: number;
@@ -7,6 +23,8 @@ export interface OpenSeq {
   isView?: boolean;
   /** The form as it was left, by its `form` count, when what its person typed went with them. */
   emptied?: { at: number; form: object };
+  brought?: BroughtForm;
+  step?: FormStep;
 }
 type StateOf = Pick<SetGet, "get">;
 type OpenSeqs = WeakMap<SetGet["get"], Map<string, OpenSeq>>;
@@ -31,11 +49,61 @@ export const markOpenedIn = (store: StateOf, model: string, { form }: { form: bo
   return keep(store, model, { ...seen, open: seen.open + 1, form: form ? seen.form + 1 : seen.form, isView: !form });
 };
 
+export const markBroughtIn = (store: StateOf, model: string, brought: Omit<BroughtForm, "at">) => {
+  const seen = openSeqIn(store, model);
+  return keep(store, model, { ...seen, brought: { ...brought, at: seen.form } });
+};
+
+export const endBroughtIn = (store: StateOf, model: string) =>
+  keep(store, model, { ...openSeqIn(store, model), brought: undefined });
+
+/** What a page brought, while nobody has opened another form of the model since. */
+export const broughtIn = (store: StateOf, model: string) => {
+  const { brought, form } = openSeqIn(store, model);
+  return brought?.at === form ? brought : undefined;
+};
+
+/** Whether the form open under `modal` is there because a page brought it. */
+export const isBroughtAs = (brought: BroughtForm | undefined, modal: string) =>
+  brought?.modal === modal && !brought.isLeft;
+
+/** Whether it is open on a page that an app keeps under `page`. */
+export const isBroughtElsewhere = (brought: BroughtForm | undefined, page: string | undefined) =>
+  !!page && !!brought?.page && !brought.isLeft && brought.page !== page;
+
+/** Keeps word of that step until the returned function runs. */
+export const markStepIn = (store: StateOf, model: string, step: FormStep) => {
+  keep(store, model, { ...openSeqIn(store, model), step });
+  return () => {
+    const seen = openSeqIn(store, model);
+    if (seen.step === step) keep(store, model, { ...seen, step: undefined });
+  };
+};
+
+/** The page of a new form was left with it open, and comes back to it. */
+export const markLeftIn = (store: StateOf, model: string) => {
+  const brought = broughtIn(store, model);
+  if (brought) markBroughtIn(store, model, { ...brought, isLeft: true });
+};
+
+/** A form that is saved or reset after its page was left is no longer what the page comes back to. */
+export const forgetLeftIn = (store: StateOf, model: string) => {
+  if (broughtIn(store, model)?.isLeft) endBroughtIn(store, model);
+};
+
 /** Ends what was under way for a form whose person has gone; a view opened since keeps its modal. */
 export const markEmptiedIn = (store: StateOf, model: string, form: object) => {
   const seen = openSeqIn(store, model);
   const at = seen.form + 1;
-  return keep(store, model, { ...seen, open: seen.open + Number(!seen.isView), form: at, emptied: { at, form } });
+  const held = broughtIn(store, model);
+  const brought = held ? { ...held, at } : seen.brought;
+  return keep(store, model, {
+    ...seen,
+    open: seen.open + Number(!seen.isView),
+    form: at,
+    emptied: { at, form },
+    brought,
+  });
 };
 
 export const seedOpen = (

@@ -8,8 +8,11 @@ import { makeFormDrafts } from "./formDrafts";
 import { makeModelListPatches } from "./modelListPatch";
 import { modelStateAt } from "./modelState";
 import { makeModelWriteGuard } from "./modelWriteGuard";
+import { forgetLeftIn } from "./openSeq";
 import { servedEndpointOf } from "./servedEndpointOf";
 import { sliceKeysOf } from "./sliceKeys";
+import type { DraftState } from "./state";
+import type { SetGet } from "./types";
 import { UnchosenDates } from "./UnchosenDates";
 
 export type ReportingFetchPolicy = Omit<FetchPolicy, "onError"> & ErrorReportOption;
@@ -54,6 +57,11 @@ export const modelActionContextOf = (
     if (fn) return fn;
     throw restoreRemoteError({ error: "base.error.endpointClosed", data: { endpoint: key } }, 404);
   };
+  const formDrafts = makeFormDrafts(refName, names);
+  const clearDraft = (ctx: SetGet, draft: DraftState | null) => {
+    forgetLeftIn(ctx, names.model);
+    return formDrafts.clearDraft(ctx, draft);
+  };
   //? An app that closed the generated create may declare its own by that name, whose next argument is no policy.
   const createFormOnce = (form: object, input: object) => {
     const create = servedFetch<BaseObject>(names.createModel);
@@ -78,7 +86,8 @@ export const modelActionContextOf = (
     servedFetch,
     createFormOnce,
     ...makeModelWriteGuard(names),
-    ...makeFormDrafts(refName, names),
+    ...formDrafts,
+    clearDraft,
     ...makeModelListPatches({ cnst, slices }),
   };
 };
