@@ -89,7 +89,7 @@ export class PostgresTransaction {
 
   /** A connection that ends takes its session's locks with it and is not given back. */
   static async onOne<T>(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<T>) {
-    let done: { value: T } | undefined;
+    const done: T[] = [];
     const reserving: PostgresWork<void> = async (sql, taken, line) => {
       //? postgres.js never settles a reservation that has to open the connection when `fetch_types` is off.
       await sql.unsafe("SELECT 1");
@@ -110,7 +110,7 @@ export class PostgresTransaction {
         }
       };
       try {
-        done = { value: await work(send, () => !!cut) };
+        done.push(await work(send, () => !!cut));
       } finally {
         if (!cut) reserved.release();
       }
@@ -120,8 +120,8 @@ export class PostgresTransaction {
     try {
       await pool.run(reserving, { alone: true });
     } catch (error) {
-      if (!done) throw PostgresFailure.of(error);
+      if (!done.length) throw PostgresFailure.of(error);
     }
-    return (done as unknown as { value: T }).value;
+    return done[0] as T;
   }
 }

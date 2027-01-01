@@ -523,16 +523,16 @@ for (const way of ["postgres", "pooler"] as const)
           const database = tight[0]?.database as PostgresDatabase;
           await keeping(2, async () => await building(`${table}_step`).build(database));
           const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
-          let goneAt = 0;
+          let asked = 0;
           const giving = spyOn(PostgresWaits, "giveBack").mockImplementation(async (send, keys, pid) => {
-            if (!goneAt) await outside.unsafe(`SELECT pg_terminate_backend(${pid})`);
-            goneAt ||= performance.now();
+            if (!asked++) await outside.unsafe(`SELECT pg_terminate_backend(${pid})`);
             return await giveBack(send, keys, pid);
           });
           await building(`${table}_gone`)
             .build(database)
             .finally(() => giving.mockRestore());
-          expect(performance.now() - goneAt).toBeLessThan(5_000);
+          //? Over the connection it has, then over two and four at once: the rounds after those ask eight and more.
+          expect(asked).toBeLessThan(8);
         }, 30_000);
 
         test("is built though the connection that is to give its lock back ends just then", async () => {
