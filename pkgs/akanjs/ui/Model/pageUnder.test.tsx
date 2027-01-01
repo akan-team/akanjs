@@ -6,6 +6,7 @@ import { itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHel
 
 let EditModal: typeof import("./EditModal").default;
 let View: typeof import("../Load/View").default;
+let ViewEditModal: typeof import("./ViewEditModal").default;
 let PageActivity: typeof import("akanjs/client").pageActivityContext.Provider;
 let st: typeof import("akanjs/store").st;
 let Full: Awaited<ReturnType<typeof itemFixtureOf<"underTestItem">>>["Full"];
@@ -70,6 +71,7 @@ beforeAll(async () => {
   ({ st } = await import("akanjs/store"));
   ({ default: EditModal } = await import("./EditModal"));
   ({ default: View } = await import("../Load/View"));
+  ({ default: ViewEditModal } = await import("./ViewEditModal"));
 });
 
 /** An app's stack of pages, each kept under the next: the one in front, the one under it, and the rest out of sight. */
@@ -165,6 +167,18 @@ describe("a detail page under the one in front", () => {
   test("opens its record for a page that reads it, where the app starts on that page", async () => {
     const { unmount } = await stackOf([detail(), <p key="reader">reader</p>], 1);
     await waitFor(() => state().underTestItem?.title === "Ann");
+    unmount();
+  });
+
+  test("opens no viewer dialog of the page in front, where the app starts on that page", async () => {
+    const viewer = <ViewEditModal slice={slice} renderView={() => "viewer dialog"} renderTemplate={() => null} />;
+    const { go, unmount } = await stackOf([detail(), viewer], 1);
+    await waitFor(() => state().underTestItem?.title === "Ann");
+    expect(text()).not.toContain("viewer dialog");
+    await ask("viewUnderTestItem", bob);
+    expect(text()).toContain("viewer dialog");
+    await go(0);
+    expect(text()).toContain("detail");
     unmount();
   });
 

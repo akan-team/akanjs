@@ -76,7 +76,8 @@ function Render<T extends string, Full extends { id: string }>({
     seedOpen(st, names.model, "view", {
       [refName]: modelInit,
       [names.modelLoading]: false,
-      [names.modelModal]: "view",
+      //? A viewer dialog of the page in front opens on that word, which a page under it does not say.
+      [names.modelModal]: mayOpen ? "view" : null,
       [names.modelViewAt]: modelViewAt,
     });
     loadedId.current = modelObj.id;
