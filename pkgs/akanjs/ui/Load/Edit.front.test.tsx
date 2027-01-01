@@ -8,6 +8,8 @@ let Edit: typeof import("./Edit").default;
 beforeAll(async () => {
   ({ slice, open, elapse, close, session, setAuth, resetAuth } = await stackedUnits());
   ({ default: Edit } = await import("./Edit"));
+  //? `Edit` loads it as it first draws, which the clock of these tests does not wait for.
+  await import("../Model/EditModal");
 });
 beforeEach(() => {
   session.jwt = tokenOf("mina");
