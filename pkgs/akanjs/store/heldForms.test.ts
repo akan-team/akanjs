@@ -546,13 +546,22 @@ describe("a draft of a form that passes to another person", () => {
     expect(desk.state.heldPaperFormDraft).toBeNull();
   });
 
-  test("does not wait for the next visitor where somebody went on with what a visitor had begun", async () => {
-    using desk = new Desk("");
+  test.each([
+    ["the page empties the form", undefined],
+    [
+      "the app's own listener does, before the store's",
+      (desk: Desk) => {
+        desk.set({ heldPaperForm: new Paper({} as never) });
+      },
+    ],
+  ])("does not wait for the next visitor where somebody went on with one's words and %s", async (_, onAuth) => {
+    using desk = new Desk("", onAuth);
     void desk.run("newHeldPaper", {}, { draftScope: "new:paper" });
     desk.type("of a visitor");
     await signsIn(() => tokenOf("ann"))(desk);
     desk.type("of ann");
     expect(desk.drafts()).toEqual(["of ann"]);
+    desk.isOpen = true;
     await signsOut(desk);
     void desk.run("newHeldPaper", {}, { draftScope: "new:paper" });
     await desk.settle();

@@ -21,6 +21,12 @@ const isSameRecord = (a: Recorded, b: Recorded) => !a === !b && (a?.id || null) 
 
 /** The forms of a store that somebody typed into, which lose those words once the page passes to another person. */
 export class HeldForms {
+  //? Under the visitors' key it would be offered to the next of them, although somebody signed in went on with it.
+  static #dropVisitors({ refName, draftKey }: DraftMeta, state: StateRecord) {
+    const draft = state[draftKey] as DraftState | null;
+    if (draft?.key.startsWith(DraftStore.keyOf(refName, "", "anon"))) void DraftStore.removeOwn(draft);
+  }
+
   /** By form key, of what was typed into a form, or set as one, that no action opened. */
   readonly #typed = new Map<string, HeldForm>();
   readonly #store: Pick<SetGet, "get" | "set">;
@@ -45,8 +51,10 @@ export class HeldForms {
     const opened = this.#forms.openedForms.get(formKey);
     //? An app may empty its forms by itself as the account moves, before this hears of it.
     const isLeft = isWhole && !!opened?.isOfAnother;
-    if (isLeft) this.#forms.openedForms.delete(formKey);
-    else if (isWhole) opened?.setWhole(prev[key] as object, patch[key] as object);
+    if (isLeft) {
+      this.#forms.openedForms.delete(formKey);
+      HeldForms.#dropVisitors(meta, prev);
+    } else if (isWhole) opened?.setWhole(prev[key] as object, patch[key] as object);
     //? Opening, saving and resetting a form move its draft slot as well: nobody typed what it holds then.
     if (draftKey in patch && formKey in patch) this.#typed.delete(formKey);
     else this.#note(formKey, prev[formKey] as object, (patch[formKey] ?? prev[formKey]) as object, isWhole);
@@ -91,9 +99,7 @@ export class HeldForms {
     if (!meta || !held) return {};
     const { refName, draftKey, uploadingKey } = meta;
     const state = this.#store.get() as StateRecord;
-    const draft = state[draftKey] as DraftState | null;
-    //? Under the visitors' key it would be offered to the next of them, although somebody signed in went on with it.
-    if (draft?.key.startsWith(DraftStore.keyOf(refName, "", "anon"))) void DraftStore.removeOwn(draft);
+    HeldForms.#dropVisitors(meta, state);
     const opened = this.#forms.openedForms.get(formKey);
     if (opened && opened === held) this.#forms.openedForms.set(formKey, opened.anew());
     else this.#forms.openedForms.delete(formKey);
