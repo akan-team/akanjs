@@ -27,6 +27,10 @@ export interface SsrBootstrapData {
   hostCookies?: boolean;
   /** When this HTML was drawn, in milliseconds: what `useNow` answers until React has taken it over. */
   drawnAt?: number;
+  /** `signedInPeople` of the session this HTML was asked for with; left out for a visitor, whose page a cache may share. */
+  drawnFor?: string;
+  /** The `signOutsKeyOf` count that came with that session. */
+  signOuts?: number;
 }
 
 export interface SsrHeadScriptOptions {
@@ -124,6 +128,8 @@ export class SsrInlineScripts {
     document.cookie = tried + "; Path=/; Secure; Max-Age=0";
   } catch (e) {}
   if (d.drawnAt) self.__AKAN_DRAWN_AT__ = d.drawnAt;
+  if (d.drawnFor) self.__AKAN_DRAWN_FOR__ = d.drawnFor;
+  if (d.signOuts) self.__AKAN_SIGN_OUTS__ = d.signOuts;
   if (d.modules.length) {${earlyInputSource}}
   ${leftPageSource}
   ${goneScriptsSource}

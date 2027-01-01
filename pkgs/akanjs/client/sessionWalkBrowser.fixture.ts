@@ -1,6 +1,6 @@
 import { decodeJwtPayload } from "akanjs/common";
 import { CookieJar } from "../common/cookieJar";
-import { HeldSocket, type WalkFrame, type WalkServer } from "./sessionWalkServer.fixture";
+import { HeldSocket, type WalkAnswer, type WalkFrame, type WalkServer } from "./sessionWalkServer.fixture";
 
 interface Task {
   at: number;
@@ -11,13 +11,8 @@ interface Task {
 /** The clock of a walk. What is due runs one task at a time, each with all it promised done before the next. */
 export class WalkClock {
   now = 1_900_000_000_000;
-  readonly #from = this.now;
   #order = 0;
   #tasks: Task[] = [];
-
-  get sinceStart() {
-    return this.now - this.#from;
-  }
 
   readonly after = (ms: number, run: () => void) => {
     this.#order += 1;
@@ -65,6 +60,10 @@ export class WalkBrowser {
   readonly #watchers = new Set<(person: string | null) => void>();
   /** Requests, handshakes and messages between tabs that have not arrived. */
   underWay = 0;
+  /** How nobody came to be signed in: a person signed out on a page, or on the way to one, or the session ended. */
+  leftBy: "page" | "redirect" | "end" | null = null;
+  /** Whether an answer brought back a session, or ended one, over what the browser was given since it was asked for. */
+  wasOvertaken = false;
   #lag = 0;
 
   constructor(
@@ -93,8 +92,16 @@ export class WalkBrowser {
 
   /** Whom the session names that the browser keeps. */
   sessionPerson() {
+    return this.#session()?.self.id ?? null;
+  }
+
+  sessionId() {
+    return this.#session()?.selfSid ?? null;
+  }
+
+  #session() {
     const jwt = this.read("__Host-jwt:sessionWalk") ?? this.stored.get("jwt:sessionWalk");
-    return jwt ? decodeJwtPayload<{ self: { id: string } }>(jwt).self.id : null;
+    return jwt ? decodeJwtPayload<{ self: { id: string }; selfSid: string }>(jwt) : null;
   }
 
   read(name: string) {
@@ -112,7 +119,17 @@ export class WalkBrowser {
     this.#tellWatchers();
   }
 
+  /** Keeps the cookies of an answer from `path` that was asked for with the session `askedWith`. */
+  receive(path: string, setCookies: string[], askedWith: string | null) {
+    const before = this.sessionId();
+    for (const line of setCookies) this.setCookie(line);
+    const now = this.sessionId();
+    if (before !== askedWith && now !== before) this.wasOvertaken = true;
+    if (before && !now) this.leftBy ??= path === "/goSignOut" ? "redirect" : "end";
+  }
+
   #tellWatchers() {
+    if (this.sessionId()) this.leftBy = null;
     for (const tell of this.#watchers) tell(this.sessionPerson());
   }
 
@@ -143,6 +160,8 @@ export class BrowserTab {
   readonly window = new EventTarget();
   readonly document = Object.assign(new EventTarget(), { visibilityState: "visible" as "visible" | "hidden" });
   readonly #sockets = new Set<TabSocket>();
+  /** The tab's own storage, which the next document of it has as well. */
+  session = new Map<string, string>();
   onSend = (_path: string, _bearer: string | null) => undefined as void;
   handshakes = 0;
 
@@ -218,18 +237,19 @@ export class BrowserTab {
     const isOwnOrigin = new URL(String(url), "https://walk.example").host === "walk.example";
     const cookie = isOwnOrigin ? browser.header() : "";
     const isLost = !browser.isOnline;
+    const askedWith = browser.sessionId();
     this.onSend(path, bearer);
     browser.travels(browser.lag(), () => {
       if (isLost || !browser.isOnline) return refuse(new TypeError("Failed to fetch"));
       const body = typeof init.body === "string" ? (JSON.parse(init.body) as object) : {};
       const { ends, ...asked } = body as { ends?: string };
-      const answer =
+      const answer: WalkAnswer =
         ends === "failed"
           ? { status: 500, body: { error: "base.error.unknown", statusCode: 500 }, setCookies: [] }
           : browser.server.answer({ path, cookie, bearer, body: asked });
       browser.travels(browser.lag(), () => {
         if (ends === "lost" || !browser.isOnline) return refuse(new TypeError("Failed to fetch"));
-        if (this.state !== "gone") for (const line of answer.setCookies) browser.setCookie(line);
+        if (this.state !== "gone") browser.receive(path, answer.setCookies, askedWith);
         this.task(() => resolve(Response.json(answer.body, { status: answer.status })));
       });
     });

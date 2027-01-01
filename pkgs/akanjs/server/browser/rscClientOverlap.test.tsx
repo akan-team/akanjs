@@ -11,6 +11,7 @@ import {
   encodeAkanRouterState,
 } from "../shared/routeState";
 import { encodeAkanRedirectDigest } from "../shared/rscHttp";
+import { RscFetchFailed } from "./rscMoveErrors";
 
 const origin = "http://localhost";
 const headers = { "Content-Type": "text/x-component" };
@@ -323,5 +324,158 @@ describe("rscClient account switch", () => {
     expect(askedOf("/mole").map(({ isPartial }) => isPartial)).toEqual([true]);
     expect(askedOf("/quay").at(-1)?.isPartial).toBe(false);
     expect(asked).toHaveLength(3);
+  });
+});
+
+describe("rscClient while somebody else signs in", () => {
+  let who = "mina";
+  beforeEach(() => {
+    who = "mina";
+    globalThis.__AKAN_PAGE_ASKED__ = () => {
+      const asker = who;
+      return { people: asker, signOuts: 0, isFormers: () => who !== asker };
+    };
+  });
+  afterEach(() => {
+    globalThis.__AKAN_PAGE_ASKED__ = undefined;
+  });
+  const entryNow = () => (window.history.state as { __akanRouter: { idx: number } }).__akanRouter.idx;
+  /** A page that is answered at once and whose rows come as `end` is called. */
+  const streamed = (path: string) => {
+    const gate = Promise.withResolvers<void>();
+    const text = `${who} at ${path}`;
+    const respond = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            await gate.promise;
+            controller.enqueue(new TextEncoder().encode(rowOf(text)));
+            controller.close();
+          },
+        }),
+        { headers: { ...headers, [AKAN_RSC_RESPONSE_STATE_HEADER]: stateOf(path) } },
+      );
+    return { respond, end: () => gate.resolve() };
+  };
+  /** As `held`, for a test that looks at each drawing by itself. */
+  const heldBack = (answer: () => Response) => {
+    const gate = Promise.withResolvers<void>();
+    return { respond: async () => await gate.promise.then(answer), end: () => gate.resolve() };
+  };
+  /** Serves the first answer as given and each one after it for whoever is there. */
+  const serve = (path: string, first: () => Response | Promise<Response>) => {
+    let turn = 0;
+    served.set(path, () => (turn++ ? pageOf(path, `${who} at ${path}`) : first()));
+  };
+  const drawnUntil = async (last: string) => {
+    const drawn: (string | null | undefined)[] = [];
+    await until(() => {
+      drawn.push(shown());
+      return shown() === last;
+    });
+    return drawn;
+  };
+
+  test.each<[string, (path: string) => { respond: () => Response | Promise<Response>; end: () => unknown }]>([
+    ["before it is answered", (path) => heldBack(() => pageOf(path, `mina at ${path}`))],
+    ["before its rows come", streamed],
+    ["before it is refused", () => heldBack(() => new Response(null, { status: 404 }))],
+  ])("%s, asks for the page on its way as them, once", async (when, answerOf) => {
+    const path = `/${when.replaceAll(" ", "-")}`;
+    await move("/lobby");
+    const entries = window.history.length;
+    const first = answerOf(path);
+    serve(path, first.respond);
+    const pressed = await press(path);
+    who = "joon";
+    first.end();
+    const drawn = await drawnUntil(`joon at ${path}`);
+    await pressed.ended();
+
+    expect(drawn.join()).not.toContain("mina");
+    expect([at()[1], window.history.length, askedOf(path).length]).toEqual([path, entries + 1, 2]);
+    expect(PendingNavigation.target()).toBeNull();
+    await back("/lobby");
+  });
+
+  test("asks for a page of the browser's Back as them, at the entry it led to", async () => {
+    await move("/shelf");
+    const entry = entryNow();
+    await move("/drawer");
+    const first = heldBack(() => pageOf("/shelf", "mina at /shelf"));
+    serve("/shelf", first.respond);
+    signIn("other");
+    await act(async () => window.history.back());
+    await until(() => askedOf("/shelf").length === 2);
+    who = "joon";
+    first.end();
+    const drawn = await drawnUntil("joon at /shelf");
+
+    expect(drawn.join()).not.toContain("mina");
+    expect([window.location.pathname, entryNow()]).toEqual(["/shelf", entry]);
+  });
+
+  test("asks for the page on screen as them, where it was being read again", async () => {
+    await move("/table");
+    const first = heldBack(() => pageOf("/table", "mina at /table"));
+    serve("/table", first.respond);
+    const refreshing = await startRefresh();
+    who = "joon";
+    first.end();
+    const drawn = await drawnUntil("joon at /table");
+    await refreshing.ended();
+
+    expect(drawn.join()).not.toContain("mina");
+    expect(askedOf("/table")).toHaveLength(3);
+  });
+
+  test.each(["answered", "drawn"])("leaves a move at that which another one took over before it was %s", async (by) => {
+    const [left, taken] = [`/left-${by}`, `/taken-${by}`];
+    const first = by === "answered" ? heldBack(() => pageOf(left, `mina at ${left}`)) : streamed(left);
+    const second = heldBack(() => pageOf(taken, `mina at ${taken}`));
+    serve(left, first.respond);
+    serve(taken, second.respond);
+    const moves = [await press(left), await press(taken)];
+    who = "joon";
+    first.end();
+    await settle();
+    expect([askedOf(left).length, askedOf(taken).length]).toEqual([1, 1]);
+
+    second.end();
+    await drawnUntil(`joon at ${taken}`);
+    for (const pressed of moves) await pressed.ended();
+    expect([askedOf(left).length, askedOf(taken).length]).toEqual([1, 2]);
+  });
+
+  test("hears that the line failed the page asked for as them", async () => {
+    await move("/desk");
+    const first = heldBack(() => pageOf("/chair", "mina at /chair"));
+    let turn = 0;
+    served.set("/chair", () => (turn++ ? Promise.reject(new TypeError("Failed to fetch")) : first.respond()));
+    let failure: unknown;
+    const pressed = await begin(async () => {
+      await globalThis.__AKAN_RSC_NAVIGATE__?.("/chair").catch((error: unknown) => {
+        failure = error;
+      });
+    });
+    who = "joon";
+    first.end();
+    await pressed.ended();
+
+    expect([at(), RscFetchFailed.isUnanswered(failure)]).toEqual([["/desk", "/desk"], true]);
+    served.delete("/chair");
+    await move("/desk");
+  });
+
+  test("lays the page of a move that ends as the same person as it came", async () => {
+    const first = heldBack(() => pageOf("/bench", "mina at /bench"));
+    serve("/bench", first.respond);
+    const pressed = await press("/bench");
+    who = "joon";
+    who = "mina";
+    first.end();
+    await drawnUntil("mina at /bench");
+    await pressed.ended();
+    expect(askedOf("/bench")).toHaveLength(1);
   });
 });
