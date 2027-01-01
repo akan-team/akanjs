@@ -38,7 +38,9 @@ export const sendUpload = async (
   try {
     await new Promise<void>((resolve, reject) => {
       const lose = () => reject(new DOMException("The upload was lost on its way.", "NetworkError"));
-      let limit = turnsAMinute;
+      //? A service worker that sends the call on by itself lets the page hear of none of this.
+      const isHeard = !("serviceWorker" in navigator && navigator.serviceWorker.controller);
+      let limit = isHeard ? turnsAMinute : Number.POSITIVE_INFINITY;
       let quiet = 0;
       let seen = moves;
       const turn = () => {
@@ -51,12 +53,14 @@ export const sendUpload = async (
       timer = setInterval(turn, turnMs);
       xhr.upload.onprogress = ({ loaded, total }) => {
         moves += 1;
-        if (loaded >= total) limit = Math.max(answerMs, declaredTimeout) / turnMs;
+        limit = loaded >= total ? Math.max(answerMs, declaredTimeout) / turnMs : turnsAMinute;
       };
       xhr.onload = () => resolve();
       xhr.onerror = lose;
       //? A request from before the line went away is seldom answered after it is back.
-      const hurry = () => (quiet = Math.max(quiet, limit - turnsAMinute));
+      const hurry = () => {
+        if (Number.isFinite(limit)) quiet = Math.max(quiet, limit - turnsAMinute);
+      };
       window.addEventListener("online", hurry, { signal: settled.signal });
       signal?.addEventListener("abort", () => reject(signal.reason as Error), { signal: settled.signal });
       xhr.open(method, url);

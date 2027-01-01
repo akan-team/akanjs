@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
+import type { SerializedSignal } from "akanjs/signal";
+import { FetchClient } from "./fetchClient";
 import { HttpClient } from "./httpClient";
 
 const minute = 60_000;
@@ -147,6 +149,57 @@ describe("an upload on its way", () => {
     expect(how.is).toBe("out");
     await pass(15_000);
     expect(how.is).toBe("base.error.serverUnreachable");
+  });
+
+  test("goes on behind a service worker, which tells nothing of its way, for as long as the server is reached", async () => {
+    Object.defineProperty(navigator, "serviceWorker", { value: { controller: {} }, configurable: true });
+    try {
+      const passedOn = await upload();
+      await pass(20 * minute);
+      expect(passedOn.how.is).toBe("out");
+      passedOn.request.answer(["file"]);
+      await pass(0);
+      expect(passedOn.how.is).toEqual(["file"]);
+
+      const left = await upload();
+      left.request.move(40);
+      await pass(minute + 5_000);
+      expect(left.how.is).toBe("base.error.serverUnreachable");
+
+      const silent = await upload();
+      isReached = false;
+      await pass(minute + 5_000);
+      expect(silent.how.is).toBe("base.error.serverUnreachable");
+    } finally {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    }
+  });
+
+  test("of a form takes the time that its endpoint declares", async () => {
+    const addFiles = {
+      type: "mutation",
+      args: [],
+      returns: { refName: "Any" },
+      fileUpload: true,
+      timeout: 30 * minute,
+    } satisfies SerializedSignal["endpoint"][string];
+    const client = new FetchClient("http://app.test/api", {}, { file: { endpoint: { addFiles } } });
+    const how: { is: unknown } = { is: "out" };
+    void (client.handler.uploadFiles([new File(["a"], "a.png")], "note") as Promise<unknown>).catch(
+      (error: { error?: string }) => (how.is = error.error ?? error),
+    );
+    await pass(0);
+    StandInRequest.sent.at(-1)?.move(100);
+    await pass(29 * minute);
+    expect(how.is).toBe("out");
+  });
+
+  test("goes by `fetch` where its answer is read as it comes", async () => {
+    const body = new FormData();
+    body.append("files", new File(["a"], "a.png"));
+    network.mockImplementation((async () => new Response("part")) as unknown as typeof fetch);
+    const answer = await new HttpClient("http://app.test/api").open("/file/convert", { method: "POST", body });
+    expect([await answer.text(), StandInRequest.sent.length]).toEqual(["part", 0]);
   });
 
   test("answers as any call does", async () => {

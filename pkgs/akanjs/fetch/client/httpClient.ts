@@ -441,7 +441,7 @@ export class HttpClient {
     const limit = tryTimeout === null ? null : HttpClient.#silenceLimit(tryTimeout);
     const joined = this.#withDeadline(init, deadline, [signal, limit?.signal]);
     try {
-      const res = await this.#fetch(url, joined.init, signal, declaredTimeout);
+      const res = await this.#fetch(url, joined.init, signal, { declaredTimeout });
       if (isMutation) limit?.lift();
       const body = await this.#readBody(url, res, {
         signal,
@@ -494,11 +494,12 @@ export class HttpClient {
   }
 
   //* `fetch` rejects only when no response arrived: the server is unreachable, not `TypeError: Failed to fetch`.
-  async #fetch(url: string, init: RequestInit, signal?: AbortSignal, declaredTimeout?: number) {
+  //? `XMLHttpRequest` hands over whole answers alone, so a caller that reads one as it comes names no `whole`.
+  async #fetch(url: string, init: RequestInit, signal?: AbortSignal, whole?: Pick<FetchOptions, "declaredTimeout">) {
     try {
       const isPage = typeof window !== "undefined" && "XMLHttpRequest" in window;
-      if (isPage && init.body instanceof FormData && !init.keepalive)
-        return await sendUpload(url, init, declaredTimeout);
+      if (whole && isPage && init.body instanceof FormData && !init.keepalive)
+        return await sendUpload(url, init, whole.declaredTimeout);
       return await (EarlyReadsSlot.get()?.take(url, init) ?? sendCall(url, init, this.baseUrl));
     } catch (error) {
       if (signal?.aborted) throw this.abortError(signal);
