@@ -6,10 +6,12 @@ import { idOf, type StackedUnits, stackedUnits } from "./stackedUnits.fixture";
 let { slice, open, elapse, close } = {} as StackedUnits;
 let Edit: typeof import("./Edit").default;
 let EditModal: typeof import("../Model/EditModal").default;
+let New: typeof import("../Model/New").default;
 beforeAll(async () => {
   ({ slice, open, elapse, close } = await stackedUnits());
   ({ default: Edit } = await import("./Edit"));
   ({ default: EditModal } = await import("../Model/EditModal"));
+  ({ default: New } = await import("../Model/New"));
 });
 afterEach(async () => await close());
 afterAll(() => void jest.useRealTimers());
@@ -89,5 +91,105 @@ describe("a form page over a list that can open the same form in a dialog", () =
       await elapse(1_500);
     }
     expect(shown()).toEqual({ dialog: false, page: "typed" });
+  });
+});
+
+describe("a form page under another page of an app", () => {
+  const formOf = (segment: string, title: string) =>
+    pageOf(segment, async () => (
+      <main data-page={segment}>
+        <Edit slice={sliceMeta} type="form" edit={{ title } as never} renderSubmit={false}>
+          <p data-field="page">
+            <Title />
+          </p>
+        </Edit>
+      </main>
+    ));
+  const openForm = async () => {
+    localStorage.clear();
+    const app = open("/form", [
+      formOf("form", "first"),
+      formOf("other", "second"),
+      pageOf("list", async () => (
+        <main data-page="list">
+          <New slice={sliceMeta} partial={{ title: "asked" }} trigger={<button type="button">new</button>}>
+            <p data-field="dialog">
+              <Title />
+            </p>
+          </New>
+        </main>
+      )),
+    ]);
+    await elapse(1_500);
+    await type("typed");
+    await elapse(1_000);
+    return app;
+  };
+
+  test("leaves the button of a list over it to open a dialog, and has its own form back after that", async () => {
+    const app = await openForm();
+    await app.push("/list");
+    await elapse(1_500);
+    expect(shown().dialog).toBe(false);
+    await app.pressIn("list", "new");
+    await elapse(1_000);
+    expect(document.querySelector('[role="dialog"] [data-field="dialog"]')?.textContent).toBe("asked");
+    await act(async () => slice.do.setStackItemModal(null));
+    await elapse(1_000);
+    await app.back();
+    await elapse(1_500);
+    expect(shown()).toEqual({ dialog: false, page: "typed" });
+  });
+
+  test("has its own form back after a page with another one", async () => {
+    const app = await openForm();
+    await app.push("/other");
+    await elapse(1_500);
+    expect(document.querySelector('[data-page="other"] [data-field="page"]')?.textContent).toBe("second");
+    await app.back();
+    await elapse(1_500);
+    expect(shown()).toEqual({ dialog: false, page: "typed" });
+  });
+
+  test("has what was typed in it and in the next step of it, with no draft kept either", async () => {
+    const app = open("/form", [
+      pageOf("form", async () => (
+        <main data-page="form">
+          <Edit slice={sliceMeta} type="form" edit={{ title: "first" } as never} draft={false} renderSubmit={false}>
+            <p data-field="page">
+              <Title />
+            </p>
+          </Edit>
+        </main>
+      )),
+      pageOf("step", async () => (
+        <main data-page="step">
+          <EditModal slice={sliceMeta} type="form" draft={false} renderSubmit={false}>
+            <p data-field="step">
+              <Title />
+            </p>
+          </EditModal>
+        </main>
+      )),
+    ]);
+    await elapse(1_500);
+    await type("typed");
+    await app.push("/step");
+    await elapse(1_500);
+    expect(document.querySelector('[data-field="step"]')?.textContent).toBe("typed");
+    await type("typed on");
+    await app.back();
+    await elapse(1_500);
+    expect(shown()).toEqual({ dialog: false, page: "typed on" });
+  });
+
+  test("stays closed as its person closed it", async () => {
+    const app = await openForm();
+    await act(async () => slice.do.resetStackItem());
+    await app.push("/list");
+    await elapse(1_500);
+    await app.back();
+    await elapse(1_500);
+    expect(shown()).toEqual({ dialog: false, page: null });
   });
 });

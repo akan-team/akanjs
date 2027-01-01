@@ -1,6 +1,6 @@
 import "../../test/registerDom";
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
-import { act, type ReactNode, useState } from "react";
+import { act, type ReactNode, useEffect, useState } from "react";
 import { AgenticSurface, AgentProvider } from "use-agentic";
 import { itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
 
@@ -252,6 +252,112 @@ describe("a page's form that is left for another page", () => {
       unmount();
     }
   });
+});
+
+describe("a dialog somebody asks for after a page's form", () => {
+  const savedAt = new Date("2026-10-24T00:00:00.000Z");
+  const seeds: [string, Seed, string | undefined][] = [
+    ["a new form", { title: "saved" }, undefined],
+    ["a record's form", editOf("saved", savedAt), itemId],
+  ];
+  const ask = (action: string, ...args: unknown[]) =>
+    (st.do as unknown as Record<string, (...args: unknown[]) => unknown>)[action](...args);
+  const open = (id: string | undefined) =>
+    id ? ask("editEditModalTestItem", id) : ask("newEditModalTestItem", { title: "asked" });
+  const text = () => document.body.textContent ?? "";
+  const Asking = ({ id }: { id: string | undefined }) => {
+    useEffect(() => void open(id), []);
+    return null;
+  };
+  const show = async (
+    edit: Seed,
+    { beside, next, last }: { beside?: ReactNode; next?: ReactNode; last?: ReactNode },
+  ) => {
+    makeStore();
+    st.set({ editModalTestItemModal: null } as never);
+    refetchOf = async (id) => new ItemFull().set({ id, title: "asked", updatedAt: savedAt } as never);
+    let leave = () => undefined as void;
+    const Pages = () => {
+      const [left, setLeft] = useState(0);
+      leave = () => setLeft((was) => was + 1);
+      if (left) return <section key={left}>{left === 1 ? next : last}</section>;
+      return (
+        <section key="form">
+          <EditModal slice={slice} type="form" edit={edit as never} draft={false} renderSubmit={false}>
+            <div>page form</div>
+          </EditModal>
+          {beside}
+        </section>
+      );
+    };
+    const mounted = await mountSuspense(
+      <AgentProvider surface={new AgenticSurface()}>
+        <Pages />
+      </AgentProvider>,
+    );
+    await waitFor(() => text().includes("page form"));
+    return { ...mounted, leave: () => act(async () => leave()) };
+  };
+  const dialogOf = (id: string | undefined, modal?: string) => (
+    <EditModal slice={slice} id={id} modal={modal} draft={false}>
+      <div>dialog form</div>
+    </EditModal>
+  );
+
+  for (const [what, edit, id] of seeds) {
+    test(`opens where the next page opens it as it comes, after ${what}`, async () => {
+      const next = (
+        <>
+          {dialogOf(id)}
+          <Asking id={id} />
+        </>
+      );
+      const { leave, unmount } = await show(edit, { next });
+      await leave();
+      await waitFor(() => text().includes("dialog form"));
+      expect(itemState()).toMatchObject({ editModalTestItemModal: "edit", editModalTestItemForm: { title: "asked" } });
+      unmount();
+    });
+
+    test(`opens where the app opens it and then leaves ${what}`, async () => {
+      const { leave, unmount } = await show(edit, { next: dialogOf(id) });
+      await act(async () => void (await open(id)));
+      await leave();
+      expect(itemState().editModalTestItemModal).toBe("edit");
+      expect(text()).toContain("dialog form");
+      unmount();
+    });
+
+    test(`opens by \`set<Model>Modal\`, under a name of its own beside ${what} and under any after it`, async () => {
+      const { leave, unmount } = await show(edit, { beside: dialogOf(id, "more"), next: dialogOf(id) });
+      await act(async () => void ask("setEditModalTestItemModal", "more"));
+      expect(text()).toContain("dialog form");
+      await act(async () => void ask("setEditModalTestItemModal", "edit"));
+      expect(text()).not.toContain("dialog form");
+      await leave();
+      expect(text()).not.toContain("dialog form");
+      await act(async () => void ask("setEditModalTestItemModal", "edit"));
+      expect(text()).toContain("dialog form");
+      unmount();
+    });
+
+    test(`is no matter for a next page that goes on with ${what} in place`, async () => {
+      const next = (
+        <EditModal slice={slice} id={id} type="form" draft={false} renderSubmit={false}>
+          <div>second step</div>
+        </EditModal>
+      );
+      const { leave, unmount } = await show(edit, { next, last: dialogOf(id) });
+      await act(async () => itemDo().setTitleOnEditModalTestItem("typed"));
+      await leave();
+      expect(text()).toContain("second step");
+      expect(itemState()).toMatchObject({ editModalTestItemModal: "edit", editModalTestItemForm: { title: "typed" } });
+      await leave();
+      expect(text()).not.toContain("dialog form");
+      expect(itemState().editModalTestItemModal).toBeNull();
+      unmount();
+    });
+  }
 });
 
 describe("Model.EditModal seeding while a save is in flight", () => {

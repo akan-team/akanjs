@@ -4,12 +4,13 @@ import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { useEffect, useMemo, useRef } from "react";
 
-import { broughtIn, markBroughtIn } from "../../store/openSeq";
+import { broughtIn, endBroughtIn, markBroughtIn, markLeftIn } from "../../store/openSeq";
 import { modelStateNow, namedStore } from "../namedStore";
+import { usePageKey } from "../usePageAddress";
 
 // Editors that unmounted while open, waiting one microtask for a remount of the same editor to claim
 // the modal back before the store gets reset. Keyed so a re-keyed list row cancels its own predecessor.
-const pendingModalResets = new Map<string, { isSeeded: boolean; cancel: () => void }>();
+const pendingModalResets = new Map<string, { isBrought: boolean; cancel: () => void }>();
 const modalResetKey = (model: string, modalName: string, modalId?: string) => `${model}|${modalName}|${modalId ?? ""}`;
 
 interface ModalResetOptions {
@@ -17,14 +18,17 @@ interface ModalResetOptions {
   modal?: string;
   modalId?: string;
   isModalOpen: boolean;
-  /** Its page brought the form it opens with. */
-  isSeeded: boolean;
+  /** A `page` editor brings its own form, a `dialog` waits to be asked, and a `step` goes on with the form there is. */
+  kind: "page" | "dialog" | "step";
+  /** Names it in the record of opens. */
+  editor: object;
 }
 
-export const useModalReset = ({ slice, modal, modalId, isModalOpen, isSeeded }: ModalResetOptions) => {
+export const useModalReset = ({ slice, modal, modalId, isModalOpen, kind, editor }: ModalResetOptions) => {
   const { refName } = slice;
   const modelName = lowerlize(refName);
   const names = useMemo(() => modelNames(modelName), []);
+  const page = usePageKey();
   const ownershipRef = useRef({ wasOpen: false, modalName: modal ?? "edit", modalId });
   useEffect(() => {
     ownershipRef.current = {
@@ -34,17 +38,25 @@ export const useModalReset = ({ slice, modal, modalId, isModalOpen, isSeeded }: 
     };
   }, [isModalOpen, modal, modalId]);
   useEffect(() => {
-    const left = pendingModalResets.get(modalResetKey(modelName, modal ?? "edit", modalId));
-    if (isSeeded || !left?.isSeeded) left?.cancel();
+    const name = modal ?? "edit";
+    const left = pendingModalResets.get(modalResetKey(modelName, name, modalId));
+    if (kind !== "dialog" || !left?.isBrought) left?.cancel();
+    const formId = (modelStateNow(names, "modelForm") as { id: string | null } | undefined)?.id || undefined;
+    const begun = kind === "step" && formId === modalId ? broughtIn(st, names.model) : undefined;
+    if (begun?.modal === name) {
+      markBroughtIn(st, names.model, { from: begun.from, by: editor, modal: name, page });
+      if (begun.isLeft) void namedStore.do[stateSetterName(names.modelModal)](name);
+    }
     return () => {
       // Openness lives in the store, so an editor torn down while open would leave `<model>Modal` set and reopen on
       // the next mount. Reset only what this editor owns, after a same-commit remount had its chance to claim it.
       const { wasOpen, modalName, modalId } = ownershipRef.current;
       if (!wasOpen) return;
       const key = modalResetKey(modelName, modalName, modalId);
+      const isBrought = broughtIn(st, names.model)?.by === editor;
       let cancelled = false;
       pendingModalResets.set(key, {
-        isSeeded,
+        isBrought,
         cancel: () => {
           cancelled = true;
         },
@@ -54,9 +66,12 @@ export const useModalReset = ({ slice, modal, modalId, isModalOpen, isSeeded }: 
         if (cancelled) return;
         if (modelStateNow(names, "modelModal") !== modalName) return;
         const formId = (modelStateNow(names, "modelForm") as { id: string | null } | undefined)?.id ?? null;
-        const isNewLeft = isSeeded && !modalId && !formId;
-        if (!isNewLeft && formId !== (modalId ?? null)) return;
-        if (isNewLeft && broughtIn(st, names.model)) markBroughtIn(st, names.model, { isLeft: true });
+        if (isBrought) {
+          // Whatever has opened since was asked for, by the page that came or by the app on its way there.
+          if (broughtIn(st, names.model)?.by !== editor) return;
+          if (modalId) endBroughtIn(st, names.model);
+          else markLeftIn(st, names.model);
+        } else if (formId !== (modalId ?? null)) return;
         void namedStore.do[stateSetterName(names.modelModal)](null);
       });
     };

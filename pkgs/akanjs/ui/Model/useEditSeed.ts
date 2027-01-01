@@ -1,5 +1,5 @@
 "use client";
-import { isRscNavigationFromCache } from "akanjs/client";
+import { isRscNavigationFromCache, usePageActivityState } from "akanjs/client";
 import { type DynamicRecord, lowerlize, modelNames, stateSetterName } from "akanjs/common";
 import { ConstantRegistry, immerify } from "akanjs/constant";
 import type { ServerEdit, SliceMeta } from "akanjs/fetch";
@@ -7,10 +7,10 @@ import { st, StoreRegistry } from "akanjs/store";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { noteGiven } from "../../store/newFormOf";
-import { broughtIn, markBroughtIn, seedOpen } from "../../store/openSeq";
+import { broughtIn, isBroughtElsewhere, markBroughtIn, seedOpen } from "../../store/openSeq";
 import { seedDatesOf } from "../../store/seedDates";
 import { modelStateNow, namedStore } from "../namedStore";
-import { usePageAddress } from "../usePageAddress";
+import { usePageAddress, usePageKey } from "../usePageAddress";
 import { type DraftProp, editDraftScope, newDraftScope } from "./draftScope";
 import { EditSeed } from "./editSeed";
 
@@ -44,26 +44,46 @@ export const useEditSeed = <Full extends { id: string }>({
   }, []);
   const filledSeedRef = useRef<string | null>(null);
   const address = usePageAddress();
+  const page = usePageKey();
+  const isFront = usePageActivityState().activity === "current";
+  const standingRef = useRef({ isFront, isClosed: false });
   useEffect(() => {
+    const { isFront: wasFront, isClosed } = standingRef.current;
+    if (wasFront !== isFront) {
+      standingRef.current = { isFront, isClosed: wasFront && !modelStateNow(names, "modelModal") };
+      //? Nothing of a page changes as another one comes over it, and a form closed on it stays closed as it comes back.
+      if (wasFront || isClosed) return;
+    }
     if (!modelEdit) return;
     const served = (modelEdit as ServerEdit<string, Full>).refName;
     const editType: "edit" | "new" = served && (modelEdit as DynamicRecord)[names.modelObj] ? "edit" : "new";
     const formKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
     //? A new form may open on the same values at every address of the page, and what is typed belongs to one of them.
     const seedKey = address ? `${address} ${formKey}` : formKey;
+    const modalName = modal ?? "edit";
+    const markOwn = () =>
+      markBroughtIn(st, names.model, { from: filledSeedRef, by: filledSeedRef, modal: modalName, page });
+    const isFilled = filledSeedRef.current === seedKey;
+    const brought = broughtIn(st, names.model);
+    const isOpen = !!modelStateNow(names, "modelModal");
+    const isStill = isFilled && brought?.from === filledSeedRef;
     //? An app keeps a page under the next one and shows it again as it was, with what was typed in its form.
-    if (seedKey === filledSeedRef.current && broughtIn(st, names.model)?.isLeft) {
-      markBroughtIn(st, names.model);
-      void namedStore.do[stateSetterName(names.modelModal)](modal ?? "edit");
+    if (isStill && (brought.isLeft || (isOpen && isFront && brought.by !== filledSeedRef))) {
+      markOwn();
+      void namedStore.do[stateSetterName(names.modelModal)](modalName);
       return;
     }
     // `edit<Model>` may have read this very version already, for a page replayed from the navigation cache.
     const filled =
-      seedKey === filledSeedRef.current ||
-      EditSeed.isHeld(modelEdit, names.modelObj, namedStore.get()[names.modelForm] as Full | null);
+      isFilled || EditSeed.isHeld(modelEdit, names.modelObj, namedStore.get()[names.modelForm] as Full | null);
     // While any form of the model is open it may hold typing, this editor's or another's; a closed one reopens as before.
-    if (filled && modelStateNow(names, "modelModal")) return;
-    filledSeedRef.current = seedKey;
+    // The form that a page over this one left open is none of them: this page has its own back.
+    const isOthers = isFront && isBroughtElsewhere(brought, page);
+    if (filled && !isOthers && isOpen) {
+      //? A page that comes upon its own record, open in a dialog of the page before, goes on with that form.
+      if (!filledSeedRef.current) markOwn();
+      return;
+    }
     const cnst = ConstantRegistry.getDatabase(modelName);
     const modelRef = cnst.full;
     if (editType === "edit") {
@@ -78,7 +98,7 @@ export const useEditSeed = <Full extends { id: string }>({
         [names.modelLoading]: false,
         [names.modelForm]: immerify(modelRef, crystal),
         [names.modelFormLoading]: false,
-        [names.modelModal]: modal ?? "edit",
+        [names.modelModal]: modalName,
         [names.modelViewAt]: viewAt,
         [names.modelDraft]: null,
       });
@@ -93,12 +113,14 @@ export const useEditSeed = <Full extends { id: string }>({
       const seedDates = seedDatesOf(modelRef, modelEdit, crystal);
       const draftScope = newDraftScope(draft, {
         seed: modelEdit,
-        modal: modal ?? "edit",
+        modal: modalName,
         sliceName,
         routePath: path,
       });
       void namedStore.do[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope, seedDates });
     }
-    markBroughtIn(st, names.model);
-  }, [modelEdit, isEditPayloadStale]);
+    filledSeedRef.current = seedKey;
+    markOwn();
+  }, [modelEdit, isEditPayloadStale, isFront]);
+  return filledSeedRef;
 };

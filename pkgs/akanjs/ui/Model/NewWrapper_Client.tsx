@@ -8,9 +8,11 @@ import { st } from "akanjs/store";
 import { type ReactNode, useRef } from "react";
 
 import { noteGiven } from "../../store/newFormOf";
+import { broughtIn, isBroughtElsewhere } from "../../store/openSeq";
 import { seedDatesOf } from "../../store/seedDates";
 import { agentAttrs } from "../agentAttrs";
 import { classOfPressable, usePressable } from "../focusables";
+import { usePageKey } from "../usePageAddress";
 import { type DraftProp, newDraftScope } from "./draftScope";
 import { NewFormOrigin } from "./newFormOrigin";
 import { resetModels } from "./resetModels";
@@ -45,7 +47,10 @@ export const NewWrapper_Client = <Full,>({
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const storeUse = st.use as { [key: string]: () => unknown };
   const modelModal = storeUse[names.modelModal]() as string | null;
-  const disabled = modelModal === "edit" || (!!modal && modelModal === modal);
+  const page = usePageKey();
+  //? An app keeps the page before under this one, with the form it brought still open there.
+  const isUnder = st.sel(() => isBroughtElsewhere(broughtIn(st, names.model), page));
+  const disabled = !isUnder && (modelModal === "edit" || (!!modal && modelModal === modal));
   // The slice is the natural key; only a second trigger on the same screen (its own `partial`) needs a namespace.
   const newModel = st
     .tool(`${sliceName.replace(modelName, names.newModel)}${namespace ? `In${capitalize(namespace)}` : ""}`, {
