@@ -17,6 +17,7 @@ import {
 import type { FetchProxy } from "akanjs/fetch";
 import { produce } from "immer";
 import { tagAction } from "./actionTag";
+import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import { type OpenedFormsHolder, openedFormsKey } from "./openedForm";
 import { ownPostSetHook } from "./postSetHook";
 import type { SetGet } from "./types";
@@ -205,7 +206,9 @@ const uploadSetterOf = (
         readName: fileReadName,
         read: (fetch as { [key: string]: any })[fileReadName] as UploadPoll["read"],
         holds: holdsFile,
-        land: (currentFile) =>
+        land: (currentFile) => {
+          //? Nobody typed this, and a `set` of the form puts off the draft that still waits to be written.
+          (this as SetGet & Partial<DraftFlushing>)[flushDraftsKey]?.();
           this.set(
             formPatchOf(this.get(), (form) => {
               const value = form[namesOfField.field] as ProtoLightFile[] | ProtoLightFile | null;
@@ -213,7 +216,8 @@ const uploadSetterOf = (
                 ? value.map((heldFile) => (heldFile.id === currentFile.id ? currentFile : heldFile))
                 : currentFile;
             }),
-          ),
+          );
+        },
       });
     },
   };
