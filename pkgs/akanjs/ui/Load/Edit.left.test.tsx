@@ -1,17 +1,19 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from "bun:test";
 import { act } from "react";
 import type { Screen } from "../../webkit/csrFrame.fixture";
-import { idOf, type StackedUnits, stackedUnits } from "./stackedUnits.fixture";
+import { idOf, jwtOf, type StackedUnits, stackedUnits } from "./stackedUnits.fixture";
 
 let { slice, open, elapse, close } = {} as StackedUnits;
 let Edit: typeof import("./Edit").default;
 let EditModal: typeof import("../Model/EditModal").default;
 let New: typeof import("../Model/New").default;
+let View: typeof import("./View").default;
 beforeAll(async () => {
   ({ slice, open, elapse, close } = await stackedUnits());
   ({ default: Edit } = await import("./Edit"));
   ({ default: EditModal } = await import("../Model/EditModal"));
   ({ default: New } = await import("../Model/New"));
+  ({ default: View } = await import("./View"));
 });
 afterEach(async () => await close());
 afterAll(() => void jest.useRealTimers());
@@ -55,12 +57,13 @@ const shown = () => ({
 });
 const type = (title: string) => act(async () => slice.do.setTitleOnStackItem(title));
 
+const recordOf = () => ({
+  refName: "stackItem",
+  stackItemObj: { id: idOf("shared"), title: "as saved", updatedAt: new Date("2026-12-31T00:00:00.000Z") },
+  stackItemViewAt: new Date(),
+});
+
 describe("a form page over a list that can open the same form in a dialog", () => {
-  const recordOf = () => ({
-    refName: "stackItem",
-    stackItemObj: { id: idOf("shared"), title: "as saved", updatedAt: new Date("2026-12-31T00:00:00.000Z") },
-    stackItemViewAt: new Date(),
-  });
   for (const [what, id, edit] of [
     ["a new form", undefined, () => ({ title: "as saved" })],
     ["a record", idOf("shared"), recordOf],
@@ -105,11 +108,16 @@ describe("a form page under another page of an app", () => {
         </Edit>
       </main>
     ));
-  const openForm = async () => {
+  const openForm = async (words: string | null = "typed") => {
     localStorage.clear();
     const app = open("/form", [
       formOf("form", "first"),
       formOf("other", "second"),
+      pageOf("detail", async () => (
+        <main data-page="detail">
+          <View view={recordOf() as never} renderView={(item: { title: string }) => item.title} />
+        </main>
+      )),
       pageOf("list", async () => (
         <main data-page="list">
           <New slice={sliceMeta} partial={{ title: "asked" }} trigger={<button type="button">new</button>}>
@@ -121,7 +129,7 @@ describe("a form page under another page of an app", () => {
       )),
     ]);
     await elapse(1_500);
-    await type("typed");
+    if (words) await type(words);
     await elapse(1_000);
     return app;
   };
@@ -192,4 +200,21 @@ describe("a form page under another page of an app", () => {
     await elapse(1_500);
     expect(shown()).toEqual({ dialog: false, page: null });
   });
+
+  for (const under of ["other", "detail"])
+    test(`is there for who signs in on it, and on the page before it, a ${under} page`, async () => {
+      const { setAuth, resetAuth } = await import("akanjs/client");
+      const app = await openForm(null);
+      await app.push(`/${under}`);
+      await elapse(1_500);
+      await act(async () => void setAuth({ jwt: jwtOf("ann") }));
+      await elapse(1_500);
+      await app.push("/form?turn=2");
+      await elapse(1_500);
+      expect(shown()).toEqual({ dialog: false, page: "first" });
+      await act(async () => void setAuth({ jwt: jwtOf("bob") }));
+      await elapse(1_500);
+      expect(shown()).toEqual({ dialog: false, page: "first" });
+      await act(async () => void resetAuth());
+    });
 });

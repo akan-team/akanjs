@@ -46,7 +46,9 @@ export const useEditSeed = <Full extends { id: string }>({
   const filledSeedRef = useRef<string | null>(null);
   const address = usePageAddress();
   const page = usePageKey();
-  const isFront = usePageActivityState().activity === "current";
+  const { activity } = usePageActivityState();
+  const isFront = activity === "current";
+  const isUnder = activity === "prev" || activity === "hidden";
   const standingRef = useRef({ isFront, isClosed: false });
   //? A page that an app hides has its effects taken down and set up again later, with its refs as they were.
   useEffect(
@@ -63,7 +65,8 @@ export const useEditSeed = <Full extends { id: string }>({
       //? Nothing of a page changes as another one comes over it, and a form closed on it stays closed as it comes back.
       if (wasFront || isClosed) return;
     }
-    if (!modelEdit) return;
+    //? A new account has the pages under the one in front mount again, where their forms are not the open one.
+    if (!modelEdit || isUnder) return;
     const served = (modelEdit as ServerEdit<string, Full>).refName;
     const editType: "edit" | "new" = served && (modelEdit as DynamicRecord)[names.modelObj] ? "edit" : "new";
     const formKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
@@ -137,6 +140,6 @@ export const useEditSeed = <Full extends { id: string }>({
     }
     filledSeedRef.current = seedKey;
     markOwn();
-  }, [modelEdit, isEditPayloadStale, isFront]);
+  }, [modelEdit, isEditPayloadStale, isFront, isUnder]);
   return filledSeedRef;
 };
