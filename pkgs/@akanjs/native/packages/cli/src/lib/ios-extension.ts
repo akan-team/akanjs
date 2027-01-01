@@ -4,9 +4,9 @@ import type { PlistValue } from "./plist.ts";
 export interface IosExtension {
   /** In messages and the build folder: `widget` is the "widget extension". */
   id: string;
-  /** The bundle in PlugIns, without `.appex`. */
+  /** The bundle in PlugIns, without `.appex`, and the executable in it. */
   name: string;
-  /** The Swift module, which is the executable's name too. */
+  /** The Swift module. */
   module: string;
   /** Its bundle id is the app's with this behind it. */
   suffix: string;
@@ -53,7 +53,8 @@ export interface ExtensionPlistInput extends ExtensionOf {
 //? App Store Connect refuses an extension whose versions differ from the app's.
 const bundleOf = (input: ExtensionOf, extension: IosExtension): Record<string, PlistValue> => ({
   ...input.languages,
-  CFBundleExecutable: extension.module,
+  //? App Store Connect refuses an extension whose executable is not named as its bundle (90362).
+  CFBundleExecutable: extension.name,
   CFBundleIdentifier: extensionBundleId(input.appId, extension),
   CFBundleName: extension.module,
   CFBundleDisplayName: input.displayName,
@@ -78,6 +79,8 @@ export function extensionInfoPlist(input: ExtensionPlistInput, extension: IosExt
     ...input.buildEnvironment,
     MinimumOSVersion: input.minimumOs,
     UIDeviceFamily: [1, 2],
+    //? App Store Connect asks it of an extension of arm64 alone, as of the app (90502).
+    ...(input.device ? { UIRequiredDeviceCapabilities: ["arm64"] } : {}),
     ...extension.infoPlist,
   };
 }

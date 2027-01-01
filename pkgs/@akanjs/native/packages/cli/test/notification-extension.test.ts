@@ -90,7 +90,7 @@ describe("push.ios.senderPhoto", () => {
       device: true,
     };
     expect(extensionInfoPlist({ ...input, languages: {}, buildEnvironment: {} }, extension)).toMatchObject({
-      CFBundleExecutable: NOTIFICATIONS_MODULE,
+      CFBundleExecutable: "Notifications",
       NSExtension: {
         NSExtensionPointIdentifier: "com.apple.usernotifications.service",
         NSExtensionPrincipalClass: `${NOTIFICATIONS_MODULE}.AkanNotificationService`,
