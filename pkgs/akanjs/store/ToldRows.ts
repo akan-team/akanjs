@@ -13,6 +13,8 @@ interface ToldRow {
   begun: number;
   /** The event of one's own write is still to come, unless a read began since and it is lost. */
   isAwaited: boolean;
+  /** It came, and the count waits for a read to hold it. */
+  isUncounted?: boolean;
 }
 
 /**
@@ -30,11 +32,19 @@ export class ToldRows {
 
   /** Whether it is news. */
   tell(id: string, isIn: boolean, { begun = 0, isOwn = false } = {}): boolean {
-    const isNews = this.#rows.get(id)?.isIn !== isIn;
+    const last = this.#rows.get(id);
+    const isNews = last?.isIn !== isIn && !last?.isUncounted;
     this.#rows.delete(id);
-    this.#rows.set(id, { isIn, begun, isAwaited: isOwn && isNews });
+    const isUncounted = last?.isIn === isIn && last.isUncounted;
+    this.#rows.set(id, { isIn, begun, isAwaited: isOwn && isNews, isUncounted });
     if (this.#rows.size > ToldRows.#most) this.#rows.delete([...this.#rows.keys()][0]);
     return isNews;
+  }
+
+  /** A row that came and was left for a read: it leaves as it came, unless that read counts it before. */
+  uncounted(id: string) {
+    const last = this.#rows.get(id);
+    if (last) last.isUncounted = true;
   }
 
   forget() {

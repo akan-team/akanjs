@@ -192,6 +192,36 @@ const held = (server: { hold: Promise<unknown> | null }) => {
   };
 };
 
+describe("a page of a live list whose rows have all left", () => {
+  test("is read again for the rows behind it, which an event of theirs would not bring", async () => {
+    const { drop, listOf, names } = await open(shopping(), { refName: "parcel", limit: 2 });
+    expect(names()).toEqual(["Tea", "Milk"]);
+    drop("Tea");
+    await pass(5_000);
+    expect(listOf).not.toHaveBeenCalled();
+    drop("Milk");
+    await pass(soon);
+    expect(names()).toEqual(["Eggs", "Bread"]);
+    expect(listOf).toHaveBeenCalledTimes(1);
+  });
+
+  test("is read at once where the person took the last one away", async () => {
+    const { act, counted, names, server } = await open(shopping(), { refName: "parcel", limit: 2 });
+    const [, , milk, tea] = server.rows;
+    await act.removeParcel(tea.id);
+    await act.removeParcel(milk.id);
+    await pass(0);
+    expect([names(), counted()[1]]).toEqual([["Eggs", "Bread"], 2]);
+  });
+
+  test("stays empty without a read where no row was behind it", async () => {
+    const { drop, listOf, names } = await open(shopping().slice(0, 1), { refName: "parcel", limit: 2 });
+    drop("Bread");
+    await pass(5_000);
+    expect([names(), listOf.mock.calls.length]).toEqual([[], 0]);
+  });
+});
+
 describe("the count of a live list", () => {
   test("follows a row of another page that leaves, without a read", async () => {
     const { counted, drop, insightOf, names, state } = await open(shopping(), { refName: "parcel", limit: 3 });
@@ -215,6 +245,15 @@ describe("the count of a live list", () => {
     tell({ op: "leave", id: milk.id });
     await act.removeParcel(milk.id);
     expect(counted()[1]).toBe(2);
+  });
+
+  test("is the same again after a row came and went before the list was read for it", async () => {
+    const { add, counted, drop, names, tell } = await open(shopping(), { refName: "parcel", sort: "named", limit: 3 });
+    const dates = rowOf("Dates");
+    add(dates);
+    tell({ op: "enter", id: dates.id, light: dates });
+    drop("Dates");
+    expect([names(), counted()[1]]).toEqual([["Bread", "Eggs", "Milk"], 4]);
   });
 
   test("rises once for one's own new row on another page, whether its answer or its event comes first", async () => {

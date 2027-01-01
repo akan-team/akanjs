@@ -45,6 +45,11 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
   const isCounting = hasLiveCounters(list);
   let liveWatchers = 0;
   let liveClosed: { signature: string; rows: unknown; begun: number } | null = null;
+  /** An emptied page looks like an empty list, and no event brings the rows behind it. */
+  const fillEmptied = (self: SetGet, viewers: number | undefined, isOwn: boolean) => {
+    const { [namesOfSlice.hasMoreOfModel]: hasMore } = self.get() as { [key: string]: unknown };
+    if (hasMore && !shownIn(self).rows.length) reread.open?.ask({ viewers, isOwn });
+  };
   const rowsDrawnIn = (self: SetGet) => (self.get() as { [key: string]: unknown })[namesOfSlice.modelInitList];
   const closeLiveWatch = (self: SetGet) => {
     told.forget();
@@ -67,9 +72,11 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       const isMove = event.op === "enter" || event.op === "leave";
       const isNews = !isMove || !reread.open || told.tell(event.id, event.op === "enter", { begun, isOwn });
       // One's own removal has dropped the row by now, and only the event of it is still to come.
-      if (isOwn && event.op === "leave") return told.show(shownIn(this), event.id);
-      applyRow.call(this, event, { isOwn, isNews });
+      const isDropped = isOwn && event.op === "leave";
+      if (!isDropped) applyRow.call(this, event, { isOwn, isNews });
       told.show(shownIn(this), event.id);
+      if (event.op === "leave") fillEmptied(this, event.viewers, isOwn);
+      if (isDropped) return;
       // After the rows, whose own read may have begun by now and brings the counters too.
       if (isOwn || isNews || event.op !== "enter") reread.counters?.ask({ viewers: event.viewers, isOwn });
     },
