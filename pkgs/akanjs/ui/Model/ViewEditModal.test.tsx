@@ -56,6 +56,14 @@ describe("Model.ViewEditModal", () => {
     unmount();
   });
 
+  test("wraps the words of its footer's button, so large text is not cut at the window's edge", async () => {
+    runtimeFetch.updateViewEditTestItem = async () => null;
+    const { unmount } = await openView();
+    const classes = [...(editButton()?.classList ?? [])].filter((name) => name.startsWith("whitespace-"));
+    expect(classes).toEqual(["whitespace-normal"]);
+    unmount();
+  });
+
   test("says what its window and its menu are to a screen reader, without a renderTitle too", async () => {
     runtimeFetch.removeViewEditTestItem = async () => null;
     const { unmount } = await openView();

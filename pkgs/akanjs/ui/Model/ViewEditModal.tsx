@@ -54,7 +54,7 @@ const EditAction = ({ modelName, label, onAct, closeView }: ActionProps) => {
   return (
     <button
       type="button"
-      className={buttonRecipe({ variant: "primary" }, "w-full")}
+      className={buttonRecipe({ variant: "primary" }, "w-full leading-tight whitespace-normal")}
       onClick={editModel}
       {...agentAttrs(editModel)}
     >
@@ -74,7 +74,7 @@ const SaveAction = ({ modelName, label, onAct, closeView, isBlocked = false }: A
   return (
     <button
       type="button"
-      className={buttonRecipe({ variant: "primary" }, "w-full")}
+      className={buttonRecipe({ variant: "primary" }, "w-full leading-tight whitespace-normal")}
       disabled={isBlocked}
       onClick={submitModel}
       {...agentAttrs(submitModel)}

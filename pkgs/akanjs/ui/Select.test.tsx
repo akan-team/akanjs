@@ -639,6 +639,7 @@ describe("Select aria", () => {
     const trigger = triggerOf(container);
     expect(trigger.getAttribute("aria-haspopup")).toBe("listbox");
     expect(panelOf()?.getAttribute("role")).toBe("listbox");
+    expect(panelOf()?.className).toContain("data-[open=true]:max-h-[min(270px,calc(100dvh-1rem))]");
     expect(trigger.getAttribute("aria-controls")).toBe(panelOf()?.id ?? null);
     expect(rowsOf().map((el) => el.firstElementChild?.getAttribute("aria-selected"))).toEqual(["true", "false"]);
     unmount();

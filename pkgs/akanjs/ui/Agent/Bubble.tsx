@@ -66,7 +66,9 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
         {message.attachments?.length ? <Chips attachments={message.attachments} className="justify-end" /> : null}
         {message.references?.length ? <ReferenceChips className="justify-end" references={message.references} /> : null}
         {message.text ? (
-          <p className="rounded-box bg-primary/10 px-3 py-2 text-sm whitespace-pre-wrap">{message.text}</p>
+          <p className="rounded-box bg-primary/10 px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap">
+            {message.text}
+          </p>
         ) : null}
       </div>
     );

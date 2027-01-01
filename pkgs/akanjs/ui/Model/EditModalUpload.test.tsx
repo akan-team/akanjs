@@ -150,6 +150,13 @@ describe("Model.ViewEditModal upload gating", () => {
 });
 
 describe("Model.EditModal upload gating", () => {
+  test("the submit button wraps its words, so large text is not cut at the window's edge", async () => {
+    const { unmount, submitButton } = await open();
+    const classes = [...(submitButton()?.classList ?? [])].filter((name) => name.startsWith("whitespace-"));
+    expect(classes).toEqual(["whitespace-normal"]);
+    unmount();
+  });
+
   test("the submit button and its agent tool refuse while an upload is in flight, and re-open when it lands", async () => {
     const { unmount, uploads, surface, submitButton } = await open();
     expect(submitButton()?.disabled).toBe(false);
