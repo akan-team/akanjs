@@ -10,12 +10,14 @@ import {
 } from "akanjs/common";
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
 import { appBuildContract } from "../../common/appBuild";
+import { randomUuid } from "../../common/randomUuid";
 import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
 import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
 import { keepBody } from "./keptBodies";
 import { LiveReads } from "./liveReads";
+import { notedOldPage } from "./oldPage";
 import { PageCall } from "./pageCall";
 import {
   type ErrorConstructor,
@@ -300,7 +302,7 @@ export class HttpClient {
   async #request<Returns>(url: string, init: RequestInit, options: FetchOptions = {}): Promise<Returns> {
     const mutation = !!init.method && init.method !== "GET";
     const retry = options.retry ?? this.#retry;
-    const idempotencyKey = options.idempotencyKey ?? (retry && mutation ? HttpClient.#uuid() : undefined);
+    const idempotencyKey = options.idempotencyKey ?? (retry && mutation ? randomUuid() : undefined);
     const release = mutation && options.keepalive ? keepBody(init.body) : null;
     const sent: RequestInit = {
       ...init,
@@ -417,16 +419,6 @@ export class HttpClient {
     return AbortSignals.reasonOf(signal);
   }
 
-  //? `crypto.randomUUID` exists only in a secure context, which a dev server at http://192.168.x.x is not.
-  static #uuid(): string {
-    if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  }
-
   /** The wait before the next try, or `null` when this error is final or the tries are spent. */
   static retryWait(
     error: unknown,
@@ -473,7 +465,7 @@ export class HttpClient {
   #refusalOf(url: string, res: Response, body: unknown): RestoredError {
     if (res.status in transportErrorKeyMap && !HttpClient.#isServerAnswer(body, res.status))
       return this.#transportError(url, res, JSON.stringify(body));
-    return this.#restoreError(HttpClient.#asNamedWait(body, res), res.status);
+    return notedOldPage(this.#restoreError(HttpClient.#asNamedWait(body, res), res.status), body, url);
   }
 
   //? A 429 or a 503 the server generalized carries its reason and code, and its wait only in Retry-After. It is restored

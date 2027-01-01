@@ -1671,9 +1671,13 @@ export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | 
 /** @internal */
 export declare class SignalFailure {
     static readonly message = "Internal Server Error";
+    static builtAt: number | undefined;
     static get detailed(): boolean;
     static reset(): void;
     static notePartlyDone(error: unknown): void;
+    static builtAtFor(error: unknown): {
+        builtAt?: number;
+    };
     static statusOf(error: unknown): number;
     static logAttrs(error: unknown): LogAttrs;
     static generalized(error: unknown): {
@@ -1687,6 +1691,7 @@ export declare class SignalFailure {
         statusCode: number;
         code?: string;
         traceId?: string;
+        builtAt?: number;
         timestamp: string;
         stack?: string;
     };

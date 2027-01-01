@@ -514,7 +514,7 @@ export const Waiting = ({ className, chatId, onDrawn }: WaitingProps) => {
   const newestId = chatMessages.at(0)?.id;
   const arrived = chatMessages.map(({ clientKey }) => clientKey ?? "");
   const waiting = pendingMessages.filter((pending) => pending.chatId === chatId && !arrived.includes(pending.key));
-  useLayoutEffect(onDrawn, [newestId, waiting.length]);
+  useLayoutEffect(onDrawn, [chatMessages, waiting.length]);
   useEffect(() => {
     st.do.dropPending(arrived);
   }, [newestId]);

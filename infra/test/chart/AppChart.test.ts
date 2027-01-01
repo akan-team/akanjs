@@ -141,7 +141,7 @@ describe.skipIf(!helm && !process.env.CI)("infra/app chart", () => {
     expect(annotations["nginx.ingress.kubernetes.io/cors-allow-headers"]).toContain("Authorization");
   });
 
-  it("lets a native shell or another origin's page ask sign-in for body tokens through the ingress CORS answer", () => {
+  it("lets a native shell or another origin's page ask for body tokens and name a save through the ingress CORS answer", () => {
     const { annotations = {} } = AppChart.find(
       chart.render({ values: { ingress: { cors: { enabled: true } } } }),
       "Ingress",
@@ -149,6 +149,7 @@ describe.skipIf(!helm && !process.env.CI)("infra/app chart", () => {
     const allowed = (annotations["nginx.ingress.kubernetes.io/cors-allow-headers"] ?? "").toLowerCase().split(",");
 
     expect(allowed).toContain(sessionTokenContract.header);
+    expect(allowed).toContain("idempotency-key");
   });
 
   it("marks the pod for scraping only with the Secret the scrape's token comes from", () => {

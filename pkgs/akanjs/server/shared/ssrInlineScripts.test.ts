@@ -162,6 +162,7 @@ describe("the document's bootstrap script", () => {
       importMapKey: "k1",
       prefix: { api: "/v1", ws: "/live" },
       drawnAt: 1_798_000_000_000,
+      builtAt: 1_797_000_000_000,
       drawnFor: "a1",
       signOuts: 2,
     });
@@ -172,6 +173,7 @@ describe("the document's bootstrap script", () => {
       key: self.__AKAN_IMPORT_MAP_KEY__,
       prefix: self.__AKAN_PREFIX__,
       drawnAt: self.__AKAN_DRAWN_AT__,
+      builtAt: self.__AKAN_BUILT_AT__,
       drawnFor: self.__AKAN_DRAWN_FOR__,
       signOuts: self.__AKAN_SIGN_OUTS__,
       chunks: self.__RSC_CHUNKS__,
@@ -182,6 +184,7 @@ describe("the document's bootstrap script", () => {
       key: "k1",
       prefix: { api: "/v1", ws: "/live" },
       drawnAt: 1_798_000_000_000,
+      builtAt: 1_797_000_000_000,
       drawnFor: "a1",
       signOuts: 2,
       chunks: [],

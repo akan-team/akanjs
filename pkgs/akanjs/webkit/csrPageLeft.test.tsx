@@ -35,7 +35,7 @@ describe("the page being left while the next one is read", () => {
       { segment: "other" },
     ]);
     await drawnWithin(100);
-    const scroller = { scrollTop: 0 } as HTMLDivElement;
+    const scroller = document.createElement("div");
     if (frame.seen.latest) frame.seen.latest.pageContentRef.current = scroller;
     return { frame, scroller };
   };

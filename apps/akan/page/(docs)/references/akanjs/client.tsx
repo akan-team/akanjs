@@ -2150,6 +2150,24 @@ export default layout()
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A call that is gone asks, and never reloads by itself.</strong> Where a newer server has
+                      no more the endpoint that a button calls, the page offers the refresh in place of the action's
+                      error, unless <code>newVersion</code> is <code>never</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>사라진 endpoint를 부르면 묻기만 하고 스스로 새로고침하지 않습니다.</strong> 버튼이 부르는
+                      endpoint가 새 서버에 없으면 액션 오류 대신 새로고침을 권합니다. <code>newVersion</code>이{" "}
+                      <code>never</code>면 권하지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>
