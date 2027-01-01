@@ -25,10 +25,11 @@ const signInElsewhere = (sub: string) =>
     session.jwt = jwtOf(sub);
     window.dispatchEvent(new CustomEvent("akan:auth", { detail: { fromTab: true } }));
   });
-const changes: [string, () => Promise<void>, string][] = [
-  ["signs out", () => act(async () => resetAuth()), "Nobody's order"],
-  ["hands the phone to somebody else, who signs in", () => signIn("joon"), "Joon's order"],
-  ["signs in as somebody else in another tab", () => signInElsewhere("joon"), "Joon's order"],
+/** How each goes on, whose rows are shown then, and what is read on the way back: the page in front has read for another. */
+const changes: [string, () => Promise<void>, string, string[]][] = [
+  ["signs out", () => act(async () => resetAuth()), "Nobody's order", ["read:own"]],
+  ["hands the phone to somebody else, who signs in", () => signIn("joon"), "Joon's order", []],
+  ["signs in as somebody else in another tab", () => signInElsewhere("joon"), "Joon's order", []],
 ];
 const isOfMina = (row: string) => row.includes("Mina");
 
@@ -45,13 +46,13 @@ describe("two pages show one's own list, and somebody else is signed in on the w
     await elapse(2000);
   };
 
-  test.each(changes)("the visitor %s on the second page", async (_, change, order) => {
+  test.each(changes)("the visitor %s on the second page", async (_, change, order, asked) => {
     const app = await openBoth();
     await elapse(1000);
     await change();
     await elapse(1000);
     await goBack(app);
-    expect([app.front(), lab.asked, lab.drawn.filter(isOfMina)]).toEqual([[["a", order]], ["read:own"], []]);
+    expect([app.front(), lab.asked, lab.drawn.filter(isOfMina)]).toEqual([[["a", order]], asked, []]);
   });
 
   test("the app refreshes the second page as somebody else signs in", async () => {

@@ -57,6 +57,7 @@ export const refreshOf =
     if (!isRebuild && requests.isLeaving(entries.renderedHref)) return await requests.oweRefresh();
     retry.asked({ replayed });
     const navId = requests.supersedeForRefresh();
+    const asker = globalThis.__AKAN_PAGE_ASKED__?.();
     const target = normalizeHref(csrLocation.shownHref);
     navigation.forgetPagesOfAnotherAccount();
     if (!replayed) {
@@ -89,6 +90,7 @@ export const refreshOf =
         const { thenable } = next.patchedNode;
         if (thenable) await retry.whole(thenable);
         if (navId !== requests.navId) return;
+        if (asker?.isFormers()) return await globalThis.__AKAN_RSC_REFRESH__?.({ replayed, buildId });
         if (under && laysReread(navigation, setThenable, { target, patch: next, base: under.base })) return;
         next = await fetchRscPage(navigation, target, { ...asked, rereadUnder: null });
       }
@@ -115,6 +117,8 @@ export const refreshOf =
       await next.node.thenable;
       //? Laid whole or not at all: a line that breaks after the first rows would put notices where the page was fine.
       if (!isRebuild) await retry.whole(next.node.thenable);
+      if (navId === requests.navId && asker?.isFormers())
+        return await globalThis.__AKAN_RSC_REFRESH__?.({ replayed, buildId });
       const committed = commitLatestRscNavigation({
         cache: next.notFound ? undefined : caches.pages,
         href: target,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { waitFor } from "../testHelpers.fixture";
 import {
   drawnOn,
@@ -20,40 +20,44 @@ import {
 setUpKeptUnits();
 
 describe("the rows of a page that was left, once another person is signed in", () => {
-  const moves: [string, () => void][] = [
+  const moves: [string, () => void, isReadInFront?: boolean][] = [
     ["they signed out", () => lab.client.resetAuth()],
-    ["somebody else signed in", () => lab.client.setAuth({ jwt: jwtOf("joon") })],
+    ["somebody else signed in", () => lab.client.setAuth({ jwt: jwtOf("joon") }), true],
     [
       "another tab moved to somebody else",
       () => {
         lab.session.jwt = jwtOf("joon");
         window.dispatchEvent(new CustomEvent("akan:auth", { detail: { fromTab: true } }));
       },
+      true,
     ],
   ];
-  const kinds = moves.flatMap(([name, move]) =>
-    (["prev", "hidden"] as const).map((under): [string, "prev" | "hidden", () => void] => [name, under, move]),
+  const kinds = moves.flatMap(([name, move, isReadInFront = false]) =>
+    (["prev", "hidden"] as const).map((under) => [name, under, move, isReadInFront] as const),
   );
 
-  test.each(kinds)("%s: a page at %s draws none of them again, and reads its own", async (_, under, move) => {
-    const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
-    const { show, on } = await open([["a", "current", a]]);
-    await show([
-      ["a", under, a],
-      ["b", "current", b],
-    ]);
-    lab.drawn = [];
-    await act(async () => move());
-    if (under === "prev") expect(on("a")).toEqual(["reading"]);
-    lab.db.p1 = rowsOf("Theirs");
-    const land = holdRead();
-    await show([["a", "current", a]]);
-    expect(on("a")).toEqual(["reading"]);
-    expect(drawnOn("a")).toEqual([]);
-    await land();
-    expect(on("a")).toEqual(["Theirs"]);
-    expect(reads()).toEqual(["p1"]);
-  });
+  test.each(kinds)(
+    "%s: a page at %s draws none of them again, and reads its own",
+    async (_, under, move, isReadInFront) => {
+      const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
+      const { show, on } = await open([["a", "current", a]]);
+      await show([
+        ["a", under, a],
+        ["b", "current", b],
+      ]);
+      lab.drawn = [];
+      await act(async () => move());
+      if (under === "prev") expect(on("a")).toEqual(["reading"]);
+      lab.db.p1 = rowsOf("Theirs");
+      const land = holdRead();
+      await show([["a", "current", a]]);
+      expect(on("a")).toEqual(["reading"]);
+      expect(drawnOn("a")).toEqual([]);
+      await land();
+      expect(on("a")).toEqual(["Theirs"]);
+      expect(reads()).toEqual(isReadInFront ? ["p2", "p1"] : ["p1"]);
+    },
+  );
 
   test.each(moves)("%s while its own read is on the way: they go at once, and it is read again", async (_, move) => {
     const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
@@ -246,4 +250,43 @@ describe("the rows of a page that was left, once another person is signed in", (
     await waitFor(() => on("a").includes("One"));
     expect(on("a")).toEqual(["One", "Shared"]);
   });
+});
+
+describe("the page in front, read again just as another person is signed in", () => {
+  test.each<[string, () => void, string[], number]>([
+    ["somebody else signed in", () => lab.client.setAuth({ jwt: jwtOf("joon") }), ["Theirs"], 1],
+    ["they signed out", () => lab.client.resetAuth(), ["Theirs"], 0],
+    [
+      "the same person has another nickname",
+      () => lab.client.setAuth({ jwt: jwtOf("mina", { nickname: "M" }) }),
+      ["One", "Shared"],
+      0,
+    ],
+  ])("%s: it shows the rows it came with, or stays as the visitor left it", async (_, move, shown, count) => {
+    const { show, on } = await open([["a", "current", listOf("a", "p1")]]);
+    const land = holdRead();
+    await act(async () => move());
+    lab.db.p1 = rowsOf("Theirs");
+    //* No two pages of a server are read within one millisecond.
+    const movedAt = Date.now();
+    await waitFor(() => Date.now() > movedAt);
+    await show([["a", "current", listOf("a", "p1")]]);
+    expect(on("a")).toEqual(shown);
+    lab.db.p1 = rowsOf("Late");
+    await land();
+    expect([on("a"), reads().length]).toEqual([shown, count]);
+  });
+});
+
+test("a list beside the stack is read again too, once another person is signed in", async () => {
+  const around = (stack: ReactNode) => (
+    <>
+      <div id="beside">{listOf("beside", "p1")}</div>
+      {stack}
+    </>
+  );
+  const { on } = await open([["c", "current", null]], around);
+  lab.db.p1 = rowsOf("Theirs");
+  await act(async () => lab.client.setAuth({ jwt: jwtOf("joon") }));
+  expect([on("beside"), reads()]).toEqual([["Theirs"], ["p1"]]);
 });

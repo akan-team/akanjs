@@ -78,7 +78,7 @@ const besideOffered = (
 
 /** Writes what somebody typed; a form that holds what it opened with leaves nothing. */
 const keepTyped = async (refName: string, draft: DraftState, form: object, opened?: OpenedForm) => {
-  if (isUntyped(refName, draft, form, opened)) return;
+  if (opened?.isOfAnother || isUntyped(refName, draft, form, opened)) return;
   await DraftStore.write(draft.key, draftRecordOf(refName, draft, form, opened));
 };
 

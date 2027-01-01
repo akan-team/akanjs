@@ -115,6 +115,26 @@ describe("useCsrValues", () => {
     unmount();
   });
 
+  test("a refresh is under way for the page it was asked for and for any layout, unless it is of the page alone", async () => {
+    const { CsrRefresh } = await import("./csrRefresh");
+    const { seen, unmount } = mountCsr("/en/a");
+    const router = seen.first?.router;
+    const left = seen.latest?.location;
+    if (!router || !left) throw new Error("the frame did not render");
+    act(() => void router.push("/en/b"));
+    const underWay = () => {
+      const { epoch } = CsrRefresh.current();
+      return [seen.latest?.location, left, null].map((there) => CsrRefresh.isUnderWay(epoch - 1, there));
+    };
+    expect(CsrRefresh.isUnderWay(CsrRefresh.current().epoch, null)).toBe(false);
+
+    act(() => router.refresh());
+    expect(underWay()).toEqual([true, false, true]);
+    act(() => router.refresh({ scope: "page" }));
+    expect(underWay()).toEqual([false, false, false]);
+    unmount();
+  });
+
   test("a back slides the page off by the width the frame has now, not the width it mounted at", () => {
     Object.defineProperty(window, "innerWidth", { value: 400, configurable: true });
     const { seen, unmount } = mountCsr("/en/b", "stack");

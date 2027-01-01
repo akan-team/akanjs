@@ -176,14 +176,15 @@ export class WebRouteContext {
 
   //? Dev: a back/forward navigation replays a document from the HTTP cache without asking, which would boot a tab onto
   //? the RSC payload and registry config of a build the server no longer runs.
+  htmlCacheControl(status: number, req: Request): string | null {
+    return status >= 400 || !this.prodMode ? "no-store" : resolveHtmlCacheControl(req);
+  }
+
   htmlResponseHeaders(status: number, req: Request, scripts?: ScriptPolicySources): Headers {
     const headers = new Headers({ "Content-Type": "text/html; charset=utf-8" });
-    if (status >= 400 || !this.prodMode) headers.set("Cache-Control", "no-store");
-    else {
-      const cacheControl = resolveHtmlCacheControl(req);
-      if (cacheControl) headers.set("Cache-Control", cacheControl);
-    }
-    const reportTiming = ClientErrorReport.timingEntry(headers.get("Cache-Control"));
+    const cacheControl = this.htmlCacheControl(status, req);
+    if (cacheControl) headers.set("Cache-Control", cacheControl);
+    const reportTiming = ClientErrorReport.timingEntry(cacheControl);
     if (reportTiming) headers.append("Server-Timing", reportTiming);
     const hsts = this.prodMode ? strictTransportSecurity() : null;
     if (hsts && getClientFacingOrigin(req).startsWith("https:")) headers.set("Strict-Transport-Security", hsts);

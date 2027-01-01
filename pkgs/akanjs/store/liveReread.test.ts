@@ -625,8 +625,11 @@ describe.each([
 
   test("makes a read it owes since a reconnect once the server answers again", async () => {
     const warn = spyOn(Logger, "warn").mockImplementation(() => undefined);
-    const window = new EventTarget();
-    Object.assign(page, { window, document: Object.assign(new EventTarget(), { visibilityState: "visible" }) });
+    const window = Object.assign(new EventTarget(), { location: new URL("https://localhost/") });
+    Object.assign(page, {
+      window,
+      document: Object.assign(new EventTarget(), { visibilityState: "visible", cookie: "" }),
+    });
     try {
       const { listOf, names, resync, server } = await visit();
       server.rows.push(rowOf("Apples"));
