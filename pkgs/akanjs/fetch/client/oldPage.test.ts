@@ -1,7 +1,8 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { getEnv, resetEnvCache } from "../../base/baseEnv";
 import type { SerializedEndpoint } from "../../signal/types";
 import { showActionErrorMessage } from "../../store/actionErrorMessage";
+import { MemoryStorage } from "../../store/store.fixture";
 import { FetchClient } from "./fetchClient";
 import { argOf, SentRequests } from "./sentRequests.fixture";
 
@@ -55,6 +56,7 @@ const publicEnv = {
 const given = { env: { ...process.env }, WebSocket: globalThis.WebSocket };
 
 let asked: string[] = [];
+let refresh = () => undefined as void;
 let client: FetchClient;
 const openPage = (pageBuiltAt: number | string | undefined, { asks = true } = {}) => {
   asked = [];
@@ -62,7 +64,8 @@ const openPage = (pageBuiltAt: number | string | undefined, { asks = true } = {}
   Object.assign(globalThis, {
     document: { querySelector: () => (isOfCsr ? { dataset: { akanBuiltAt: pageBuiltAt } } : null) },
     __AKAN_BUILT_AT__: isOfCsr ? undefined : pageBuiltAt,
-    __AKAN_ASK_RELOAD__: (_reload: unknown, isUnsure: boolean, words: string) => {
+    __AKAN_ASK_RELOAD__: (reload: () => void, isUnsure: boolean, words: string) => {
+      refresh = reload;
       if (asks) asked.push(`${words} ${isUnsure}`);
       return asks;
     },
@@ -129,6 +132,30 @@ describe("a page whose server is of a later build", () => {
   test("asks at every press, in place of the words to try again", async () => {
     openPage(before);
     for (const answer of [gone, gone, lacking]) expect(await pressed(answer)).toEqual([[], [notice]]);
+  });
+
+  test("says what failed once a refresh brought the same page again, and asks anew some minutes later", async () => {
+    Object.assign(globalThis, { sessionStorage: new MemoryStorage() });
+    const now = spyOn(performance, "now").mockReturnValue(1_000);
+    try {
+      openPage(before);
+      expect(await pressed(gone)).toEqual([[], [notice]]);
+      const reload = mock();
+      Object.assign(globalThis, { window: { location: { reload } } });
+      refresh();
+      Reflect.deleteProperty(globalThis, "window");
+      expect(reload).toHaveBeenCalledTimes(1);
+      openPage(before);
+      expect(await pressed(gone)).toEqual([["base.error.requestFailed"], []]);
+      now.mockReturnValue(10 * 60_000);
+      expect(await pressed(gone)).toEqual([[], [notice]]);
+      now.mockReturnValue(1_000);
+      openPage(before + 1);
+      expect(await pressed(gone)).toEqual([[], [notice]]);
+    } finally {
+      now.mockRestore();
+      Reflect.deleteProperty(globalThis, "sessionStorage");
+    }
   });
 
   test("reads its own build off the document of an app drawn in the browser too", async () => {
