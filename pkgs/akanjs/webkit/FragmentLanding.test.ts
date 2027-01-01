@@ -87,6 +87,15 @@ describe("a page read again at the place it was left at", () => {
     sizes.mockRestore();
   });
 
+  test("is taken there as late as in the fourth second", async () => {
+    await grow(1);
+    drawn();
+    start(3000);
+    await jest.advanceTimersByTimeAsync(3_900);
+    await grow(3);
+    expect([top, FragmentLanding.isShort(location)]).toEqual([3000, false]);
+  });
+
   test.each<[string, () => unknown]>([
     ["the visitor scrolls", () => window.dispatchEvent(new Event("wheel"))],
     [
@@ -96,7 +105,7 @@ describe("a page read again at the place it was left at", () => {
         scroller.dispatchEvent(new Event("scroll"));
       },
     ],
-    ["ten seconds have gone by", () => jest.advanceTimersByTimeAsync(10_000)],
+    ["four seconds have gone by", () => jest.advanceTimersByTimeAsync(4_000)],
   ])("is left alone once %s", async (_, stop) => {
     await grow(1);
     drawn();

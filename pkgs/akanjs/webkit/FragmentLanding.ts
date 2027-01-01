@@ -2,13 +2,15 @@ import type { Location } from "akanjs/client";
 import { fragmentIdOf, personScrollEvents } from "../client/fragment";
 import { CsrPageReadiness } from "./csrPageReadiness";
 
-const holdMs = 10_000;
+const sectionHoldMs = 10_000;
+//* Shorter: a page that stands at its top may be read from there by now, by somebody who touches nothing.
+const placeHoldMs = 4_000;
 
 /**
  * Takes a page opened at `#section` there, as soon as the section is drawn, and keeps it there while late parts above it
  * come in: until somebody scrolls, or for ten seconds once the page itself is drawn. A page of this build scrolls in a
  * box that is drawn after the document has loaded, where a browser no longer looks for a fragment. A page read again at
- * the place it was left at is taken there in the same way, until it is long enough to be there.
+ * the place it was left at is taken there in the same way, until it is long enough to be there, or for four seconds.
  */
 export class FragmentLanding {
   static #held: FragmentLanding | null = null;
@@ -59,11 +61,15 @@ export class FragmentLanding {
     this.#location = location;
     this.#scrollerOf = scrollerOf;
     this.#top = top;
-    this.#timer = setTimeout(this.#endOnceDrawn, holdMs);
+    this.#timer = setTimeout(this.#endOnceDrawn, this.#holdMs);
     this.#mutations.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("scroll", this.#hearScroll, true);
     for (const type of personScrollEvents)
       window.addEventListener(type, FragmentLanding.end, { capture: true, passive: true });
+  }
+
+  get #holdMs() {
+    return this.#top === null ? sectionHoldMs : placeHoldMs;
   }
 
   #land() {
@@ -124,7 +130,7 @@ export class FragmentLanding {
 
   readonly #endOnceDrawn = () => {
     if (CsrPageReadiness.isSettled(this.#location)) FragmentLanding.end();
-    else this.#timer = setTimeout(this.#endOnceDrawn, holdMs);
+    else this.#timer = setTimeout(this.#endOnceDrawn, this.#holdMs);
   };
 
   #end() {
