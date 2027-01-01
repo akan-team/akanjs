@@ -100,7 +100,7 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
         tabIndex={-1}
         onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => keepTabInside(event, drawerRef.current)}
         className={cn(
-          "fixed top-0 z-50 flex h-full w-3/4 flex-col border-border bg-card text-card-foreground shadow-2xl outline-none md:w-80",
+          "fixed top-0 z-50 flex h-full w-3/4 flex-col border-border bg-card text-card-foreground shadow-2xl focus:outline-hidden md:w-80",
           edge.left,
           innerBorder.left,
           !isOpen && "pointer-events-none",

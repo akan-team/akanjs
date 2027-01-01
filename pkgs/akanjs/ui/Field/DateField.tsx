@@ -61,7 +61,7 @@ export const Date = <Nullable extends boolean>({
         type={showTime ? "datetime-local" : "date"}
         className={inputRecipe({}, [
           // The native date input reports its own min/max violations through `user-invalid`.
-          "user-invalid:border-destructive text-xs outline-none duration-200 focus-within:outline-none focus:outline-none",
+          "user-invalid:border-destructive text-xs duration-200 focus-within:outline-hidden focus:outline-hidden",
           dateClassName,
         ])}
         bounded

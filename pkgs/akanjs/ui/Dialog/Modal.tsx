@@ -142,7 +142,7 @@ export const Modal = ({
           data-leaving={leaving ? "" : undefined}
           // Focused on open so tabbing starts inside, but it is no control, so it draws no focus ring.
           className={cn(
-            "relative flex w-full flex-col overflow-hidden bg-card text-card-foreground shadow-lg outline-none",
+            "relative flex w-full flex-col overflow-hidden bg-card text-card-foreground shadow-lg focus:outline-hidden",
             surface.panel,
             dragY === 0 && "transition-transform motion-reduce:transition-none",
             className,

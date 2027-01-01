@@ -146,7 +146,7 @@ const DefaultInput = ({
         onBlur={afterOwn(rest.onBlur, onBlur)}
         onKeyDown={afterOwn(rest.onKeyDown, blurOnEscape(onPressEnter, onPressEscape))}
         className={cn(
-          "text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
+          "text-foreground duration-300 focus:border-primary focus:outline-hidden",
           inputType,
           inputClassName,
         )}
@@ -217,10 +217,7 @@ const DefaultTextArea = ({
         onKeyDown={afterOwn(rest.onKeyDown, handleKeyDown)}
         onBlur={afterOwn(rest.onBlur, onBlur)}
         className={cn(
-          cn(
-            textareaBase,
-            "resize-none text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
-          ),
+          cn(textareaBase, "resize-none text-foreground duration-300 focus:border-primary focus:outline-hidden"),
           styleTypeClassOf(inputStyleType),
           statusClass,
           inputClassName,
@@ -382,7 +379,7 @@ const DefaultEmail = ({
             onChange?.(e.target.value, e);
           }}
           className={cn(
-            "text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
+            "text-foreground duration-300 focus:border-primary focus:outline-hidden",
             icon && "ps-12",
             inputType,
             statusClass,
