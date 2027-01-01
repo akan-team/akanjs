@@ -85,3 +85,25 @@ test("the next address is at its own place at once, and is not drawn on to that 
   expect([scroller.scrollTop, FragmentLanding.isShort(a)]).toEqual([40, false]);
   unmount();
 });
+
+test.each([false, true])("a page opened at a section is there at once (remount: %s)", (remount) => {
+  const scroller = document.createElement("div");
+  const section = scroller.appendChild(document.createElement("h2"));
+  section.id = "late";
+  section.getClientRects = () => [new DOMRect()] as unknown as DOMRectList;
+  section.getBoundingClientRect = () => new DOMRect(0, 900 - scroller.scrollTop);
+  const opened = {
+    ...{ ...a, href: "/room/c#late", hash: "#late" },
+    pathRoute: { ...pathRoute, pageState: { ...pathRoute.pageState, remount } },
+  } as unknown as Location;
+  const Place = () => {
+    useCsrPlace(
+      { pageContentRef: { current: scroller } } as CsrRefs,
+      { location: opened, getScrollTop: () => null } as unknown as CsrLocationState,
+    );
+    return null;
+  };
+  const { unmount } = mount(<Place />);
+  expect(scroller.scrollTop).toBe(900);
+  unmount();
+});

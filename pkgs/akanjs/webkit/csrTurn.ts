@@ -57,9 +57,11 @@ export const useCsrTurn = ({ setLocationState }: CsrLocationState) => {
 export const useCsrPlace = ({ pageContentRef }: CsrRefs, { location, getScrollTop }: CsrLocationState) => {
   useLayoutEffect(() => CsrInstances.show(location), [location.entryId]);
   useLayoutEffect(() => {
-    const scrollTop = getScrollTop(location);
-    if (scrollTop === null && !CsrInstances.stays(location)) return;
     FragmentLanding.end();
-    if (pageContentRef.current) pageContentRef.current.scrollTop = scrollTop ?? 0;
+    const { current: content } = pageContentRef;
+    if (!content) return;
+    const scrollTop = getScrollTop(location);
+    if (scrollTop !== null || CsrInstances.stays(location)) content.scrollTop = scrollTop ?? 0;
+    if (scrollTop === null) FragmentLanding.scrollTo(content, location.hash);
   }, [location.href]);
 };
