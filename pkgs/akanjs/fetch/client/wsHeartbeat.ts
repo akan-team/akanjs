@@ -8,6 +8,8 @@ const seenIntervalMs = intervalMs / 2;
 const answerMs = 45_000;
 //? A timer this much later than asked for was held by a page asleep or slowed.
 const lateMs = 5_000;
+//* What goes out within `answerMs` on a line of 6 KB a second.
+const longFrames = 256 * 1024;
 
 /** Tells a socket whose network went away from a quiet one, as `send()` on it succeeds either way. */
 export class WsHeartbeat {
@@ -22,6 +24,8 @@ export class WsHeartbeat {
   #pingedAt = 0;
   //? One long frame can hold a slow line for longer than `answerMs`, and a server sends it to the next socket again.
   #isPatient = false;
+  //? Counted here, as WebKit's `bufferedAmount` is 0 at once, whatever is still to go out.
+  #sentSize = 0;
 
   constructor(
     private readonly logger: Logger,
@@ -31,6 +35,7 @@ export class WsHeartbeat {
   start(ws: WebSocket) {
     this.stop();
     this.#ws = ws;
+    this.#sentSize = 0;
     this.#heardAt = Date.now();
     this.#timer = setInterval(() => {
       const isSeen = typeof document !== "undefined" && document.visibilityState !== "hidden";
@@ -60,9 +65,16 @@ export class WsHeartbeat {
     this.#settle();
   }
 
+  /** Sends what is the page's own, behind which a question waits. */
+  send(ws: WebSocket, frame: string | Uint8Array<ArrayBuffer>) {
+    this.#sentSize += frame.length;
+    ws.send(frame);
+  }
+
   /** The socket answered a question, and not only sent what it had to say. */
   answered() {
     this.#isPatient = false;
+    this.#sentSize = 0;
   }
 
   #settle() {
@@ -112,7 +124,7 @@ export class WsHeartbeat {
     const { heardAt } = this;
     const isReached = await isServerReached(ws.url, WsHeartbeat.wakeAnswerMs);
     if (this.#ws !== ws || this.#heardAt !== heardAt) return;
-    if (!isReached || this.#isPatient) return this.#beat();
+    if (!isReached || this.#isPatient || this.#sentSize > longFrames) return this.#beat();
     this.#isPatient = true;
     this.#giveUp(ws);
   }

@@ -27,6 +27,7 @@ describe("a socket that says nothing", () => {
       send: (frame: string) => void (frame.includes("__ping") && pings.push(now())),
     };
     heartbeat.start(socket as unknown as WebSocket);
+    return socket as unknown as WebSocket;
   };
 
   beforeEach(() => {
@@ -93,6 +94,19 @@ describe("a socket that says nothing", () => {
 
     heartbeat.heard();
     heartbeat.answered();
+    await pass(70);
+    expect(gaveUpAt).not.toBeNull();
+  });
+
+  test("has the time of before while a long message of the page goes out ahead of the question", async () => {
+    const socket = open();
+    heartbeat.send(socket, "x".repeat(4_000_000));
+    await pass(110);
+    expect(gaveUpAt).toBeNull();
+
+    heartbeat.heard();
+    heartbeat.answered();
+    heartbeat.send(socket, "x".repeat(1_000));
     await pass(70);
     expect(gaveUpAt).not.toBeNull();
   });
