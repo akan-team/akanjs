@@ -1,4 +1,13 @@
 import { type Logger, websocketHeartbeatContract } from "akanjs/common";
+import { isServerReached } from "./serverReach";
+
+const { intervalMs, silenceMs } = websocketHeartbeatContract;
+//* Where somebody looks on: with the wait for the answer, a silent socket is noticed within 70 seconds.
+const seenIntervalMs = intervalMs / 2;
+//* Longer than a busy server stands still, or all its sockets would be opened anew at once.
+const answerMs = 45_000;
+//? A timer this much later than asked for was held by a page asleep or slowed.
+const lateMs = 5_000;
 
 /** Tells a socket whose network went away from a quiet one, as `send()` on it succeeds either way. */
 export class WsHeartbeat {
@@ -7,8 +16,10 @@ export class WsHeartbeat {
   #ws: WebSocket | null = null;
   #timer: ReturnType<typeof setInterval> | null = null;
   #wakeTimer: ReturnType<typeof setTimeout> | null = null;
+  #answerTimer: ReturnType<typeof setTimeout> | null = null;
   #heardAt = 0;
   #askedAt = 0;
+  #pingedAt = 0;
 
   constructor(
     private readonly logger: Logger,
@@ -19,7 +30,10 @@ export class WsHeartbeat {
     this.stop();
     this.#ws = ws;
     this.#heardAt = Date.now();
-    this.#timer = setInterval(() => this.#beat(), websocketHeartbeatContract.intervalMs);
+    this.#timer = setInterval(() => {
+      const isSeen = typeof document !== "undefined" && document.visibilityState !== "hidden";
+      if (isSeen || Date.now() - this.#pingedAt > intervalMs - lateMs) this.#beat();
+    }, seenIntervalMs);
     // A pending interval would otherwise hold a server-side runtime open past the last socket.
     this.#timer.unref?.();
     if (typeof window === "undefined" || typeof document === "undefined") return;
@@ -31,6 +45,7 @@ export class WsHeartbeat {
     this.#ws = null;
     if (this.#timer) clearInterval(this.#timer);
     if (this.#wakeTimer) clearTimeout(this.#wakeTimer);
+    this.#settle();
     this.#timer = null;
     this.#wakeTimer = null;
     if (typeof window === "undefined" || typeof document === "undefined") return;
@@ -40,6 +55,12 @@ export class WsHeartbeat {
 
   heard() {
     this.#heardAt = Date.now();
+    this.#settle();
+  }
+
+  #settle() {
+    if (this.#answerTimer) clearTimeout(this.#answerTimer);
+    this.#answerTimer = null;
   }
 
   get heardAt() {
@@ -53,11 +74,39 @@ export class WsHeartbeat {
     this.#beat();
   }
 
-  #beat() {
+  #ping(): WebSocket | null {
     const ws = this.#ws;
-    if (ws?.readyState !== WebSocket.OPEN) return;
-    if (Date.now() - this.#heardAt > websocketHeartbeatContract.silenceMs) this.#giveUp(ws);
-    else ws.send(JSON.stringify(websocketHeartbeatContract.makeRequest()));
+    if (ws?.readyState !== WebSocket.OPEN) return null;
+    if (Date.now() - this.#heardAt > silenceMs) {
+      this.#giveUp(ws);
+      return null;
+    }
+    ws.send(JSON.stringify(websocketHeartbeatContract.makeRequest()));
+    this.#pingedAt = Date.now();
+    return ws;
+  }
+
+  #beat() {
+    const ws = this.#ping();
+    if (!ws || this.#answerTimer) return;
+    const askedAt = this.#pingedAt;
+    this.#answerTimer = setTimeout(() => void this.#miss(ws, askedAt), answerMs);
+    this.#answerTimer.unref?.();
+  }
+
+  //? Another socket helps only where the server answers a new request: on a silent line, or to a server that stands
+  //? still, it would only take the place of one whose frames may still come.
+  async #miss(ws: WebSocket, askedAt: number) {
+    this.#answerTimer = null;
+    if (Date.now() - askedAt > answerMs + lateMs) {
+      if (typeof document !== "undefined") this.#wake();
+      return;
+    }
+    const { heardAt } = this;
+    const isReached = await isServerReached(ws.url, WsHeartbeat.wakeAnswerMs);
+    if (this.#ws !== ws || this.#heardAt !== heardAt) return;
+    if (isReached) this.#giveUp(ws);
+    else this.#beat();
   }
 
   //? A phone that slept or changed networks comes back to a socket still "open", so it is asked at once and waited for
@@ -66,7 +115,7 @@ export class WsHeartbeat {
     if (document.visibilityState === "hidden" || this.#wakeTimer) return;
     const heardAt = this.#heardAt;
     if (Date.now() - heardAt < WsHeartbeat.wakeAnswerMs) return;
-    this.#beat();
+    this.#ping();
     const ws = this.#ws;
     if (!ws) return;
     this.#wakeTimer = setTimeout(() => {

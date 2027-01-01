@@ -25,6 +25,7 @@ import {
   restoreRemoteError,
 } from "./remoteError";
 import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS, ownCallHeaders, sendCall } from "./requestScope";
+import { isServerReached } from "./serverReach";
 import { shellAppBuild } from "./shellAppBuild";
 import { unansweredRead } from "./unansweredRead";
 
@@ -315,7 +316,7 @@ export class HttpClient {
       policy && "untilAnswered" in policy
         ? unansweredRead(policy, {
             retryWait: HttpClient.retryWait,
-            isReached: () => HttpClient.#isReached(url),
+            isReached: () => isServerReached(url, reachTimeoutMs),
             declaredTimeout: options.declaredTimeout,
           })
         : undefined;
@@ -373,20 +374,6 @@ export class HttpClient {
         if (wait === null || Date.now() + wait >= deadline) throw error;
         if (await this.#wait(wait, { signal, isTimed: isRateLimited(error) })) unanswered?.lineIsBack();
       }
-    }
-  }
-
-  //? Any answer will do, even an opaque one or another server's 404; a gateway gives this one without the app.
-  static async #isReached(url: string) {
-    const limit = HttpClient.#silenceLimit(reachTimeoutMs);
-    try {
-      const target = new URL("/_akan/app/health", new URL(url, window.location.href));
-      await fetch(target.href, { method: "HEAD", mode: "no-cors", cache: "no-store", signal: limit.signal });
-      return true;
-    } catch {
-      return false;
-    } finally {
-      limit.lift();
     }
   }
 
