@@ -3,9 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
-import { AkanError } from "akanjs/base";
+import { AkanError, getEnv } from "akanjs/base";
 import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
-import { createRequestStore } from "akanjs/fetch";
+import { createRequestStore, SessionCookie } from "akanjs/fetch";
+import { signOutsKeyOf } from "../../client/storageKeys";
+import { signedInPeople } from "../../common/signedInPeople";
 import { TestFolders } from "../../test/testFolders";
 import type { RouteSeedIndex, RoutesManifest } from "../artifact";
 import type { BaseBuildArtifact } from "../buildArtifact";
@@ -13,6 +15,7 @@ import { encodeBody } from "../contentEncoding";
 import { DevWebSurface } from "../hmr/devWebSurface";
 import { defaultAkanImageConfig } from "../imageConfig";
 import { metricRegistry } from "../metrics/metricRegistry";
+import { ProxiedAnswer } from "../proxy/proxiedAnswer";
 import type { ServerListener } from "../routing/serverListener";
 import { ServerMetrics } from "../serverMetrics";
 import { SessionRefresh } from "../sessionRefresh";
@@ -2078,6 +2081,84 @@ describe("WebRouter full SSR cache orchestration", () => {
     );
 
     expect(routeStates[0]).toBe(encodedState);
+  });
+
+  test("names whom a page is drawn for, unless it is a visitor's or its cookies name two", async () => {
+    const tokenOf = (id: string) => `h.${Buffer.from(JSON.stringify({ self: { id } })).toString("base64url")}.s`;
+    const cookiesOf = (jwt: string) => SessionCookie.issue(jwt).map((line) => line.split(";", 1)[0] ?? "");
+    const [token = "", claims = ""] = cookiesOf(tokenOf("ann"));
+    const drawnFor: Array<string | undefined> = [];
+    await withFullSsrCacheHarness(
+      async ({ fullSsr }) => {
+        const cookies = [[token, claims], [token], [token, cookiesOf(tokenOf("bob"))[1]], [claims], ["theme=dark"], []];
+        for (const pairs of cookies)
+          await fullSsr(new Request("https://example.test/docs", { headers: { cookie: pairs.join("; ") } }));
+      },
+      { onRenderInput: (input) => drawnFor.push(input.bootstrapData?.drawnFor) },
+    );
+
+    const ann = signedInPeople(tokenOf("ann")) ?? undefined;
+    expect(ann).toBeTruthy();
+    expect(drawnFor).toEqual([ann, ann, undefined, undefined, undefined, undefined]);
+  });
+
+  test("repeats how often somebody signed out in the browser, a number alone, in a page drawn for somebody", async () => {
+    const token = `h.${Buffer.from(JSON.stringify({ self: { id: "ann" } })).toString("base64url")}.s`;
+    const session = SessionCookie.issue(token)[0]?.split(";", 1)[0];
+    const count = `${signOutsKeyOf(getEnv().appName)}=`;
+    const told: Array<number | undefined> = [];
+    await withFullSsrCacheHarness(
+      async ({ fullSsr }) => {
+        for (const pairs of [[session, `${count}3`], [session], [session, `${count}<b>`], [`${count}3`]])
+          await fullSsr(new Request("https://example.test/docs", { headers: { cookie: pairs.join("; ") } }));
+      },
+      { onRenderInput: (input) => told.push(input.bootstrapData?.signOuts) },
+    );
+    expect(told).toEqual([3, undefined, undefined, undefined]);
+  });
+
+  test("names nobody in a page that a shared cache may hand to the next visitor", async () => {
+    const before = process.env.AKAN_HTML_CACHE_CONTROL;
+    process.env.AKAN_HTML_CACHE_CONTROL = "off";
+    const token = `h.${Buffer.from(JSON.stringify({ self: { id: "ann" } })).toString("base64url")}.s`;
+    const cookie = SessionCookie.issue(token)
+      .map((line) => line.split(";", 1)[0])
+      .join("; ");
+    const drawnFor: Array<string | undefined> = [];
+    try {
+      const cacheControl = await withFullSsrCacheHarness(
+        async ({ fullSsr }) =>
+          (await fullSsr(new Request("https://example.test/docs", { headers: { cookie } }))).headers.get(
+            "cache-control",
+          ),
+        { onRenderInput: (input) => drawnFor.push(input.bootstrapData?.drawnFor) },
+      );
+      expect(cacheControl).toBeNull();
+      expect(drawnFor).toEqual([undefined]);
+    } finally {
+      setEnv("AKAN_HTML_CACHE_CONTROL", before);
+    }
+  });
+
+  test.each([
+    ["public, max-age=60", false],
+    ['private="set-cookie", max-age=60', false],
+    ["no-cache", false],
+    ["max-age=0, private", true],
+    ["no-store", true],
+  ])("asks who may keep a page of the header that a web proxy puts on it, as %s", async (cacheControl, isNamed) => {
+    const token = `h.${Buffer.from(JSON.stringify({ self: { id: "ann" } })).toString("base64url")}.s`;
+    const [cookie = ""] = SessionCookie.issue(token).map((line) => line.split(";", 1)[0]);
+    const drawnFor: Array<string | undefined> = [];
+    await withFullSsrCacheHarness(
+      async ({ fullSsr }) => {
+        const request = new Request("https://example.test/docs", { headers: { cookie } });
+        ProxiedAnswer.announce(request, new Headers({ "Cache-Control": cacheControl }));
+        await fullSsr(request);
+      },
+      { onRenderInput: (input) => drawnFor.push(input.bootstrapData?.drawnFor) },
+    );
+    expect(drawnFor).toEqual([isNamed ? (signedInPeople(token) ?? undefined) : undefined]);
   });
 
   test("renders worker not-found streams as full document 404 responses", async () => {

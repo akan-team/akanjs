@@ -1,4 +1,5 @@
 import { AkanError } from "../../base/akanError";
+import type { PageAsker } from "../../client/cookie";
 import { RedirectCircle } from "../../client/redirectCircle";
 import { isUnansweredStatus } from "../../client/unansweredStatus";
 import {
@@ -40,11 +41,16 @@ const rscRequestHeaders = () => {
 };
 
 //? Cut only after the headers: a rotated single-use refresh token in their Set-Cookie must still reach the browser.
-const fetchKeepingHeaders = async (endpoint: URL, init: RequestInit, signal: AbortSignal | undefined) => {
+const fetchKeepingHeaders = async (
+  endpoint: URL,
+  init: RequestInit,
+  signal: AbortSignal | undefined,
+  asker?: PageAsker,
+) => {
   signal?.throwIfAborted();
   const controller = new AbortController();
   const response = await fetch(endpoint, { ...init, signal: controller.signal });
-  globalThis.__AKAN_PAGE_ANSWERED__?.();
+  globalThis.__AKAN_PAGE_ANSWERED__?.(signal?.aborted ? undefined : asker);
   const cut = () => controller.abort(signal?.reason);
   if (signal?.aborted) {
     cut();
@@ -105,6 +111,7 @@ export async function fetchRscNavigationResponse(
         //? Followed, a proxy's redirect to a sign-in on another origin would fail as a line that is gone does.
         { headers, credentials: "same-origin", cache: "no-store", redirect: "manual" },
         options.signal,
+        globalThis.__AKAN_PAGE_ASKED__?.(),
       ),
       options,
     ));

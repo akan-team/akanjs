@@ -1,5 +1,6 @@
 import { type ChangedFields, deepObjectify, isRecord } from "akanjs/common";
 import { type ConstantCls, FieldPlan } from "akanjs/constant";
+import { askingToken, isOfFormerPerson } from "../client/sessionIdentity";
 import { stableStringify } from "../common/stableHash";
 import { emptiedAsNone } from "./emptiedAsNone";
 import type { DraftState } from "./state";
@@ -25,12 +26,18 @@ export class OpenedForm {
   //? Named even when a field is back at the value it opened with: what is stored by now, only the server knows.
   readonly #unanswered = new Set<string>();
   readonly #written = new Set<string>();
+  readonly #openedAs = askingToken();
   #isTold = false;
 
   constructor(form: object, modelRef: ConstantCls, seedDates: object = {}) {
     this.form = form;
     this.#modelRef = modelRef;
     this.#seedDates = Object.keys(seedDates);
+  }
+
+  /** Whether somebody else is signed in by now; a session that ended by itself leaves the form with its person. */
+  get isOfAnother() {
+    return !!askingToken() && isOfFormerPerson(this.#openedAs);
   }
 
   /** The app set the whole form at once, perhaps to a newer read of the record: what it moved is no longer as opened. */

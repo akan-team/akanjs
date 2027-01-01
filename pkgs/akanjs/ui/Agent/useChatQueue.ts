@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentSession, MessageAttachment, MessageReference } from "use-agentic";
 import { Reference } from "use-agentic";
+import { sessionPerson } from "../../client/sessionIdentity";
 import { type AttachLimits, Attachment, maxMessageAttachments } from "./attachment";
+import { isNobody } from "./usePersonChange";
 
 export interface QueuedMessage {
   text: string;
@@ -25,15 +27,19 @@ export const useChatQueue = ({ session, limits = {}, version, l, onFlush }: Chat
   const [queued, setQueued] = useState<QueuedMessage | null>(null);
   // `/new` empties the slot then aborts, and the abort's notify would otherwise read stale state and send it.
   const held = useRef<QueuedMessage | null>(null);
+  const asker = useRef("");
   const put = (next: QueuedMessage | null) => {
     held.current = next;
+    asker.current = sessionPerson();
     setQueued(next);
   };
   useEffect(() => {
     const message = held.current;
     if (!message || session.isRunning) return;
+    const by = asker.current;
     put(null);
-    onFlush(message);
+    //? Security: a sign-out ends the turn this waited for, and it must not go out as whoever is signed in next.
+    if (isNobody(by) || by === sessionPerson()) onFlush(message);
   }, [version]);
   return {
     queued,

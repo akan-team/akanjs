@@ -7,6 +7,7 @@ export class RedirectCircle {
   //? A page that draws and only then sends the visitor on, from an effect, takes part in a circle all the same.
   static readonly #stayMs = 10_000;
   static #turns = 0;
+  static #acts = 0;
   static #drawn: { since: number } | null = null;
   static #isListening = false;
 
@@ -17,6 +18,12 @@ export class RedirectCircle {
     return () => {
       if (RedirectCircle.#drawn === page) RedirectCircle.#drawn = null;
     };
+  }
+
+  /** Another number once the visitor has acted. */
+  static get acts(): number {
+    RedirectCircle.#listen();
+    return RedirectCircle.#acts;
   }
 
   static sentOn() {
@@ -46,7 +53,9 @@ export class RedirectCircle {
     if (RedirectCircle.#isListening || typeof window === "undefined") return;
     RedirectCircle.#isListening = true;
     const start = ({ type, isTrusted }: Event) => {
-      if (type !== "click" || isTrusted) RedirectCircle.#turns = 0;
+      if (type === "click" && !isTrusted) return;
+      RedirectCircle.#turns = 0;
+      RedirectCircle.#acts += 1;
     };
     for (const type of ["pointerdown", "keydown", "click"])
       window.addEventListener(type, start, { capture: true, passive: true });

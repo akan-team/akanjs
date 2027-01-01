@@ -7,6 +7,7 @@ import type { Sql, TransactionSql } from "postgres";
 import { adapt } from "../../adapt";
 import { InsightQueryError } from "../../insightQueryError";
 import { OutlivingWork } from "../../outlivingWork";
+import { DatabaseAddress } from "../databaseAddress";
 import { DatabaseAway } from "../databaseAway";
 import { ScheduleAdaptorRole } from "../role.adaptor";
 import { PostgresSearchEngine, SearchIndex } from "../searchIndex";
@@ -96,7 +97,7 @@ export class PostgresDatabase
 
   override async onInit() {
     this.#pool = await this.#openPool();
-    const { schema, pooled, arrays } = await PostgresReach.of(this.#pool);
+    const { schema, pooled, arrays } = await this.#address.reach(async () => await PostgresReach.of(this.#pool));
     this.#arrays = arrays;
     this.#schema = schema ?? this.#schema;
     if (pooled) await this.#reopenPooled();
@@ -119,6 +120,11 @@ export class PostgresDatabase
     this.#unwatch = DatabaseAway.watch(this.#pool);
   }
 
+  get #address() {
+    const setting = ["POSTGRES_URL", "POSTGRES_URI"].find((name) => process.env[name] !== undefined);
+    return new DatabaseAddress(setting ?? "database.postgres.url", this.config.url ?? "");
+  }
+
   async #reopenPooled() {
     const { url = "" } = this.config;
     const prepares = PostgresUrl.namesPrepare(url);
@@ -136,7 +142,9 @@ export class PostgresDatabase
       const { types, ...client } = this.#clientOptions();
       const told = Object.keys(this.#arrays).length ? { fetch_types: false } : {};
       const all = { ...client, types: { ...types, ...this.#arrays }, ...told, ...session, ...options };
-      return url ? postgres(url, all) : postgres({ host, port, database, username, password, ...all });
+      return url
+        ? this.#address.read(() => postgres(url, all))
+        : postgres({ host, port, database, username, password, ...all });
     };
     return new PostgresPool({
       size: Number(open(PostgresUrl.poolSizeOf(url ?? "")).options.max),
@@ -144,7 +152,10 @@ export class PostgresDatabase
       hangTimeoutMs: this.config.hangTimeoutMs,
       pooled,
       poolerTimeoutMs: this.config.poolerTimeoutMs,
-      onTrouble: (text) => this.logger.warn(text),
+      onTrouble: (text) => {
+        //? Security: until the first connection stands, the host this names may be a piece of the password.
+        if (this.#client || !this.#address.mayBeCut) this.logger.warn(text);
+      },
       onClose: () => this.#steadyCounts.forget(),
     });
   }

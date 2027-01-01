@@ -486,8 +486,8 @@ describe("the counters of a live list", () => {
   });
 
   test("are read after a load on its way when the line comes back, not beside it", async () => {
-    const window = new EventTarget();
-    const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const window = Object.assign(new EventTarget(), { location: new URL("https://localhost/") });
+    const document = Object.assign(new EventTarget(), { visibilityState: "visible", cookie: "" });
     Object.assign(globalThis, { window, document });
     try {
       const { act, check, counted, insightOf, server } = await open(shopping());

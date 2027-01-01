@@ -1,14 +1,19 @@
-import { type AkanRequestStore, createRequestStore, SCRIPT_NONCE_HEADER } from "akanjs/fetch";
+import { getEnv } from "akanjs/base";
+import { CookieJar, readSessionToken } from "akanjs/common";
+import { type AkanRequestStore, createRequestStore, SCRIPT_NONCE_HEADER, SessionCookie } from "akanjs/fetch";
+import { signOutsKeyOf } from "../../client/storageKeys";
+import { signedInPeople } from "../../common/signedInPeople";
 import { CallerHops } from "../../signal/callerHops";
 import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import type { MergedManifest, ModulePreloadPlan } from "../artifact";
 import { encodedBodyResponse } from "../contentEncoding";
 import { PageCall } from "../metrics/requestMetrics";
+import { ProxiedAnswer } from "../proxy/proxiedAnswer";
 import { MAX_RESPONSE_SCRIPT_HASHES, ScriptPolicy, type ScriptPolicySources } from "../scriptPolicy";
 import { SessionRefresh } from "../sessionRefresh";
 import { isKeptFromSharedCaches } from "../shared/isKeptFromSharedCaches";
-import { SsrInlineScripts } from "../shared/ssrInlineScripts";
+import { type SsrBootstrapData, SsrInlineScripts } from "../shared/ssrInlineScripts";
 import { UnreadyAnswer } from "../shared/unready";
 import { isCrawlerUserAgent } from "./crawler";
 import type { HtmlResultCache } from "./htmlResultCache";
@@ -207,6 +212,17 @@ export class WebDocumentRoute {
     return drawn;
   }
 
+  //? Security: a cache would hand the next visitor the mark of the one the page was drawn for.
+  #drawnFor(req: Request, status: number): Pick<SsrBootstrapData, "drawnFor" | "signOuts"> {
+    if (!ProxiedAnswer.isPrivate(req, this.#context.htmlCacheControl(status, req))) return {};
+    const jar = CookieJar.parse(req.headers.get("cookie"));
+    const drawnFor = signedInPeople(readSessionToken(jar).token);
+    const claims = jar.read(SessionCookie.claimsKey()).value;
+    //? The page reads the claims alone: some left behind by another session would have it drawn twice at every load.
+    if (!drawnFor || (claims && signedInPeople(claims) !== drawnFor)) return {};
+    return { drawnFor, signOuts: Number(jar.read(signOutsKeyOf(getEnv().appName)).value) || undefined };
+  }
+
   #scriptSources(nonce: string, route: string, declared: string[] = []): ScriptPolicySources {
     const own = SsrInlineScripts.policyHashes(this.#context.artifact.vendorMap);
     const added = declared.flatMap((hash) => ScriptPolicy.hashSource(hash) ?? []);
@@ -246,6 +262,7 @@ export class WebDocumentRoute {
         ...(rscResult.status === 404 ? { notFound: true } : {}),
         dictionaryUrl: dictionaryUrls.join(",") || undefined,
         importMapKey: this.#importMapKey,
+        ...this.#drawnFor(req, rscResult.status ?? 200),
       },
       devBootstrapInline: devBootstrapInline || undefined,
       nonce,

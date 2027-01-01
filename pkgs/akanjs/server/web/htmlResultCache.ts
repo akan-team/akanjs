@@ -321,7 +321,16 @@ export class HtmlResultCache {
         });
       },
       {
-        shouldCache: () => shouldCacheHtml,
+        shouldCache: async () => {
+          if (!(await shouldCacheHtml)) return false;
+          const late = shouldStoreRouteCache({
+            policy: hostRequestStore.policy,
+            dynamicUsage: hostRequestStore.dynamicUsage,
+          });
+          if (late.cacheable) return true;
+          skipReason = late.reason ?? "store-skip";
+          return false;
+        },
         maxBodyBytes:
           parsePositiveInt(process.env.AKAN_HTML_RESULT_CACHE_MAX_BODY_BYTES) ??
           DEFAULT_HTML_RESULT_CACHE_MAX_BODY_BYTES,

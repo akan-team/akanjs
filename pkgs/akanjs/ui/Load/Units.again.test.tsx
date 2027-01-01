@@ -116,6 +116,26 @@ test("nor under a second drawer, whose rows were read for the one who signed in"
   expect([...(slice.get().keptItemSelection as object[])]).toEqual([]);
 });
 
+test.each<[string, () => void, string[]]>([
+  ["go once somebody else signed in", () => lab.client.setAuth({ jwt: jwtOf("joon") }), []],
+  ["go once they signed out", () => lab.client.resetAuth(), []],
+  ["stay for the same person's next token", () => lab.client.setAuth({ jwt: jwtOf("mina", { iat: 9 }) }), ["One"]],
+  ["stay for the same person's next session", () => lab.client.setAuth({ jwt: jwtOf("mina", { sid: "2" }) }), ["One"]],
+  ["stay for the same person's new role", () => lab.client.setAuth({ jwt: jwtOf("mina", { roles: ["a"] }) }), ["One"]],
+])("the ticks under a drawer with another page of the same query %s", async (_, move, expected) => {
+  lab.client.setAuth({ jwt: jwtOf("mina") });
+  const list = <div key="list">{listOf("a", "p1", { limit: 1 })}</div>;
+  const inDrawer = <aside key="drawer">{listOf("a", "p1", { limit: 1, page: 2 })}</aside>;
+  const { show, on } = await open([["a", "current", [list]]]);
+  const { slice } = lab;
+  await act(async () => void slice.do.selectKeptItem([...(slice.get().keptItemList as object[])]));
+  await show([["a", "current", [list, inDrawer]]]);
+  await act(async () => move());
+  await show([["a", "current", [list]]]);
+  expect(on("a")).toEqual(["One"]);
+  expect([...(slice.get().keptItemSelection as { title: string }[])].map(({ title }) => title)).toEqual(expected);
+});
+
 test("a ticked row that changed while a drawer was open is ticked again as it is now", async () => {
   Object.assign(lab.db, { p1: rowsOf("One"), p2: rowsOf("Four") });
   const list = <div key="list">{listOf("a", "p1")}</div>;

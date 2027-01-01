@@ -48,12 +48,14 @@ export class RscMove {
   readonly #pending: PendingNavigationEntry;
   readonly #line: RscMoveLine;
   readonly #requestScroll: (() => void) | undefined;
+  readonly #asker = globalThis.__AKAN_PAGE_ASKED__?.();
   /** The address whose kept page serves this move: the target's, or the one a query was changed in place over. */
   #kept: string;
   //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
   #endsPending = true;
   #replay: RscThenable | undefined;
   #isBaseOutdated = false;
+  #askedAnew: Promise<void> | void = undefined;
 
   static navigateOf(navigation: RscNavigation, root: MoveRoot): Navigate {
     return async (href, asked = {}) => {
@@ -69,7 +71,9 @@ export class RscMove {
         if (!keepsMoveOnItsWay(asked, isLeaving)) navigation.keepPage();
         return;
       }
-      await new RscMove(navigation, root, target, takeOverMove(asked, target, entries.renderedHref)).#run();
+      const move = new RscMove(navigation, root, target, takeOverMove(asked, target, entries.renderedHref));
+      await move.#run();
+      await move.#askedAnew;
     };
   }
 
@@ -110,12 +114,19 @@ export class RscMove {
       if (!page) return;
       if (page !== kept) await this.#readied(page);
       //? Nothing awaited from here to `#end`: a move started in between would cut the stream of the page just laid.
-      this.#lay(page);
+      if (!this.#isForFormer()) this.#lay(page);
     } catch (error) {
       this.#fail(error);
     } finally {
       this.#end();
     }
+  }
+
+  /** Whether it was asked for somebody who has gone since: the same move then starts for whoever is there. */
+  #isForFormer(): boolean {
+    if (!this.#isCurrent() || !this.#asker?.isFormers()) return false;
+    this.#askedAnew = globalThis.__AKAN_RSC_NAVIGATE__?.(this.#target, this.#options);
+    return true;
   }
 
   async #readied(page: MovePage): Promise<MovePage> {
@@ -184,7 +195,8 @@ export class RscMove {
       signal: this.#signal,
       line: this.#line,
     };
-    const fetched = this.#found(await fetchRscPage(this.#navigation, this.#target, { ...asked, prefetched }));
+    const answer = await fetchRscPage(this.#navigation, this.#target, { ...asked, prefetched });
+    const fetched = this.#isForFormer() ? null : this.#found(answer);
     if (!fetched) return null;
     if (fetched.type === "rsc") return { ...fetched, fromCache };
     if (!this.#isCurrent()) return null;
