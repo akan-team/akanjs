@@ -316,8 +316,11 @@ describe.each(ways)("what was typed into %s", (_, open, asOpened) => {
     expect(desk.form.body).toBe("of ann");
   });
 
-  test("stays as a visitor signs in, and is that person's from then on", async () => {
-    using desk = new Desk("");
+  test.each([
+    ["has no token", () => ""],
+    ["has one that names nobody", () => tokenWith({ role: "guest" })],
+  ])("stays as a visitor who %s signs in, and is that person's from then on", async (_, token) => {
+    using desk = new Desk(token());
     await open(desk);
     desk.type("of a visitor");
     await signsIn(() => tokenOf("ann"))(desk);
@@ -387,6 +390,17 @@ describe("what was typed", () => {
     expect(desk.isChanged).toBe(false);
   });
 
+  test("into another record that the app put into a form with a draft goes, also once the draft was discarded", async () => {
+    using desk = new Desk(tokenOf("ann"));
+    await desk.edit(STORED, { draftScope: `id:${STORED}` });
+    desk.set({ heldPaperForm: new Paper({ id: OTHER, title: "another" } as never) });
+    desk.type("of ann");
+    await desk.run("discardHeldPaperFormDraft");
+    expect(desk.form.body).toBe("of ann");
+    await bobSignsIn(desk);
+    expect(desk.form).toEqual({ ...blank, id: OTHER, title: "another" });
+  });
+
   test("may go by the app itself, which leaves the slot with no form for a while", async () => {
     using desk = new Desk(tokenOf("ann"));
     desk.type("of ann");
@@ -413,17 +427,19 @@ describe("what is under way for a form as the page passes to another person", ()
   test.each([
     ["a new form", (desk: Desk) => desk.run("newHeldPaper"), blank],
     ["the form of a record", (desk: Desk) => desk.edit(), stored],
+    ["fields nobody opened a form for", () => undefined, blank],
   ] as const)("a save of %s lands without touching what the next one types", async (_, open, asOpened) => {
     using desk = new Desk(tokenOf("ann"));
     await open(desk);
     desk.type("of ann");
+    const { heldPaperModal } = desk.state;
     const saving = desk.run("submitHeldPaper");
     await bobSignsIn(desk);
     desk.type("of bob");
     await desk.settle();
     await saving;
     expect(desk.form).toEqual({ ...asOpened, body: "of bob" });
-    expect(desk.state.heldPaperModal).toBe("edit");
+    expect(desk.state.heldPaperModal).toBe(heldPaperModal);
     const [sent] = await desk.saved();
     expect(sent).toMatchObject({ key: asOpened.id ? "update" : "create", as: "bob" });
   });

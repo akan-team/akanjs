@@ -44,7 +44,7 @@ export class HeldForms {
     if (isWhole && opened?.isOfAnother) this.#forms.openedForms.delete(formKey);
     else if (isWhole) opened?.setWhole(prev[key] as object, patch[key] as object);
     //? Opening, saving and resetting a form move its draft slot as well: nobody typed what it holds then.
-    if (draftKey in patch) this.#typed.delete(formKey);
+    if (draftKey in patch && formKey in patch) this.#typed.delete(formKey);
     else this.#note(formKey, prev[formKey] as object, (patch[formKey] ?? prev[formKey]) as object, isWhole);
   }
 
@@ -93,7 +93,7 @@ export class HeldForms {
     if (opened && opened === held) this.#forms.openedForms.set(formKey, opened.anew());
     else this.#forms.openedForms.delete(formKey);
     //? A record still on its way into the form was asked for by somebody, and who has gone by then finds it withheld.
-    if (!state[`${formKey}Loading`]) markEmptiedIn(this.#store, refName, held.form);
+    if (typeof state[`${formKey}Loading`] !== "string") markEmptiedIn(this.#store, refName, held.form);
     return { [formKey]: held.form, [draftKey]: null, [uploadingKey]: {} };
   }
 }
