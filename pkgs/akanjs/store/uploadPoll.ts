@@ -1,8 +1,10 @@
 import { type FetchPolicy, Logger } from "akanjs/common";
 import type { ProtoLightFile } from "akanjs/constant";
 
+//* A small file is ready within a moment, a video after minutes.
+const UPLOAD_POLL_WAITS_MS = [300, 1000, 1700];
 const UPLOAD_POLL_INTERVAL_MS = 3000;
-const UPLOAD_POLL_ATTEMPTS = 40;
+const UPLOAD_POLL_ATTEMPTS = 42;
 
 export type Uploading = { [field: string]: string[] };
 
@@ -24,35 +26,24 @@ export interface UploadPoll {
 
 export const pollUploadedFiles = ({ files, readName, read, holds, land }: UploadPoll) => {
   for (const file of files) {
-    let attemptsLeft = UPLOAD_POLL_ATTEMPTS;
-    let isReading = false;
-    const intervalKey = setInterval(() => {
-      if (isReading) return;
-      void (async () => {
-        if (!holds(file.id)) {
-          clearInterval(intervalKey);
-          return;
-        }
-        attemptsLeft -= 1;
-        isReading = true;
-        try {
-          const currentFile = await read(file.id, { untilAnswered: true });
-          if (!holds(currentFile.id)) {
-            clearInterval(intervalKey);
-            return;
-          }
-          land(currentFile);
-          if (currentFile.status !== "uploading" || attemptsLeft <= 0) clearInterval(intervalKey);
-        } catch (error) {
-          if (attemptsLeft > 0) return;
-          clearInterval(intervalKey);
+    let attempts = 0;
+    const askLater = () => setTimeout(() => void ask(), UPLOAD_POLL_WAITS_MS[attempts] ?? UPLOAD_POLL_INTERVAL_MS);
+    const ask = async () => {
+      if (!holds(file.id)) return;
+      attempts += 1;
+      try {
+        const currentFile = await read(file.id, { untilAnswered: true });
+        if (!holds(currentFile.id)) return;
+        land(currentFile);
+        if (currentFile.status === "uploading" && attempts < UPLOAD_POLL_ATTEMPTS) askLater();
+      } catch (error) {
+        if (attempts < UPLOAD_POLL_ATTEMPTS) askLater();
+        else
           Logger.warn(
             `Upload poll for ${readName} ${file.id} stopped: ${error instanceof Error ? error.message : String(error)}`,
           );
-        } finally {
-          isReading = false;
-        }
-      })();
-    }, UPLOAD_POLL_INTERVAL_MS);
+      }
+    };
+    askLater();
   }
 };

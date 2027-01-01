@@ -478,8 +478,8 @@ export default page()
       {
         name: "st.do.upload<Field>On<Model>",
         desc: l.trans({
-          en: "Takes `(fileList, index?)`, fills a File field of the form, and re-reads it every 3 s.",
-          ko: "`(fileList, index?)`를 받아 폼의 File 필드를 채우고, 3초마다 다시 읽습니다.",
+          en: "Takes `(fileList, index?)`, fills a File field of the form, and re-reads it after 0.3 s and 1.3 s, then every 3 s.",
+          ko: "`(fileList, index?)`를 받아 폼의 File 필드를 채우고, 0.3초와 1.3초 뒤, 그다음은 3초마다 다시 읽습니다.",
         }),
       },
       {

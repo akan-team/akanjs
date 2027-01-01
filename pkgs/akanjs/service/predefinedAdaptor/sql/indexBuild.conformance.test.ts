@@ -1,8 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import postgres, { type Sql } from "postgres";
 import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
+import { until } from "../../../test/until";
 import type { PostgresDatabase } from "../database.adaptor";
 import { PostgresIndexLock } from "./PostgresIndexLock";
+import { type PostgresSend, PostgresTransaction } from "./PostgresTransaction";
 import { PostgresWaits } from "./PostgresWaits";
 
 const usualTimes = { ...PostgresIndexLock.times };
@@ -352,6 +354,25 @@ for (const way of ["postgres", "pooler"] as const)
         10_000,
       );
 
+      test("is built though the connection with its lock ends once the index is there", async () => {
+        const name = `${table}_ended`;
+        const { built, build } = building(name);
+        const onOne = PostgresTransaction.onOne.bind(PostgresTransaction);
+        const working = spyOn(PostgresTransaction, "onOne").mockImplementationOnce((async (
+          ...work: Parameters<typeof onOne>
+        ) => {
+          const outcome = await onOne(...work);
+          await outside.unsafe(
+            `SELECT pg_terminate_backend("pid") FROM pg_locks WHERE "locktype" = 'advisory' AND "objid" = (${lockOf(name)}::bigint & 4294967295)::oid`,
+          );
+          return outcome;
+        }) as typeof onOne);
+        await build(first).finally(() => working.mockRestore());
+        expect(built).toEqual([name]);
+        expect(await first.hasValidIndex(name)).toBe(true);
+        expect(await locksLeft(name)).toBe(0);
+      });
+
       describe.if(way === "pooler")("on the connections others leave", () => {
         const poolerTimeoutMs = 1_500;
         const longerThanThat = 5_000;
@@ -457,6 +478,201 @@ for (const way of ["postgres", "pooler"] as const)
           });
           await earlier.end();
           expect(await first.hasValidIndex(name)).toBe(true);
+          expect(await locksLeft(name)).toBe(0);
+        }, 30_000);
+
+        for (const [whose, isBusyOver] of [
+          ["the connection that has it", (isHolder: boolean) => isHolder],
+          ["every connection of the pooler", () => true],
+        ] as const)
+          test(`gives its lock back though somebody else works for seconds over ${whose}`, async () => {
+            const database = tight[0]?.database as PostgresDatabase;
+            await keeping(2, async () => await building(`${table}_step`).build(database));
+            const name = `${table}_busy_${isBusyOver(false)}`;
+            const others = postgres(through, { max: 3, prepare: false });
+            await Promise.all([0, 1, 2].map(async () => await others.unsafe("SELECT pg_sleep(0.05)")));
+            const { promise: allBegan, resolve: haveBegun } = Promise.withResolvers<void>();
+            let begun = 0;
+            const busy: Promise<boolean>[] = [];
+            const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+            const giving = spyOn(PostgresWaits, "giveBack").mockImplementation(async (send, keys, pid) => {
+              //? One for each connection of the pooler: the one that has the lock is kept, the others are free at once.
+              //? Not before the index is there, as its build may wait for the end of a transaction that began meanwhile.
+              while (busy.length < 3)
+                busy.push(
+                  others.begin(async (session) => {
+                    const [row] = await session.unsafe("SELECT pg_backend_pid() AS pid");
+                    if (++begun === 3) haveBegun();
+                    await allBegan;
+                    const isHolder = Number(row?.pid) === pid;
+                    if (isBusyOver(isHolder)) await Bun.sleep(3_000);
+                    return isHolder;
+                  }) as Promise<boolean>,
+                );
+              await allBegan;
+              return await giveBack(send, keys, pid);
+            });
+            await building(name)
+              .build(database)
+              .finally(() => giving.mockRestore());
+            expect(await locksLeft(name)).toBe(0);
+            expect(await Promise.all(busy)).toContain(true);
+            await others.end();
+          }, 30_000);
+
+        /** Runs `work` on the pooler's connection to process `pid`. Its three are all taken by then, two until `freed`. */
+        const onProcess = async (
+          pid: number,
+          work: (send: PostgresSend) => Promise<unknown>,
+          freed: Promise<void> = Promise.resolve(),
+        ) => {
+          const others = postgres(through, { max: 3, prepare: false });
+          const { promise: allBegan, resolve: haveBegun } = Promise.withResolvers<void>();
+          let begun = 0;
+          await Promise.all(
+            [0, 1, 2].map(
+              async () =>
+                await others.begin(async (session) => {
+                  const [row] = await session.unsafe("SELECT pg_backend_pid() AS pid");
+                  if (++begun === 3) haveBegun();
+                  await allBegan;
+                  if (Number(row?.pid) === pid) await work(async (statement) => [...(await session.unsafe(statement))]);
+                  else await freed;
+                }),
+            ),
+          );
+          await others.end();
+        };
+
+        for (const [which, isAnswered] of [
+          ["the statement that gives its lock back", false],
+          ["the connection that has its lock", true],
+        ] as const)
+          test(`is built though ${which} is waited for too long, and the next build frees the lock`, async () => {
+            const [database, next] = tight.map((driver) => driver.database as PostgresDatabase);
+            await keeping(2, async () => await building(`${table}_step`).build(database as PostgresDatabase));
+            PostgresIndexLock.times.givingBack = 500;
+            const name = `${table}_left_${isAnswered}`;
+            const { promise: holder, resolve: begin } = Promise.withResolvers<number>();
+            const { promise: allKept, resolve: keep } = Promise.withResolvers<void>();
+            const { promise: freed, resolve: free } = Promise.withResolvers<void>();
+            const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+            const giving = spyOn(PostgresWaits, "giveBack").mockImplementationOnce(async (send, keys, pid) => {
+              begin(pid);
+              await allKept;
+              return isAnswered ? false : await giveBack(send, keys, pid);
+            });
+            let isBuilt = false;
+            const build = building(name).build(database as PostgresDatabase);
+            const built = build.then(() => (isBuilt = true)).finally(() => giving.mockRestore());
+            const readOver = async (one?: PostgresDatabase) =>
+              await one?.getConnection().prepare("SELECT 1 AS n").get();
+            const keepingAll = async () => {
+              const refused = expect(readOver(database)).rejects.toThrow(
+                "The pooler has had no connection to Postgres",
+              );
+              keep();
+              await until(() => isBuilt, 10_000);
+              await refused;
+              free();
+              //? The pooler still sends what it was asked for the giving back, and that in turn: not over this connection.
+              await readOver(first);
+            };
+            await onProcess(await holder, async () => await keepingAll().finally(free), freed);
+            await built;
+            expect(await first.hasValidIndex(name)).toBe(true);
+            expect(await locksLeft(name)).toBe(1);
+            expect(
+              warned.filter((text) => text.includes(`lock of index ${name} could not be given back`)),
+            ).toHaveLength(1);
+            await until(async () => await readOver(database).catch(() => null));
+            Object.assign(PostgresIndexLock.times, { look: 50, abandoned: 400 });
+            await building(name, { replace: true }).build(next as PostgresDatabase);
+            expect(await locksLeft(name)).toBe(0);
+          }, 30_000);
+
+        test("does not look for its lock any longer once the connection that had it is gone", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_step`).build(database));
+          const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+          let asked = 0;
+          const giving = spyOn(PostgresWaits, "giveBack").mockImplementation(async (send, keys, pid) => {
+            if (!asked++) await outside.unsafe(`SELECT pg_terminate_backend(${pid})`);
+            return await giveBack(send, keys, pid);
+          });
+          await building(`${table}_gone`)
+            .build(database)
+            .finally(() => giving.mockRestore());
+          //? Over the connection it has, then over two and four at once: the rounds after those ask eight and more.
+          expect(asked).toBeLessThan(8);
+        }, 30_000);
+
+        test("is built though the connection that is to give its lock back ends just then", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_step`).build(database));
+          const name = `${table}_cut`;
+          const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+          let asked = 0;
+          const giving = spyOn(PostgresWaits, "giveBack").mockImplementation(async (send, keys, pid) => {
+            if (!asked++) await send("SELECT pg_terminate_backend(pg_backend_pid())");
+            return await giveBack(send, keys, pid);
+          });
+          await building(name)
+            .build(database)
+            .finally(() => giving.mockRestore());
+          expect(asked).toBeGreaterThan(1);
+          expect(await locksLeft(name)).toBe(0);
+        }, 30_000);
+
+        test("is refused for what its rows hold though that connection ends then, and no later statement is", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_step`).build(database));
+          const twice = `${table}_twice`;
+          await outside.unsafe(
+            `CREATE TABLE "${twice}" ("title" TEXT); INSERT INTO "${twice}" VALUES ('same'), ('same')`,
+          );
+          const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+          const giving = spyOn(PostgresWaits, "giveBack").mockImplementationOnce(async (send, keys, pid) => {
+            await send("SELECT pg_terminate_backend(pg_backend_pid())");
+            return await giveBack(send, keys, pid);
+          });
+          const build = database.buildIndexConcurrently({
+            name: `${twice}_title`,
+            next: `${twice}_title_next`,
+            create: (index) => `CREATE UNIQUE INDEX CONCURRENTLY "${index}" ON "${twice}" ("title")`,
+            replace: false,
+          });
+          await expect(build.finally(() => giving.mockRestore())).rejects.toThrow("could not create unique index");
+          expect(await database.getConnection().prepare("SELECT 1 AS n").get()).toEqual({ n: 1 });
+          expect(await locksLeft(`${twice}_title`)).toBe(0);
+          await outside.unsafe(`DROP TABLE "${twice}"`);
+        }, 30_000);
+
+        test("leaves another server the lock it takes on that connection after this one gave it back", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_step`).build(database));
+          const name = `${table}_theirs`;
+          const giveBack = PostgresWaits.giveBack.bind(PostgresWaits);
+          let asked = 0;
+          let holder = 0;
+          const giving = spyOn(PostgresWaits, "giveBack").mockImplementation(async (send, keys, pid) => {
+            const nth = ++asked;
+            if (nth === 1) return false;
+            if (nth === 2) {
+              await onProcess(pid, async (over) => await giveBack(over, keys, pid));
+              await onProcess(pid, async (over) => (holder = (await PostgresWaits.takeForSession(over, keys)) ?? 0));
+              return true;
+            }
+            //? The other of the first round, which waits in the pooler past the end of that round.
+            if (nth === 3) await Bun.sleep(1_500);
+            return await giveBack(send, keys, pid);
+          });
+          await building(name)
+            .build(database)
+            .finally(() => giving.mockRestore());
+          expect(holder).toBeGreaterThan(0);
+          expect(await locksLeft(name)).toBe(1);
+          await onProcess(holder, async (over) => await giveBack(over, [lockOf(name)], holder));
           expect(await locksLeft(name)).toBe(0);
         }, 30_000);
 

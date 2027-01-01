@@ -110,10 +110,14 @@ export class PostgresWaits {
     return answer?.held ? Number(answer.pid) : null;
   }
 
-  /** Gives a session's locks back if it is the process `pid` that gets this, and otherwise keeps that one for a moment. */
+  /**
+   * Gives a session's locks back if it is the process `pid` that gets this, and otherwise keeps that one for a moment.
+   * Says whether `pid` has none of them now, as when it is gone.
+   */
   static async giveBack(send: PostgresSend, keys: string[], pid: number) {
     const [given] = await send(
-      `SELECT CASE WHEN pg_backend_pid() = ${pid} THEN (SELECT bool_and(pg_advisory_unlock("key")) FROM ${PostgresWaits.#listOf(keys)})
+      `SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM pg_locks WHERE "pid" = ${pid} AND "granted" AND ${PostgresWaits.#isLock(keys)}) THEN true
+         WHEN pg_backend_pid() = ${pid} THEN (SELECT bool_and(pg_advisory_unlock("key")) FROM ${PostgresWaits.#listOf(keys)})
          ELSE pg_sleep(0.05) IS NULL END AS "is"`,
     );
     return !!given?.is;
