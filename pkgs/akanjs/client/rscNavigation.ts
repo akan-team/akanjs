@@ -15,8 +15,13 @@ export interface RefreshOptions {
 declare global {
   var __AKAN_RSC_CLEAR_CACHE__: (() => void) | undefined;
   var __AKAN_RSC_IS_FROM_CACHE__: (() => boolean) | undefined;
-  /** `replayed` reads again a page shown from memory: the other kept pages stay, and so does this one if it fails. */
-  var __AKAN_RSC_REFRESH__: ((options?: { buildId?: number; replayed?: boolean }) => Promise<void>) | undefined;
+  /**
+   * `replayed` reads again a page shown from memory: the other kept pages stay, and so does this one if it fails.
+   * `isForRest` stands in for the rest of a document that broke off, and is called off when that comes after all.
+   */
+  var __AKAN_RSC_REFRESH__:
+    | ((options?: { buildId?: number; replayed?: boolean; isForRest?: boolean }) => Promise<void>)
+    | undefined;
   /** Tells the person that what they asked for did not come, a page or a script; the page on screen stays. */
   var __AKAN_RSC_MOVE_UNANSWERED__: (() => void) | undefined;
   /** The dev client's reload, which waits for a restarting server; absent in production. */
