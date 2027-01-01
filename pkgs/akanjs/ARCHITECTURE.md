@@ -92,7 +92,7 @@ A facet loads values only from facets in lower layers. A type-only import loads 
 | 2 | `constant` | `base`, `common` | — |
 | 2 | `dictionary` | `common` | `base`, `constant`, `document`, `signal` |
 | 3 | `document` | `base`, `common`, `constant` | `service` |
-| 3 | `fetch` | `base`, `common`, `constant` | `document`, `signal` |
+| 3 | `fetch` | `base`, `common`, `constant` | `client`, `document`, `signal` |
 | 4 | `client` | `base`, `common`, `constant`, `fetch` | `signal` |
 | 4 | `service` | `base`, `common`, `constant`, `dictionary`, `document` | `signal` |
 | 5 | `signal` | `base`, `common`, `constant`, `dictionary`, `document`, `fetch`, `service` | — |

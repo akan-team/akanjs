@@ -419,7 +419,7 @@ kubernetes.io/tls-acme: "true"
 cert-manager.io/cluster-issuer: letsencrypt-prod
 {{- if dig "cors" "enabled" false . }}
 nginx.ingress.kubernetes.io/enable-cors: "true"
-nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization,apollo-require-preflight,x-akan-session-tokens"
+nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization,apollo-require-preflight,x-akan-session-tokens,Idempotency-Key"
 {{- end }}
 nginx.ingress.kubernetes.io/proxy-body-size: {{ dig "proxyBodySize" "128m" . | quote }}
 nginx.ingress.kubernetes.io/affinity: "cookie"

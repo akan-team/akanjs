@@ -1189,8 +1189,8 @@ export const Publish = ({ className, postId }: PublishProps) => {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "A browser tab gets new code at its next load. An app from a store keeps calling the endpoints of its own build until the person updates it. So once an app has shipped, rename or remove an endpoint in four steps:",
-                ko: "브라우저 탭은 다음에 열릴 때 새 코드를 받습니다. 스토어에서 받은 앱은 사용자가 업데이트할 때까지 자기 빌드의 endpoint를 계속 부릅니다. 그래서 앱을 한 번 배포한 뒤에는 endpoint 이름을 바꾸거나 지울 때 네 단계를 거칩니다:",
+                en: "A browser tab gets new code at its next load, and asks for that load once it calls an endpoint that is gone. An app from a store keeps calling the endpoints of its own build until the person updates it. So once an app has shipped, rename or remove an endpoint in four steps:",
+                ko: "브라우저 탭은 다음에 열릴 때 새 코드를 받고, 그 전에 사라진 endpoint를 부르면 새로고침을 권합니다. 스토어에서 받은 앱은 사용자가 업데이트할 때까지 자기 빌드의 endpoint를 계속 부릅니다. 그래서 앱을 한 번 배포한 뒤에는 endpoint 이름을 바꾸거나 지울 때 네 단계를 거칩니다:",
               })}
             </div>
             <ol className="my-4 list-decimal space-y-2 pl-5">

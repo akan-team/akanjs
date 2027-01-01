@@ -26,7 +26,7 @@ export const landInstance = (from: Location, to: Location, { isBack, isDrawnAhea
 
 /** Whether the page of `location` is what the visitor has scrolled, and not the one before it or its loading view. */
 export const isScrolledHere = (location: Location) =>
-  !CsrInstances.stays(location) || (CsrPageReadiness.isOnScreen(location) && !FragmentLanding.isShort(location));
+  !FragmentLanding.isShort(location) && (!CsrInstances.stays(location) || CsrPageReadiness.isOnScreen(location));
 
 /** Turns the page on screen to the address gone back to, once it is drawn or the one before has stayed long enough. */
 export const useCsrTurn = ({ setLocationState }: CsrLocationState) => {
@@ -61,7 +61,7 @@ export const useCsrPlace = ({ pageContentRef }: CsrRefs, { location, getScrollTo
     const { current: content } = pageContentRef;
     if (!content) return;
     const scrollTop = getScrollTop(location);
-    content.scrollTop = scrollTop ?? 0;
+    content.scrollTo({ top: scrollTop ?? 0, behavior: "instant" });
     if (scrollTop === null) FragmentLanding.scrollTo(content, location.hash);
   }, [location.href]);
 };

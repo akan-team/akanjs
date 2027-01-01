@@ -1,5 +1,5 @@
 import { AkanError } from "akanjs/base";
-import { FailureCode, isGuardRefusal, type LogAttrs, readLogContext } from "akanjs/common";
+import { Err, FailureCode, isGuardRefusal, type LogAttrs, readLogContext } from "akanjs/common";
 import type { DatabaseUnavailableErrorCode } from "akanjs/service";
 import { OutsideRefusal } from "../common/outsideRefusal";
 import { isExceptionLike } from "./exception";
@@ -8,6 +8,8 @@ import { isExceptionLike } from "./exception";
 /** @internal */
 export class SignalFailure {
   static readonly message = "Internal Server Error";
+  /** When the build that serves was made, in milliseconds. */
+  static builtAt: number | undefined;
   static #detailed: boolean | null = null;
   static readonly #partlyDone = new WeakSet<object>();
   //? By code, not by class: a server bundle and main.js each carry a copy of `DatabaseUnavailableError`.
@@ -36,6 +38,15 @@ export class SignalFailure {
   /** Of a mutation whose handler began: what it wrote before this may be stored, so nothing sends the call again. */
   static notePartlyDone(error: unknown) {
     if (typeof error === "object" && error !== null) SignalFailure.#partlyDone.add(error);
+  }
+
+  //? For a page of an earlier build, which takes the newer one rather than press again. Its own client sends every
+  //? argument it knows of, so one that is missing whole came after it; a field of one is its person's to fill in.
+  static builtAtFor(error: unknown): { builtAt?: number } {
+    const { builtAt } = SignalFailure;
+    const isGoneCall = AkanError.is(error) && error.code === "routeNotFound";
+    const isNewArgument = Err.is(error, "base.error.requiredArgument") && !String(error.data?.name).includes(".");
+    return builtAt && (isGoneCall || isNewArgument) ? { builtAt } : {};
   }
 
   static statusOf(error: unknown): number {
@@ -103,6 +114,7 @@ export class SignalFailure {
     statusCode: number;
     code?: string;
     traceId?: string;
+    builtAt?: number;
     timestamp: string;
     stack?: string;
   } {
@@ -112,6 +124,7 @@ export class SignalFailure {
       ...generalized,
       ...(detailed ? { error: error instanceof Error ? error.message : String(error) } : {}),
       ...SignalFailure.#requestOf(),
+      ...SignalFailure.builtAtFor(error),
       ...extra,
       timestamp: new Date().toISOString(),
       ...(detailed && error instanceof Error && error.stack ? { stack: error.stack } : {}),
@@ -127,7 +140,8 @@ export class SignalFailure {
     if (!isExceptionLike(error)) return SignalFailure.response(error, extra);
     const status = SignalFailure.statusOf(error);
     const raised = status === error.statusCode ? {} : { statusCode: status };
-    const body = { ...error.toJSON(), ...raised, ...extra, timestamp: new Date().toISOString() };
+    const mark = SignalFailure.builtAtFor(error);
+    const body = { ...error.toJSON(), ...raised, ...mark, ...extra, timestamp: new Date().toISOString() };
     return new Response(JSON.stringify(body), { status, headers: SignalFailure.headersOf(error, status) });
   }
 

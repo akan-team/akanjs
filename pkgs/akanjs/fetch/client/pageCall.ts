@@ -36,6 +36,20 @@ export class PageCall {
     return answer;
   }
 
+  /**
+   * Whether a call may carry a header that the page's others do not. What stands before a server of another origin may
+   * answer a browser's preflight from a list; one that takes enclosed calls answers it by itself, and grants any.
+   */
+  static takesAnyHeader(base: string): boolean {
+    const server = PageCall.#serverOf(base);
+    if (!server) return true;
+    try {
+      return !!localStorage.getItem(`${key}:${server}`);
+    } catch {
+      return false;
+    }
+  }
+
   static #calls(): EnclosedCalls | undefined {
     return (globalThis as { [key]?: EnclosedCalls })[key];
   }

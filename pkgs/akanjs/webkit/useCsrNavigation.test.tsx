@@ -104,7 +104,8 @@ describe("a page that slides in", () => {
 
   test("leaves the page before it where it was scrolled to", async () => {
     const frame = await onList(list(), room);
-    const scroller = { scrollTop: 120 } as HTMLDivElement;
+    const scroller = document.createElement("div");
+    scroller.scrollTop = 120;
     shown(frame).pageContentRef.current = scroller;
     await press(() => client.router.push("/room"));
     await drawnWithin(700);
@@ -116,7 +117,7 @@ describe("a page that slides in", () => {
 
   test("opens a page read before where it was left, and at its top when the move says so", async () => {
     const frame = await onList(list(), room);
-    const scroller = { scrollTop: 0 } as HTMLDivElement;
+    const scroller = document.createElement("div");
     shown(frame).pageContentRef.current = scroller;
     const readAgain = async (options?: { scrollToTop: boolean }) => {
       scroller.scrollTop = 120;

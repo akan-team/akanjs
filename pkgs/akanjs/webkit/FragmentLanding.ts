@@ -2,13 +2,15 @@ import type { Location } from "akanjs/client";
 import { fragmentIdOf, personScrollEvents } from "../client/fragment";
 import { CsrPageReadiness } from "./csrPageReadiness";
 
-const holdMs = 10_000;
+const sectionHoldMs = 10_000;
+//* Shorter: a page that stands at its top may be read from there by now, by somebody who touches nothing.
+const placeHoldMs = 4_000;
 
 /**
  * Takes a page opened at `#section` there, as soon as the section is drawn, and keeps it there while late parts above it
  * come in: until somebody scrolls, or for ten seconds once the page itself is drawn. A page of this build scrolls in a
  * box that is drawn after the document has loaded, where a browser no longer looks for a fragment. A page read again at
- * the place it was left at is taken there in the same way, until it is long enough to be there.
+ * the place it was left at is taken there in the same way, until it is long enough to be there, or for four seconds.
  */
 export class FragmentLanding {
   static #held: FragmentLanding | null = null;
@@ -21,7 +23,7 @@ export class FragmentLanding {
     FragmentLanding.#held = held;
     held.#land();
     if (top === null || !location.entryId || FragmentLanding.#held !== held) return;
-    held.#unwatch = CsrPageReadiness.onceDrawn(location.entryId, () => held.#land());
+    held.#unwatch = CsrPageReadiness.onceDrawn(location.entryId, () => held.#follow());
   }
 
   /** Whether the page is on its way to the place it was left at, which is then not where it stands. */
@@ -48,8 +50,8 @@ export class FragmentLanding {
   readonly #location: Location;
   readonly #scrollerOf: () => HTMLElement | null;
   readonly #top: number | null;
-  readonly #mutations = new MutationObserver(() => this.#land());
-  readonly #sizes = new ResizeObserver(() => this.#land());
+  readonly #mutations = new MutationObserver(() => this.#follow());
+  readonly #sizes = new ResizeObserver(() => this.#follow());
   readonly #watched = new WeakSet<Element>();
   #landed: { gap: number; height: number } | null = null;
   #timer: ReturnType<typeof setTimeout>;
@@ -59,11 +61,15 @@ export class FragmentLanding {
     this.#location = location;
     this.#scrollerOf = scrollerOf;
     this.#top = top;
-    this.#timer = setTimeout(this.#endOnceDrawn, holdMs);
+    this.#timer = setTimeout(this.#endOnceDrawn, this.#holdMs);
     this.#mutations.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("scroll", this.#hearScroll, true);
     for (const type of personScrollEvents)
       window.addEventListener(type, FragmentLanding.end, { capture: true, passive: true });
+  }
+
+  get #holdMs() {
+    return this.#top === null ? sectionHoldMs : placeHoldMs;
   }
 
   #land() {
@@ -79,8 +85,23 @@ export class FragmentLanding {
     else if (FragmentLanding.scrollTo(scroller, this.#location.hash)) this.#landed = this.#placeIn(scroller);
   }
 
+  #follow() {
+    if (this.#isMovedOn()) FragmentLanding.end();
+    else this.#land();
+  }
+
+  //? A chat goes to its end as its rows are drawn, before its page is heard to scroll. A page that grew shorter stands
+  //? at its own end.
+  #isMovedOn() {
+    const scroller = this.#scrollerOf();
+    if (this.#top === null || !this.#landed || !scroller || !CsrPageReadiness.isOnScreen(this.#location)) return false;
+    const { scrollTop, scrollHeight, clientHeight } = scroller;
+    const isAtEnd = scrollTop >= scrollHeight - clientHeight - 1;
+    return scrollTop > this.#landed.gap + 1 || (scrollTop < this.#landed.gap - 1 && !isAtEnd);
+  }
+
   #scrollBack(scroller: HTMLElement, top: number) {
-    scroller.scrollTop = top;
+    scroller.scrollTo({ top, behavior: "instant" });
     this.#landed = this.#placeIn(scroller);
     if (Math.abs(scroller.scrollTop - top) <= 1 && CsrPageReadiness.isOnScreen(this.#location)) FragmentLanding.end();
   }
@@ -96,6 +117,10 @@ export class FragmentLanding {
   readonly #hearScroll = ({ target }: Event) => {
     const scroller = this.#scrollerOf();
     if (!scroller || target !== scroller) return;
+    if (this.#top !== null) {
+      if (this.#isMovedOn()) FragmentLanding.end();
+      return;
+    }
     const now = this.#landed ? this.#placeIn(scroller) : null;
     const isOwn = this.#landed
       ? !now || now.height !== this.#landed.height || Math.abs(now.gap - this.#landed.gap) <= 1
@@ -105,7 +130,7 @@ export class FragmentLanding {
 
   readonly #endOnceDrawn = () => {
     if (CsrPageReadiness.isSettled(this.#location)) FragmentLanding.end();
-    else this.#timer = setTimeout(this.#endOnceDrawn, holdMs);
+    else this.#timer = setTimeout(this.#endOnceDrawn, this.#holdMs);
   };
 
   #end() {
