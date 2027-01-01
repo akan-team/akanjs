@@ -231,6 +231,7 @@ export class FormApp {
           type="form"
           edit={(isRow(page) ? payload : heldSeeds[page]) as never}
           submitOption={submitOption}
+          onSubmit={this.#plan.resets ? "reset" : undefined}
           error={<p>failed</p>}
         >
           <Form />
@@ -610,7 +611,10 @@ export class FormApp {
       const daysKept = draft ? daysSince(draft.at) : 0;
       if (days !== daysKept) return `says that its draft is ${days} days old, not ${daysKept}`;
       const button = this.#submit;
-      if (stillMs > buttonMs && button?.disabled === isSubmittable)
+      //? A form brought again leaves the focus on its button, which is only marked as off then, or still says "done".
+      const isDone = !!this.#plan.resets && button?.getAttribute("aria-busy") === "true";
+      const isOff = this.#plan.resets && button ? !canPress(button) : button?.disabled;
+      if (stillMs > buttonMs && !isDone && isOff === isSubmittable)
         return `the button is ${isSubmittable ? "disabled" : "enabled"}`;
     }
     if (stillMs <= draftMs) return null;

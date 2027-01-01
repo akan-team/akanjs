@@ -4,7 +4,16 @@ import { capitalize, deepObjectify, type DynamicRecord, lowerlize, modelNames, s
 import type { ClientEdit, ServerEdit, SliceMeta } from "akanjs/fetch";
 import { type CreateOption, st } from "akanjs/store";
 import { useDebounce } from "akanjs/webkit";
-import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  type Usable,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { askedDateChanges, onAskedDates } from "../../store/askedDates";
 import { modelStateAt } from "../../store/modelState";
 import { broughtIn, isBroughtAs } from "../../store/openSeq";
@@ -17,6 +26,7 @@ import type { DraftProp } from "./draftScope";
 import { NewFormOrigin } from "./newFormOrigin";
 import { useEditSeed } from "./useEditSeed";
 import { useEmptiedForm } from "./useEmptiedForm";
+import { useFormAnew } from "./useFormAnew";
 import { useModalReset } from "./useModalReset";
 import { useSubmitButton } from "./useSubmitButton";
 
@@ -113,7 +123,8 @@ interface EditModalProps<Full extends { id: string }> extends EditModelProps<Ful
   submitOption?: CreateOption<Full>;
   /** `false` hides the default submit button. */
   renderSubmit?: boolean | ((arg: any) => ReactNode);
-  /** A callback, `"back"`, `"reset"`, or a path to replace to (`[<model>Id]` is filled in). */
+  /** A callback, `"back"`, `"reset"` (the form of a page opens again, any other closes), or a path to replace to
+   *  (`[<model>Id]` is filled in). */
   onSubmit?: string | ((model: Full) => void);
   /** A callback, `"back"`, `"reset"`, or a path to replace to. */
   onCancel?: string | ((form?: any) => any);
@@ -169,7 +180,8 @@ export default function EditModal<Full extends { id: string }>({
   const seedRef = useEditSeed({ slice, modelEdit, modal, draft, path, modelModal, isModalOpen, kind });
 
   useModalReset({ slice, modal, modalId, isModalOpen, kind, editor: seedRef });
-  const fieldsKey = useEmptiedForm(slice, kind === "dialog" && isModalOpen);
+  const { turn, bringSaved, bringLeft } = useFormAnew({ slice, modelEdit, modal, draft, path, editor: seedRef });
+  const fieldsKey = useEmptiedForm(slice, kind === "dialog" && isModalOpen, bringLeft);
 
   const handleCancel = useCallback(() => {
     const modelForm = namedStore.get()[names.modelForm] as Full;
@@ -205,6 +217,7 @@ export default function EditModal<Full extends { id: string }>({
     submitOption,
     renderSubmit,
     onSubmit,
+    bringSaved: kind === "page" && type !== "modal" ? bringSaved : undefined,
   });
   const editProps = { type, slice, className, draftBarClassName, checkSubmit, edit, modal, loadingWrapper };
   if (type === "modal")
@@ -232,7 +245,7 @@ export default function EditModal<Full extends { id: string }>({
     return (
       <EditModel key={fieldsKey} {...editProps}>
         <Title />
-        {children}
+        <Fragment key={turn}>{children}</Fragment>
         {type === "form" ? <Submit /> : null}
       </EditModel>
     );

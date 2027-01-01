@@ -1,24 +1,37 @@
 import type { Dayjs, GetStateObject } from "akanjs/base";
-import type { DynamicRecord } from "akanjs/common";
+import { type DynamicRecord, plainFieldsOf } from "akanjs/common";
 import type { BaseObject } from "akanjs/constant";
 import type { CreateOption } from "./actionOption";
 import type { ModelActionContext, ReportingFetchPolicy } from "./modelActionContext";
 import { modelStateAt } from "./modelState";
 import { newFormOf } from "./newFormOf";
+import { OpenedForm } from "./openedForm";
+import type { OpenSeq } from "./openSeq";
 import type { SetGet } from "./types";
 
 type Input = BaseObject;
 type Full = BaseObject;
+
+interface FormSaveOption extends CreateOption<Full> {
+  /** Called at once as the saved form leaves the store, with what has been typed in it since the save began. */
+  onFormSaved?: (model: Full, typed: object) => void;
+}
 
 export const formSaveActionsOf = (ctx: ModelActionContext) => {
   const { modelRef, names, isUploadingIn, defaultModelOf, purified, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, createdModelPatchOf, openModelPatchOf } = ctx;
   const { clearDraft, savingDraft, namingChanges, createFormOnce } = ctx;
   const { createdListPatchOf, applyLiveCreate, answeredListPatchOf } = ctx;
+  /** What has been typed in the form since its save began, `null` once another one is open. */
+  const typedSince = (ctx: SetGet, openSeq: OpenSeq, saved: Full) => {
+    if (isOvertaken(ctx, openSeq) || !isSavedFormOpen(ctx, openSeq, saved)) return null;
+    const form = plainFieldsOf(modelStateAt(ctx.get(), names, "modelForm"));
+    return Object.fromEntries(new OpenedForm(saved, modelRef).changedIn(form).map((field) => [field, form[field]]));
+  };
   return {
     [names.createModelInForm]: async function (
       this: SetGet,
-      { path, modal, sliceName = names.model, onError, onSuccess }: CreateOption<Full> = {},
+      { path, modal, sliceName = names.model, onError, onSuccess, onFormSaved }: FormSaveOption = {},
     ) {
       const currentState = this.get();
       const modelForm = modelStateAt(currentState, names, "modelForm");
@@ -33,6 +46,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
         onError,
         request: () => savingDraft(this, draft, modelForm, () => createFormOnce(modelForm, modelInput)),
         land: (model, ownsFlag) => {
+          const typed = typedSince(this, openSeq, modelForm);
           this.set({
             ...(isSavedFormOpen(this, openSeq, modelForm)
               ? { [names.modelForm]: newFormOf(modelRef, defaultModel), [names.modelDraft]: clearDraft(this, draft) }
@@ -43,14 +57,16 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
             ...(model !== undefined && typeof path === "string" && path ? { [path]: model } : {}),
             ...(model !== undefined ? createdListPatchOf(sliceName, model, this.get()) : {}),
           });
-          if (model !== undefined) applyLiveCreate.call(this, sliceName, model);
+          if (model === undefined) return;
+          applyLiveCreate.call(this, sliceName, model);
+          if (typed) onFormSaved?.(model, typed);
         },
       });
       await onSuccess?.(model);
     },
     [names.updateModelInForm]: async function (
       this: SetGet,
-      { path, modal, sliceName = names.model, refuseOverwrite, onError, onSuccess }: CreateOption<Full> = {},
+      { path, modal, sliceName = names.model, refuseOverwrite, onError, onSuccess, onFormSaved }: FormSaveOption = {},
     ) {
       const currentState = this.get();
       const model = modelStateAt(currentState, names, "model");
@@ -71,6 +87,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
           ),
         land: (updatedModel, ownsFlag) => {
           const latest = this.get();
+          const typed = typedSince(this, openSeq, modelForm);
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag, { [names.modelViewAt]: new Date() }),
             ...(isSavedFormOpen(this, openSeq, modelForm)
@@ -83,6 +100,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
             ...(updatedModel !== undefined && typeof path === "string" && path ? { [path]: updatedModel } : {}),
             ...(updatedModel !== undefined ? answeredListPatchOf(latest, updatedModel) : {}),
           });
+          if (typed && updatedModel !== undefined) onFormSaved?.(updatedModel, typed);
         },
       });
       await onSuccess?.(updatedModel);
@@ -94,7 +112,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       const isDisabled = !modelInput || isUploadingIn(currentState) || disabled;
       this.set({ [names.modelSubmit]: { ...modelSubmit, disabled: isDisabled } });
     },
-    [names.submitModel]: async function (this: SetGet, option?: CreateOption<Full>) {
+    [names.submitModel]: async function (this: SetGet, option?: FormSaveOption) {
       const submitting = (patch: (submit: { times: number }) => object) => {
         const modelSubmit = modelStateAt(this.get(), names, "modelSubmit");
         this.set({ [names.modelSubmit]: { ...modelSubmit, ...patch(modelSubmit) } });
@@ -102,7 +120,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       const modelForm = modelStateAt(this.get(), names, "modelForm");
       const save = (this as unknown as DynamicRecord)[
         modelForm.id ? names.updateModelInForm : names.createModelInForm
-      ] as (option?: CreateOption<Full>) => Promise<void>;
+      ] as (option?: FormSaveOption) => Promise<void>;
       submitting(() => ({ loading: true }));
       try {
         await save(option);

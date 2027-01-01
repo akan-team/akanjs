@@ -138,7 +138,7 @@ export class FormJudge {
   /** Whether a draft is there depends on more than a person sees: the milliseconds, or a save that fails later on. */
   isUndecided = false;
 
-  constructor(private readonly plan: Pick<FormPlan, "keepsPages" | "keepsPlace">) {}
+  constructor(private readonly plan: Pick<FormPlan, "keepsPages" | "keepsPlace" | "resets">) {}
 
   recordOf(row: string): Stored {
     const record = this.#records.get(row);
@@ -451,7 +451,8 @@ export class FormJudge {
     return save;
   }
 
-  saved(save: Save, answer: PlanAnswer, { isOverwrite = false } = {}) {
+  /** `stored` is the record as the server answers it. */
+  saved(save: Save, answer: PlanAnswer, { isOverwrite, stored }: { isOverwrite?: true; stored?: Stored | null } = {}) {
     this.#saving.splice(this.#saving.indexOf(save), 1);
     const { opening } = save;
     if (answer !== "ok") {
@@ -461,6 +462,9 @@ export class FormJudge {
       if (!isOverwrite) for (const field of save.changed) opening.unanswered.add(field);
       return;
     }
+    const { page } = this.page;
+    const isFilledHere = isRow(page) || isNewPage(page);
+    const isBroughtAgain = !!this.plan.resets && isFilledHere && this.isEditorShown && this.opening === opening;
     if (save.opens === this.opens && this.opening?.row === opening.row) {
       this.opening = null;
       this.#drop(opening);
@@ -469,6 +473,19 @@ export class FormJudge {
       if (kept && isSavedWith(kept, save)) this.#drafts.delete(opening.key);
     }
     if (save.opens === this.opens) this.isShown = false;
+    if (isBroughtAgain && save.opens === this.opens) this.#bringAgain(save, stored);
+  }
+
+  /** What was typed while the save was under way goes on in the form that takes the place of the saved one. */
+  #bringAgain({ opening: { now }, sent }: Save, stored?: Stored | null) {
+    const { page } = this.page;
+    if (isNewPage(page)) this.openNew(page, `new:${page}`);
+    else if (isRow(page) && stored) {
+      this.opens += 1;
+      this.#openRow(page, stored);
+      this.isShown = true;
+    }
+    for (const field of movedBetween(sent, now)) this.type(field, now[field]);
   }
 
   cancel() {

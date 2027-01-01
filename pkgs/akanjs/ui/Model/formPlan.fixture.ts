@@ -66,6 +66,8 @@ export interface FormPlan {
   /** A page of another record is drawn in the place of the one before, which React then keeps. */
   keepsPlace?: true;
   refusesOverwrite?: true;
+  /** The form that a page fills by itself is there again once it is saved. */
+  resets?: true;
   moves: PlanMove[];
 }
 
@@ -103,6 +105,7 @@ interface Likely {
   hasDraft: boolean;
   hasMoved: boolean;
   isSaving?: true;
+  resets?: true;
 }
 
 const formOf = (page: PlanPage) => (isRow(page) ? page : page === "book" || page === "away" ? null : "new");
@@ -195,7 +198,7 @@ const afterAct = ({ isSaving: _, ...likely }: Likely, act: PlanAct): Likely => {
   if (act.does === "save" && !act.answer)
     return {
       ...likely,
-      form: null,
+      form: likely.resets && likely.page !== "sent" ? formOf(likely.page) : null,
       typed: [],
       hasDraft: false,
       ...((act.ms ?? 0) >= 330 ? { isSaving: true as const } : {}),
@@ -228,12 +231,15 @@ export const formPlanOf = (seed: number): FormPlan => {
   const dice = diceOf(seed);
   const { pick, chance, below } = dice;
   const opensOn = pick(["book", "book", "book", "new", "dayNew", "a", "b"] as const);
+  //? A die of its own, so that every other plan stays the one of its seed.
+  const resets = diceOf(~seed).chance(0.3) ? { resets: true as const } : {};
   const plan = {
     opensOn,
     signedIn: chance(0.7),
     ...(chance(0.4) ? { keepsPages: pick(["live", "hidden"] as const) } : {}),
     ...(chance(0.25) ? { keepsPlace: true as const } : {}),
     ...(chance(0.25) ? { refusesOverwrite: true as const } : {}),
+    ...resets,
   };
   const moves: PlanMove[] = [];
   let likely: Likely = {
@@ -243,6 +249,7 @@ export const formPlanOf = (seed: number): FormPlan => {
     typed: [],
     hasDraft: false,
     hasMoved: false,
+    ...resets,
   };
   for (let left = 3 + below(9); left > 0; left--) {
     const isAstray = chance(0.06);
@@ -263,7 +270,7 @@ const simplerOf = (plan: FormPlan): FormPlan[] => {
   const withMove = (at: number, move: PlanMove) => ({ ...plan, moves: moves.with(at, move) });
   return [
     ...moves.map((_, at) => ({ ...plan, moves: moves.toSpliced(at, 1) })),
-    ...(["keepsPages", "keepsPlace", "refusesOverwrite"] as const)
+    ...(["keepsPages", "keepsPlace", "refusesOverwrite", "resets"] as const)
       .filter((key) => plan[key])
       .map((key) => omit(plan, key)),
     ...moves.flatMap((move, at) =>

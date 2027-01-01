@@ -74,6 +74,8 @@ export const stackedUnits = async () => {
     db: {} as Record<string, Item[]>,
     /** How long the server takes for a list. */
     readMs: 20,
+    /** How long it takes to save a form, `0` for an answer at once. */
+    saveMs: 0,
     fails: [] as Error[],
     rooms: [] as Room[],
     drawn: [] as string[],
@@ -119,7 +121,12 @@ export const stackedUnits = async () => {
       inEach((rows) => rows.filter((row) => row.id !== id));
       return Object.assign(new Full({ id, title: "" }), { removedAt: new Date() });
     }),
+    createStackItem: mock(async ({ title }: Item) => {
+      if (lab.saveMs) await waitOf(lab.saveMs);
+      return new Full({ id: idOf(title), title });
+    }),
     updateStackItem: mock(async (id: string, { title }: Item) => {
+      if (lab.saveMs) await waitOf(lab.saveMs);
       inEach((rows) => rows.map((row) => (row.id === id ? { id, title } : row)));
       return new Full({ id, title });
     }),
@@ -225,7 +232,7 @@ export const stackedUnits = async () => {
   const open = (path: string, screens: Screen[], isLive = false) => {
     (isLive ? makeLiveStore : makeStore)();
     globalThis.__AKAN_SLICE_CLAIMS__?.holders.clear();
-    Object.assign(lab, { rooms: [], drawn: [], asked: [], insights: 0, fails: [] });
+    Object.assign(lab, { rooms: [], drawn: [], asked: [], insights: 0, fails: [], saveMs: 0 });
     window.dispatchEvent(new Event("pointerdown"));
     history.open(`/en${path}`);
     const { csrContext } = client;
