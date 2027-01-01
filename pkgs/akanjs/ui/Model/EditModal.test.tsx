@@ -506,7 +506,7 @@ describe("a dialog somebody asks for after a page's form", () => {
           await act(async () => void (await open(id)));
           updateOf = async () => new ItemFull().set({ id, title: "asked", updatedAt: new Date() } as never);
           await act(async () => itemDo().setTitleOnEditModalTestItem("asked"));
-          await act(async () => void (await itemDo().submitEditModalTestItem()));
+          await act(async () => void (await ask("submitEditModalTestItem")));
           expect(text()).not.toContain("dialog form");
           await back();
           await waitFor(() => held().title === "asked");

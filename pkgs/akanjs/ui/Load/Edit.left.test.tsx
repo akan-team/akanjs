@@ -115,7 +115,7 @@ describe("a form page under another page of an app", () => {
       formOf("other", "second"),
       pageOf("detail", async () => (
         <main data-page="detail">
-          <View view={recordOf() as never} renderView={(item: { title: string }) => item.title} />
+          <View view={recordOf() as never} renderView={() => "detail"} />
         </main>
       )),
       pageOf("list", async () => (
