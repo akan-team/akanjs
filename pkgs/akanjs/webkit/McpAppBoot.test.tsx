@@ -76,7 +76,12 @@ const memoPage = {
     .app("brokenMemo", "Fails to draw.", () => <Broken />)
     .app("goneMemo", "Reads a removed memo.", async () => <p>{String(await read("memo"))}</p>)
     .app("hiddenMemo", "Reads a memo of another account.", async () => <p>{String(await read("othersMemo"))}</p>)
-    .app("removedMemo", "Draws a memo removed since the call.", () => <Removed memo={read("memo")} />)
+    .app("removedMemo", "Draws a memo removed since the call.", () => {
+      const memo = read("memo");
+      //? On a slow machine the refusal comes before the draw that asks for it, and one nobody heard yet fails the run.
+      void memo.catch(() => undefined);
+      return <Removed memo={memo} />;
+    })
     .render(() => null),
 };
 const root = {
