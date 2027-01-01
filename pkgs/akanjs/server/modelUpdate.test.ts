@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,6 +14,8 @@ import type { Sheet, SheetData } from "./modelUpdate.fixture";
 setTestEnv("sheetTest");
 const { FetchClient } = await import("akanjs/fetch");
 const { store, StoreInstance, StoreRegistry } = await import("akanjs/store");
+const { CookiePage } = await import("../client/cookiePage.fixture");
+const { registerClientRuntime } = await import("../client/clientRuntime");
 const { AkanServer } = await import("./akanServer");
 const { createSheetLib, firstSheet, sheetConstant, sheetSeen, sheetSignal } = await import("./modelUpdate.fixture");
 
@@ -21,7 +23,12 @@ type SheetService = DatabaseService & {
   createSheet: (data: SheetData) => Promise<Sheet>;
   updateSheet: (id: string, data: SheetData) => Promise<Sheet>;
   getSheet: (id: string) => Promise<Sheet>;
-  sheetModel: { Sheet: { pickById: (id: string, select: unknown) => Promise<Sheet> } };
+  sheetModel: {
+    Sheet: {
+      pickById: (id: string, select: unknown) => Promise<Sheet>;
+      find: (query: Partial<Sheet> & { title: string }) => Promise<Sheet[]>;
+    };
+  };
 };
 type Do = Record<string, (...args: unknown[]) => Promise<void>>;
 type Body = { data: Record<string, unknown> } & Record<string, unknown>;
@@ -411,6 +418,66 @@ describe("a repeated save", () => {
     await service.updateSheet(id, { title: "Jun's", body: "jun" });
     await save();
     expect(await storedOf(id)).toMatchObject({ title: "Jun's", body: "jun" });
+  });
+});
+
+describe("a new record whose save was answered by nobody", () => {
+  let browser: InstanceType<typeof CookiePage> | undefined;
+  const fill = async (tab: ReturnType<typeof openTab>, title: string) => {
+    await tab.do.newSheet();
+    await tab.do.setTitleOnSheet(title);
+  };
+  const madeAs = async (title: string) => (await service.sheetModel.Sheet.find({ title })).length;
+  const signIn = (id: string) => {
+    const jwt = `h.${Buffer.from(JSON.stringify({ id })).toString("base64url")}.s`;
+    const tab = openTab();
+    tab.fetch.setJwt(jwt);
+    browser = new CookiePage(jwt);
+    registerClientRuntime({ fetch: { instance: { jwt }, setJwt: () => undefined } });
+    return tab;
+  };
+  afterEach(() => browser?.leave());
+
+  test("is made once, however often its person presses save", async () => {
+    const mina = signIn("mina");
+    await fill(mina, "Lost");
+    wire.losesAnswer = () => true;
+    expect(await refusalOf(mina.do.submitSheet())).toMatchObject({ key: "base.error.serverUnavailable" });
+    expect(await refusalOf(mina.do.submitSheet())).toMatchObject({ key: "base.error.serverUnavailable" });
+    wire.losesAnswer = () => false;
+    await mina.do.submitSheet();
+    expect(await madeAs("Lost")).toBe(1);
+    expect(mina.form().title).toBe("");
+  });
+
+  test("leaves the next one with the same words a record of its own", async () => {
+    const mina = signIn("mina");
+    for (const _ of [1, 2]) {
+      await fill(mina, "Again");
+      await mina.do.submitSheet();
+    }
+    expect(await madeAs("Again")).toBe(2);
+  });
+
+  test("is saved as it reads once it was changed", async () => {
+    const mina = signIn("mina");
+    await fill(mina, "First words");
+    wire.losesAnswer = () => true;
+    await refusalOf(mina.do.submitSheet());
+    wire.losesAnswer = () => false;
+    await mina.do.setTitleOnSheet("Other words");
+    await mina.do.submitSheet();
+    expect(await madeAs("Other words")).toBe(1);
+  });
+
+  test("is not refused to a visitor, whose answer no server keeps", async () => {
+    const visitor = openTab();
+    await fill(visitor, "Visitor's");
+    wire.losesAnswer = () => true;
+    await refusalOf(visitor.do.submitSheet());
+    wire.losesAnswer = () => false;
+    await visitor.do.submitSheet();
+    expect(visitor.form().title).toBe("");
   });
 });
 
