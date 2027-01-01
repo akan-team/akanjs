@@ -25,7 +25,9 @@ export interface AgentDrift {
 }
 
 //? The stamp follows whichever CLI rendered the block and `akan doctor` reports it apart, so a check compares content.
-const unstamped = (content: string) => content.replace(/<!-- akan:agent:version \S+ -->\n\n/, "");
+//? The name is that of the clone's `origin`, which a fork, a mirror or a checkout without one does not share.
+const comparable = (content: string) =>
+  content.replace(/<!-- akan:agent:version \S+ -->\n\n/, "").replace(/^- Repo: .*$/m, "");
 
 const targetPaths: Record<PointerTarget, string> = {
   cursor: ".cursor/rules/akan.mdc",
@@ -236,7 +238,7 @@ export class AgentRunner extends runner("agent") {
     if (!drift) return (await workspace.writeFile(file, content, { overwrite: true, silent: true })).written;
     const current = (await workspace.exists(file)) ? await workspace.readFile(file) : null;
     if (current === null) drift.push({ path: file, change: "missing" });
-    else if (unstamped(current) !== unstamped(content)) drift.push({ path: file, change: "outdated" });
+    else if (comparable(current) !== comparable(content)) drift.push({ path: file, change: "outdated" });
     return false;
   }
 
