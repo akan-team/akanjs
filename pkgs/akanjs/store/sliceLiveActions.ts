@@ -145,9 +145,9 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
           liveClosed = { signature, rows: rowsDrawnIn(this), begun: requests.rows.begun };
           this.set({ [namesOfSlice.modelStaleAt]: new Date() });
           const store = this as unknown as { showMessage?: (message: object) => void };
-          showActionErrorMessage(error, (content) =>
-            store.showMessage?.({ type: "error", key: namesOfSlice.watchLiveModel, duration: 5, content }),
-          );
+          const show = (content: string) =>
+            store.showMessage?.({ type: "error", key: namesOfSlice.watchLiveModel, duration: 5, content });
+          showActionErrorMessage(error, show, false);
         },
       };
       room.open(signature, (reads) => subscribe(...args, apply, { ...policy, reads }), signatureIn(this));

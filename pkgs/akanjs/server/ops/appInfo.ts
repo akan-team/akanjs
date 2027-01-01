@@ -70,6 +70,12 @@ export class AppInfo {
     };
   }
 
+  /** In milliseconds; `undefined` where no build serves, as under `akan start`. */
+  static builtAt(): number | undefined {
+    AppInfo.#build ??= AppInfo.#readBuildFile();
+    return Date.parse(AppInfo.#build.builtAt ?? "") || undefined;
+  }
+
   static handlePublic(): Response {
     return Response.json(AppInfo.public(), { headers: { "cache-control": "no-store" } });
   }
