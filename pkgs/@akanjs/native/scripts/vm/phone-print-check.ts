@@ -98,6 +98,14 @@ async function press(what: string, wanted: RegExp, { before }: { before?: RegExp
   );
 }
 
+/** What the phone's log says of the print dialog and the file picker, which may have gone by themselves. */
+const screensOf = (said: string) =>
+  said
+    .split("\n")
+    .filter((line) => /printspooler|documentsui|AndroidRuntime|ANR in|lowmemorykiller/i.test(line))
+    .slice(-80)
+    .join("\n");
+
 const PRINT_BUTTON = /resource-id="com\.android\.printspooler:id\/print_button"/;
 
 async function saveAsPdf(name: string): Promise<string> {
@@ -170,6 +178,7 @@ try {
   console.info("ok");
 } catch (error) {
   console.error(log.split("\n").slice(-40).join("\n"));
+  if (platform === "android") console.error(screensOf(run([adb, "logcat", "-d", "-b", "main,system,crash"])));
   throw error;
 } finally {
   app.kill();
