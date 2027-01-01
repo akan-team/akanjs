@@ -15,6 +15,7 @@ import {
   lazyLinkFailureKeyOf,
   reportingRootErrors,
 } from "./rscClientChunks";
+import { RscDocumentLine } from "./rscDocumentLine";
 import { RscDocumentLoad } from "./rscDocumentLoad";
 import { RscEarlyInput } from "./rscEarlyInput";
 import { RscEmptiedPage } from "./rscEmptiedPage";
@@ -40,7 +41,11 @@ globalThis.__AKAN_IMPORT__ = chunkImportOf((id) => import(id));
 
 RscDocumentLoad.watchRestore();
 
-const initialRsc = readInitialRsc();
+const documentLine = new RscDocumentLine(() => {
+  if (isBuildBundle() && screen.isOf(initialPage)) void globalThis.__AKAN_RSC_REFRESH__?.();
+});
+const initialRsc = readInitialRsc(() => documentLine.heard());
+void initialRsc.streamed.then(() => documentLine.end());
 const navigation = new RscNavigation(initialRsc);
 const { caches, entries, initialPage, requests, screen, scroll } = navigation;
 
