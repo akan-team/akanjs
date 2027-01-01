@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { BiMessageRoundedError } from "react-icons/bi";
 import { buttonRecipe } from "./Button";
 import { FieldNamingProvider, noFieldNaming } from "./controlName";
-import { keepTabInside, useFocusInside, usePressable } from "./focusables";
+import { keepTabInside, useFocusHandOver, useFocusInside, usePressable } from "./focusables";
 import { overlayZ, useOverlayLayerProps, useOverlayPortal } from "./overlayLayer";
 import { useOverlayPosition } from "./overlayPosition";
 import { createOverridable, useUiRecipe } from "./UiOverride";
@@ -79,6 +79,7 @@ export const DefaultPopconfirm = ({
   };
   useEscapeKey(isConfirming, handleCancel);
   useFocusInside(isConfirming, panelRef);
+  useFocusHandOver(wrapperRef);
 
   const panel = (
     <FieldNamingProvider value={noFieldNaming}>
@@ -90,13 +91,14 @@ export const DefaultPopconfirm = ({
       />
       <div
         {...overlayLayerProps}
-        className="w-64 animate-fadeIn rounded-box border border-border bg-popover p-4 text-popover-foreground shadow-xl outline-none"
+        className="w-64 animate-fadeIn rounded-box border border-border bg-popover p-4 text-popover-foreground shadow-xl focus:outline-hidden"
         // Inline, because a computed position cannot be a class.
         style={{
           position: "fixed",
           zIndex: overlayZ.popconfirm,
           top: position?.top ?? 0,
           left: position?.left ?? 0,
+          maxWidth: "calc(100vw - 1rem)",
           visibility: position ? undefined : "hidden",
         }}
         ref={panelRef}

@@ -3,7 +3,7 @@ import { cn, fetch, usePage } from "akanjs/client";
 import { capitalize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AiOutlineClose, AiOutlineSearch } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
 import { joinIds, useControlName } from "../controlName";
@@ -84,6 +84,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
   const initialKey = filterQuery.bySearch ? "bySearch" : "any";
   const initialQuery: ResolvedQuerySetting = { queryKey: initialKey, args: [] };
 
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [applied, setApplied] = useState<ResolvedQuerySetting>(initialQuery);
   const [page, setPage] = useState(1);
@@ -125,12 +126,15 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
   const modelLabel = dictLabel(l._, `${refName}.modelName`, refName);
   const selectLabel = l("base.selectModel", { model: modelLabel });
   const selected = picked?.id === value ? picked.label : undefined;
+  const isFirst = page <= 1;
+  const isLast = !hasNext || !!failure || !ready;
   const unlabeled = !!rows.length && rows.every((row) => !row.label);
 
   return (
     <div className={cn("flex w-full items-center gap-2", className)}>
       <button
         {...naming}
+        ref={triggerRef}
         aria-haspopup="dialog"
         aria-labelledby={naming["aria-labelledby"] ? joinIds(naming["aria-labelledby"], valueId) : undefined}
         aria-required={undefined}
@@ -152,6 +156,8 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
           onClick={() => {
             setPicked(null);
             onChange(null);
+            //? This button goes with the value it takes away.
+            triggerRef.current?.focus();
           }}
           type="button"
         >
@@ -190,10 +196,10 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
           )}
           <div className="flex items-center justify-between gap-2 pt-1">
             <button
-              className={buttonRecipe({ variant: "ghost", size: "sm" })}
-              disabled={page <= 1}
+              aria-disabled={isFirst || undefined}
+              className={buttonRecipe({ variant: "ghost", size: "sm" }, isFirst && "pointer-events-none opacity-50")}
               onClick={() => {
-                setPage(page - 1);
+                if (!isFirst) setPage(page - 1);
               }}
               type="button"
             >
@@ -201,10 +207,10 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
             </button>
             <span className="text-xs text-foreground/60">{page}</span>
             <button
-              className={buttonRecipe({ variant: "ghost", size: "sm" })}
-              disabled={!hasNext || !!failure || !ready}
+              aria-disabled={isLast || undefined}
+              className={buttonRecipe({ variant: "ghost", size: "sm" }, isLast && "pointer-events-none opacity-50")}
               onClick={() => {
-                setPage(page + 1);
+                if (!isLast) setPage(page + 1);
               }}
               type="button"
             >

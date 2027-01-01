@@ -326,6 +326,32 @@ body.akan-mobile-document {
   }
 }
 
+/* High contrast drops every background and shadow, and those alone told these states apart. */
+@media (forced-colors: active) {
+  [aria-current]:not([aria-current="false"]),
+  [aria-pressed="true"],
+  [role="tab"][aria-selected="true"],
+  [role="option"][data-active="true"],
+  [role="option"][aria-selected="true"]:not([data-active]) {
+    /* Left to the browser, the text would stand on a strip of the page's color. */
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+    /* For the same reason the browser gives the outline of the focus no color here. */
+    outline-color: CanvasText;
+    & * {
+      color: inherit;
+    }
+  }
+  [role="switch"][aria-checked="true"] {
+    background-color: Highlight;
+  }
+  [role="switch"] > span,
+  [role="radio"][aria-checked="true"] > span > span {
+    background-color: ButtonText;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .akan-mobile-frame #pageContainers,
   .akan-mobile-frame .akan-frame-chrome,

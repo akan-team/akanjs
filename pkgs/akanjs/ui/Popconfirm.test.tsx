@@ -39,6 +39,12 @@ describe("Popconfirm", () => {
     unmount();
   });
 
+  test("is never wider than the window, however large the text that sizes it", () => {
+    const { panel, unmount } = open();
+    expect(panel.style.maxWidth).toBe("calc(100vw - 1rem)");
+    unmount();
+  });
+
   test("marks its scrim, so an agent panel holding it can sink it under a card waiting on an answer", () => {
     const { unmount } = open();
     expect(document.querySelectorAll("[data-akan-scrim]")).not.toHaveLength(0);

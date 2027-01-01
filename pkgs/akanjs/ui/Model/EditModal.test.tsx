@@ -2,7 +2,7 @@ import "../../test/registerDom";
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { act, type ReactNode, useState } from "react";
 import { AgenticSurface, AgentProvider } from "use-agentic";
-import { itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
+import { allByRole, itemFixtureOf, l, mountSuspense, nameOf, setTestEnv, waitFor } from "../testHelpers.fixture";
 
 let EditModal: typeof import("./EditModal").default;
 let NewWrapper: typeof import("./NewWrapper").default;
@@ -120,6 +120,21 @@ const editOf = (title: string, updatedAt: Date, id = itemId) => ({
 });
 
 describe("Model.EditModal", () => {
+  test("names its dialog by the model where no title is given, and by the title where one is", async () => {
+    const nameOfDialog = async (renderTitle?: () => string) => {
+      const { unmount } = await openFromParentTrigger(
+        <EditModal slice={inParent} renderTitle={renderTitle}>
+          <div>form</div>
+        </EditModal>,
+      );
+      const names = allByRole("dialog").map(nameOf);
+      unmount();
+      return names;
+    };
+    expect(await nameOfDialog()).toEqual(["Edit Modal Test Item"]);
+    expect(await nameOfDialog(() => "A new item")).toEqual(["A new item"]);
+  });
+
   test("keeps what was typed when the parent re-renders an equal new seed, and refills a changed one", async () => {
     const { rerender, typeTitle, unmount } = await mountSeeded({ title: "saved" });
     expect(itemState().editModalTestItemForm.title).toBe("saved");

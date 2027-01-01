@@ -8,7 +8,7 @@ import { AiOutlineDelete } from "react-icons/ai";
 
 import { agentAttrs } from "../agentAttrs";
 import { Button } from "../Button";
-import { classOfPressable, usePressable } from "../focusables";
+import { classOfPressable, useFocusHandOver, usePressable } from "../focusables";
 import { Modal } from "../Modal";
 import { inputRecipe } from "../recipe";
 import { useRowVerbTool } from "./useRowVerbTool";
@@ -67,6 +67,7 @@ export default function Remove({
   );
   const openerRef = useRef<HTMLDivElement>(null);
   const pressable = usePressable(openerRef);
+  useFocusHandOver(openerRef);
   const openerClass = children !== undefined ? "cursor-pointer" : trigger ? "contents" : "inline size-full";
   const nameLabel = l("base.nameOfModel", { model });
   return (

@@ -7,6 +7,7 @@ import { useDebounce } from "akanjs/webkit";
 import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { askedDateChanges, onAskedDates } from "../../store/askedDates";
 import { modelStateAt } from "../../store/modelState";
+import { dictLabel } from "../Data/dataText";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Modal } from "../Modal";
 import { namedStore, useModelState } from "../namedStore";
@@ -212,6 +213,7 @@ export default function EditModal<Full extends { id: string }>({
         className={modalClassName}
         presentation={presentation}
         placement={placement}
+        aria-label={renderTitle ? undefined : dictLabel(l._, `${refName}.modelName`, refName)}
         title={<Title />}
         action={<Submit />}
       >

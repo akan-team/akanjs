@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { namedStore } from "../namedStore";
 import { Popconfirm } from "../Popconfirm";
+import { announceRemoved } from "../removed";
 import { useRowVerbTool } from "./useRowVerbTool";
 
 interface RemoveWrapperProps {
@@ -22,9 +23,10 @@ export default function RemoveWrapper({ children, slice, name, modelId, classNam
   const { l } = usePage();
   const { refName: modelName } = slice;
   const names = modelNames(modelName);
-  const removeModel = useRowVerbTool("remove", modelName, names.removeModel, (id) =>
-    namedStore.do[names.removeModel](id, { modal }),
-  );
+  const removeModel = useRowVerbTool("remove", modelName, names.removeModel, async (id) => {
+    await namedStore.do[names.removeModel](id, { modal });
+    announceRemoved(l, modelName);
+  });
   return (
     <Popconfirm
       title={l("base.removeModel", { model: l(`${modelName}.modelName` as "base.new") })}

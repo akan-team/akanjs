@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import type { PageConfig } from "akanjs/client";
 import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
-import { mount, setTestEnv } from "../testHelpers.fixture";
+import { l, mount, setTestEnv } from "../testHelpers.fixture";
 
 let Layout: typeof import("./index").Layout;
 
@@ -11,6 +11,8 @@ beforeAll(async () => {
   setTestEnv("layouttest");
   process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
   ({ Layout } = await import("./index"));
+  const { registerClientRuntime } = await import("akanjs/client");
+  registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), fetch: {} } as never);
 });
 
 const renderToText = async (node: ReactNode) => new Response(await renderToReadableStream(node)).text();
@@ -35,6 +37,7 @@ describe("Layout chrome on the server", () => {
     expect(html).toContain("<span>extra</span>");
     expect(html).toContain('data-akan-frame-fallback="topLeftAction"');
     expect(html).toContain('<button type="button"');
+    expect(html).toContain('<span class="sr-only">base.goBack</span></button>');
   });
 
   test("the icon that goes back follows the width the transition does, by CSS, in the server HTML too", async () => {
