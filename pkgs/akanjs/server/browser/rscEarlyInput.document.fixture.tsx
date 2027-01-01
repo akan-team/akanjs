@@ -4,6 +4,7 @@ import { type ReactNode, Suspense, use, useEffect, useRef, useState } from "reac
 declare global {
   var earlyInputLog: string[] | undefined;
   var earlyInputChunk: Promise<unknown> | undefined;
+  var earlyInputDrags: boolean | undefined;
 }
 
 const log = (entry: string) => (globalThis.earlyInputLog ??= []).push(entry);
@@ -96,6 +97,37 @@ const Pick = () => {
   );
 };
 
+const Drag = () => {
+  const until = globalThis.earlyInputDrags ? performance.now() + 8 : 0;
+  while (performance.now() < until);
+  return null;
+};
+const Deed = () => {
+  const [num, setNum] = useState(0);
+  return (
+    <>
+      <form
+        id="deedForm"
+        action={() => {
+          log("deed");
+          setNum((was) => was + 1);
+        }}
+      >
+        <button id="deed">deed</button>
+        <output id="deedNum">{num}</output>
+      </form>
+      {Array.from({ length: 40 }, (_, idx) => (
+        <Drag key={idx} />
+      ))}
+    </>
+  );
+};
+const Aside = () => (
+  <button id="aside" type="button" onClick={() => log("aside")}>
+    aside
+  </button>
+);
+
 export const EarlyInputDocument = (): ReactNode => (
   <html>
     <head>
@@ -119,6 +151,12 @@ export const EarlyInputDocument = (): ReactNode => (
       </Suspense>
       <Suspense fallback={null}>
         <LateDraft />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Deed />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Aside />
       </Suspense>
     </body>
   </html>
