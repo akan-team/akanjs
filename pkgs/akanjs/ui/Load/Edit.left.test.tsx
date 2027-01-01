@@ -196,6 +196,7 @@ describe("a form page under another page of an app", () => {
     ["the form of another page", "/other"],
     ["the detail page of a record", "/detail"],
     ["two pages", "/other", "/list"],
+    ["a list and a form", "/list", "/other"],
   ] as const)
     test(`stays closed as its person closed it, with ${what} over it`, async () => {
       const app = await openForm();

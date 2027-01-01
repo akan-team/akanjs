@@ -1,4 +1,5 @@
 "use client";
+import { usePageActivityState } from "akanjs/client";
 import { lowerlize, modelNames, stateSetterName } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
@@ -29,6 +30,7 @@ export const useModalReset = ({ slice, modal, modalId, isModalOpen, kind, editor
   const modelName = lowerlize(refName);
   const names = useMemo(() => modelNames(modelName), []);
   const page = usePageKey();
+  const { activity } = usePageActivityState();
   const ownershipRef = useRef({ wasOpen: false, modalName: modal ?? "edit", modalId });
   useEffect(() => {
     ownershipRef.current = {
@@ -40,7 +42,9 @@ export const useModalReset = ({ slice, modal, modalId, isModalOpen, kind, editor
   useEffect(() => {
     const name = modal ?? "edit";
     const left = pendingModalResets.get(modalResetKey(modelName, name, modalId));
-    if (kind !== "dialog" || !left?.isBrought) left?.cancel();
+    //? A hidden page that is the next one down again runs this too, and takes nothing over from the page that leaves.
+    const isUnder = activity === "prev";
+    if (!isUnder && (kind !== "dialog" || !left?.isBrought)) left?.cancel();
     const formId = (modelStateNow(names, "modelForm") as { id: string | null } | undefined)?.id || undefined;
     const begun = kind === "step" && formId === modalId ? broughtIn(st, names.model) : undefined;
     if (begun?.modal === name) {
