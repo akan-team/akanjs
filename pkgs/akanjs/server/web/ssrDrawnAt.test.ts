@@ -1,9 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { createRequestStore } from "../../fetch/requestStorage";
 import { until } from "../../test/until";
 import { encodedBodyResponse } from "../contentEncoding";
+import { AppInfo } from "../ops/appInfo";
 import { type HtmlCacheEntry, HtmlResultCache } from "./htmlResultCache";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 
@@ -42,8 +43,8 @@ const draw = async (href: string) => {
 };
 const momentsOf = (html: string) => {
   const [, data = "{}"] = /<script type="application\/json" data-akan-boot>(.*?)<\/script>/.exec(html) ?? [];
-  const { drawnAt } = JSON.parse(data) as { drawnAt?: number };
-  return { drawnAt, texts: [...html.matchAll(/<b>(\d+)<\/b>/g)].map(([, at]) => Number(at)) };
+  const { drawnAt, builtAt } = JSON.parse(data) as { drawnAt?: number; builtAt?: number };
+  return { drawnAt, builtAt, texts: [...html.matchAll(/<b>(\d+)<\/b>/g)].map(([, at]) => Number(at)) };
 };
 
 test("a page holds the moment it was drawn at, which its client components drew by, a late one too", async () => {
@@ -53,6 +54,15 @@ test("a page holds the moment it was drawn at, which its client components drew 
   const { drawnAt = 0, texts } = momentsOf(await new Response(stream).text());
   expect(drawnAt).toBeWithin(before, shellAt + 1);
   expect(texts).toEqual([drawnAt, drawnAt]);
+});
+
+test("a page holds when the build that drew it was made, where a build did", async () => {
+  const builtAt = spyOn(AppInfo, "builtAt");
+  for (const at of [1_798_776_686_315, undefined]) {
+    builtAt.mockReturnValue(at);
+    expect(momentsOf(await new Response((await draw("/en/built")).stream).text()).builtAt).toBe(at);
+  }
+  builtAt.mockRestore();
 });
 
 test("a page that draws by it is kept by the cache, with the moment of its own", async () => {

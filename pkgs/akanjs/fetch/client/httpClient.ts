@@ -17,6 +17,7 @@ import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
 import { keepBody } from "./keptBodies";
 import { LiveReads } from "./liveReads";
+import { notedOldPage } from "./oldPage";
 import { PageCall } from "./pageCall";
 import {
   type ErrorConstructor,
@@ -460,7 +461,7 @@ export class HttpClient {
   #refusalOf(url: string, res: Response, body: unknown): RestoredError {
     if (res.status in transportErrorKeyMap && !HttpClient.#isServerAnswer(body, res.status))
       return this.#transportError(url, res, JSON.stringify(body));
-    return this.#restoreError(HttpClient.#asNamedWait(body, res), res.status);
+    return notedOldPage(this.#restoreError(HttpClient.#asNamedWait(body, res), res.status), body, url);
   }
 
   //? A 429 or a 503 the server generalized carries its reason and code, and its wait only in Retry-After. It is restored

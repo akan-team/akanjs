@@ -7,6 +7,7 @@ import { CSR_NONCE_PLACEHOLDER } from "../csrChunks";
 import type { BuilderRpc } from "../hmr/builderRpc";
 import type { CsrDevShell } from "../hmr/csrDevShell";
 import { PageCall, UNMATCHED_ROUTE } from "../metrics/requestMetrics";
+import { AppInfo } from "../ops/appInfo";
 import type { HttpRoutes } from "../routeTypes";
 import { DevRoutes } from "../routing/devRoutes";
 import { ScriptPolicy } from "../scriptPolicy";
@@ -117,7 +118,7 @@ export class WebCsrSurface {
     const mounted = CsrHeadWriter.write(WebCsrSurface.#mounted(html, ForwardedPrefix.of(req)), head);
     const document = isSplit && ownNonce ? mounted.replaceAll(CSR_NONCE_PLACEHOLDER, ownNonce) : mounted;
     const devNonce = this.#context.prodMode ? ownNonce : (ownNonce ?? ScriptPolicy.createNonce());
-    const body = this.#context.prodMode ? document : this.#withCsrHmr(document, devNonce);
+    const body = this.#context.prodMode ? WebCsrSurface.#dated(document) : this.#withCsrHmr(document, devNonce);
     return new Response(body, {
       headers: this.#context.htmlResponseHeaders(200, req, { nonce: devNonce, hashes }),
     });
@@ -137,6 +138,13 @@ export class WebCsrSurface {
       .split(/(<script\b[\s\S]*?<\/script\b[^>]*>)/i)
       .map((part, idx) => (idx % 2 ? part : sheets(part)))
       .join("");
+  }
+
+  //? As the document goes out, not in the built file: an installed app's copy would differ with every build of the
+  //? same code, and its web update with it.
+  static #dated(html: string): string {
+    const builtAt = AppInfo.builtAt();
+    return builtAt ? html.replace("<base ", `<base data-akan-built-at="${builtAt}" `) : html;
   }
 
   #hashesOf(filePath: string, html: string): string[] {

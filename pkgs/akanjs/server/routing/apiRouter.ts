@@ -16,6 +16,7 @@ import { RequestTrace } from "../../signal/requestTrace";
 import { compressResponse, compressStreamResponse } from "../contentEncoding";
 import type { HmrWsData, HmrWsHub } from "../hmr/wsHub";
 import { HostedAppSocket } from "../hosted/hostedAppSocket";
+import { AppInfo } from "../ops/appInfo";
 import { copyBunRequestFields, type WebProxyRunner } from "../proxy";
 import { ProxiedAnswer } from "../proxy/proxiedAnswer";
 import { SignalResolver } from "../resolver";
@@ -104,6 +105,7 @@ export class ApiRouter {
     countChunkedBodies = true,
     idleTimeout = 0,
   }: ApiRouteInputs): NonNullHttpRoutes {
+    SignalFailure.builtAt = AppInfo.builtAt();
     const endpoints = Object.entries(routes ?? {}).map(
       ([p, handler]) => [ApiRouter.applyGlobalPrefix(prefix, p, routeOptions?.[p]), handler] as const,
     );
@@ -267,6 +269,7 @@ export class ApiRouter {
         } catch (error) {
           if (trace) failed = { ...failed, traceId: trace.traceId };
           if (isExceptionLike(error)) {
+            failed = { ...SignalFailure.builtAtFor(error), ...failed };
             ws.send(JSON.stringify({ ...error.toJSON(), ...failed, timestamp: new Date().toISOString() }));
             return;
           }

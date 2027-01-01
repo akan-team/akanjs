@@ -1,5 +1,14 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
-import { ACTION_META, DataList, Int, SLICE_META, STATE_DERIVED_META, STATE_INIT_META, STATE_META } from "akanjs/base";
+import {
+  ACTION_META,
+  DataList,
+  getEnv,
+  Int,
+  SLICE_META,
+  STATE_DERIVED_META,
+  STATE_INIT_META,
+  STATE_META,
+} from "akanjs/base";
 import { Translator } from "akanjs/client/translator";
 import { AbortSignals, Logger } from "akanjs/common";
 import { ConstantRegistry, MAX_PAGE_SIZE, via } from "akanjs/constant";
@@ -7,6 +16,7 @@ import { type ClientSignal, HttpClient, restoreRemoteError } from "akanjs/fetch"
 import type { SerializedSignal } from "akanjs/signal";
 import { isValidElement } from "react";
 import { LiveReads, type LiveRoomReads, type LiveSubscribePolicy } from "../fetch/client/liveReads";
+import { notedOldPage } from "../fetch/client/oldPage";
 import { ReadRound } from "../fetch/client/readRound";
 import type { RootStoreCls } from "./rootStore";
 import { store, type StoreCls } from "./store";
@@ -2806,6 +2816,30 @@ describe("live sync store action", () => {
     await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
     expect(signal.rooms).toHaveLength(2);
     expect(signal.rooms[1].open).toBe(true);
+  });
+
+  test("a room that the newer server no longer has leaves a notice that was closed closed, at each later watch", async () => {
+    const { instance, signal } = await arrange();
+    const asks: string[] = [];
+    Object.assign(globalThis, {
+      document: {},
+      __AKAN_BUILT_AT__: 1,
+      __AKAN_ASK_RELOAD__: (_reload: unknown, _isUnsure: boolean, words: string) => !!asks.push(words),
+    });
+    try {
+      for (const turn of [0, 1, 2]) {
+        await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
+        const refusal = { error: "Not Found", statusCode: 404, code: "routeNotFound", builtAt: 2 };
+        signal.rooms[turn].onRefused?.(
+          notedOldPage(restoreRemoteError(refusal, 404), refusal, `${getEnv().serverHttpUri}/ws`),
+        );
+        await instance.do.watchLiveStoreTestItemByTitle(null);
+      }
+      expect(asks).toEqual(["base.newVersion"]);
+    } finally {
+      for (const name of ["document", "__AKAN_BUILT_AT__", "__AKAN_ASK_RELOAD__"])
+        Reflect.deleteProperty(globalThis, name);
+    }
   });
 
   test("a room that comes back after a drop reloads the list", async () => {

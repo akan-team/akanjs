@@ -1,13 +1,14 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { brotliDecompressSync } from "node:zlib";
-import { Logger, type LogRecord, SessionCookies } from "akanjs/common";
+import { Err, Logger, type LogRecord, SessionCookies } from "akanjs/common";
 import { getDefaultInjectRegistry, LiveRoomLimitError } from "akanjs/service";
-import { CrossSiteGuard, SignalContext } from "akanjs/signal";
+import { CrossSiteGuard, SignalContext, SignalFailure } from "akanjs/signal";
 import { enclosedCallContract } from "../../common/enclosedCall";
 import { websocketBinaryMessageContract, websocketRoomContract } from "../../common/websocketContract";
 import { RequestTrace } from "../../signal/requestTrace";
 import { SpanExport } from "../../signal/spanExport";
 import { until } from "../../test/until";
+import { AppInfo } from "../ops/appInfo";
 import { AkanResponse, WebProxyRunner } from "../proxy";
 import { ProxiedAnswer } from "../proxy/proxiedAnswer";
 import type { HttpRoutes, WebsocketRoutes } from "../routeTypes";
@@ -223,6 +224,34 @@ describe("ApiRouter.buildRoutes", () => {
     }
     expect(await (await catchAll(get("/apiary"))).text()).toBe("<html>page</html>");
     expect(await (await catchAll(get("/ko/api/device"))).text()).toBe("<html>page</html>");
+  });
+
+  test("names its build as it refuses a call an older page may have been built with, and in no other refusal", async () => {
+    const builtAt = spyOn(AppInfo, "builtAt").mockReturnValue(1_798_776_686_315);
+    try {
+      const routes = await buildRoutes({ renderEnvRoutes: { "/*": () => new Response("page") } as HttpRoutes });
+      const answer = await (routes["/*"] as RouteFn)(get("/api/renamed"));
+      expect(await answer.json()).toMatchObject({ code: "routeNotFound", builtAt: 1_798_776_686_315 });
+
+      const frames: { key?: string; builtAt?: number }[] = [];
+      const refuse = (name: string) => async () => {
+        throw new Err("base.error.requiredArgument", { name });
+      };
+      const handlers = await buildWebsocketHandlers({
+        wsRoutes: { widened: refuse("no"), unfilled: refuse("data.title") } as WebsocketRoutes,
+      });
+      const ws = fakeWs({}, (frame) => frames.push(JSON.parse(frame) as { key?: string }));
+      for (const key of ["renamed", "widened", "unfilled"])
+        await handlers.message?.(ws, JSON.stringify({ key, data: [] }));
+      expect(frames.map((frame) => [frame.key, frame.builtAt])).toEqual([
+        ["renamed", 1_798_776_686_315],
+        ["widened", 1_798_776_686_315],
+        ["unfilled", undefined],
+      ]);
+    } finally {
+      builtAt.mockRestore();
+      SignalFailure.builtAt = undefined;
+    }
   });
 
   test("lets a web proxy answer a path under the API prefix before the JSON 404", async () => {

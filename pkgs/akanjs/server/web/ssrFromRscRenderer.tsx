@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 //? Not server.browser: it resumes a boundary from a MessageChannel task, which runs with an empty AsyncLocalStorage.
 import { renderToReadableStream } from "react-dom/server.edge";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
+import { AppInfo } from "../ops/appInfo";
 import { isEnvEnabled } from "../serverEnv";
 import { parsePositiveInt } from "../shared/cachePolicy";
 import { mapFlightLineRows } from "../shared/flightRowReader";
@@ -378,6 +379,7 @@ export class SsrFromRscRenderer {
         prefix: SsrFromRscRenderer.#prefix(),
         hostCookies: SsrFromRscRenderer.#hostCookies(),
         drawnAt,
+        builtAt: AppInfo.builtAt(),
       },
       devInline: input.devBootstrapInline,
       nonce: input.nonce,
