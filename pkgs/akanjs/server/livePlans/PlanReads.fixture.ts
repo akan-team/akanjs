@@ -36,13 +36,15 @@ export class PlanReads {
 
   static fault(plan: LivePlan, pages: PlanPage[]): PlanFault | null {
     if (!plan.isSettled) return null;
-    for (const [tab, { line }] of pages.entries()) {
+    for (const [tab, { line, emptied }] of pages.entries()) {
       //? A page that lost its socket for want of time has missed events, and reads for them.
       if (line.sockets) continue;
       const lists = line.reads.filter(({ isCount }) => !isCount).map(({ path, at }) => ({ path, at: Math.round(at) }));
       const counts = line.reads.filter(({ isCount }) => isCount);
-      if (PlanReads.#tellsAll(plan) && lists.length)
-        return { what: "a list was read for events that told all", tab, lists };
+      //? No event brings the rows behind a page that lost its last one.
+      const needless = lists.filter(({ path }) => !path.split("/").some((part) => emptied.has(part)));
+      if (PlanReads.#tellsAll(plan) && needless.length)
+        return { what: "a list was read for events that told all", tab, lists: needless };
       if (PlanReads.#tellsAll(plan) && plan.model === "planNote" && counts.length)
         return { what: "a list was counted for events that told all", tab, counts };
       const isWatching = plan.steps.every(({ page }) => page !== undefined && page !== tab);

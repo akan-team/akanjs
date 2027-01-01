@@ -57,6 +57,8 @@ export class PlanPage {
   readonly #ids: Map<string, string>;
   as: string | null;
   readonly failures: string[] = [];
+  /** The lists, by their endpoint, that lost their last row while others were left. */
+  readonly emptied = new Set<string>();
   #commitMs = 1;
 
   private constructor(line: PlanLine, plan: Pick<LivePlan, "model">, space: string, ids: Map<string, string>) {
@@ -250,7 +252,13 @@ export class PlanPage {
         void watch(null);
         void watch(argsNow());
       }, this.#commitMs);
+    const rowsNow = () => (this.#state[names.modelList] as DataList<ShownRow>).length;
+    let held = rowsNow();
     watched.stop = this.#st.subscribe(() => {
+      const length = rowsNow();
+      const { count } = this.#state[names.modelInsight] as { count: number };
+      if (held && !length && count > 0) this.emptied.add(names.endpoint.list);
+      held = length;
       if (JSON.stringify(argsNow()) !== watched.signature) follow();
     });
     this.#watching.set(slice, watched);

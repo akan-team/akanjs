@@ -97,6 +97,7 @@ export class PlanJudge {
       const lost = fresh.rows.slice(0, rows.length).filter(({ id }) => !rows.some((row) => row.id === id)).length;
       const isKnownGap = PlanReads.missesRisen(shown) || this.#writes.mayEnd(shown, rows.slice(gap), lost);
       if (gap >= 0 && !isKnownGap) return { what, ...said };
+      if (!rows.length && total) return { what: "an emptied page is left empty", ...said };
       if (rows.length < total && !hasMore) return { what: "rows are missing and cannot be loaded", ...said };
       if (!isCumulative && limit && rows.length > limit) return { what: "a page is longer than its limit", ...said };
       const short = isCumulative || !limit ? 0 : Math.min(limit, total) - rows.length;

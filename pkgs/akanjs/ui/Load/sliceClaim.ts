@@ -445,7 +445,9 @@ export class SliceClaim {
     const inPlace = signatureOf(viewOfStore(this.slice));
     const initAt = modelStateNow(this.names, "modelInitAt");
     const { queryArgs, page, limit, sort, insight } = view;
-    const form = { invalidate: true, untilAnswered: true, queryArgs, page, limit, sort, insight };
+    //? What is put back may have emptied since, and a refresh that names its page stays on it.
+    const pageForm = target === inPlace ? {} : { page };
+    const form = { invalidate: true, untilAnswered: true, queryArgs, ...pageForm, limit, sort, insight };
     const read = async () => {
       holder.restoring = target;
       if (putBack) Object.assign(putBack, { isAsking: true, asks: putBack.asks + 1, isTold: false, failure: null });

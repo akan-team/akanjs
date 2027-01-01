@@ -231,6 +231,24 @@ describe("the way back to a page that was kept", () => {
     expect(drawnOn("a")).toEqual(["a:Saved"]);
   });
 
+  test("a last page whose only row the page in front removed gives way to the page before it", async () => {
+    lab.db.p1 = rowsOf("One", "Shared", "More");
+    const [a, b] = [listOf("a", "p1", { limit: 2 }), listOf("b", "p2")];
+    const { show, on } = await open([["a", "current", a]]);
+    await act(async () => await lab.slice.do.setPageOfKeptItem(2));
+    expect(on("a")).toEqual(["More"]);
+    await show([
+      ["a", "prev", a],
+      ["b", "current", b],
+    ]);
+    await act(async () => await lab.slice.do.removeKeptItem(idOf("More")));
+    forgetCalls();
+    await show([["a", "current", a]]);
+    await waitFor(() => on("a").length === 2);
+    expect([on("a"), lab.slice.get().pageOfKeptItem]).toEqual([["One", "Shared"], 1]);
+    expect(reads()).toEqual(["p1"]);
+  });
+
   test("a row removed while a page drawn anew waited behind is not drawn as it comes to the front", async () => {
     const [a, b] = [listOf("a", "p1"), listOf("b", "p2")];
     const { show, on } = await open([["b", "current", b]]);

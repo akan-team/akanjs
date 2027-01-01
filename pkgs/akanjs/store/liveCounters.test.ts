@@ -205,6 +205,18 @@ describe("a page of a live list whose rows have all left", () => {
     expect(listOf).toHaveBeenCalledTimes(1);
   });
 
+  test("gives way to the page before it where it was the last, once the rows are read again", async () => {
+    const { act, counted, drop, listOf, names, state } = await open(shopping(), { refName: "parcel", limit: 3 });
+    await act.setPageOfParcelInGroup(2);
+    listOf.mockClear();
+    drop("Bread");
+    expect(names()).toEqual([]);
+    await pass(5_000);
+    expect([names(), counted()[1]]).toEqual([["Tea", "Milk", "Eggs"], 3]);
+    expect([state().pageOfParcelInGroup, state().lastPageOfParcelInGroup]).toEqual([1, 1]);
+    expect(listOf).toHaveBeenCalledTimes(1);
+  });
+
   test("is read at once where the person took the last one away", async () => {
     const { act, counted, names, server } = await open(shopping(), { refName: "parcel", limit: 2 });
     const [, , milk, tea] = server.rows;
@@ -212,6 +224,15 @@ describe("a page of a live list whose rows have all left", () => {
     await act.removeParcel(milk.id);
     await pass(0);
     expect([names(), counted()[1]]).toEqual([["Eggs", "Bread"], 2]);
+  });
+
+  test("stays where it was turned to past the end, whatever leaves the pages before it", async () => {
+    const { act, drop, listOf, state } = await open(shopping(), { refName: "parcel", limit: 2 });
+    await act.setPageOfParcelInGroup(4);
+    listOf.mockClear();
+    drop("Tea");
+    await pass(5_000);
+    expect([state().pageOfParcelInGroup, listOf.mock.calls.length]).toEqual([4, 0]);
   });
 
   test("stays empty without a read where no row was behind it", async () => {
