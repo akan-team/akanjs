@@ -618,6 +618,53 @@ describe("Select opened with a key", () => {
   });
 });
 
+describe("Select searched by keyboard", () => {
+  const activeOf = (container: HTMLElement) =>
+    document.getElementById(comboboxOf(container).getAttribute("aria-activedescendant") ?? "")?.textContent;
+
+  test("marks the first match, which Enter picks, and an arrow goes on from it", async () => {
+    const writes: unknown[] = [];
+    const { container, unmount } = await mountAsync(
+      <Select<string, false, true>
+        searchable
+        value="north"
+        options={["north", "south", "southwest"]}
+        onChange={(next) => void writes.push(next)}
+      />,
+    );
+    await type(container, "SOU");
+    expect(activeOf(container)).toBe("south");
+    await press(container, "Enter");
+    await type(container, "sou");
+    await press(container, "ArrowDown");
+    expect(activeOf(container)).toBe("southwest");
+    await press(container, "Enter");
+    expect(writes).toEqual(["south", "southwest"]);
+    unmount();
+  });
+
+  test("picks nothing by a search without a match, and keeps what was typed", async () => {
+    const writes: unknown[] = [];
+    const { container, unmount } = await mountAsync(
+      <Select<string, false, true>
+        searchable
+        value="north"
+        options={["north", "south"]}
+        onChange={(next) => void writes.push(next)}
+        //? The app answers later: what is listed by now was not searched for.
+        onSearch={() => undefined}
+      />,
+    );
+    await type(container, "east");
+    expect(activeOf(container)).toBeUndefined();
+    await press(container, "Enter");
+    expect(comboboxOf(container).getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector("input")?.value).toBe("east");
+    expect(writes).toEqual([]);
+    unmount();
+  });
+});
+
 describe("Select closed", () => {
   test("keeps no option in the page, before it is opened and once it has closed", async () => {
     const { container, unmount } = await hydrate(field());

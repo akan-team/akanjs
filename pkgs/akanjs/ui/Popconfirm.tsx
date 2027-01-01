@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { BiMessageRoundedError } from "react-icons/bi";
 import { buttonRecipe } from "./Button";
 import { FieldNamingProvider, noFieldNaming } from "./controlName";
-import { keepTabInside, useFocusInside, usePressable } from "./focusables";
+import { keepTabInside, useFocusHandOver, useFocusInside, usePressable } from "./focusables";
 import { overlayZ, useOverlayLayerProps, useOverlayPortal } from "./overlayLayer";
 import { useOverlayPosition } from "./overlayPosition";
 import { createOverridable, useUiRecipe } from "./UiOverride";
@@ -79,6 +79,7 @@ export const DefaultPopconfirm = ({
   };
   useEscapeKey(isConfirming, handleCancel);
   useFocusInside(isConfirming, panelRef);
+  useFocusHandOver(wrapperRef);
 
   const panel = (
     <FieldNamingProvider value={noFieldNaming}>

@@ -1,5 +1,6 @@
 "use client";
-import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { InputModality } from "./Link/inputModality";
 
 const controlSelector =
   "a[href], button, input:not([type='hidden']), select, textarea, summary, [contenteditable]:not([contenteditable='false']), [tabindex]";
@@ -66,10 +67,72 @@ export const keepTabInside = (event: KeyboardEvent<HTMLElement>, panel: HTMLElem
   (next ?? stops.at(event.shiftKey ? -1 : 0))?.focus();
 };
 
+//? A live range stays at the place of what it stood before once that is removed, as the browser's own start of a Tab does.
+const placeOf = (el: Element, place = document.createRange()) => {
+  place.setStartBefore(el);
+  place.collapse(true);
+  return place;
+};
+
+const OVERLAY = "[data-akan-overlay]";
+const isNothingFocused = () => !document.activeElement || document.activeElement === document.body;
+
+/** Focuses what follows `place` now, or else what is before it, in the smallest part of the page that holds either. */
+const focusAt = (place: Range) => {
+  for (let part: Node | null = place.startContainer; part instanceof Element; part = part.parentNode) {
+    const stops = focusablesIn(part);
+    const next = stops.find((stop) => place.comparePoint(stop, 0) > 0) ?? stops.at(-1);
+    if (next) return next.focus();
+    if (part.matches(OVERLAY)) return;
+  }
+};
+
+//? A move changes the address before the new page is drawn, and the focus of that page is not given here.
+let pressedOn: string | undefined;
+const notePress = () => {
+  pressedOn = window.location.pathname;
+};
+const watchPresses = () => {
+  InputModality.watch();
+  document.addEventListener("click", notePress, true);
+};
+const isPressedHere = () => InputModality.usesKeyboard() && pressedOn === window.location.pathname;
+
+/**
+ * A control that goes with the focus on it, as the button that removes its own row does, hands the focus to what stands
+ * there now. Left alone it falls to the page's body, and a screen reader starts again at the top. `panelRef` is what the
+ * control opened, drawn elsewhere.
+ */
+export const useFocusHandOver = (ref: RefObject<HTMLElement | null>, panelRef?: RefObject<HTMLElement | null>) => {
+  const left = useRef<{ place: Range; overlay: Element | null } | null>(null);
+  useLayoutEffect(() => {
+    watchPresses();
+    const el = ref.current;
+    return () => {
+      const at = document.activeElement;
+      const isLeft = (!!el?.contains(at) || !!panelRef?.current?.contains(at)) && isPressedHere();
+      left.current = el && isLeft ? { place: placeOf(el), overlay: el.closest(OVERLAY) } : null;
+    };
+  }, []);
+  useEffect(
+    () => () => {
+      //? An overlay that goes as a whole returns the focus by itself.
+      if (!left.current || left.current.overlay?.isConnected === false) return;
+      const { place } = left.current;
+      //? After the other effects of this update, one of which may give the focus a place of its own.
+      queueMicrotask(() => {
+        if (isNothingFocused()) focusAt(place);
+      });
+    },
+    [],
+  );
+};
+
 /** A dialog, sheet, drawer or question on screen, what had the focus as it opened, and the one that was in. */
 interface Surface {
   panelRef: RefObject<HTMLElement | null>;
   from: Element | null;
+  place?: Range;
   under?: Surface;
 }
 const openSurfaces = new Set<Surface>();
@@ -77,19 +140,15 @@ const openSurfaces = new Set<Surface>();
 /** What to go back to: one that has closed took its buttons along, so the focus goes to what that one was opened from. */
 const openerOf = (surface: Surface) => {
   while (surface.under && !openSurfaces.has(surface.under)) {
-    const { from, under } = surface.under;
-    Object.assign(surface, { from, under });
+    const { from, place, under } = surface.under;
+    Object.assign(surface, { from, place, under });
   }
   return surface.from;
 };
 
-//? A live range stays at the place of what it stood before once that is removed, as the browser's own start of a Tab does.
 let lastFocused: Range | null = null;
 const noteFocus = ({ target }: FocusEvent) => {
-  if (!(target instanceof Element) || !target.parentNode) return;
-  lastFocused ??= document.createRange();
-  lastFocused.setStartBefore(target);
-  lastFocused.collapse(true);
+  if (target instanceof Element && target.parentNode) lastFocused = placeOf(target, lastFocused ?? undefined);
 };
 
 const isShown = (panel: HTMLElement | null) =>
@@ -101,7 +160,7 @@ const isShown = (panel: HTMLElement | null) =>
  */
 const keepLostTabInside = (event: globalThis.KeyboardEvent) => {
   if (event.key !== "Tab" || event.isComposing || event.defaultPrevented) return;
-  if (document.activeElement && document.activeElement !== document.body) return;
+  if (!isNothingFocused()) return;
   const panel = [...openSurfaces].map(({ panelRef }) => panelRef.current).findLast(isShown);
   if (!panel) return;
   const stops = focusablesIn(panel);
@@ -134,11 +193,13 @@ export const useFocusInside = (open: boolean, panelRef: RefObject<HTMLElement | 
   if (open !== !!surface.current && typeof document !== "undefined") {
     const from = document.activeElement;
     const under = [...openSurfaces].reverse().find((other) => other.panelRef.current?.contains(from));
-    surface.current = open ? { panelRef, from, under } : null;
+    const isOfPage = from && from !== document.body && !from.closest(OVERLAY);
+    surface.current = open ? { panelRef, from, place: isOfPage ? placeOf(from) : undefined, under } : null;
   }
   useEffect(() => {
     const own = surface.current;
     if (!open || !own) return;
+    watchPresses();
     addSurface(own);
     openerOf(own);
     const cancel = panelRef.current?.contains(document.activeElement) ? null : focusOnceShown(() => panelRef.current);
@@ -146,12 +207,12 @@ export const useFocusInside = (open: boolean, panelRef: RefObject<HTMLElement | 
       cancel?.();
       dropSurface(own);
       const from = openerOf(own);
-      const at = document.activeElement;
-      const layer = panelRef.current?.closest("[data-akan-overlay]") ?? panelRef.current;
-      const isLeftBehind = !at || at === document.body || !!layer?.contains(at);
+      const layer = panelRef.current?.closest(OVERLAY) ?? panelRef.current;
+      const isLeftBehind = isNothingFocused() || !!layer?.contains(document.activeElement);
       if (!isLeftBehind) return;
       const back = from instanceof HTMLElement && document.contains(from) ? from : own.under?.panelRef.current;
-      back?.focus({ preventScroll: true });
+      if (back) back.focus({ preventScroll: true });
+      else if (own.place && isPressedHere()) focusAt(own.place);
     };
   }, [open]);
 };

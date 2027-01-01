@@ -218,7 +218,11 @@ export const useSelect = <T>({
     selectedValues,
     hasSelection,
   });
-  const findTyped = useTypedOption(rows, activeIdx < 0 ? startIdx : activeIdx);
+  //? By its label too where the app searches: until it answers, the rows are those of the search before.
+  const typed = searchText.toLowerCase();
+  const foundIdx = typed ? rows.findIndex((row) => row?.label.toString().toLowerCase().includes(typed)) : -1;
+  const markedIdx = activeIdx < 0 ? foundIdx : activeIdx;
+  const findTyped = useTypedOption(rows, markedIdx < 0 ? startIdx : markedIdx);
   const isDrawn = useDrawn(isOpen);
 
   const close = () => {
@@ -254,6 +258,7 @@ export const useSelect = <T>({
   };
   const commit = (idx: number) => {
     const row = rows[idx];
+    if (row === undefined && searchText) return;
     const isChosen = !multiple && idx === chosenIdx;
     if (row === undefined || isChosen) close();
     else if (row === null) onClear();
@@ -266,7 +271,7 @@ export const useSelect = <T>({
       disabled,
       searchable,
       isOpen,
-      activeIdx,
+      activeIdx: markedIdx,
       startIdx,
       hasChosen,
       multiple,
@@ -296,7 +301,7 @@ export const useSelect = <T>({
     setActiveIdx(-1);
   }, [rowValues]);
 
-  const shownIdx = activeIdx < 0 && !multiple ? startIdx : activeIdx;
+  const shownIdx = markedIdx < 0 && !multiple ? startIdx : markedIdx;
   useEffect(() => {
     if (!isOpen || shownIdx < 0) return;
     optionsRef.current?.querySelector<HTMLElement>(`[data-idx="${shownIdx}"]`)?.scrollIntoView({ block: "nearest" });
@@ -310,7 +315,7 @@ export const useSelect = <T>({
     searchOptions,
     onSearchText,
     portal,
-    activeIdx,
+    activeIdx: markedIdx,
     listId,
     dropdownRef,
     fieldRef,
