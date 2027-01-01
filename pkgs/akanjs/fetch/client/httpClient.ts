@@ -25,8 +25,10 @@ import {
   restoreRemoteError,
 } from "./remoteError";
 import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS, ownCallHeaders, sendCall } from "./requestScope";
+import { isServerReached } from "./serverReach";
 import { shellAppBuild } from "./shellAppBuild";
 import { unansweredRead } from "./unansweredRead";
+import { sendUpload } from "./uploadRequest";
 
 export interface HttpClientOptions {
   headers?: Record<string, string>;
@@ -315,7 +317,7 @@ export class HttpClient {
       policy && "untilAnswered" in policy
         ? unansweredRead(policy, {
             retryWait: HttpClient.retryWait,
-            isReached: () => HttpClient.#isReached(url),
+            isReached: () => isServerReached(url, reachTimeoutMs),
             declaredTimeout: options.declaredTimeout,
           })
         : undefined;
@@ -338,6 +340,7 @@ export class HttpClient {
           tryTimeout: tryTimeoutOf(attempt),
           signal,
           isMutation: mutation,
+          declaredTimeout: options.declaredTimeout,
         });
       return await this.#retrying(send, { deadline, retry: policy, signal, unanswered });
     } finally {
@@ -373,20 +376,6 @@ export class HttpClient {
         if (wait === null || Date.now() + wait >= deadline) throw error;
         if (await this.#wait(wait, { signal, isTimed: isRateLimited(error) })) unanswered?.lineIsBack();
       }
-    }
-  }
-
-  //? Any answer will do, even an opaque one or another server's 404; a gateway gives this one without the app.
-  static async #isReached(url: string) {
-    const limit = HttpClient.#silenceLimit(reachTimeoutMs);
-    try {
-      const target = new URL("/_akan/app/health", new URL(url, window.location.href));
-      await fetch(target.href, { method: "HEAD", mode: "no-cors", cache: "no-store", signal: limit.signal });
-      return true;
-    } catch {
-      return false;
-    } finally {
-      limit.lift();
     }
   }
 
@@ -439,13 +428,20 @@ export class HttpClient {
       tryTimeout,
       signal,
       isMutation,
-    }: { deadline: number; tryTimeout: number | null; signal?: AbortSignal; isMutation: boolean },
+      declaredTimeout,
+    }: {
+      deadline: number;
+      tryTimeout: number | null;
+      signal?: AbortSignal;
+      isMutation: boolean;
+      declaredTimeout?: number;
+    },
   ) {
     if (signal?.aborted) throw this.abortError(signal);
     const limit = tryTimeout === null ? null : HttpClient.#silenceLimit(tryTimeout);
     const joined = this.#withDeadline(init, deadline, [signal, limit?.signal]);
     try {
-      const res = await this.#fetch(url, joined.init, signal);
+      const res = await this.#fetch(url, joined.init, signal, declaredTimeout);
       if (isMutation) limit?.lift();
       const body = await this.#readBody(url, res, {
         signal,
@@ -498,8 +494,11 @@ export class HttpClient {
   }
 
   //* `fetch` rejects only when no response arrived: the server is unreachable, not `TypeError: Failed to fetch`.
-  async #fetch(url: string, init: RequestInit, signal?: AbortSignal) {
+  async #fetch(url: string, init: RequestInit, signal?: AbortSignal, declaredTimeout?: number) {
     try {
+      const isPage = typeof window !== "undefined" && "XMLHttpRequest" in window;
+      if (isPage && init.body instanceof FormData && !init.keepalive)
+        return await sendUpload(url, init, declaredTimeout);
       return await (EarlyReadsSlot.get()?.take(url, init) ?? sendCall(url, init, this.baseUrl));
     } catch (error) {
       if (signal?.aborted) throw this.abortError(signal);
