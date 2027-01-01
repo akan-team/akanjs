@@ -97,6 +97,7 @@ export interface Save {
   changed: PlanField[];
   /** The draft that the form had by then, which a save that succeeds takes along. */
   kept: Kept | null;
+  offered: Kept | null;
   opens: number;
 }
 const isSavedWith = (kept: Kept, { opening, sent, kept: before }: Save) =>
@@ -254,7 +255,10 @@ export class FormJudge {
     const { opening } = this;
     if (!opening || opening.base.code !== null || (opening.restored && isSame(opening.now.code, code))) return;
     opening.base = { ...opening.base, code };
-    if (opening.now.code === null) opening.now = { ...opening.now, code };
+    if (opening.now.code !== null) return;
+    opening.now = { ...opening.now, code };
+    //? One that a save brought again was typed into before its code was read.
+    if (opening.isTouched) this.#keep(opening);
   }
 
   askEdit(row: Row) {
@@ -445,6 +449,7 @@ export class FormJudge {
       sent: opening.now,
       changed: opening.row ? this.#changedIn(opening) : [],
       kept: (isOwn && kept) || null,
+      offered: opening.offered,
       opens: this.opens,
     };
     this.#saving.push(save);
@@ -466,18 +471,52 @@ export class FormJudge {
     const isFilledHere = isRow(page) || isNewPage(page);
     const isBroughtAgain = !!this.plan.resets && isFilledHere && this.isEditorShown && this.opening === opening;
     if (save.opens === this.opens && this.opening?.row === opening.row) {
+      const present = this.opening;
       this.opening = null;
       this.#drop(opening);
+      if (stored && !isBroughtAgain) this.#keepTypedSince(save, present, stored);
     } else if (opening.key) {
       const kept = this.#drafts.get(opening.key);
+      //? A record is known again by the millisecond it was saved in.
+      this.isUndecided ||= !!kept && kept !== save.kept && kept.at === save.kept?.at;
       if (kept && isSavedWith(kept, save)) this.#drafts.delete(opening.key);
+      else if (kept?.by && opening.row && stored) this.#keepUnsaved(opening.key, kept, save, stored);
     }
     if (save.opens === this.opens) this.isShown = false;
     if (isBroughtAgain && save.opens === this.opens) this.#bringAgain(save, stored);
   }
 
+  /** What was typed into the form of a record while it was saved is a draft of the record as it is stored now. */
+  #keepTypedSince({ opening, sent }: Save, present: Opening, { version }: Stored) {
+    const { row, key, base, now } = present;
+    //? A draft thrown away during the save has left the form as it opened, where nobody typed.
+    if (!row || !key || now === base) return;
+    //? The record may have been read anew meanwhile, and its form holds the values from before the save.
+    const isAnew = present !== opening;
+    const typed = isAnew ? this.#changedIn(present) : planFields;
+    const changed = movedBetween(sent, now).filter((field) => field !== "pin" && typed.includes(field));
+    if (!changed.length) return;
+    //? Another tab has a draft of it too: both are kept, and how they are offered is for `typedDuringSave.test.ts`.
+    this.isUndecided ||= this.#drafts.has(key);
+    const values = Object.fromEntries(changed.map((field) => [field, now[field]]));
+    this.#drafts.set(key, { values, leftOut: [], origin: {}, version, by: present, at: Date.now() });
+  }
+
+  /** The draft of a form that was left during its save goes on without what was saved. */
+  #keepUnsaved(key: string, kept: Kept, { sent, offered }: Save, { version }: Stored) {
+    if ((kept.version ?? 0) > version) return;
+    const left = Object.entries(kept.values).filter(([field, value]) => !isSame(value, sent[field as PlanField]));
+    if (!left.length) return void this.#drafts.delete(key);
+    //? One with an older draft in it, which nobody chose yet, is offered as that was.
+    this.#drafts.set(key, {
+      ...kept,
+      values: Object.fromEntries(left),
+      version: offered ? kept.version : version,
+    });
+  }
+
   /** What was typed while the save was under way goes on in the form that takes the place of the saved one. */
-  #bringAgain({ opening: { now }, sent }: Save, stored?: Stored | null) {
+  #bringAgain({ opening: { now, base }, sent }: Save, stored?: Stored | null) {
     const { page } = this.page;
     if (isNewPage(page)) this.openNew(page, `new:${page}`);
     else if (isRow(page) && stored) {
@@ -485,7 +524,7 @@ export class FormJudge {
       this.#openRow(page, stored);
       this.isShown = true;
     }
-    for (const field of movedBetween(sent, now)) this.type(field, now[field]);
+    if (now !== base) for (const field of movedBetween(sent, now)) this.type(field, now[field]);
   }
 
   cancel() {
@@ -548,6 +587,8 @@ export class FormJudge {
     this.isUndecided ||= this.#saving.some((save) => save.opening !== opening && save.opening.key === before);
     const kept = this.#drafts.get(before);
     if (!kept) return;
+    //? What another tab wrote stays the visitors', and only the words of this form go on.
+    if (!kept.by && kept !== opening.restored && kept !== opening.offered) return void this.#keep(opening);
     this.#drafts.delete(before);
     this.#drafts.set(opening.key, kept);
   }

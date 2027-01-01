@@ -175,4 +175,81 @@ export const foundPlans: { [person: string]: FormPlan } = {
       { after: 900, does: "refresh" },
     ],
   },
+  "goes on typing while a record is saved, and opens it again to save the rest": {
+    opensOn: "book",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "edit", row: "a" },
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "save", ms: 1300 },
+      { after: 30, does: "type", field: "memo", to: 3 },
+      { after: 1400, does: "edit", row: "a" },
+      { after: 900, does: "save" },
+    ],
+  },
+  "goes on typing while a record is saved, and is on another one's page by the answer": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "save", ms: 1300 },
+      { after: 30, does: "type", field: "memo", to: 3 },
+      { after: 30, does: "visit", page: "b" },
+      { after: 1400, does: "visit", page: "a" },
+      { after: 900, does: "save" },
+    ],
+  },
+  "takes back while a record is saved what was typed into it before": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "save", ms: 1300 },
+      { after: 30, does: "type", field: "title", to: "own" },
+      { after: 1400, does: "reload" },
+    ],
+  },
+  "throws a draft away while the save of it is on its way": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "reload" },
+      { after: 900, does: "save", ms: 1300 },
+      { after: 30, does: "discard" },
+      { after: 1400, does: "reload" },
+    ],
+  },
+  "saves the form of a record that is still being read again": {
+    opensOn: "a",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "visit", page: "book" },
+      { after: 900, does: "edit", row: "a", ms: 1300 },
+      { after: 900, does: "type", field: "title", to: 3 },
+      { after: 0, does: "save", ms: 1300 },
+      { after: 900, does: "type", field: "memo", to: 5 },
+    ],
+  },
+  "goes on typing in a form that the save of its record brings again": {
+    opensOn: "a",
+    signedIn: false,
+    resets: true,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "save", ms: 1300 },
+      { after: 30, does: "type", field: "memo", to: 3 },
+      { after: 1400, does: "save" },
+    ],
+  },
+  "signs in over words of their own and those of another tab": {
+    opensOn: "dayNew",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "otherTab", to: 2 },
+      { after: 900, does: "signIn", who: "ben" },
+      { after: 900, does: "back" },
+    ],
+  },
 };
