@@ -80,12 +80,13 @@ describe("the languages of SelectLanguage", () => {
   test("keep the server's name where the browser would write another", async () => {
     process.env.AKAN_PUBLIC_LOCALES = "en,ms";
     registerPage("ms");
+    const named = spyOn(Intl.DisplayNames.prototype, "of").mockReturnValue("Bahasa Melayu");
     const container = document.createElement("div");
     container.innerHTML = renderToString(<SelectLanguage />);
     document.body.append(container);
     const shown = () => container.querySelector("[lang=ms]")?.textContent;
     expect(shown()).toBe("Bahasa Melayu");
-    const ofBrowser = spyOn(Intl.DisplayNames.prototype, "of").mockReturnValue("Melayu");
+    named.mockReturnValue("Melayu");
     const errors: unknown[] = [];
     const root = await act(async () =>
       hydrateRoot(container, <SelectLanguage />, { onRecoverableError: (error) => errors.push(error) }),
@@ -93,7 +94,7 @@ describe("the languages of SelectLanguage", () => {
     expect([shown(), errors]).toEqual(["Bahasa Melayu", []]);
     act(() => root.unmount());
     container.remove();
-    ofBrowser.mockRestore();
+    named.mockRestore();
     registerPage("en");
   });
 });
