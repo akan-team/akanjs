@@ -1317,6 +1317,62 @@ describe("AgentSession history", () => {
     expect(session.messages).toHaveLength(1);
   });
 
+  /** Answers "seen", and "first" only by the error that its abort is. */
+  const stoppable = () => {
+    const asked: (string | undefined)[][] = [];
+    const runner: AgentRunner = {
+      async *run({ messages, signal }) {
+        asked.push(messages.map(({ text }) => text));
+        if (messages.at(-1)?.text === "first")
+          await new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("stopped"))));
+        yield { type: "text", delta: "seen" };
+        yield { type: "done", stop: "end" };
+      },
+    };
+    return { asked, runner };
+  };
+
+  for (const [times, count] of [
+    ["once", 1],
+    ["twice at once", 2],
+  ] as const)
+    test(`what is sent as soon as reset, asked ${times}, has ended a turn is asked in the emptied conversation`, async () => {
+      const { asked, runner } = stoppable();
+      const session = new AgentSession(new AgenticSurface(), runner);
+      let waiting: string | null = "next";
+      let sent: Promise<void> | undefined;
+      session.subscribe(() => {
+        if (!waiting || session.isRunning) return;
+        const text = waiting;
+        waiting = null;
+        sent = session.send(text);
+      });
+      const first = session.send("first");
+      await until(() => asked.length === 1);
+      await Promise.all(Array.from({ length: count }, async () => await session.reset()));
+      await first;
+      await sent;
+      expect(asked).toEqual([["first"], ["next"]]);
+      expect(session.messages.map(({ text }) => text)).toEqual(["next", "seen"]);
+    });
+
+  test("a listener that throws as reset ends a turn leaves the session empty and free", async () => {
+    const { asked, runner } = stoppable();
+    const session = new AgentSession(new AgenticSurface(), runner);
+    const first = session.send("first");
+    await until(() => asked.length === 1);
+    const stopListening = session.subscribe(() => {
+      stopListening();
+      throw new TypeError("a broken listener");
+    });
+    await session.reset();
+    await expect(first).rejects.toThrow("a broken listener");
+    expect(session.messages).toEqual([]);
+    expect(session.isRunning).toBe(false);
+    await session.send("next");
+    expect(asked).toEqual([["first"], ["next"]]);
+  });
+
   test("reset ends a running turn instead of silently doing nothing", async () => {
     const surface = new AgenticSurface();
     surface.registerTool([], { name: "wait", confirm: true, run: () => "ran" });

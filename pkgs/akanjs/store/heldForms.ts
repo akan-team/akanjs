@@ -1,5 +1,8 @@
+import { askingPeople, askingToken } from "../client/sessionIdentity";
 import { DraftStore } from "./draftStore";
+import { draftMovedOn, keptOf, presentKeyOf } from "./formDrafts";
 import { FormPerson } from "./formPerson";
+import { asideOf, keepOlder } from "./olderDraft";
 import type { OpenedForm } from "./openedForm";
 import { markEmptiedIn } from "./openSeq";
 import type { DraftState } from "./state";
@@ -13,6 +16,7 @@ type HeldForm = Pick<OpenedForm, "form" | "person">;
 interface FormsOfStore {
   readonly openedForms: Map<string, OpenedForm>;
   draftOf: (key: string) => DraftMeta | undefined;
+  flush: () => void;
 }
 
 type Recorded = { id?: string } | null | undefined;
@@ -21,12 +25,6 @@ const isSameRecord = (a: Recorded, b: Recorded) => !a === !b && (a?.id || null) 
 
 /** The forms of a store that somebody typed into, which lose those words once the page passes to another person. */
 export class HeldForms {
-  //? Under the visitors' key it would be offered to the next of them, although somebody signed in went on with it.
-  static #dropVisitors({ refName, draftKey }: DraftMeta, state: StateRecord) {
-    const draft = state[draftKey] as DraftState | null;
-    if (draft?.key.startsWith(DraftStore.keyOf(refName, "", "anon"))) void DraftStore.removeOwn(draft);
-  }
-
   /** By form key, of what was typed into a form, or set as one, that no action opened. */
   readonly #typed = new Map<string, HeldForm>();
   readonly #store: Pick<SetGet, "get" | "set">;
@@ -51,13 +49,14 @@ export class HeldForms {
     const opened = this.#forms.openedForms.get(formKey);
     //? An app may empty its forms by itself as the account moves, before this hears of it.
     const isLeft = isWhole && !!opened?.isOfAnother;
-    if (isLeft) {
-      this.#forms.openedForms.delete(formKey);
-      HeldForms.#dropVisitors(meta, prev);
-    } else if (isWhole) opened?.setWhole(prev[key] as object, patch[key] as object);
+    if (isLeft) this.#forms.openedForms.delete(formKey);
+    else if (isWhole) opened?.setWhole(prev[key] as object, patch[key] as object);
     //? Opening, saving and resetting a form move its draft slot as well: nobody typed what it holds then.
     if (draftKey in patch && formKey in patch) this.#typed.delete(formKey);
-    else this.#note(formKey, prev[formKey] as object, (patch[formKey] ?? prev[formKey]) as object, isWhole);
+    else {
+      const next = (patch[formKey] ?? prev[formKey]) as object;
+      this.#note(formKey, isLeft ? next : (prev[formKey] as object), next, isWhole);
+    }
     return isLeft;
   }
 
@@ -72,7 +71,9 @@ export class HeldForms {
   #note(formKey: string, prev: object, next: object, isWhole: boolean) {
     const held = this.#heldOf(formKey, next);
     if (held && !(isWhole && held.person.isGone)) return;
-    this.#typed.set(formKey, { form: isSameRecord(prev, next) ? prev : next, person: new FormPerson() });
+    //? One held by now is of somebody who has gone: the form from before this `set` has their words in it.
+    const form = !held && isSameRecord(prev, next) ? prev : next;
+    this.#typed.set(formKey, { form, person: new FormPerson() });
   }
 
   #heldOf(formKey: string, form = (this.#store.get() as StateRecord)[formKey] as object): HeldForm | undefined {
@@ -92,14 +93,35 @@ export class HeldForms {
     for (const { person } of [...this.#typed.values(), ...this.#forms.openedForms.values()]) person.join();
     if (left.length)
       this.#store.set(Object.assign({}, ...left.map((formKey) => this.#emptied(formKey))) as StateRecord);
+    if (askingToken()) this.#moveDrafts();
   };
+
+  #moveDrafts() {
+    //? A write still waiting would go under the key the form had until now.
+    this.#forms.flush();
+    const state = this.#store.get() as StateRecord;
+    const slots = [...this.#forms.openedForms].flatMap(([formKey, opened]) => {
+      const meta = this.#forms.draftOf(formKey);
+      const draft = meta && (state[meta.draftKey] as DraftState | null);
+      if (!draft || opened.isOfAnother) return [];
+      //? A token that names nobody may be a guest's: it takes what a visitor began, and leaves what is somebody's.
+      if (!askingPeople() && !draft.key.startsWith(DraftStore.keyOf(meta.refName, "", "anon"))) return [];
+      if (presentKeyOf(meta.refName, draft, opened) !== draft.key) keepOlder(opened);
+      const form = state[formKey] as object;
+      const kept = keptOf(meta.refName, draft, form, opened);
+      return [{ ...meta, draft, form, opened, kept, aside: asideOf(draft.key) }];
+    });
+    if (!slots.length) return;
+    //? Before the move, as it clears what is under this person's key once they signed out; it names whom the next one clears.
+    void DraftStore.reconcileIdentity();
+    this.#store.set(Object.fromEntries(slots.map((slot) => [slot.draftKey, draftMovedOn(slot.refName, slot)])));
+  }
 
   #emptied(formKey: string): StateRecord {
     const [meta, held] = [this.#forms.draftOf(formKey), this.#heldOf(formKey)];
     if (!meta || !held) return {};
     const { refName, draftKey, uploadingKey } = meta;
     const state = this.#store.get() as StateRecord;
-    HeldForms.#dropVisitors(meta, state);
     const opened = this.#forms.openedForms.get(formKey);
     if (opened && opened === held) this.#forms.openedForms.set(formKey, opened.anew());
     else this.#forms.openedForms.delete(formKey);

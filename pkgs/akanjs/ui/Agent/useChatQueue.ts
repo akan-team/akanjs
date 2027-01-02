@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentSession, MessageAttachment, MessageReference } from "use-agentic";
 import { Reference } from "use-agentic";
-import { sessionPerson } from "../../client/sessionIdentity";
+import { hasPassedOn, lastSignedIn } from "../../client/pagePeople";
+import { askingPeople, sessionPerson } from "../../client/sessionIdentity";
 import { type AttachLimits, Attachment, maxMessageAttachments } from "./attachment";
 import { isNobody } from "./usePersonChange";
 
@@ -27,19 +28,20 @@ export const useChatQueue = ({ session, limits = {}, version, l, onFlush }: Chat
   const [queued, setQueued] = useState<QueuedMessage | null>(null);
   // `/new` empties the slot then aborts, and the abort's notify would otherwise read stale state and send it.
   const held = useRef<QueuedMessage | null>(null);
-  const asker = useRef("");
+  const asker = useRef({ person: "", lastPeople: lastSignedIn() });
   const put = (next: QueuedMessage | null) => {
     held.current = next;
-    asker.current = sessionPerson();
+    asker.current = { person: sessionPerson(), lastPeople: lastSignedIn() };
     setQueued(next);
   };
   useEffect(() => {
     const message = held.current;
     if (!message || session.isRunning) return;
-    const by = asker.current;
+    const { person, lastPeople } = asker.current;
     put(null);
-    //? Security: a sign-out ends the turn this waited for, and it must not go out as whoever is signed in next.
-    if (isNobody(by) || by === sessionPerson()) onFlush(message);
+    //? Security: a sign-out ends the turn this waited for, and it must not go out as whoever is signed in next, also
+    //? where it was written after its writer's session had ended by itself.
+    if (isNobody(person) ? !hasPassedOn(lastPeople, askingPeople()) : person === sessionPerson()) onFlush(message);
   }, [version]);
   return {
     queued,

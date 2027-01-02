@@ -2873,11 +2873,12 @@ describe("SignalResolver declaration contracts", () => {
     ]);
 
     published.length = 0;
-    await listeners[1]({ ...inRoom, category: "sports" }, "update", inRoom);
-    expect(published[0].data).toMatchObject({ op: "leave", id: validId });
+    const left = { ...inRoom, category: "sports", title: "Gamma" };
+    await listeners[1](left, "update", inRoom);
+    expect(published.map(({ data }) => data)).toEqual([{ op: "leave", id: validId, light: null }]);
 
     published.length = 0;
-    await listeners[1]({ ...inRoom, category: "sports", title: "B" }, "update", { ...inRoom, category: "sports" });
+    await listeners[1]({ ...left, title: "B" }, "update", left);
     expect(published).toEqual([]);
 
     const crowd = Array.from({ length: 99 }, () => makeWs());

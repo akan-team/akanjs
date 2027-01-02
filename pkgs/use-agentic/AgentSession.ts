@@ -171,6 +171,8 @@ export class AgentSession {
   readonly #compaction: SessionCompaction;
   readonly #loop: TurnLoop;
   #running = false;
+  //? A turn that `reset` ended is over before the transcript is empty, and what is sent in between would go with it.
+  #resets = 0;
   #progress: (AgentProgressReport & { callId: string }) | null = null;
   #controller: AbortController | null = null;
   #active: Promise<void> | null = null;
@@ -239,7 +241,7 @@ export class AgentSession {
   }
 
   get isRunning() {
-    return this.#running;
+    return this.#running || this.#resets > 0;
   }
 
   /**
@@ -348,7 +350,7 @@ export class AgentSession {
 
   /** A user's text, or prewritten messages — how a host injects a prompt's result as the user's turn. */
   send = async (input: string | ChatMessage[]) => {
-    if (this.#running) throw new Error("A turn is already running.");
+    if (this.isRunning) throw new Error("A turn is already running.");
     this.#questions.clear();
     this.#running = true;
     const run = this.#turn(input);
@@ -396,8 +398,11 @@ export class AgentSession {
    */
   reset = async ({ keepHistory = false }: { keepHistory?: boolean } = {}) => {
     if (this.#active) {
+      this.#resets += 1;
       this.#controller?.abort();
-      await this.#active;
+      //? Its failure is told to the one who sent it, and the conversation has to go all the same.
+      await this.#active.catch(() => undefined);
+      this.#resets -= 1;
     }
     this.#transcript.replace([]);
     this.#questions.clear();
@@ -406,7 +411,10 @@ export class AgentSession {
     this.#compaction.forget();
     const cleared = this.#saved.forget({ keepHistory });
     // Awaited so the returned promise means what it says: an async host has cleared by the time this resolves.
-    if (cleared) await cleared;
+    if (cleared) {
+      this.#announce();
+      await cleared;
+    }
     this.#announce();
   };
 
@@ -436,7 +444,7 @@ export class AgentSession {
    * only way back. Only the trailing message is replayed, so a prompt's own preamble stays where it is.
    */
   retry = async (): Promise<boolean> => {
-    if (this.#active) return false;
+    if (this.isRunning) return false;
     const { messages } = this.#transcript;
     const at = messages.findLastIndex(
       // A summary wears the user's role but is history, not an ask: replaying it would send the notes as a question.
@@ -455,7 +463,7 @@ export class AgentSession {
    * what they asked for. A turn in flight refuses — the transcript it is appending to is not one to rewrite.
    */
   compact = async ({ keep = 0 }: { keep?: number } = {}): Promise<boolean> => {
-    if (this.#running) return false;
+    if (this.isRunning) return false;
     const controller = new AbortController();
     this.#controller = controller;
     this.#questions.clear();
