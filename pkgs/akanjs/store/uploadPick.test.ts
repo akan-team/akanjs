@@ -48,6 +48,17 @@ describe("sendPick", () => {
     expect(failure).toBe(refusal);
   });
 
+  test("names the one file that is missing where the framework's own refusal does not", async () => {
+    const refusal = errOf("base.error.payloadTooLarge", 413);
+    const { asked, arrived, failure } = await sendTo(5, (name) => (name === "2.jpg" ? refusal : undefined));
+    expect(asked).toHaveLength(5);
+    expect(arrived).toEqual(["1.jpg", "3.jpg", "4.jpg", "5.jpg"]);
+    expect(failure).toMatchObject({
+      error: "base.error.filesLeftOut",
+      data: { arrived: 4, total: 5, names: "2.jpg" },
+    });
+  });
+
   test("names every file where more than one is missing, up to three", async () => {
     const two = await sendTo(5, (name) => (["2.jpg", "5.jpg"].includes(name) ? tooLarge(name) : undefined));
     expect(two.failure).toMatchObject({ data: { arrived: 3, total: 5, names: "2.jpg, 5.jpg" } });

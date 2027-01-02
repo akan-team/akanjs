@@ -1,5 +1,6 @@
 import { Err, hasErrKey, isUnreachable } from "akanjs/common";
 import type { ProtoFile } from "akanjs/constant";
+import { actionErrorKey } from "./actionErrorKey";
 
 //* Half of the six connections a browser opens to a server over HTTP/1.1.
 const callsAtOnce = 3;
@@ -25,6 +26,9 @@ const isOfThatFile = (error: unknown) => {
   const { statusCode = 500 } = error as { statusCode?: number };
   return statusCode >= 400 && statusCode < 500 && statusCode !== 401 && statusCode !== 403;
 };
+
+//? The framework's own refusals speak of the request, such as a 413, and name no file.
+const namesItsFile = (error: unknown) => isOfThatFile(error) && !actionErrorKey(error).startsWith("base.error.");
 
 const leftOut = (calls: Files[], answers: (ProtoFile[] | undefined)[]) => {
   const names = calls.flatMap((call, idx) => (answers[idx] ? [] : Array.from(call, ({ name }) => name)));
@@ -58,6 +62,6 @@ export const sendPick = async (calls: Files[], { send, isWanted }: PickSending):
   if (!failures.length) return { files };
   const [failure] = failures;
   const missing = answers.filter((answer) => !answer).length;
-  const isTold = missing === calls.length || (missing === 1 && isOfThatFile(failure)) || !isWanted();
+  const isTold = missing === calls.length || (missing === 1 && namesItsFile(failure)) || !isWanted();
   return { files, failure: isTold ? failure : leftOut(calls, answers) };
 };
