@@ -216,6 +216,71 @@ const found: [string, SessionWalk][] = [
       ],
     },
   ],
+  [
+    "a page that signs out before its sign-in is answered, and stands still until both are",
+    {
+      kind: "both",
+      renews: "page",
+      lifeMs: 60 * minute,
+      tabs: 1,
+      opensAs: "ann",
+      lags: [20, 1_500],
+      moves: [
+        { after: "rest", tab: 0, does: "signOut", by: "resetAuth" },
+        { after: "rest", tab: 0, does: "signIn", as: "ann" },
+        { after: 60, tab: 0, does: "signOut", by: "resetAuth" },
+        { after: 0, tab: 0, does: "sleep" },
+        { after: "rest", tab: 0, does: "renew" },
+      ],
+    },
+  ],
+  [
+    "a tab that is on its way over a sign-in as another one begins to show nobody",
+    {
+      kind: "page",
+      renews: "page",
+      lifeMs: 60 * minute,
+      tabs: 2,
+      opensAs: "ann",
+      lags: [20, 1_500, 20, 80],
+      moves: [
+        { after: "rest", tab: 0, does: "goSignOut", isCookieAlone: true },
+        { after: 400, tab: 2, does: "goSignIn", as: "ann" },
+      ],
+    },
+  ],
+  [
+    "a tab that shows nobody where the page after a sign-in never arrives, and a new tab finds the person",
+    {
+      kind: "cookie",
+      renews: "page",
+      lifeMs: 60 * minute,
+      tabs: 2,
+      opensAs: null,
+      lags: [40, 1_500, 5],
+      moves: [
+        { after: "rest", tab: 0, does: "goSignIn", as: "ann" },
+        { after: 150, tab: 0, does: "offline" },
+        { after: "rest", tab: 0, does: "save" },
+      ],
+    },
+  ],
+  [
+    "a tab that reads something as another one signs somebody else in, and before it can be told",
+    {
+      kind: "page",
+      renews: "page",
+      lifeMs: 60 * minute,
+      tabs: 2,
+      opensAs: "ann",
+      lags: [1_500],
+      moves: [
+        { after: "rest", tab: 0, does: "signIn", as: "bob" },
+        { after: 3_000, tab: 0, does: "online" },
+        { after: 0, tab: 1, does: "read" },
+      ],
+    },
+  ],
 ];
 
 const runs = Math.min(Number(process.env.CSR_MODEL_RUNS ?? 150), 5_000);
@@ -256,6 +321,18 @@ describe("who is signed in, over the tabs, sockets and requests of a browser", (
       }
     },
   );
+
+  test("a tab that goes on reading for the former person once it was told of the next one is at fault", async () => {
+    const walk: SessionWalk = {
+      ...{ kind: "page", renews: "page", lifeMs: 60 * minute, tabs: 2, opensAs: "ann", lags: [20] },
+      moves: [
+        { after: "rest", tab: 0, does: "signIn", as: "bob" },
+        { after: 500, tab: 1, does: "read" },
+      ],
+    };
+    expect(await walker.faultOf(walk)).toBeNull();
+    expect(await walker.faultOf(walk, { heedsAfterMs: 3_000 })).toBe("a read asked by bob was answered for ann");
+  });
 
   test.each([
     [runs, "", {}],
