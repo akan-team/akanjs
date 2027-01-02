@@ -316,6 +316,23 @@ describe("a socket that says nothing", () => {
       expect(gaveUpAt).not.toBeNull();
     });
 
+    test.each([
+      [5, 11],
+      [5, 22],
+      [10, 11],
+      [10, 22],
+      [20, 40],
+    ])(
+      "is replaced within 45 seconds where HTTP alone answers, asked every %d, by another after %d",
+      async (every, silence) => {
+        StandInSocket.isAnswered = false;
+        heartbeat.configure({ everyMs: every * second, silenceMs: silence * second });
+        open();
+        await pass(100);
+        expect(gaveUpAt).toBeCloseTo(every + 45, 1);
+      },
+    );
+
     test("asks a server that is not there no more often than before", async () => {
       isReached = StandInSocket.isOpened = false;
       await pass(130);

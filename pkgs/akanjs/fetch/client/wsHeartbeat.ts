@@ -158,7 +158,8 @@ export class WsHeartbeat {
     if (!this.#pace || outMs >= answerMs) return answerMs;
     let lookMs = this.#pace.silenceMs * 2 ** this.#losses;
     while (lookMs <= outMs) lookMs *= 2;
-    return Math.min(lookMs, answerMs) - outMs;
+    //? A look that ends after `answerMs` would put off the one that is due by then.
+    return (lookMs + WsHeartbeat.wakeAnswerMs < answerMs ? lookMs : answerMs) - outMs;
   }
 
   //? Another socket helps only where the server answers a new request: on a silent line, or to a server that stands
