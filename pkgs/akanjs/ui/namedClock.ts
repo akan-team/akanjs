@@ -17,7 +17,7 @@ interface DateParts {
 const clocks = new Map<string, Clock>();
 
 /** The clocks of a zone a component is given, as a `Date`; null where it is given none, or one this machine does not know. */
-export const clockOf = (timeZone: string | null | undefined) => {
+export const clockOf = (timeZone: string | null | undefined): Clock | null => {
   if (!timeZone) return null;
   const clock = clocks.get(timeZone) ?? zonedDateOf(timeZone);
   if (clock === Date) {
