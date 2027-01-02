@@ -64,7 +64,7 @@ const show = async <Props extends object>(first: Props, draw: (props: Props) => 
 const buttonOf = () => allByRole("button").at(-1);
 /** And waits until the button takes the form as it is then. */
 const typeTitle = async (title: string) => {
-  act(() => {
+  await act(async () => {
     (st.do as unknown as { setTitleOnButtonItem: (title: string) => void }).setTitleOnButtonItem(title);
   });
   await waitFor(() => !buttonOf()?.hasAttribute("disabled"));

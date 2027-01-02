@@ -32,8 +32,8 @@ export const useSubmitButton = <Full extends { id: string }>({ slice, ...given }
   const { type, disabled, modelFormId, renderSubmit } = given;
   const { refName, sliceName } = slice;
   const names = useMemo(() => modelNames(lowerlize(refName)), []);
-  //? The button stays one component, which keeps its focus, while its text or its language changes around it.
   const drawnBy = renderSubmit === false ? "nobody" : typeof renderSubmit === "function" ? "app" : "form";
+  //? The button stays one component, which keeps its focus, while its text or its language changes around it.
   const SubmitButton = useMemo<(props: SubmitButtonProps<Full>) => ReactNode>(
     () =>
       drawnBy === "nobody"
