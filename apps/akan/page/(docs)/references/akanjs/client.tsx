@@ -2177,7 +2177,8 @@ export default layout()
                       </strong>{" "}
                       After its websocket came back to another build, it reloads within minutes, once untouched for
                       five. Typed text, a dialog, an upload, a film without <code>loop</code> and a full screen begun by
-                      a button hold it back. It needs a live list or <code>.wsConnect()</code>.
+                      a button hold it back. A touch inside an <code>{"<iframe>"}</code> does not. It needs a live list
+                      or <code>.wsConnect()</code>.
                     </span>
                   ),
                   ko: (
@@ -2187,7 +2188,8 @@ export default layout()
                       </strong>{" "}
                       websocket이 다른 빌드에 다시 연결된 뒤, 5분 동안 아무도 만지지 않았으면 몇 분 안에 새로고침합니다.
                       입력한 글, 대화상자, 진행 중인 업로드, 반복하지 않는 영상, 버튼으로 켠 전체 화면이 있으면
-                      기다립니다. 라이브 목록이나 <code>.wsConnect()</code>로 websocket이 열려 있어야 합니다.
+                      기다립니다. <code>{"<iframe>"}</code> 안을 만진 것은 알지 못합니다. 라이브 목록이나{" "}
+                      <code>.wsConnect()</code>로 websocket이 열려 있어야 합니다.
                     </span>
                   ),
                 })}
