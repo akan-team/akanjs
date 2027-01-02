@@ -40,7 +40,7 @@ export default function Dashboard<T extends string, State>({
   presents,
   hidePresents,
 }: DashboardProps<T, State>) {
-  const { l } = usePage();
+  const { l, lang } = usePage();
   const { searchParams } = usePageLocation();
   const filter = Array.isArray(searchParams.filter) ? searchParams.filter[0] : searchParams.filter;
   // Seeded from `?filter=` (a link that opens the listing narrowed); clicks then filter in place, not by navigation.
@@ -67,7 +67,7 @@ export default function Dashboard<T extends string, State>({
           <>
             <span className="truncate text-xs text-muted-foreground">{label}</span>
             <span className="truncate text-2xl font-semibold text-primary tabular-nums">
-              {formatStat(summary[column])}
+              {formatStat(summary[column], lang)}
             </span>
           </>
         );
