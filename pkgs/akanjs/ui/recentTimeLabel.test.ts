@@ -39,4 +39,12 @@ describe("the label of a time on the other side of midnight", () => {
     expect(inZone("America/New_York")).toBe("3 hours ago");
     expect(inZone("Asia/Seoul")).toBe("3 hours ago");
   });
+
+  test("counts the day that has no midnight", () => {
+    const own = process.env.TZ;
+    process.env.TZ = "Africa/Cairo";
+    const at = Date.parse("2026-04-24T19:17:00+03:00");
+    expect(label(at, at + 300 * minute, "en", "auto")).toBe("yesterday");
+    process.env.TZ = own;
+  });
 });

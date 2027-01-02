@@ -33,7 +33,7 @@ const fromInputValue = (raw: string, type: NativeDateType, base: Dayjs, clock: C
   if (type !== "time" && !/^[1-9]\d{3}-/.test(raw)) return null;
   const text = type === "time" ? `${readBy(clock, base).format(valueFormat.date)}T${raw}` : raw;
   //? `Date` takes a day alone for UTC's, and a day with a time for its own zone's.
-  const picked = dayjs(clock ? clock.momentOf(Date.parse(type === "date" ? text : `${text}Z`)) : text);
+  const picked = dayjs(clock ? new clock(type === "date" ? `${text}T00:00` : text).getTime() : text);
   return picked.isValid() ? picked : null;
 };
 
@@ -143,6 +143,7 @@ export const NativeDateInput = ({
       className={cn("appearance-none", className)}
       type={type}
       value={typed ?? held}
+      data-time-zone={clock ? timeZone : undefined}
       data-date-placeholder={
         type === "time" || (typed ?? held)
           ? undefined

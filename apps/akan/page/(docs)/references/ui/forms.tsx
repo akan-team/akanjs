@@ -1158,8 +1158,8 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
             name: "disabledDate",
             type: "(date: Dayjs) => boolean | null | undefined",
             desc: l.trans({
-              en: "Returns `true` for a date to refuse. It is checked on pick, not greyed out.",
-              ko: "거절할 날짜에 `true`를 반환합니다. 흐리게 보이지 않고, 고를 때 검사합니다.",
+              en: 'Returns `true` for a date to refuse, asked on pick. With `timeZone` it counts there: `date.isBefore(dayjs(), "day")`.',
+              ko: '거절할 날짜에 `true`를 반환하며, 고를 때 검사합니다. `timeZone`을 주면 그곳의 날짜로 셉니다: `date.isBefore(dayjs(), "day")`.',
             }),
           },
           {
