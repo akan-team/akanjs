@@ -34,8 +34,9 @@ const limitedSecondsOf = (error: unknown) => {
 
 /** Asks for the viewer's own fields of the rows told of, alone: one request for all that came within the wait. */
 export class LiveOwnReads {
-  static readonly #pace = { longestMs: 2_000, msPerViewer: 2, isStill: true };
+  static readonly #pace = { longestMs: 2_000, msPerViewer: 2 };
   static readonly #unservedMs = 600_000;
+  static readonly #limitedMs = 600_000;
   static readonly #byRoom = new WeakMap<LiveReread, LiveOwnReads>();
 
   /** Those of the room that `again` reads the whole list of while it is open. */
@@ -64,11 +65,13 @@ export class LiveOwnReads {
     this.#again = again;
     this.#target = target;
     this.#wait = new LiveReread({
-      ...LiveOwnReads.#pace,
       read: () => this.#read(),
       order: this.#order,
       isLoading: () => target.list.requests.isOpen,
+      isStill: true,
       heldUntil: () => this.#limitedUntil,
+      //? As rarely as a whole list, so that what the server allows lasts for all pages of one address.
+      paceOf: () => (performance.now() - this.#limitedUntil < LiveOwnReads.#limitedMs ? null : LiveOwnReads.#pace),
     });
     if (again.signal.aborted) this.#wait.stop();
     again.signal.addEventListener("abort", () => this.#wait.stop(), { once: true });

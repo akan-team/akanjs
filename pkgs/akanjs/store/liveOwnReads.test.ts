@@ -379,6 +379,29 @@ describe("the viewer's own fields of the rows that a live room tells of", () => 
     expect(reads).toEqual(["whole"]);
   });
 
+  test("are asked for as rarely as a whole list for ten minutes after a server limited them", async () => {
+    random.mockReturnValue(0);
+    const { change, reads, server } = await open(1);
+    const askedIn = async (seconds: number) => {
+      reads.length = 0;
+      for (let second = 0; second < seconds; second += 1) {
+        change(1);
+        await pass(1_000);
+      }
+      return reads.length;
+    };
+    await askedIn(20);
+    expect(await askedIn(60)).toBeGreaterThanOrEqual(19);
+    server.limitedSeconds = 1;
+    await askedIn(5);
+    server.limitedSeconds = 0;
+    await askedIn(20);
+    expect(await askedIn(60)).toBeLessThanOrEqual(12);
+    await pass(600_000);
+    await askedIn(20);
+    expect(await askedIn(60)).toBeGreaterThanOrEqual(19);
+  });
+
   test("come with the whole list for ten minutes from a server that answers with its page", async () => {
     const { change, likes, reads, server } = await open(2);
     server.isOld = true;

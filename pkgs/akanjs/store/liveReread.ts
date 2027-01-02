@@ -2,16 +2,21 @@ import { Backoff } from "akanjs/common";
 import { askingToken } from "../client/sessionIdentity";
 import type { ReadOrder } from "./ReadOrder";
 
+interface LiveRereadPace {
+  /** The longest wait while events keep coming, in a room of few. */
+  longestMs: number;
+  /** In a room of many the wait is this long for each of them. */
+  msPerViewer: number;
+}
+
 interface LiveRereadTarget {
   /** Reads again, and answers for its own failure. */
   read: () => Promise<void>;
   order: Pick<ReadOrder, "begun" | "hasReadSince">;
   /** A load is on its way, which this one would cut off or which may bring what it would. */
   isLoading: () => boolean;
-  /** The longest wait while events keep coming, in a room of few; five seconds unless given. */
-  longestMs?: number;
-  /** In a room of many the wait is this long for each of them; ten milliseconds unless given. */
-  msPerViewer?: number;
+  /** Asked before each wait; five seconds and ten milliseconds where there is none. */
+  paceOf?: () => LiveRereadPace | null;
   /** What is read moves no row, so a hand on the page is not waited for. */
   isStill?: boolean;
   /** When a server that refused the last one takes another, by `performance.now()`. */
@@ -20,6 +25,7 @@ interface LiveRereadTarget {
 
 /** Reads a live list, or its counters, again for events that do not tell all: one read for all that come before it. */
 export class LiveReread {
+  static readonly #pace: LiveRereadPace = { longestMs: 5_000, msPerViewer: 10 };
   static readonly #quietMs = 500;
   static readonly #heldMs = 10_000;
   static readonly #longestMs = 60_000;
@@ -74,7 +80,7 @@ export class LiveReread {
   #plan() {
     if (performance.now() - this.#endedAt > 2 * this.#ceiling) this.#attempts = 0;
     this.#attempts += 1;
-    const { longestMs = 5_000, msPerViewer = 10 } = this.#target;
+    const { longestMs, msPerViewer } = this.#target.paceOf?.() ?? LiveReread.#pace;
     const crowdMs = Math.min(this.#viewers * msPerViewer, LiveReread.#longestMs);
     const policy = { min: Math.max(1_000, crowdMs), max: Math.max(longestMs, crowdMs, this.#strainMs()), jitter: 0.8 };
     this.#ceiling = Backoff.delay(this.#attempts, { ...policy, jitter: 0 });
