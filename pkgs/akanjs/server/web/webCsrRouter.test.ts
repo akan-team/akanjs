@@ -97,8 +97,12 @@ describe("WebCsrRouter", () => {
     expect(await (await get("/en/home")).text()).toContain(`<base href="/" />`);
     const builtAt = spyOn(AppInfo, "builtAt").mockReturnValue(1_798_776_686_315);
     const html = await (await get("/en/home")).text();
+    const script = { "sec-fetch-dest": "empty" };
+    const toScript = await (await get("/en/home?csr=true", script)).text();
     builtAt.mockRestore();
     expect(html).toContain(`<base data-akan-built-at="1798776686315" href="/" />`);
+    expect(toScript).toContain(`data-akan-built-at="1798776686315"`);
+    expect((await get("/en/home", script)).status).toBe(404);
   });
 
   test("under a path a trusted hop forwarded, the document loads its files and reads its mount from that path", async () => {

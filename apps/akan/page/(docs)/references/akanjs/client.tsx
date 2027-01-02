@@ -653,9 +653,9 @@ export default page()
         }),
       },
       {
-        key: ".notices({ newVersion?, lineLost? })",
-        type: '{ newVersion?: "whenTyped" | "always" | "never"; lineLost?: boolean }',
-        default: '{ newVersion: "whenTyped", lineLost: true }',
+        key: ".notices({ newVersion?, lineLost?, unattended? })",
+        type: '{ newVersion?: "whenTyped" | "always" | "never"; lineLost?: boolean; unattended?: boolean }',
+        default: '{ newVersion: "whenTyped", lineLost: true, unattended: false }',
         desc: l.trans({
           en: "Says when a deploy or a failed page needs a reload: `whenTyped` asks before losing typed text, `never` shows no toast.",
           ko: "배포나 페이지 실패로 새로고침이 필요할 때의 알림입니다. `whenTyped`는 입력한 내용이 사라질 때만 묻고, `never`는 토스트를 띄우지 않습니다.",
@@ -2164,6 +2164,30 @@ export default layout()
                       <strong>사라진 endpoint를 부르면 묻기만 하고 스스로 새로고침하지 않습니다.</strong> 버튼이 부르는
                       endpoint가 새 서버에 없으면 액션 오류 대신 새로고침을 권합니다. <code>newVersion</code>이{" "}
                       <code>never</code>면 권하지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        A wall or a kiosk takes a new version by itself with <code>unattended: true</code>.
+                      </strong>{" "}
+                      After its websocket came back to another build, it reloads within minutes, once untouched for
+                      five. Typed text, a dialog, an upload, a film without <code>loop</code> and a full screen begun by
+                      a button hold it back. It needs a live list or <code>.wsConnect()</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        벽걸이 화면이나 키오스크는 <code>unattended: true</code>로 새 버전을 스스로 받습니다.
+                      </strong>{" "}
+                      websocket이 다른 빌드에 다시 연결된 뒤, 5분 동안 아무도 만지지 않았으면 몇 분 안에 새로고침합니다.
+                      입력한 글, 대화상자, 진행 중인 업로드, 반복하지 않는 영상, 버튼으로 켠 전체 화면이 있으면
+                      기다립니다. 라이브 목록이나 <code>.wsConnect()</code>로 websocket이 열려 있어야 합니다.
                     </span>
                   ),
                 })}
