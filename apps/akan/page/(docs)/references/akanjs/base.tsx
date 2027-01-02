@@ -1279,6 +1279,34 @@ for await (const chunk of response.body ?? []) received += chunk.byteLength;`}
                 {l.trans({
                   en: (
                     <span>
+                      <strong>
+                        Only <code>Bun.file(...)</code> answers a part of itself.
+                      </strong>{" "}
+                      A{" "}
+                      <Link href="/cheatsheet/general/file#play" className="text-primary">
+                        film or a voice note
+                      </Link>{" "}
+                      on a page needs that.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        부분 요청에 답하는 것은 <code>Bun.file(...)</code>뿐입니다.
+                      </strong>{" "}
+                      페이지에서 재생하는{" "}
+                      <Link href="/cheatsheet/general/file#play" className="text-primary">
+                        영상과 음성
+                      </Link>
+                      에는 이것이 필요합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>It is never replayed.</strong> <code>cache</code>, <code>nullable</code>,{" "}
                       <code>[ByteStream]</code> and an <code>idempotencyKey</code> are refused, and a mutation is sent
                       once. Agents do not get it.
