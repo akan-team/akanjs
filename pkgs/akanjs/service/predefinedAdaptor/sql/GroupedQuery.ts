@@ -80,7 +80,7 @@ export class GroupedQuery {
       ...max.map((path) => this.#bound("max", path)),
     ];
     const columns = [...groups, ...totals];
-    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "group", { found });
+    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "group", { found, by: null });
     if (matchesNone) return null;
     //? By place, as a zone's days take 20 KB of SQL, which naming each group again would write three times.
     const places = groups.map((_, idx) => `${idx + 1}`);
@@ -107,14 +107,14 @@ export class GroupedQuery {
   ): LookedRead["of"] | null {
     this.#assertKey(by);
     if (!this.#isDate(at)) throw this.#refused(`"${String(at)}" is not a date the latest row can be told by`);
-    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "latestPer", {});
+    const pins = GroupedQuery.#pinsIn(query);
+    const lead = this.#leadTo(by, at, pins);
+    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "latestPer", lead ? {} : { by: null });
     if (joins.length) throw this.#refused("q.search() cannot be used in latestPer");
     if (matchesNone) return null;
     const table = quoteIdent(this.#table);
     const value = this.#compiler.fieldExpr(by);
     const newest = this.#compiler.orderBy({ [at]: -1 });
-    const pins = GroupedQuery.#pinsIn(query);
-    const lead = this.#leadTo(by, at, pins);
     //? A window reads every matching row; where an index holds each value's rows by date, one row is read per value.
     if (!lead)
       return (read) => ({

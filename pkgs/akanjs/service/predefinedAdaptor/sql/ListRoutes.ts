@@ -63,11 +63,14 @@ export class ListRoutes {
   readonly #indexes: DocumentIndexDescriptor[];
   readonly #compiler: QueryCompiler;
   readonly #built: BuiltIndexes | null;
+  /** The indexes of every row, removed or not. */
+  readonly #unscoped: DocumentIndexDescriptor[];
 
   constructor(schema: DocumentSchema, compiler: QueryCompiler, built: BuiltIndexes | null = null) {
     this.#indexes = schema.indexes.filter(IndexOrder.isOrdered);
     this.#compiler = compiler;
     this.#built = built;
+    this.#unscoped = this.#indexes.filter(({ fields, where }) => !where && Object.keys(fields)[0] !== "removedAt");
   }
 
   //? A value counts as unknown too: SQLite expects as many rows of any value as of the average one, so it sorts all of
@@ -124,6 +127,30 @@ export class ListRoutes {
     return { narrow: this.#narrowOf(conjuncts, held, [{ paths }]), walks: this.#walksOf(conjuncts, held, sort) };
   }
 
+  /**
+   * Whether an index of every row narrows a filter by all that any index does, and gives its rows in the order of `sort`
+   * where there is one. An index of the live rows then leads to no fewer rows.
+   */
+  isNarrowedUnscoped(query: DocumentQuery | undefined, sort: Record<string, 1 | -1> | null): boolean {
+    const leads = this.#unscoped.map(({ fields }) => Object.keys(fields)[0]);
+    if (!query || !leads.length) return false;
+    const conjuncts = FilterParts.of(query);
+    const asked = new Set(conjuncts.map((part) => ("path" in part ? part.path : null)));
+    if (asked.has(null) || asked.has("removedAt") || !leads.some((lead) => asked.has(lead))) return false;
+    const isScoped = ({ fields: { removedAt, ...fields } }: DocumentIndexDescriptor) =>
+      removedAt !== undefined && Object.keys(fields).some((path) => asked.has(path));
+    if (this.#indexes.some(isScoped)) return false;
+    const held = this.#withOtherValues(this.#heldOf(conjuncts), conjuncts);
+    if (!held?.size) return false;
+    const routes = sort
+      ? this.#walksOf(conjuncts, held, sort, this.#unscoped)
+      : this.#unscoped.flatMap(
+          (index) => this.#routeOf(index, ListRoutes.#narrowed(Object.keys(index.fields), held), conjuncts, held) ?? [],
+        );
+    const others = [...this.#narrowOf(conjuncts, held, []), ...this.#byWhereOf(conjuncts, held, [])];
+    return routes.some(({ paths }) => paths.size > 0 && others.every((other) => other.paths.isSubsetOf(paths)));
+  }
+
   /** What each index narrows a filter to, whatever its sort; the primary key alone for a filter that names ids. */
   rowsBy(query: DocumentQuery, table: string): IndexedRows[] {
     const byId = FilterParts.of(query).filter(
@@ -163,13 +190,18 @@ export class ListRoutes {
     };
   }
 
-  #walksOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute[] {
+  #walksOf(
+    conjuncts: Conjunct[],
+    held: Map<string, Held>,
+    sort: Record<string, 1 | -1>,
+    indexes = this.#indexes,
+  ): IndexRoute[] {
     const keys = Object.keys(sort);
     if (!keys.length) return [];
     const last = keys[keys.length - 1];
     const terms = Object.entries(sort);
     const ordered = ListRoutes.#untied.has(last) ? terms : [...terms, ["id", sort[last]] as const];
-    const walks = this.#indexes.flatMap((index) => {
+    const walks = indexes.flatMap((index) => {
       const at = IndexOrder.placeOf(index, ordered);
       if (at < 0 || !IndexOrder.wayOf(index, ordered)) return [];
       const lead = Object.keys(index.fields).slice(0, at);

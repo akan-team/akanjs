@@ -47,7 +47,11 @@ export class WholeRead {
     );
     if (!conjuncts.length || parts.some(WholeRead.#seeksRemoval)) return false;
     const isNarrowed = parts.length > 0 ? this.#isNarrowing : this.#isNamed;
-    return !conjuncts.some(isNarrowed) && (this.#liveShare() ?? 0) > WholeRead.#scannedShare;
+    return !conjuncts.some(isNarrowed) && this.isMostlyLive();
+  }
+
+  isMostlyLive() {
+    return (this.#liveShare() ?? 0) > WholeRead.#scannedShare;
   }
 
   #asList(part: Condition): Condition {
