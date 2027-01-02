@@ -365,6 +365,8 @@ for (const way of ["postgres", "pooler"] as const)
           await outside.unsafe(
             `SELECT pg_terminate_backend("pid") FROM pg_locks WHERE "locktype" = 'advisory' AND "objid" = (${lockOf(name)}::bigint & 4294967295)::oid`,
           );
+          //? The lock's connection is heard to have ended before the build is.
+          await Bun.sleep(100);
           return outcome;
         }) as typeof onOne);
         await build(first).finally(() => working.mockRestore());
