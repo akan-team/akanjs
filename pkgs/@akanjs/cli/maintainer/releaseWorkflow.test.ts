@@ -289,22 +289,38 @@ describe("npm-publish workflow", () => {
     const bin = path.join(dir, "bin");
     await mkdir(bin);
     const tarballs: string[] = [];
-    for (const name of ["akanjs", "@akanjs/cli"]) {
+    for (const [name, dependencies] of [
+      ["akanjs", {}],
+      ["@akanjs/language", {}],
+      ["@akanjs/cli", { akanjs: "4.0.0", ink: "7.0.0" }],
+    ] as const) {
       const stage = path.join(dir, "stage", name);
       await mkdir(path.join(stage, "package"), { recursive: true });
-      await writeFile(path.join(stage, "package/package.json"), JSON.stringify({ name, version: "4.0.0" }));
+      await writeFile(
+        path.join(stage, "package/package.json"),
+        JSON.stringify({ name, version: "4.0.0", dependencies }),
+      );
       const tarball = `${name.replace("@", "").replace("/", "-")}-4.0.0.tgz`;
       Bun.spawnSync(["tar", "-czf", path.join(dir, tarball), "-C", stage, "package"]);
       tarballs.push(tarball);
     }
     await writeFile(path.join(dir, "publish.json"), JSON.stringify({ version: "4.0.0", tag, tarballs }));
     await writeFile(path.join(dir, "published"), published.map((name) => `${name}\n`).join(""));
+    //? The registry takes a publish at once and serves the package only after the next wait.
+    const taken = `tar -xzOf "$2" package/package.json | jq -r '"\\(.name)/\\(.version)"' >> "${dir}/taken"`;
+    const refuseOnce = `[ -e "${dir}/failed" ] || { touch "${dir}/failed"; exit 1; }`;
     const fakes = {
-      curl: `#!/bin/bash\nfor arg; do url=$arg; done\ngrep -qxF "$(echo "$url" | sed 's|https://registry.npmjs.org/||')" "${dir}/published"\n`,
-      npm: npmFailsOnce
-        ? `#!/bin/bash\necho "$*" >> "${dir}/npm.log"\n[ -e "${dir}/failed" ] && exit 0\ntouch "${dir}/failed"\nexit 1\n`
-        : `#!/bin/bash\necho "$*" >> "${dir}/npm.log"\n`,
-      sleep: `#!/bin/bash\necho "sleep $*" >> "${dir}/npm.log"\n`,
+      curl: `#!/bin/bash
+for arg; do asked=\${arg#https://registry.npmjs.org/}; done
+served() { grep -qxF "$1/4.0.0" "${dir}/published" || exit 22; }
+case "$asked" in
+  */-/*) served "\${asked%%/-/*}" ;;
+  */4.0.0) served "\${asked%/4.0.0}"; echo "{\\"dist\\":{\\"tarball\\":\\"https://registry.npmjs.org/\${asked%/4.0.0}/-/it.tgz\\"}}" ;;
+  *) served "$asked"; echo '{"versions":{"4.0.0":{}}}' ;;
+esac
+`,
+      npm: `#!/bin/bash\necho "$*" >> "${dir}/npm.log"\n${npmFailsOnce ? refuseOnce : ""}\n${taken}\n`,
+      sleep: `#!/bin/bash\necho "sleep $*" >> "${dir}/npm.log"\n[ ! -e "${dir}/taken" ] || cat "${dir}/taken" >> "${dir}/published"\n`,
     };
     for (const [name, source] of Object.entries(fakes)) {
       await writeFile(path.join(bin, name), source);
@@ -320,12 +336,14 @@ describe("npm-publish workflow", () => {
   };
 
   test.skipIf(!hasShellTools)(
-    "the publish step publishes each tarball in order with provenance, and a dry run publishes none",
+    "the publish step sends a package with provenance once npm serves those it depends on, and a dry run waits for none",
     async () => {
       expect(await (await packedRelease("latest")).run("")).toMatchObject({
         exitCode: 0,
         npm: [
           "publish akanjs-4.0.0.tgz --tag latest --provenance",
+          "publish akanjs-language-4.0.0.tgz --tag latest --provenance",
+          "sleep 30",
           "publish akanjs-cli-4.0.0.tgz --tag latest --provenance",
         ],
       });
@@ -333,6 +351,7 @@ describe("npm-publish workflow", () => {
         exitCode: 0,
         npm: [
           "publish akanjs-4.0.0.tgz --tag latest --provenance --dry-run",
+          "publish akanjs-language-4.0.0.tgz --tag latest --provenance --dry-run",
           "publish akanjs-cli-4.0.0.tgz --tag latest --provenance --dry-run",
         ],
       });
@@ -342,7 +361,9 @@ describe("npm-publish workflow", () => {
   test.skipIf(!hasShellTools)(
     "a rerun of the publish step goes on from the first package the registry lacks, and retries a refused one once",
     async () => {
-      const rerun = await (await packedRelease("rc", { published: ["akanjs/4.0.0"] })).run("");
+      const rerun = await (
+        await packedRelease("rc", { published: ["akanjs/4.0.0", "@akanjs/language/4.0.0"] })
+      ).run("");
       expect(rerun.stdout).toContain("akanjs@4.0.0 is already published");
       expect(rerun).toMatchObject({ exitCode: 0, npm: ["publish akanjs-cli-4.0.0.tgz --tag rc --provenance"] });
 
@@ -353,6 +374,8 @@ describe("npm-publish workflow", () => {
           "publish akanjs-4.0.0.tgz --tag rc --provenance",
           "sleep 30",
           "publish akanjs-4.0.0.tgz --tag rc --provenance",
+          "publish akanjs-language-4.0.0.tgz --tag rc --provenance",
+          "sleep 30",
           "publish akanjs-cli-4.0.0.tgz --tag rc --provenance",
         ],
       });
