@@ -532,6 +532,26 @@ export class FormJudge {
     this.#drafts.delete(key);
   }
 
+  /** What a visitor typed into the form that is open goes on with whoever signs in. */
+  signIn(person: Person) {
+    this.person = person;
+    const { opening } = this;
+    if (!opening || opening.person) return;
+    opening.person = person;
+    if (!opening.key) return;
+    this.#reconcile();
+    const before = opening.key;
+    opening.key = this.#keyOf(before.slice(before.indexOf("|") + 1));
+    //? Where the person had a draft of this form, both are kept: which one is on offer is for `visitorDrafts.test.ts`.
+    this.isUndecided ||= this.#drafts.has(opening.key);
+    //? Nor does a person see whose the draft is that a save still holds of this form, opened again meanwhile.
+    this.isUndecided ||= this.#saving.some((save) => save.opening !== opening && save.opening.key === before);
+    const kept = this.#drafts.get(before);
+    if (!kept) return;
+    this.#drafts.delete(before);
+    this.#drafts.set(opening.key, kept);
+  }
+
   signOut({ isEnd = false } = {}) {
     this.person = null;
     if (!isEnd) this.#hasSignedOut = true;

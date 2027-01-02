@@ -42,6 +42,43 @@ interface NewScopeInput {
   routePath: string;
 }
 
+/** The record under a key at once, for a step that cannot wait; one that cannot be read is taken away. */
+export const draftRecordAt = (key: string): DraftRecord | null => {
+  const storage = pageStorage("localStorage");
+  if (!storage) return null;
+  let raw: string | null = null;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    // Reading can throw where writing did not; treat it as no draft.
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const record = JSON.parse(raw) as DraftRecord;
+    if (record.v === DRAFT_VERSION && record.form) return record;
+  } catch {
+    // Falls through to the removal, as a record of another version does.
+  }
+  void DraftStore.remove(key);
+  return null;
+};
+
+export const draftKeysUnder = (prefix: string): string[] => {
+  const storage = pageStorage("localStorage");
+  if (!storage) return [];
+  const keys: string[] = [];
+  try {
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(prefix)) keys.push(key);
+    }
+  } catch {
+    // Enumeration can throw mid-walk; whatever was collected is still safe to act on.
+  }
+  return keys;
+};
+
 /** @internal Storage methods are async although localStorage is not, so the backend can move to IndexedDB unchanged. */
 export class DraftStore {
   static #warnedKeys = new Set<string>();
@@ -104,27 +141,7 @@ export class DraftStore {
   }
 
   static async read(key: string): Promise<DraftRecord | null> {
-    const storage = pageStorage("localStorage");
-    if (!storage) return null;
-    let raw: string | null = null;
-    try {
-      raw = storage.getItem(key);
-    } catch {
-      // Reading can throw where writing did not; treat it as no draft.
-      return null;
-    }
-    if (!raw) return null;
-    try {
-      const record = JSON.parse(raw) as DraftRecord;
-      if (record.v !== DRAFT_VERSION || !record.form) {
-        await DraftStore.remove(key);
-        return null;
-      }
-      return record;
-    } catch {
-      await DraftStore.remove(key);
-      return null;
-    }
+    return draftRecordAt(key);
   }
 
   static async write(key: string, record: DraftRecord): Promise<void> {
@@ -179,7 +196,7 @@ export class DraftStore {
   /** Every draft held for one identity. Called on sign-out, so a shared device leaves nothing for the next user. */
   static async removeIdentity(identity: string = DraftStore.identity()): Promise<void> {
     const prefix = `${DRAFT_PREFIX}.${getEnv().appName}.${identity}.`;
-    for (const key of DraftStore.#keysUnder(prefix)) await DraftStore.remove(key);
+    for (const key of draftKeysUnder(prefix)) await DraftStore.remove(key);
   }
 
   static async sweep(): Promise<void> {
@@ -188,7 +205,7 @@ export class DraftStore {
     const appPrefix = `${DRAFT_PREFIX}.${getEnv().appName}.`;
     const now = Date.now();
     const byIdentity = new Map<string, { key: string; savedAt: number }[]>();
-    for (const key of DraftStore.#keysUnder(appPrefix)) {
+    for (const key of draftKeysUnder(appPrefix)) {
       const savedAt = DraftStore.#savedAtOf(storage, key);
       if (savedAt === null || now - savedAt > DRAFT_TTL_MS) {
         await DraftStore.remove(key);
@@ -223,7 +240,7 @@ export class DraftStore {
         const last = storage.getItem(`${mark}.${appName}`);
         if (!last || last === "anon" || (last === current && !hasSignedOut)) continue;
         const isOwn = !hasSignedOut && last === sessionIdentity();
-        for (const draftKey of DraftStore.#keysUnder(`${DRAFT_PREFIX}.${appName}.${last}.`)) {
+        for (const draftKey of draftKeysUnder(`${DRAFT_PREFIX}.${appName}.${last}.`)) {
           const raw = isOwn && storage.getItem(draftKey);
           storage.removeItem(draftKey);
           if (raw) storage.setItem(draftKey.replace(last, current), raw);
@@ -254,21 +271,6 @@ export class DraftStore {
     Logger.warn(message);
   }
 
-  static #keysUnder(prefix: string): string[] {
-    const storage = pageStorage("localStorage");
-    if (!storage) return [];
-    const keys: string[] = [];
-    try {
-      for (let index = 0; index < storage.length; index += 1) {
-        const key = storage.key(index);
-        if (key?.startsWith(prefix)) keys.push(key);
-      }
-    } catch {
-      // Enumeration can throw mid-walk; whatever was collected is still safe to act on.
-    }
-    return keys;
-  }
-
   static #savedAtOf(storage: Storage, key: string): number | null {
     try {
       const raw = storage.getItem(key);
@@ -285,7 +287,7 @@ export class DraftStore {
     if (!storage) return false;
     const appPrefix = `${DRAFT_PREFIX}.${getEnv().appName}.`;
     let oldest: { key: string; savedAt: number } | null = null;
-    for (const key of DraftStore.#keysUnder(appPrefix)) {
+    for (const key of draftKeysUnder(appPrefix)) {
       if (key === exceptKey) continue;
       const savedAt = DraftStore.#savedAtOf(storage, key) ?? 0;
       if (!oldest || savedAt < oldest.savedAt) oldest = { key, savedAt };

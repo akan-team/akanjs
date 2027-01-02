@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -401,8 +402,18 @@ export const General = ({ className, value, onChange }: GeneralProps) => {
   const patch = (next: Partial<cnst.Price>) => onChange(new cnst.Price().set(value).set(next));
   return (
     <div className={cn("flex flex-col gap-4", className)}>
-      <Field.Number label={l("price.amount")} value={value.amount} onChange={(amount) => patch({ amount })} />
-      <Field.Text label={l("price.currency")} value={value.currency} onChange={(currency) => patch({ currency })} />
+      <Field.Number
+        label={l("price.amount")}
+        value={value.amount / value.getUnit()}
+        transform={(typed) => Math.round(typed * value.getUnit())}
+        onChange={(amount) => patch({ amount })}
+      />
+      <Field.ToggleSelect
+        label={l("price.currency")}
+        items={cnst.Currency}
+        value={value.currency}
+        onChange={(currency) => patch({ currency })}
+      />
     </div>
   );
 };`}
@@ -445,6 +456,30 @@ export const General = ({ className, value, onChange }: GeneralProps) => {
                         <code>patch</code>는 <code>Price</code> 전체를 돌려줍니다.
                       </strong>{" "}
                       <code>value</code>를 복사하고, 바뀐 필드 하나만 적용한 결과를 <code>onChange</code>에 넘깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The person types 12.50, the form keeps 1250.</strong> <code>getUnit()</code> is 100 for
+                      dollars and 1 for won, a{" "}
+                      <Link href="/conventions/scalar/document#helper-example" className="text-primary">
+                        helper on Price
+                      </Link>
+                      .
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>사용자는 12.50을 입력하고, 폼은 1250을 갖습니다.</strong> <code>getUnit()</code>은 달러면
+                      100, 원이면 1을 돌려주는{" "}
+                      <Link href="/conventions/scalar/document#helper-example" className="text-primary">
+                        Price의 헬퍼
+                      </Link>
+                      입니다.
                     </span>
                   ),
                 })}

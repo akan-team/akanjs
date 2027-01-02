@@ -1,8 +1,9 @@
 import "../../test/registerDom";
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, useState } from "react";
 import type { AgentRunner, ChatMessage } from "use-agentic";
 import { noteSignedIn } from "../../client/pagePeople";
+import { askingPeople } from "../../client/sessionIdentity";
 import { l, mount as mountNode, setTestEnv } from "../testHelpers.fixture";
 import type { ChatProps } from "./Chat";
 import type { VoiceHandlers } from "./voice";
@@ -20,10 +21,25 @@ beforeAll(async () => {
   ({ Zone } = await import("./Zone"));
 });
 
+const focusListeners = new Set<() => void>();
+for (const [method, keep] of [
+  ["addEventListener", "add"],
+  ["removeEventListener", "delete"],
+] as const) {
+  const own = window[method].bind(window) as (...args: unknown[]) => void;
+  Object.assign(window, {
+    [method]: (type: string, listener: () => void, ...more: unknown[]) => {
+      if (type === "focus") focusListeners[keep](listener);
+      own(type, listener, ...more);
+    },
+  });
+}
+
 const unmounts: (() => void)[] = [];
 afterEach(() => {
   for (const unmount of unmounts.splice(0)) unmount();
   signIn(null);
+  noteSignedIn("");
   window.localStorage.clear();
   window.sessionStorage.clear();
 });
@@ -43,26 +59,45 @@ const owner = { iat: 9, self: { id: "owner", nickname: "Lee", roles: ["user", "b
 const change = (claims: Record<string, unknown> | null) =>
   act(async () => {
     signIn(claims);
-    noteSignedIn(claims ? JSON.stringify(claims.self) : "");
+    noteSignedIn(askingPeople());
     window.dispatchEvent(new Event("akan:auth"));
     await Bun.sleep(0);
   });
+const lapse = () =>
+  act(async () => {
+    signIn(null);
+    window.dispatchEvent(new Event("akan:auth"));
+    await Bun.sleep(5);
+  });
+/** A browser runs every promise between two listeners of an event of its own; `dispatchEvent` and `act` hold them back. */
+const focusAs = async (claims: Record<string, unknown>) => {
+  signIn(claims);
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false });
+  for (const listener of [...focusListeners]) {
+    listener();
+    for (let turn = 0; turn < 200; turn++) await undefined;
+  }
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  await act(async () => void (await Bun.sleep(5)));
+};
 
 /** Answers "seen" at once; a text with "slow" in it is answered only once `finish` is called. */
 const model = () => {
   const asked: string[] = [];
+  const sent: (string | undefined)[][] = [];
   const finish = Promise.withResolvers<void>();
   const runner: AgentRunner = {
     async *run({ messages, signal }) {
       const text = messages.findLast((message: ChatMessage) => message.role === "user")?.text ?? "";
       asked.push(text);
+      sent.push(messages.map((message: ChatMessage) => message.text));
       yield { type: "text", delta: "seen" };
       if (text.includes("slow"))
         await Promise.race([finish.promise, new Promise((_, reject) => signal.addEventListener("abort", reject))]);
       yield { type: "done", stop: "end" };
     },
   };
-  return { asked, runner, finish: finish.resolve };
+  return { asked, sent, runner, finish: finish.resolve };
 };
 
 const field = () => document.querySelector<HTMLTextAreaElement>("textarea");
@@ -95,6 +130,21 @@ const paste = (name: string) =>
   });
 const page = () => document.body.textContent ?? "";
 const chat = (more: ChatProps) => mount(<DefaultChat defaultOpen {...more} />);
+/** A chat that comes to its zone after it, as one whose code is still on its way does. */
+const lateChatIn = async (runner: AgentRunner) => {
+  let come = () => {};
+  const Late = () => {
+    const [isHere, setIsHere] = useState(false);
+    come = () => setIsHere(true);
+    return isHere ? <DefaultChat defaultOpen inline /> : null;
+  };
+  mount(
+    <Zone id="desk" runner={runner}>
+      <Late />
+    </Zone>,
+  );
+  await act(async () => come());
+};
 
 describe("a chat on a page that stays through a change of person", () => {
   test("a sign-out leaves the next person nothing that was typed, attached, sent or waiting to be sent", async () => {
@@ -162,6 +212,58 @@ describe("a chat on a page that stays through a change of person", () => {
     await type("When is my toaster ready?");
     await change(clerk);
     expect(field()?.value).toBe("When is my toaster ready?");
+  });
+
+  test("a message waiting behind an answer as somebody signs in opens their conversation", async () => {
+    const { sent, runner } = model();
+    chat({ runner });
+    await say("a slow one");
+    await say("When is my toaster ready?");
+    await change(clerk);
+    await act(async () => void (await Bun.sleep(5)));
+    expect(sent).toEqual([["a slow one"], ["When is my toaster ready?"]]);
+    expect(page()).toContain("When is my toaster ready?");
+    expect(page()).toContain("seen");
+    expect(page()).not.toContain("a slow one");
+  });
+
+  describe.each<[string, (runner: AgentRunner) => unknown]>([
+    ["a chat of its own", (runner) => chat({ runner })],
+    ["a chat that came later than its zone", lateChatIn],
+  ])("what somebody had waiting in %s as their session ended", (_, open) => {
+    const waiting = async () => {
+      signIn(clerk);
+      noteSignedIn(askingPeople());
+      const { asked, sent, runner, finish } = model();
+      await open(runner);
+      await lapse();
+      await say("a slow one");
+      await say("Kim Mina owes 30000");
+      return { asked, sent, finish };
+    };
+
+    test("is not asked as the next one the tab is focused for", async () => {
+      const { asked } = await waiting();
+      await focusAs(owner);
+      expect(asked).toEqual(["a slow one"]);
+      expect(page()).not.toContain("Kim Mina");
+    });
+
+    test("is not asked as the next one where the turn ends before the tab hears of them", async () => {
+      const { asked, finish } = await waiting();
+      signIn(owner);
+      await act(async () => {
+        finish();
+        await Bun.sleep(5);
+      });
+      expect(asked).toEqual(["a slow one"]);
+    });
+
+    test("is asked in a new conversation as they sign in again", async () => {
+      const { sent } = await waiting();
+      await focusAs(clerk);
+      expect(sent).toEqual([["a slow one"], ["Kim Mina owes 30000"]]);
+    });
   });
 
   test("words said before a sign-out and understood after it reach no draft", async () => {

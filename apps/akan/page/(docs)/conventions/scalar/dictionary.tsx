@@ -620,13 +620,13 @@ export const dictionary = scalarDictionary(["en", "ko"])
           <Code.Snippet
             className="w-full"
             title="apps/myapp/lib/__scalar/price/price.constant.ts"
-            code={`import { enumOf, Float } from "akanjs/base";
+            code={`import { enumOf, Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
 export class Currency extends enumOf("currency", ["KRW", "USD"] as const) {}
 
 export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
+  amount: field(Int, { default: 0 }),
   currency: field(Currency, { default: "KRW" }),
 })) {}`}
           />
