@@ -206,6 +206,19 @@ describe("a read a page makes by itself, sent until it is answered", () => {
     expect(await read).toBe("in");
   });
 
+  test("hands the wait a limiting server named to a caller that waits by itself", async () => {
+    answersAt(1, () =>
+      Response.json({ error: "base.error.tooManyRequests", statusCode: 429, data: { seconds: 7 } }, { status: 429 }),
+    );
+    const read = calls.badge({ ...quiet, retry: { whenLimited: false } }) as Promise<unknown>;
+    expect(await read.catch((error: unknown) => error)).toMatchObject({
+      error: "base.error.tooManyRequests",
+      data: { seconds: 7 },
+    });
+    await pass(20_000);
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
   test("takes a refusal for an answer, and ends with its signal", async () => {
     answersAt(1, () => Response.json({ error: "line.error.notMember", statusCode: 403 }, { status: 403 }));
     await expect(calls.badge(quiet)).rejects.toMatchObject({ error: "line.error.notMember" });

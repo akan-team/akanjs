@@ -1,4 +1,5 @@
 import type { FetchPolicy } from "akanjs/common";
+import type { LimitRetry } from "./callBudget";
 
 export interface LiveRoomReads {
   /** Asked for as each subscribe is sent, a reconnect's too. */
@@ -16,6 +17,7 @@ export interface LiveSubscribePolicy extends FetchPolicy {
 export interface OwnReadPolicy extends FetchPolicy {
   /** Goes after the declared search arguments, for what a store asks of its list and no app does. */
   beside?: string;
+  retry?: LimitRetry;
 }
 
 //? On globalThis: a server bundle can carry its own copy of this module beside the one that built the fetch client.

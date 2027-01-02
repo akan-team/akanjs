@@ -1,8 +1,13 @@
 import type { FetchPolicy, RetryPolicy } from "akanjs/common";
 import { getRequestStore } from "../requestStorage";
 
+export interface LimitRetry extends RetryPolicy {
+  /** `false` hands a 429 to the caller at once, who waits it out to ask for all that is due by then. */
+  whenLimited?: false;
+}
+
 /** What `untilAnswered` becomes in a page: `HttpClient` gives a call that carries it the tries of `unansweredRead`. */
-export interface UnansweredRetry extends RetryPolicy {
+export interface UnansweredRetry extends LimitRetry {
   untilAnswered: true;
 }
 

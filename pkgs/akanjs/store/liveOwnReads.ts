@@ -1,5 +1,5 @@
 import { DataList } from "akanjs/base";
-import { AbortSignals, isQueryEqual } from "akanjs/common";
+import { AbortSignals, hasErrKey, isQueryEqual } from "akanjs/common";
 import type { BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import { askingToken, personOf } from "../client/sessionIdentity";
@@ -27,6 +27,11 @@ interface ToldRow {
 //? Where no usual claim says whom a token names, all its claims do.
 const readerOf = (token: string | undefined) => signedInPeople(token) ?? personOf(token);
 
+const limitedSecondsOf = (error: unknown) => {
+  if (!hasErrKey(error, ["base.error.tooManyRequests"])) return 0;
+  return Math.max(1, (error as { data?: { seconds?: number } }).data?.seconds ?? 60);
+};
+
 /** Asks for the viewer's own fields of the rows told of, alone: one request for all that came within the wait. */
 export class LiveOwnReads {
   static readonly #pace = { longestMs: 2_000, msPerViewer: 2, isStill: true };
@@ -50,6 +55,8 @@ export class LiveOwnReads {
   /** The reads of the list that had begun as one of these failed. */
   #failedAfter: number | null = null;
   #viewers = 1;
+  /** When a server that counts requests takes the next one. */
+  #limitedUntil = Number.NEGATIVE_INFINITY;
   /** The question on its way, and the reads of the list that had begun before it. */
   #asked: { left: AbortController; begun: number } | null = null;
 
@@ -61,6 +68,7 @@ export class LiveOwnReads {
       read: () => this.#read(),
       order: this.#order,
       isLoading: () => target.list.requests.isOpen,
+      heldUntil: () => this.#limitedUntil,
     });
     if (again.signal.aborted) this.#wait.stop();
     again.signal.addEventListener("abort", () => this.#wait.stop(), { once: true });
@@ -81,7 +89,9 @@ export class LiveOwnReads {
   }
 
   #tell(id: string, { fields, begun }: ToldRow) {
-    this.#told.set(id, { fields: [...new Set([...fields, ...(this.#told.get(id)?.fields ?? [])])], begun });
+    const since = this.#told.get(id);
+    const all = [...new Set([...fields, ...(since?.fields ?? [])])];
+    this.#told.set(id, { fields: all, begun: Math.max(begun, since?.begun ?? 0) });
     this.#wait.ask({ viewers: this.#viewers });
   }
 
@@ -118,6 +128,11 @@ export class LiveOwnReads {
     const queryArgs = list.queryArgsIn(self);
     const answer = await this.#answerOf(told, queryArgs);
     if (this.#wait.signal.aborted || list.queryArgsIn(self) !== queryArgs || reads.hasReadSince(begun)) return;
+    //? Asked for again with what is told of until then, and not with the whole list, which the server counts too.
+    if (performance.now() < this.#limitedUntil) {
+      for (const [id, row] of told) this.#tell(id, row);
+      return;
+    }
     if (!answer || this.#hasChangedHands() || !this.#take(told, answer, shown)) this.#readWhole();
   }
 
@@ -134,15 +149,19 @@ export class LiveOwnReads {
     const asked = new URLSearchParams({ [ownFieldsKey]: fields.join(), [ownRowsKey]: ids.join() });
     const left = new AbortController();
     const { signal, dispose } = AbortSignals.join([this.#wait.signal, left.signal]);
-    const policy: OwnReadPolicy = { untilAnswered: true, crystalize: false, signal };
+    const policy: OwnReadPolicy = { untilAnswered: true, retry: { whenLimited: false }, crystalize: false, signal };
     const { sort } = list.windowsOf(self).shown;
     this.#asked = { left, begun: list.requests.rows.begun };
     try {
       const rows = await list.fetchList(queryArgs, 0, ids.length, sort, { ...policy, beside: `&${asked}` });
       if (rows.every(({ id }) => ids.includes(id))) return rows as Row[];
       this.#unservedAt = performance.now();
-    } catch {
-      if (!left.signal.aborted) this.#failedAfter = list.requests.rows.begun;
+    } catch (error) {
+      const seconds = limitedSecondsOf(error);
+      //? Every page of one address is told the same moment.
+      const spreadMs = Math.random() * LiveOwnReads.#pace.longestMs;
+      if (seconds) this.#limitedUntil = performance.now() + seconds * 1_000 + spreadMs;
+      else if (!left.signal.aborted) this.#failedAfter = list.requests.rows.begun;
     } finally {
       dispose();
       this.#asked = null;

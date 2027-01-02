@@ -77,7 +77,7 @@ let opened = 0;
 const open = async (many: number, limit = 20) => {
   const notes = Array.from({ length: many }, (_, idx) => ({ id: idOf(idx + 1), text: "old", place: idx + 1 }));
   const held = { seenAt: null as string | null, hold: null as Promise<unknown> | null };
-  const server = { notes, likes: 1, ...held, isOld: false, isAway: false };
+  const server = { notes, likes: 1, ...held, isOld: false, isAway: false, limitedSeconds: 0 };
   const reads: (string[] | "whole")[] = [];
   let tell: (event: LiveEventPayload) => void = () => undefined;
   const signal = stubSignal("ownNote", constant, serializedSignal) as ClientSignal<"ownNote">;
@@ -86,6 +86,11 @@ const open = async (many: number, limit = 20) => {
     const ids = asked.get(ownRowsKey)?.split(",");
     reads.push(ids ?? "whole");
     if (ids && server.isAway) throw new Error("away");
+    if (ids && server.limitedSeconds)
+      throw Object.assign(new Error("limited"), {
+        error: "base.error.tooManyRequests",
+        data: { seconds: server.limitedSeconds },
+      });
     const { likes, seenAt } = server;
     const own = Object.fromEntries(
       Object.entries({ likes, seenAt }).filter(([key]) => asked.get(ownFieldsKey)?.split(",").includes(key)),
@@ -345,6 +350,33 @@ describe("the viewer's own fields of the rows that a live room tells of", () => 
     await pass(10_000);
     expect(likes()).toEqual(["new 6", "old 5"]);
     expect(reads).toEqual([[idOf(1)], "whole", [idOf(1)]]);
+  });
+
+  test("come once the wait a limiting server names is over, in one request for all told of by then", async () => {
+    const { act, change, likes, reads, server } = await open(4);
+    Object.assign(server, { likes: 5, limitedSeconds: 20 });
+    change(1);
+    await pass(300);
+    Object.assign(server, { likes: 6, limitedSeconds: 0 });
+    for (const place of [2, 3, 2, 1, 2]) {
+      change(place);
+      await pass(3_000);
+    }
+    expect(likes()).toEqual(["new 1", "new 1", "new 1", "old 1"]);
+    expect(reads).toEqual([[idOf(1)]]);
+    await pass(8_000);
+    expect(likes()).toEqual(["new 6", "new 6", "new 6", "old 1"]);
+    expect(reads.map((ids) => [...ids].toSorted())).toEqual([[idOf(1)], [idOf(1), idOf(2), idOf(3)]]);
+
+    server.limitedSeconds = 20;
+    change(4);
+    await pass(3_000);
+    Object.assign(server, { likes: 7, limitedSeconds: 0 });
+    reads.length = 0;
+    await act.refreshOwnNoteInGroup();
+    await pass(60_000);
+    expect(likes()).toEqual(["new 7", "new 7", "new 7", "new 7"]);
+    expect(reads).toEqual(["whole"]);
   });
 
   test("come with the whole list for ten minutes from a server that answers with its page", async () => {

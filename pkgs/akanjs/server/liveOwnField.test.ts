@@ -369,6 +369,23 @@ describe("a field of a live row that is another for each viewer", () => {
     expect(hall.title).toBe("hall");
   });
 
+  test("is asked for once more where a server limits how often, as soon as it said, and the list is left alone", async () => {
+    const { club, hall, shown } = await openTwo();
+    const askedAt: number[] = [];
+    line.onOwn = () => {
+      askedAt.push(performance.now());
+      return askedAt.length === 1 ? new Response(null, { status: 429, headers: { "retry-after": "2" } }) : undefined;
+    };
+    unread.set("club/ann", 2).set("hall/ann", 2);
+    await edit(club, "a");
+    await until(() => askedAt.length === 1);
+    await edit(hall, "b");
+    await until(() => shown() === "club 2a, hall 2b");
+    const [first = 0, second = 0] = askedAt;
+    expect(second - first).toBeGreaterThanOrEqual(2_000);
+    expect(line).toMatchObject({ whole: 0, own: [[club.id], [club.id, hall.id]] });
+  });
+
   test("is read with its whole list where a row is no longer told of it", async () => {
     const { club, shown } = await openTwo();
     line.onOwn = () => Response.json([]);

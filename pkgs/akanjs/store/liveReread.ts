@@ -14,6 +14,8 @@ interface LiveRereadTarget {
   msPerViewer?: number;
   /** What is read moves no row, so a hand on the page is not waited for. */
   isStill?: boolean;
+  /** When a server that refused the last one takes another, by `performance.now()`. */
+  heldUntil?: () => number;
 }
 
 /** Reads a live list, or its counters, again for events that do not tell all: one read for all that come before it. */
@@ -106,6 +108,8 @@ export class LiveReread {
   #come() {
     const now = performance.now();
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return this.#waitUntilShown();
+    const heldMs = (this.#target.heldUntil?.() ?? now) - now;
+    if (heldMs > 0) return this.#wait(Math.min(heldMs, LiveReread.#longestMs));
     const isHandOn = now - this.#movedAt < LiveReread.#quietMs && now - this.#dueAt < LiveReread.#heldMs;
     if ((isHandOn && !this.#target.isStill) || this.#target.isLoading()) return this.#wait(LiveReread.#quietMs / 2);
     void this.#read();
