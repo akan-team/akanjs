@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { AkanError, Int } from "akanjs/base";
+import { Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
   by,
@@ -197,6 +198,44 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect(Bun.inspect(error)).not.toContain(taken);
       }
       expect((await store.find({})).map(({ email }) => email)).toEqual([taken]);
+    });
+
+    test("one over removedAt refuses no duplicate and says so, and the one it names refuses it", async () => {
+      const own = await ConformanceEnv.openSqlDriver(kind);
+      const warnings: string[] = [];
+      const removeSink = Logger.addSink((entry) => void warnings.push(entry.plainMessage), { minLevel: "warn" });
+      const openedWith = async (schema: DocumentSchema) => {
+        const opened = new SqlDocumentStore(own.database, takenConstant, takenDatabase, schema, own.dialect);
+        await opened.ensure();
+        return opened;
+      };
+      const address = { org: "o", slug: "s" };
+      try {
+        const loose = await openedWith(
+          new DocumentSchema()
+            .index({ removedAt: 1, org: 1, slug: 1 }, { unique: true })
+            .index({ removedAt: 1, slug: 1 }, { unique: true, where: { org: "o" } })
+            .index({ removedAt: 1, org: 1 }),
+        );
+        const told = warnings.filter((message) => message.includes("refuses no duplicate"));
+        expect(told).toHaveLength(2);
+        expect(told[0]).toContain('Unique index {"removedAt":1,"org":1,"slug":1} on takenConf');
+        expect(told[0]).toContain('schema.index({"org":1,"slug":1}, { unique: true, where: {"removedAt":null} })');
+        expect(told[1]).toContain('schema.index({"slug":1}, { unique: true, where: {"org":"o","removedAt":null} })');
+        await loose.create({ email: "a", ...address });
+        const { id } = await loose.create({ email: "b", ...address });
+
+        const advised = new DocumentSchema().index({ org: 1, slug: 1 }, { unique: true, where: { removedAt: null } });
+        await expect(openedWith(advised)).rejects.toThrow();
+        await loose.updateOneByQuery({ id }, { removedAt: 5 });
+        warnings.length = 0;
+        const strict = await openedWith(advised);
+        expect(warnings.filter((message) => message.includes("refuses no duplicate"))).toEqual([]);
+        expect(await refusalOf(strict.create({ email: "c", ...address }))).toMatchObject({ fields: ["org", "slug"] });
+      } finally {
+        removeSink();
+        await own.close();
+      }
     });
 
     test("two writes at the same moment are one row and one refusal", async () => {
