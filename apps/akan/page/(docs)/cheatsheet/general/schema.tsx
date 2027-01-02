@@ -261,11 +261,11 @@ export default page()
       {
         name: l.trans({ en: "Places with their own", ko: "장소마다 다른 시간대" }),
         desc: l.trans({
-          en: "Keep the zone's name on the place, such as a branch. Show its times in it and cut its days with `TimeZone`.",
-          ko: "지점이나 공연장 같은 장소에 시간대 이름을 저장합니다. 그 장소의 시각은 그 시간대로 보여 주고, 날짜는 `TimeZone`으로 나눕니다.",
+          en: "Keep the zone's name on the place, such as a branch. Show and pick times in it; `TimeZone` finds its days and hours.",
+          ko: "지점이나 공연장 같은 장소에 시간대 이름을 저장합니다. 시각은 그 시간대로 보여 주고 고르며, 그곳의 날짜와 시각은 `TimeZone`으로 구합니다.",
         }),
         example:
-          '<Time date={booking.startAt} timeZone={branch.timeZone} />\nTimeZone.of(branch.timeZone).range("day", "2027-03-29");',
+          '<Time date={booking.startAt} timeZone={branch.timeZone} />\nTimeZone.of(branch.timeZone).at("2027-03-29", "09:00");',
       },
       {
         name: l.trans({ en: "A day without a time", ko: "시각이 없는 날짜" }),
@@ -876,8 +876,8 @@ export class PostInsight extends via(Post, (field) => ({})) {}`}
             <Docs.IntroTable type={l.trans({ en: "Whose clock", ko: "누구의 시계" })} items={clockRows} />
             <div>
               {l.trans({
-                en: "`Field.Date` and `DatePicker` read and write the visitor's clock, or the app's `i18n.timeZone`. For a day kept as a `String`, turn it into a date for the field and back:",
-                ko: "`Field.Date`와 `DatePicker`는 방문자의 시계를, `i18n.timeZone`이 있으면 그 시계를 따릅니다. `String`으로 저장한 날짜는 필드에 넣을 때 날짜로, 받을 때 다시 글자로 바꿉니다:",
+                en: "`Field.Date` and `DatePicker` read and write the visitor's clock, or the app's `i18n.timeZone`; for a place, give them its `timeZone` as you give it to `Time`. For a day kept as a `String`, turn it into a date for the field and back:",
+                ko: "`Field.Date`와 `DatePicker`는 방문자의 시계를, `i18n.timeZone`이 있으면 그 시계를 따릅니다. 장소의 시각을 받을 때는 `Time`처럼 그 장소의 `timeZone`을 줍니다. `String`으로 저장한 날짜는 필드에 넣을 때 날짜로, 받을 때 다시 글자로 바꿉니다:",
               })}
             </div>
           </Docs.Description>

@@ -90,7 +90,8 @@ this is the full contract behind them.
 - **Totals per group are one statement, not a read of every row nor a `count` per value.** `this.<Model>.group(query, {
   by: ["status"], sum: ["bytes"], max: ["createdAt"] })` answers `{ key, count, sum, min, max }` per group that holds a
   live row; `day: { of: "createdAt", timeZone: "Asia/Seoul" }` adds `day: "YYYY-MM-DD"` (the zone defaults to `i18n.timeZone`), and
-  `TimeZone.of(name).range("month", "2026-03")` of `akanjs/base` is the `{ from, to }` to filter by.
+  `TimeZone.of(name).range("month", "2026-03")` of `akanjs/base` is the `{ from, to }` to filter by, `.at("2026-03-08",
+  "09:00")` the moment of a time there.
   `this.<Model>.latestPer(query, { by: "room", at: "createdAt" })` is the newest document of each value, one row read
   per value when an index holds `by` and then `at` after the fields the query pins. Pass a filter's own query:
   `this.queryInOrg(orgId)`.

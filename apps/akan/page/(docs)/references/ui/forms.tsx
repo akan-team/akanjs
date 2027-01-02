@@ -269,15 +269,15 @@ export default page()
           },
           {
             name: "Field.Date",
-            type: "{ value: Dayjs | null, min?, max?, showTime? }",
+            type: "{ value: Dayjs | null, min?, max?, showTime?, timeZone? }",
             desc: l.trans({
-              en: "One date on the native input; `showTime` adds the time. A required one starts empty, a `nullable` one can be emptied.",
-              ko: "네이티브 입력으로 받는 날짜 하나이며, `showTime`이면 시각까지 받습니다. 필수 날짜는 빈 칸으로 시작하고, `nullable`이면 비울 수 있습니다.",
+              en: "One date; `showTime` adds the time. Empty at first if required, emptied if `nullable`. `timeZone` is as on `DatePicker`.",
+              ko: "네이티브 입력으로 받는 날짜 하나이며, `showTime`이면 시각까지 받습니다. 필수 날짜는 빈 칸으로 시작하고, `nullable`이면 비울 수 있습니다. `timeZone`은 `DatePicker`와 같습니다.",
             }),
           },
           {
             name: "Field.DateRange",
-            type: "{ from, to, onChangeFrom, onChangeTo, onChange?, min?, max?, showTime? }",
+            type: "{ from, to, onChangeFrom, onChangeTo, onChange?, min?, max?, showTime?, timeZone? }",
             desc: l.trans({
               en: "Two ends of a range. `onChange(from, to)` fires only once both ends are set.",
               ko: "기간의 양 끝입니다. `onChange(from, to)`는 양 끝이 모두 정해진 뒤에만 호출됩니다.",
@@ -1163,6 +1163,15 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
             }),
           },
           {
+            name: "timeZone",
+            type: "string | null",
+            default: l.trans({ en: "the app's, or else the visitor's", ko: "앱의 시간대, 없으면 방문자의 시간대" }),
+            desc: l.trans({
+              en: 'The zone it is shown, picked and limited in, as `"Europe/Berlin"`. The calendar still marks the visitor\'s today.',
+              ko: '값을 보여 주고 고르고 제한하는 시간대입니다. 예: `"Europe/Berlin"`. 달력에 표시되는 오늘은 방문자의 오늘입니다.',
+            }),
+          },
+          {
             name: "defaultValue",
             type: "Dayjs",
             desc: l.trans({
@@ -1172,7 +1181,7 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
           },
           {
             name: "DatePicker.RangePicker",
-            type: "{ value: [Dayjs | null, Dayjs | null], onChange, showTime?, disabledDate? }",
+            type: "{ value: [Dayjs | null, Dayjs | null], onChange, showTime?, disabledDate?, timeZone? }",
             desc: l.trans({
               en: "Both ends as one tuple; an empty other end is filled with now. Slot `DatePickerRangePicker`.",
               ko: "양 끝을 튜플 하나로 받습니다. 비어 있는 반대쪽은 현재 시각으로 채웁니다. 슬롯은 `DatePickerRangePicker`입니다.",
@@ -1180,7 +1189,7 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
           },
           {
             name: "DatePicker.TimePicker",
-            type: "{ value: Dayjs | null, onChange, disabled?, disabledDate? }",
+            type: "{ value: Dayjs | null, onChange, disabled?, disabledDate?, timeZone? }",
             desc: l.trans({
               en: "The time alone, kept on the day `value` already holds. Slot `DatePickerTimePicker`.",
               ko: "시각만 받으며, 날짜는 `value`가 가진 날을 유지합니다. 슬롯은 `DatePickerTimePicker`입니다.",

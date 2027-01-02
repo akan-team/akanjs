@@ -23,4 +23,18 @@ export class ZoneClock {
     const minutes = (daysAhead * 24 + hour - utc.getUTCHours()) * 60 + minute - utc.getUTCMinutes();
     return (minutes * 60 + second - utc.getUTCSeconds()) * 1000;
   }
+
+  /** The moment they show `wall`, a date and a time written as if they were UTC's. */
+  momentOf(wall: number): number {
+    return ZoneClock.momentBy(wall, (at) => this.offsetAt(at));
+  }
+
+  //? As `Date` and Temporal's "compatible" have it: a time the clocks skip is read by the offset before the turn, one
+  //? they repeat is the first.
+  static momentBy(wall: number, offsetAt: (at: number) => number): number {
+    const dayMs = 86_400_000;
+    const [before, after] = [offsetAt(wall - dayMs), offsetAt(wall + dayMs)];
+    const isAfter = offsetAt(wall - before) !== before && offsetAt(wall - after) === after;
+    return wall - (isAfter ? after : before);
+  }
 }

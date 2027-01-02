@@ -1,5 +1,6 @@
 import { type Dayjs, dayjs } from "akanjs/base";
 import relativeTime from "dayjs/plugin/relativeTime";
+import { clockOf, readBy } from "./namedClock";
 
 dayjs.extend(relativeTime);
 
@@ -22,7 +23,11 @@ export interface RecentTimeLabelOption {
   breakUnit?: Intl.RelativeTimeFormatUnit;
   format?: "full" | "auto";
   relative: RecentTimeRelativeFormat;
+  timeZone?: string | null;
 }
+
+const daysOf = (date: Dayjs) => Date.UTC(date.year(), date.month(), date.date()) / 86_400_000;
+const monthsOf = (date: Dayjs) => date.year() * 12 + date.month();
 
 const resolveRecentTimeUnit = (date: Dayjs, now: Dayjs): Pick<RecentTimeRelative, "unit" | "count"> => {
   const ms = date.valueOf() - now.valueOf();
@@ -32,13 +37,13 @@ const resolveRecentTimeUnit = (date: Dayjs, now: Dayjs): Pick<RecentTimeRelative
   if (secs < 60) return { unit: "second", count: sign * secs };
   const mins = Math.abs(now.diff(date, "minute"));
   if (mins < 60) return { unit: "minute", count: sign * mins };
-  if (date.isSame(now, "day")) return { unit: "hour", count: sign * Math.abs(now.diff(date, "hour")) };
-  const days = Math.abs(now.startOf("day").diff(date.startOf("day"), "day"));
+  const days = Math.abs(daysOf(now) - daysOf(date));
+  if (!days) return { unit: "hour", count: sign * Math.abs(now.diff(date, "hour")) };
   if (days < 7) return { unit: "day", count: sign * days };
-  const months = Math.abs(now.startOf("month").diff(date.startOf("month"), "month"));
+  const months = Math.abs(monthsOf(now) - monthsOf(date));
   if (months < 1) return { unit: "week", count: sign * Math.max(1, Math.floor(days / 7)) };
   if (months < 12) return { unit: "month", count: sign * months };
-  return { unit: "year", count: sign * Math.max(1, Math.abs(now.startOf("year").diff(date.startOf("year"), "year"))) };
+  return { unit: "year", count: sign * Math.max(1, Math.abs(now.year() - date.year())) };
 };
 
 const formatRelativeLabel = (date: Dayjs, now: Dayjs, lang: string, relative: RecentTimeRelativeFormat) => {
@@ -77,17 +82,20 @@ const dateFormatOf = (date: Dayjs, now: Dayjs, format: "full" | "auto") => {
 export const recentTimeRelativeLabel = (
   at: number,
   now: number,
-  { lang, breakUnit, relative }: RecentTimeLabelOption,
+  { lang, breakUnit, relative, timeZone }: RecentTimeLabelOption,
 ): string | null => {
-  const shownAt = dayjs(now);
-  const date = dayjs(at).locale(lang);
+  const clock = clockOf(timeZone);
+  const shownAt = readBy(clock, dayjs(now));
+  const date = readBy(clock, dayjs(at).locale(lang));
   return isRelativeDisplay(shownAt.diff(date), breakUnit) ? formatRelativeLabel(date, shownAt, lang, relative) : null;
 };
 
 /** What `RecentTime` shows for a time at `now`, both in milliseconds. */
 export const recentTimeLabel = (at: number, now: number, option: RecentTimeLabelOption): string => {
-  const date = dayjs(at).locale(option.lang);
+  const clock = clockOf(option.timeZone);
+  const date = readBy(clock, dayjs(at).locale(option.lang));
   return (
-    recentTimeRelativeLabel(at, now, option) ?? date.format(dateFormatOf(date, dayjs(now), option.format ?? "auto"))
+    recentTimeRelativeLabel(at, now, option) ??
+    date.format(dateFormatOf(date, readBy(clock, dayjs(now)), option.format ?? "auto"))
   );
 };

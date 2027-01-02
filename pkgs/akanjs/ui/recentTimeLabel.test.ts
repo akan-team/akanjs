@@ -30,4 +30,13 @@ describe("the label of a time on the other side of midnight", () => {
     });
     expect(seen).toBe("-3 minute 3분 전");
   });
+
+  test("counts the days of the zone it is given", () => {
+    const at = Date.parse("2027-03-28T20:00:00Z");
+    const now = at + 180 * minute;
+    const inZone = (timeZone: string) => recentTimeLabel(at, now, { lang: "en", relative: "auto", timeZone });
+    expect(inZone("Europe/Berlin")).toBe("yesterday");
+    expect(inZone("America/New_York")).toBe("3 hours ago");
+    expect(inZone("Asia/Seoul")).toBe("3 hours ago");
+  });
 });

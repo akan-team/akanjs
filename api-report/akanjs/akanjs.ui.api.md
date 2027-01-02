@@ -521,8 +521,8 @@ export declare const Field: (({ className, containerClassName, labelClassName, l
     MultiToggleSelect: <I extends boolean | number | string>({ className, labelClassName, label, desc, items, value, minlength, maxlength, validate, onChange, disabled, "aria-label": ariaLabel, }: import("./Choice").MultiToggleSelectProps<I>) => import("react").JSX.Element;
     TextList: ({ label, desc, labelClassName, className, value, onChange, placeholder, disabled, transform, minlength, maxlength, minTextlength, maxTextlength, validate, inputClassName, "aria-label": ariaLabel, }: import("./Collection").TextListProps) => import("react").JSX.Element;
     Tags: ({ label, desc, labelClassName, className, value, onChange, placeholder, disabled, transform, minlength, maxlength, minTextlength, maxTextlength, validate, inputClassName, "aria-label": ariaLabel, }: import("./Collection").TagsProps) => import("react").JSX.Element;
-    Date: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, value, min, max, onChange, showTime, dateClassName, autoComplete, name, "aria-label": ariaLabel, }: import("./DateField").DateProps<Nullable>) => import("react").JSX.Element;
-    DateRange: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, from, to, min, max, onChangeFrom, onChangeTo, onChange, showTime, "aria-label": ariaLabel, }: import("./DateField").DateRangeProps<Nullable>) => import("react").JSX.Element;
+    Date: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, value, min, max, onChange, showTime, timeZone, dateClassName, autoComplete, name, "aria-label": ariaLabel, }: import("./DateField").DateProps<Nullable>) => import("react").JSX.Element;
+    DateRange: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, from, to, min, max, onChangeFrom, onChangeTo, onChange, showTime, timeZone, "aria-label": ariaLabel, }: import("./DateField").DateRangeProps<Nullable>) => import("react").JSX.Element;
     Number: ({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, min, max, transform, validate, onPressEnter, inputClassName, unit, formatter, parser, autoComplete, name, inputMode, enterKeyHint, "aria-label": ariaLabel, }: import("./NumberField").NumberProps) => import("react").JSX.Element;
     DoubleNumber: ({ label, desc, labelClassName, className, value, placeholder, nullable, disabled, min, max, inputClassName, separator, onChange, transform, validate, onPressEnter, "aria-label": ariaLabel, }: import("./NumberField").DoubleNumberProps) => import("react").JSX.Element;
     Email: ({ placeholder, maxlength, ...props }: import("./Text").EmailProps) => import("react").JSX.Element;
@@ -742,13 +742,14 @@ export declare const Radio: import("react").ComponentType<RadioProps> & {
     Item: import("react").ComponentType<ItemProps>;
 };
 
-export declare const RecentTime: ({ date, breakUnit, format, relative, className }: RecentTimeProps) => import("react").JSX.Element | null;
+export declare const RecentTime: ({ date, breakUnit, format, relative, timeZone, className }: RecentTimeProps) => import("react").JSX.Element | null;
 
 export interface RecentTimeProps {
     date: Date | Dayjs | null;
     breakUnit?: Intl.RelativeTimeFormatUnit;
     format?: "auto" | "full";
     relative?: RecentTimeRelativeFormat;
+    timeZone?: null | string;
     className?: string;
 }
 
@@ -1652,6 +1653,7 @@ interface DatePickerProps extends ControlNameProps {
     min?: Dayjs | null;
     max?: Dayjs | null;
     disabledDate?: (date: Dayjs) => boolean | null | undefined;
+    timeZone?: null | string;
     defaultValue?: Dayjs;
 }
 
@@ -1665,6 +1667,7 @@ interface DateProps<Nullable extends boolean> extends FieldNameProps, Pick<Field
     max?: Dayjs;
     value: Nullable extends true ? Dayjs | null : Dayjs;
     showTime?: boolean;
+    timeZone?: null | string;
     onChange: (value: Dayjs) => void;
     dateClassName?: string;
 }
@@ -1680,6 +1683,7 @@ interface DateRangeProps<Nullable extends boolean> extends FieldNameProps {
     from: Nullable extends true ? Dayjs | null : Dayjs;
     to: Nullable extends true ? Dayjs | null : Dayjs;
     showTime?: boolean;
+    timeZone?: null | string;
     onChangeFrom: (value: Dayjs) => void;
     onChangeTo: (value: Dayjs) => void;
     onChange?: (from: Dayjs, to: Dayjs) => void;
@@ -2737,6 +2741,7 @@ interface RangePickerProps extends ControlNameProps {
     ]) => void;
     showTime?: boolean;
     disabledDate?: (date: Dayjs) => boolean | null | undefined;
+    timeZone?: null | string;
 }
 
 declare function RefPicker({ className, refName, value, onChange }: RefPickerProps): import("react").JSX.Element;
@@ -3180,6 +3185,7 @@ interface TimePickerProps extends ControlNameProps {
     onChange: (value: Dayjs) => void;
     disabled?: boolean;
     disabledDate?: (date: Dayjs) => boolean | null | undefined;
+    timeZone?: null | string;
 }
 
 interface TitleProps {
