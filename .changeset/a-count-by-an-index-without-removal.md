@@ -2,8 +2,8 @@
 "akanjs": patch
 ---
 
-On SQLite, a count, an insight, a sum, a `group` and a write by query read a large table by an index that does not name `removedAt`, as `schema.index({ project: 1, status: 1 })`, where the average project has up to about an eighth of the rows. Each of them read every live row of every project, and other requests waited for it. In a table of 200,000 rows and ten projects a count takes 40 ms instead of 75, and that of a project of four rows 0.01 ms. A page in the order of such an index takes 0.02 ms instead of 90 in a table of one to three projects.
+On SQLite, a count, an insight, a sum, a `group` and a write by query read a large table by an index that does not name `removedAt`, as `schema.index({ project: 1, status: 1 })`, where the project asked for has less than an eighth of the rows. Each of them read every live row of every project, and other requests waited for it: in a table of 1.5 million rows and 30 projects a count took half a second, also that of a project of four rows. A project with most of the rows is read as before, or by the live rows where SQLite took the index for the shorter way beside many small ones, which took three times as long. A page in the order of such an index is no longer sorted from all live rows in a table of few projects.
 
-One project that holds most of a large table pays for it, as SQLite knows the average alone: with 80 % of 1.5 million rows its count takes 2.8 s where it took 0.5 s, and that of each of the 29 others 0.02 s instead of 0.5 s.
+Which projects are large comes from the sample by which Akan counts a table for SQLite. A table counted by an earlier release is counted once more by the running server, one table a minute.
 
 API-compatible: a database takes one more optional method.
