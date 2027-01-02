@@ -69,6 +69,10 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     ],
     invalidArgument: ["{name} has an invalid value.", "{name} 값이 올바르지 않습니다."],
     requiredArgument: ["{name} is required.", "{name}은(는) 필수 값입니다."],
+    filesLeftOut: [
+      "{arrived} of {total} files were uploaded. Please pick the others again: {names}",
+      "파일 {total}개 중 {arrived}개를 올렸습니다. 나머지를 다시 선택해주세요: {names}",
+    ],
     tooManyItems: [
       "{name} takes at most {max, plural, one {# item} other {# items}}.",
       "{name}에는 최대 {max}개까지 보낼 수 있습니다.",

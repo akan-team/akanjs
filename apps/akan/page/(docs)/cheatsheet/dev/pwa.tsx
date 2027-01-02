@@ -843,6 +843,13 @@ export default rootLayout()
                 })}
               </li>
               <li>
+                <strong>{l.trans({ en: "It opens only with a connection.", ko: "연결이 있어야 열립니다." })}</strong>{" "}
+                {l.trans({
+                  en: "Akan ships no offline pages: started or reloaded without one, the app shows the browser's own error. In a window that is open, pages read before still open, and a form keeps what was typed.",
+                  ko: "Akan에는 오프라인 페이지가 없어서, 연결 없이 앱을 켜거나 새로고침하면 브라우저의 오류 화면이 나옵니다. 이미 열린 창에서는 전에 읽은 페이지가 그대로 열리고, 폼에 입력한 값도 남습니다.",
+                })}
+              </li>
+              <li>
                 <strong>{l.trans({ en: "Test over HTTPS.", ko: "HTTPS에서 시험하세요." })}</strong>{" "}
                 {l.trans({
                   en: "Browsers offer installation only on HTTPS or localhost. Chrome DevTools → Application → Manifest shows what the browser parsed and why it will not install.",

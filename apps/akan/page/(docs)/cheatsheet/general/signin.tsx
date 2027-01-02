@@ -629,6 +629,50 @@ export default page()
           />
           <Docs.Description>
             {notes(signupNotes)}
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Back to where they were going", ko: "가려던 곳으로 돌려보내기" })}
+            </Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Somebody who opens an invitation has no account yet. `signedIn` keeps the link in `redirect`, but the steps above end at `/me`. Let each page hand `redirect` to the next:",
+                  ko: "초대 링크를 연 사람은 아직 계정이 없습니다. `signedIn`은 그 링크를 `redirect`에 담아 두지만, 위의 단계는 `/me`에서 끝납니다. 페이지마다 `redirect`를 다음 페이지로 넘기세요:",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/koyo/common/signupStep.ts"
+              code={`export const signupStep = (path: string, redirect: string) => \`\${path}?\${new URLSearchParams({ redirect })}\`;`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="apps/koyo/page/signup/verify.tsx"
+              code={`import { signupStep } from "@apps/koyo/common"; // [!code ++]
+import { User } from "@libs/shared/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+
+export default page()
+  .search("userId", ID)
+  .search("redirect", String) // [!code ++]
+  .render(({ userId = "", redirect = "/me" }) => ( // [!code highlight]
+    <>
+      <User.Template.EmailCode />
+      <User.Util.VerifyEmailInPrepareUser userId={userId} redirect={signupStep("/signup/password", redirect)} /> // [!code highlight]
+      <User.Util.ResendEmailCodeInPrepareUser userId={userId} />
+    </>
+  ));`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: '`/signup` and `/signup/password` change the same way, and the sign-in page gives `signupHref={signupStep("/signup", redirect)}`. The last step, `/signup/start`, passes `redirect` itself to `User.Util.Activate`.',
+                  ko: '`/signup`과 `/signup/password`도 똑같이 바꾸고, 로그인 페이지에는 `signupHref={signupStep("/signup", redirect)}`를 줍니다. 마지막 단계인 `/signup/start`는 `redirect`를 그대로 `User.Util.Activate`에 넘깁니다.',
+                })}
+              </Docs.CodeText>
+            </div>
+
             <Docs.SubSubTitle>{l.trans({ en: "By phone instead", ko: "휴대폰으로 가입" })}</Docs.SubSubTitle>
             <div>
               <Docs.CodeText>

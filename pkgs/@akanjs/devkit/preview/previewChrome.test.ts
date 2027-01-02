@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import { PreviewChrome } from "./PreviewChrome";
 
 const saved = {
@@ -50,6 +53,24 @@ describe("PreviewChrome", () => {
     expect(PreviewChrome.executable()).toBe("/opt/custom/chrome");
   });
 
+  test.skipIf(process.platform === "win32")("finds the newest browser `playwright install` left, as Bun does", () => {
+    const { dir } = TestFolders.make("akan-preview-chrome");
+    expect(PreviewChrome.playwrightShell(dir)).toBeUndefined();
+    const cache = path.join(dir, process.platform === "darwin" ? "Library/Caches" : ".cache", "ms-playwright");
+    const install = (revision: string, program: string) => {
+      const file = path.join(cache, revision, program);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, "");
+      return file;
+    };
+    install("chromium-1300", "chrome-mac/Chromium.app/Contents/MacOS/Chromium");
+    expect(PreviewChrome.playwrightShell(dir)).toBeUndefined();
+    const old = install("chromium_headless_shell-999", "chrome-linux/headless_shell");
+    expect(PreviewChrome.playwrightShell(dir)).toBe(old);
+    const newer = install("chromium_headless_shell-1200", "chrome-headless-shell-linux64/chrome-headless-shell");
+    expect(PreviewChrome.playwrightShell(dir)).toBe(newer);
+  });
+
   test("availability tracks the resolved backend", () => {
     process.env[PreviewChrome.backendEnvKey] = "chrome";
     process.env[PreviewChrome.pathEnvKey] = "/opt/custom/chrome";
@@ -62,7 +83,7 @@ describe("PreviewChrome", () => {
     delete process.env[PreviewChrome.pathEnvKey];
     if (PreviewChrome.available) return;
     const reason = PreviewChrome.unavailableReason() ?? "";
-    expect(reason).toContain("chromium");
+    expect(reason).toContain(process.platform === "linux" ? "apt-get install" : "Install Chrome");
     expect(reason).toContain(PreviewChrome.pathEnvKey);
   });
 

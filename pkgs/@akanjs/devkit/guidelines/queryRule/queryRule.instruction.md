@@ -159,9 +159,13 @@ this is the full contract behind them.
 - **`this.change<Model>(id, (doc) => doc.take(n))` on a service loads, runs the function and saves, no other
   write to it in between**: checks and counts hold for two at once. The function returns the document and never
   awaits: make a network call first, and check inside what it relied on. It stays locked to a transaction's end.
+- **A rule over rows that may not exist yet** (no overlapping booking, ten people a class) takes the row it is about:
+  `change<Room>(id, (room) => room)` first inside `this.transaction`, then look, then create. To look and create in a
+  transaction alone lets two in on Postgres, which a test on SQLite may never show.
 - **A job takes its row before long work**: `updateOne({ id, status: "queued" }, { status: "running" })`, on only if
   `modifiedCount`, then read, work and save the outcome.
 - A `unique` index refuses with 409 `duplicateKey` (`data.field`); `AkanError.is(error, "duplicateKey")` tells it.
+  `removedAt` goes in its `where`, never its fields, where it refuses nothing: `{ unique: true, where: { removedAt: null } }`.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.
   With `{ where }` it writes over a stored row only when that row matches, in the same statement, and never over a

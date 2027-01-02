@@ -72,7 +72,7 @@ export class FetchSerializer {
       ...(path || name || prefix !== undefined ? { path: endpointInfo.getRoutePath(key, defaultPrefix) } : {}),
       ...(globalPrefix === false ? { globalPrefix } : {}),
       ...(endpointInfo.signalOption.method ? { method: endpointInfo.signalOption.method } : {}),
-      ...(endpointInfo.signalOption.fileUpload ? { fileUpload: true } : {}),
+      ...(endpointInfo.signalOption.fileUpload ? { fileUpload: endpointInfo.signalOption.fileUpload } : {}),
       ...(endpointInfo.signalOption.timeout ? { timeout: endpointInfo.signalOption.timeout } : {}),
       ...(endpointInfo.signalOption.errors ? { errors: endpointInfo.signalOption.errors } : {}),
       ...(guards?.length ? { guards } : {}),

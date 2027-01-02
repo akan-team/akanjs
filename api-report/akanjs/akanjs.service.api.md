@@ -1696,6 +1696,7 @@ export declare class PostgresDialect implements SqlDialect {
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
     lockInTransaction(key: string): SqlFrag;
+    lockRows(table: string, ids: string[]): SqlFrag;
 }
 
 export interface ProcessWorkerOptions {
@@ -2148,6 +2149,7 @@ export interface SqlDialect {
     }): SqlFrag;
     affectedRows(result: unknown): number;
     lockInTransaction?(key: string): SqlFrag;
+    lockRows?(table: string, ids: string[]): SqlFrag;
 }
 
 export declare class SqlDocumentStore {
