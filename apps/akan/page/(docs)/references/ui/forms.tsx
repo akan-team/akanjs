@@ -1121,8 +1121,8 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
       {
         name: "DatePicker",
         desc: l.trans({
-          en: "A date on the browser's own `<input type=\"date\">`, so the calendar, locale and touch keyboard are the platform's. A native field cannot grey out single days, so a date that `disabledDate` rejects, or one typed outside `min` and `max`, is refused with a warning toast.",
-          ko: '브라우저 자체의 `<input type="date">`로 받는 날짜라, 달력·로케일·터치 키보드가 모두 플랫폼의 것입니다. 네이티브 필드는 특정 날짜만 흐리게 만들 수 없으므로, `disabledDate`에 걸린 날짜나 `min`, `max` 밖으로 친 날짜는 경고 토스트와 함께 거절됩니다.',
+          en: 'A date on the browser\'s own `<input type="date">`, so the calendar, locale and touch keyboard are the platform\'s. A native field cannot grey out single days, so a date that `disabledDate` rejects, or one typed outside `min` and `max`, is refused with a warning toast. With a `timeZone`, compare by `"day"`: `dayjs().startOf("day")` is the visitor\'s midnight.',
+          ko: '브라우저 자체의 `<input type="date">`로 받는 날짜라, 달력·로케일·터치 키보드가 모두 플랫폼의 것입니다. 네이티브 필드는 특정 날짜만 흐리게 만들 수 없으므로, `disabledDate`에 걸린 날짜나 `min`, `max` 밖으로 친 날짜는 경고 토스트와 함께 거절됩니다. `timeZone`을 줄 때는 `"day"` 단위로 비교하세요. `dayjs().startOf("day")`는 방문자의 자정입니다.',
         }),
         props: [
           {
