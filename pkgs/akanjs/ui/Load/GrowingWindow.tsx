@@ -37,10 +37,10 @@ export const GrowingWindow = ({ slice, isShown, box, isSorted }: GrowingWindowPr
   const known = useRef(new Set<string>());
   const far = useRef<FarRows | null>(null);
   const rowsNow = () => modelStateNow(namesOfSlice, "modelList").values as { id: string }[];
-  /** How many rows were loaded: those known, and those below them that were loaded since. */
+  /** How many rows were loaded: those known, whether or not they left since, and those loaded below them. */
   const loadedIn = (rows: { id: string }[]) => {
-    const isKnown = ({ id }: { id: string }) => known.current.has(id);
-    return rows.filter(isKnown).length + rows.length - 1 - rows.findLastIndex(isKnown);
+    const last = rows.findLastIndex(({ id }) => known.current.has(id));
+    return Math.min(rows.length, known.current.size + (last < 0 ? 0 : rows.length - 1 - last));
   };
   useEffect(() => {
     if (!isShown()) return;
@@ -54,6 +54,8 @@ export const GrowingWindow = ({ slice, isShown, box, isSorted }: GrowingWindowPr
     }
   }, [readsBack, isSliding]);
   useEffect(() => {
+    //? It runs again as a page left for another comes back, and what came in until then was not loaded.
+    if (isCumulative && known.current.size && !scroll?.reverse) return;
     known.current = new Set(isCumulative ? rowsNow().map(({ id }) => id) : []);
   }, [isCumulative]);
   useEffect(() => {

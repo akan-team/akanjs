@@ -3,6 +3,12 @@ import { isAtEnd, type ListScroll, scrollerOf } from "../listScroll";
 const topOf = (scroller: Element) =>
   scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
 
+//* A heading pinned to the top, or one that is not drawn, says nothing of how far the rows beside it were scrolled.
+const isScrolled = (row: Element) => {
+  const { display, position } = getComputedStyle(row);
+  return !["none", "contents"].includes(display) && !["sticky", "fixed", "absolute"].includes(position);
+};
+
 interface FarRowsProps {
   scroll: ListScroll;
   /** The element whose children are the rows, maybe beside others. */
@@ -61,10 +67,13 @@ export class FarRows {
 
   /** The box that scrolls, if it stands where new rows come in. */
   #standing() {
-    const row = this.#props.box()?.firstElementChild;
-    const scroller = row ? scrollerOf(row) : null;
-    if (!row || !scroller) return null;
-    if (!this.#props.scroll.reverse) return row.getBoundingClientRect().top >= topOf(scroller) - 1 ? scroller : null;
+    const box = this.#props.box();
+    const scroller = box?.firstElementChild ? scrollerOf(box.firstElementChild) : null;
+    if (!box || !scroller) return null;
+    if (!this.#props.scroll.reverse) {
+      const first = [...box.children].find(isScrolled);
+      return first && first.getBoundingClientRect().top >= topOf(scroller) - 1 ? scroller : null;
+    }
     const { scrollTop, scrollHeight, clientHeight } = scroller;
     //? Bouncing past its end, as a flung page does on iOS, it is not there yet.
     return isAtEnd(scroller) && scrollTop <= scrollHeight - clientHeight + 1 ? scroller : null;
