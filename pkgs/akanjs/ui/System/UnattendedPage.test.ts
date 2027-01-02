@@ -134,6 +134,16 @@ describe("a page nobody uses", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  test("looks again where an answer never came", async () => {
+    const unanswered = (_: URL, { signal }: RequestInit) =>
+      new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason as Error)));
+    network.mockImplementationOnce(unanswered as unknown as typeof fetch);
+    open();
+    comeBack();
+    await minutes(6);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   test.each([
     ["the same build", () => documentOf(own)],
     ["a build that does not start", () => new Response(documentOf(later).body, { status: 500 })],

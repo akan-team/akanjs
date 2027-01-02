@@ -39,13 +39,17 @@ const builtAtThere = async () => {
   const address = new URL(window.location.href);
   //? A server of browser-drawn pages alone takes a script's request for that of a missing file, but for this name.
   if (!globalThis.__AKAN_BUILT_AT__) address.searchParams.set("csr", "true");
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), minuteMs);
   try {
-    const answer = await fetch(address, { cache: "no-store", headers: { accept: "text/html" } });
+    const answer = await fetch(address, { cache: "no-store", headers: { accept: "text/html" }, signal: limit.signal });
     if (!answer.ok || answer.redirected) return undefined;
     const [, ssr, csr] = (await answer.text()).match(/"builtAt":(\d+)|data-akan-built-at="(\d+)"/) ?? [];
     return Number(ssr ?? csr) || undefined;
   } catch {
     return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 };
 
