@@ -227,6 +227,14 @@ describe("rows loaded further as the list changes", () => {
     expect(list.names()).toEqual(["task 20", "task 40", "task 45", "task 50"]);
   });
 
+  test("hold each one though rows above them go on leaving", async () => {
+    const list = await arrange("placed", 3);
+    const leave = (place: number) => () => list.write(place, null);
+    await list.more("after", leave(10), leave(20), leave(30));
+    expect(list.names()).toEqual(list.stored().slice(0, 3));
+    expect(list.reads).toHaveLength(4);
+  });
+
   test.each([
     { what: "left", to: null },
     { what: "fell among them", to: rowOf(35) },

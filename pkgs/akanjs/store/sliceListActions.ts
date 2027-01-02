@@ -365,8 +365,12 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
   };
 };
 
+/** How often the next rows of a live list are asked for while rows above them go on leaving. */
+const mostRounds = 4;
+
 export const slicePageActionsOf = (list: SliceListContext) => {
-  const { requests, told, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
+  const { slice, requests, told, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
+  const rounds = slice.live ? mostRounds : 2;
   return {
     [namesOfSlice.selectModel]: function (
       this: SetGet,
@@ -404,7 +408,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
       };
       let shownNow = standingIn(state);
       if (options?.signal?.aborted) return requests.endSpent(options.signal);
-      for (let round = 0; round < 2; round += 1) {
+      for (let round = 1; round <= rounds; round += 1) {
         const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal);
         const { held, take } = shownNow;
         const asker = askingToken();
@@ -428,7 +432,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
         // A row that left drew the next one up past where the answer may begin.
         const hasLeft = held.values.some(({ id }) => requests.away.has(id) || !current.has(id));
         const isEmptied = hasMore && !!requests.passed.size && rows.length <= current.length;
-        if ((hasLeft || isInDoubt || isEmptied) && !round) continue;
+        if (hasLeft ? round < rounds : round === 1 && (isInDoubt || isEmptied)) continue;
         this.set({
           [namesOfSlice.modelList]: rows,
           [namesOfSlice.isCumulativeOfModel]: true,
