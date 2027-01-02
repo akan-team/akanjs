@@ -7,6 +7,7 @@ import { csrLocation } from "./csrLocation";
 import { CsrRuntimeParams } from "./csrRuntimeParams";
 import { DeepLinks } from "./deepLinks";
 import { KeptLang } from "./keptLang";
+import { langTurnOptions } from "./langTurn";
 import { isMcpView } from "./mcpView";
 import type { NavigationGuard } from "./navigationGuards";
 import { type PendingLocation, pendingLocationOf } from "./pendingLocation";
@@ -481,7 +482,8 @@ class Router {
     const { path, search, hash } = this.#address.visiblePathInfo(csrLocation.href, currentLang);
     const move = () => {
       this.#address.lang = lang;
-      this.#instance.replace(`${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`);
+      const href = `${path}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
+      this.#instance.replace(href, langTurnOptions(hash));
     };
     //? A page renders its texts as it is drawn, so the turn waits for a locale whose file is still out; one that
     //? failed to load turns anyway, and the frame asks for it again.

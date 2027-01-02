@@ -262,3 +262,38 @@ describe.each<[string, PageConfig]>([
     expect(at()).toEqual(["/en/list", 500]);
   });
 });
+
+describe.each<[string, PageConfig]>([
+  ["slides", slides],
+  ["turns in place", turns],
+])("a list turned to another language in an app whose pages %s", (_, config) => {
+  const at = () => [window.location.pathname, box().scrollTop];
+  const turnTo = async (lang: string) => {
+    await press(() => client.router.setLang(lang));
+    await drawnWithin(lateMs + 600);
+  };
+
+  test.each([3, 20])(
+    "stays where it was, with %i rows at first, whatever place it had in that language",
+    async (rows) => {
+      await openHome({ segment: "list", config, draw: () => <List waiting={rows} /> });
+      await pressLink("/list");
+      await drawnWithin(lateMs + 500);
+      box().scrollTop = 900;
+      await turnTo("ko");
+      expect(at()).toEqual(["/ko/list", 900]);
+      box().scrollTop = 400;
+      await turnTo("en");
+      expect(at()).toEqual(["/en/list", 400]);
+    },
+  );
+
+  test("stays where it is as the language it is in is chosen again", async () => {
+    await openHome({ segment: "list", config, draw: () => <List waiting={20} /> });
+    await pressLink("/list");
+    await drawnWithin(lateMs + 500);
+    box().scrollTop = 900;
+    await turnTo("en");
+    expect(at()).toEqual(["/en/list", 900]);
+  });
+});

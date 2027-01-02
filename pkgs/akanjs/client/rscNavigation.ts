@@ -34,6 +34,8 @@ declare global {
           replace?: boolean;
           scrollToTop?: boolean;
           scrollY?: number;
+          /** The same page in another language: it stays where it is scrolled to. */
+          staysInPlace?: boolean;
           shallow?: boolean;
           /** Back or Forward: the history entry is already the target's. */
           traversal?: boolean;

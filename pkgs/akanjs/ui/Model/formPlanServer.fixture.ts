@@ -177,6 +177,7 @@ export class PlanServer {
       planVisitInsight: async () => new VisitInsight(),
       planFile: async (id: string) => {
         this.askedAt = Date.now();
+        this.judge.lookedAt(nameOfId(id));
         return new FileFull(fileOf(nameOfId(id)));
       },
       serializedSignal: { planFile: { endpoint: { addFiles: { fileUpload: true } } } },

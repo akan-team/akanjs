@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { resetEnvCache, SLICE_META } from "akanjs/base";
-import { fileUploadContract, Logger } from "akanjs/common";
+import { Err, fileUploadContract, Logger } from "akanjs/common";
 import { ConstantRegistry, type ProtoFile, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
+import { until } from "../test/until";
 import { formUploadOf } from "./formUploadOf";
 import { store } from "./store";
 import { setTestEnv } from "./store.fixture";
@@ -45,7 +46,7 @@ const idsOf = (files: ProtoFile[] | null) => (files ?? []).map((file) => file.id
 const picked = [new File(["a"], "a.png")];
 let rootIndex = 0;
 
-const makeInstance = ({ appHandlers = {}, appEndpoints = {} } = {}) => {
+const makeInstance = ({ appHandlers = {}, appEndpoints = {}, fileUpload = true as true | "each" } = {}) => {
   const uploads: Deferred[] = [];
   const reads: string[] = [];
   const policies: unknown[] = [];
@@ -55,12 +56,14 @@ const makeInstance = ({ appHandlers = {}, appEndpoints = {} } = {}) => {
   const saved: unknown[] = [];
   const postSets: unknown[] = [];
   const sent: unknown[] = [];
+  const calls: string[][] = [];
   const handlers: { [key: string]: unknown } = {
-    serializedSignal: { upFile: { endpoint: { addFiles: { fileUpload: true }, ...appEndpoints } } },
+    serializedSignal: { upFile: { endpoint: { addFiles: { fileUpload }, ...appEndpoints } } },
     instance: {
       handler: {
-        [fileUploadContract.handlerKey]: (_name: string, _fileList: File[], ...args: unknown[]) =>
+        [fileUploadContract.handlerKey]: (_name: string, fileList: File[], ...args: unknown[]) =>
           new Promise<ProtoFile[]>((resolve, reject) => {
+            calls.push(Array.from(fileList, ({ name }) => name));
             sent.push(args);
             uploads.push({ resolve, reject });
           }),
@@ -108,6 +111,7 @@ const makeInstance = ({ appHandlers = {}, appEndpoints = {} } = {}) => {
   return {
     instance,
     sent,
+    calls,
     uploads,
     reads,
     policies,
@@ -316,6 +320,67 @@ describe("upload<Field>On<Model> scoping", () => {
     await a;
     expect(idsOf(state().upPostForm.images)).toEqual(["added", "b", "a"]);
     expect(state().upPostFormUploading).toEqual({});
+  });
+});
+
+describe("upload<Field>On<Model> of several files", () => {
+  const four = ["1.jpg", "2.jpg", "3.jpg", "4.jpg"].map((name) => new File(["a"], name));
+  const lost = () => new Err("base.error.serverUnreachable", undefined, { statusCode: 503 });
+
+  test("goes in one call to an endpoint marked `true`, and all of it is lost with the call", async () => {
+    const { instance, uploads, calls, state } = makeInstance();
+    const done = instance.do.uploadImagesOnUpPost(four);
+    expect(calls).toEqual([["1.jpg", "2.jpg", "3.jpg", "4.jpg"]]);
+    uploads[0]?.reject(lost());
+    await expect(done).rejects.toMatchObject({ error: "base.error.serverUnreachable" });
+    expect(state().upPostForm.images).toEqual([]);
+  });
+
+  test("goes file by file to one marked `each`, and lands at once in the order it was picked", async () => {
+    const { instance, uploads, calls, postSets, state } = makeInstance({ fileUpload: "each" });
+    await instance.do.setImagesOnUpPost([fileOf("before")]);
+    const seen: string[][] = [];
+    const unsubscribe = instance.subscribe(() => seen.push(idsOf(state().upPostForm.images)));
+    const done = instance.do.uploadImagesOnUpPost(four, 0);
+    expect(calls).toEqual([["1.jpg"], ["2.jpg"], ["3.jpg"]]);
+    uploads[2]?.resolve([fileOf("f3")]);
+    await until(() => uploads[3]);
+    expect(state().upPostFormUploading.images).toHaveLength(1);
+    for (const idx of [3, 1, 0]) uploads[idx]?.resolve([fileOf(`f${idx + 1}`)]);
+    await done;
+    unsubscribe();
+    expect(seen.filter((ids, idx) => ids.join() !== seen[idx - 1]?.join())).toEqual([
+      ["before"],
+      ["f1", "f2", "f3", "f4", "before"],
+    ]);
+    expect(state().upPostFormUploading).toEqual({});
+    expect(postSets).toEqual([]);
+  });
+
+  test("marked `each`, what arrived before the line dropped stays in the form, which can be saved", async () => {
+    const { instance, uploads, calls, saved, state } = makeInstance({ fileUpload: "each" });
+    const done = instance.do.uploadImagesOnUpPost(four);
+    uploads[1]?.resolve([fileOf("f2")]);
+    await until(() => uploads[3]);
+    for (const idx of [0, 2, 3]) uploads[idx]?.reject(lost());
+    await expect(done).rejects.toMatchObject({
+      error: "base.error.filesLeftOut",
+      data: { arrived: 1, total: 4, names: "1.jpg, 3.jpg, 4.jpg" },
+    });
+    expect(calls).toHaveLength(4);
+    expect(idsOf(state().upPostForm.images)).toEqual(["f2"]);
+    await instance.do.submitUpPost();
+    expect(saved).toHaveLength(1);
+  });
+
+  test("marked `each`, nothing more of a pick is sent once its form is gone", async () => {
+    const { instance, uploads, calls, state } = makeInstance({ fileUpload: "each" });
+    const done = instance.do.uploadImagesOnUpPost(four);
+    await instance.do.newUpPost({ title: "of the next person" });
+    for (const upload of uploads) upload.resolve([fileOf("late")]);
+    await done;
+    expect(calls).toHaveLength(3);
+    expect(state().upPostForm.images).toEqual([]);
   });
 });
 
