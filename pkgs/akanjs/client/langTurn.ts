@@ -9,7 +9,9 @@ export interface LangTurnOptions extends RouteOptions {
 const isOnScreen = (id: string) =>
   [...document.querySelectorAll(`[id="${CSS.escape(id)}"]`)].some((section) => {
     const { top } = section.getBoundingClientRect();
-    return section.getClientRects().length > 0 && top > -2 && top < window.innerHeight;
+    //? The pages under the one on screen in an app are laid out behind it, and may use the same id.
+    const isShown = section.getClientRects().length > 0 && !section.closest("[inert]");
+    return isShown && top > -2 && top < window.innerHeight;
   });
 
 /** None where the section the address names is on screen: a page of other lengths is then opened at it again. */
