@@ -479,8 +479,8 @@ export default page()
       {
         name: "fetch.ws.configure({ heartbeat })",
         desc: l.trans({
-          en: "On screen, a dead socket is noticed within `everyMs` + `silenceMs`, not 70 s. One question per `everyMs`; 5 s or more.",
-          ko: "화면에 보이는 페이지가 죽은 소켓을 70초가 아니라 `everyMs` + `silenceMs` 안에 알아챕니다. 대신 `everyMs`마다 서버에 한 번 묻습니다. 각각 5초 이상입니다.",
+          en: "A dead socket is noticed in about `everyMs` + `silenceMs` on screen, not 70 s. One question per `everyMs`; 5 s or more.",
+          ko: "화면에 보이는 페이지가 죽은 소켓을 70초가 아니라 약 `everyMs` + `silenceMs` 뒤에 알아챕니다. 대신 `everyMs`마다 서버에 한 번 묻습니다. 각각 5초 이상입니다.",
         }),
       },
       {
