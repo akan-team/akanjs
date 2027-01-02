@@ -10,6 +10,7 @@ class StandInSocket {
   static isOpened = false;
   /** Whether the app behind it answers a question as well. */
   static isAnswered = false;
+  static answersAfterMs = 1;
   static asked: string[] = [];
   onopen?: () => void;
   onclose?: () => void;
@@ -19,7 +20,7 @@ class StandInSocket {
     setTimeout(() => (StandInSocket.isOpened ? this.onopen?.() : this.onclose?.()), 1);
   }
   send() {
-    if (StandInSocket.isAnswered) setTimeout(() => this.onmessage?.(), 1);
+    if (StandInSocket.isAnswered) setTimeout(() => this.onmessage?.(), StandInSocket.answersAfterMs);
   }
   close() {
     this.onopen = undefined;
@@ -58,7 +59,7 @@ describe("a socket that says nothing", () => {
     startedAt = Date.now();
     page = Object.assign(new EventTarget(), { visibilityState: "visible" });
     Object.assign(scope, { window: new EventTarget(), document: page, WebSocket: StandInSocket });
-    Object.assign(StandInSocket, { isOpened: false, isAnswered: false, asked: [] });
+    Object.assign(StandInSocket, { isOpened: false, isAnswered: false, answersAfterMs: 1, asked: [] });
     isReached = true;
     pings = [];
     gaveUpAt = null;
@@ -200,6 +201,8 @@ describe("a socket that says nothing", () => {
 
   describe("under numbers of the app's own", () => {
     const quick = { everyMs: 10 * second, silenceMs: 15 * second };
+    /** How long the older socket's answer may come after the other's. */
+    const apart = 1;
     const show = (visibilityState: string) => {
       page.visibilityState = visibilityState;
       page.dispatchEvent(new Event("visibilitychange"));
@@ -226,7 +229,7 @@ describe("a socket that says nothing", () => {
       heartbeat.heard();
       await pass(30);
       expect(pings.slice(0, 2)).toEqual([10, 20]);
-      expect(gaveUpAt).toBeCloseTo(10 + 15, 1);
+      expect(gaveUpAt).toBeCloseTo(10 + 15 + apart, 1);
       expect(StandInSocket.asked).toEqual(["wss://app.test/ws"]);
       expect(network).not.toHaveBeenCalled();
     });
@@ -237,11 +240,11 @@ describe("a socket that says nothing", () => {
       expect(pings).toEqual([22.5, 45]);
       pings = [];
       heartbeat.configure(quick);
-      await pass(14);
+      await pass(15);
       expect(gaveUpAt).toBeNull();
       expect(pings).toEqual([50, 60]);
       await pass(2);
-      expect(gaveUpAt).toBeCloseTo(50 + 15, 1);
+      expect(gaveUpAt).toBeCloseTo(50 + 15 + apart, 1);
 
       open();
       heartbeat.configure(undefined);
@@ -302,10 +305,21 @@ describe("a socket that says nothing", () => {
       heartbeat.heard();
       await pass(2);
       show("visible");
-      await pass(24);
+      await pass(25);
       expect(gaveUpAt).toBeNull();
       await pass(2);
-      expect(gaveUpAt).toBeCloseTo(32 + 10 + 15, 1);
+      expect(gaveUpAt).toBeCloseTo(32 + 10 + 15 + apart, 1);
+    });
+
+    test("keeps its place where the app goes on after it stood still, and the other socket's answer is here first", async () => {
+      StandInSocket.answersAfterMs = 2 * second;
+      await pass(27);
+      await jest.advanceTimersByTimeAsync(40);
+      heartbeat.heard();
+      heartbeat.answered();
+      await pass(10);
+      expect(StandInSocket.asked).toHaveLength(1);
+      expect(gaveUpAt).toBeNull();
     });
 
     test("keeps its place where a gateway answers for an app that stands still", async () => {
@@ -356,7 +370,7 @@ describe("a socket that says nothing", () => {
         heartbeat.configure({ ...quick });
         await pass(4);
       }
-      expect(gaveUpAt).toBeCloseTo(10 + 15, 1);
+      expect(gaveUpAt).toBeCloseTo(10 + 15 + apart, 1);
     });
 
     test("waits longer after each socket that went silent soon, and no longer once one has stood for two minutes", async () => {
@@ -370,18 +384,23 @@ describe("a socket that says nothing", () => {
         await pass(80);
         return Math.round((gaveUpAt ?? Number.NaN) - askedAt - 10);
       };
-      expect([await silentFor(), await silentFor(), await silentFor(), await silentFor()]).toEqual([15, 30, 45, 45]);
+      expect([await silentFor(), await silentFor(), await silentFor(), await silentFor()]).toEqual([
+        15 + apart,
+        30 + apart,
+        45,
+        45,
+      ]);
       answerAll(open(), 1);
       await pass(132);
-      expect(await silentFor()).toBe(15);
+      expect(await silentFor()).toBe(15 + apart);
     });
 
     test("keeps its place while a long message of the page goes out on a slow line", async () => {
       heartbeat.send(open(), "x".repeat(100 * 1024));
-      await pass(39);
+      await pass(40);
       expect(gaveUpAt).toBeNull();
       await pass(2);
-      expect(gaveUpAt).toBeCloseTo(10 + 15 * 2, 1);
+      expect(gaveUpAt).toBeCloseTo(10 + 15 * 2 + apart, 1);
     });
 
     test.each([
@@ -396,7 +415,7 @@ describe("a socket that says nothing", () => {
       open();
       await pass(80);
       expect(pings[0]).toBe(every);
-      expect(gaveUpAt).toBeCloseTo(every + silence, 1);
+      expect(gaveUpAt).toBeCloseTo(every + silence + (silence < 45 ? apart : 0), 1);
     });
   });
 });

@@ -12,6 +12,8 @@ const lateMs = 5_000;
 //* What goes out within `answerMs` on a line of 6 KB a second.
 const longFrames = 256 * 1024;
 const leastMs = 5_000;
+//* An app that stood still answers on both sockets as it goes on, and the older one's answer may come so much later.
+const apartMs = 1_000;
 //* A socket that stood so long ends a row of ones that went silent soon.
 const stoodMs = 120_000;
 
@@ -181,6 +183,7 @@ export class WsHeartbeat {
     const isReached = await (share < 1
       ? isAppReached(ws.url, WsHeartbeat.wakeAnswerMs)
       : isServerReached(ws.url, WsHeartbeat.wakeAnswerMs, ws.url));
+    if (isReached && share < 1) await new Promise((resolve) => setTimeout(resolve, apartMs));
     if (this.#ws !== ws || this.#heardAt !== heardAt) return;
     if (!isReached || this.#isPatient || this.#sentSize - this.#arrivedSize > longFrames * share) return this.#beat();
     this.#isPatient = true;
