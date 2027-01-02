@@ -12,6 +12,12 @@ describe("ChunkDescriptions", () => {
     expect(ChunkDescriptions.read(code)).toEqual(["memo#desc", "user#desc"]);
   });
 
+  test("reads the names of a table too, whose keys a page may list", () => {
+    const code = 'var a={"user.name.desc":e,"memo.title":r},b=(t)=>Object.entries(a).map(([n,o])=>t(n)+o);';
+
+    expect(ChunkDescriptions.read(code)).toEqual(["user#desc"]);
+  });
+
   test("stands for every module's where the code does not say which", () => {
     expect(ChunkDescriptions.read(`var a=(t,n,r)=>t(\`\${n}.\${r}.desc\`)+t("user.name.desc");`)).toEqual(["*#desc"]);
     expect(ChunkDescriptions.read('var a=(t,n)=>t(n+".desc");')).toEqual(["*#desc"]);

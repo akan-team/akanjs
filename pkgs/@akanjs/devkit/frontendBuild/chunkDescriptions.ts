@@ -32,7 +32,8 @@ export class ChunkDescriptions {
     const kinds = new DictionaryKeyKinds(() => false);
     const pending: ts.Node[] = [parseSource("chunk.js", code)];
     for (let node = pending.pop(); node; node = pending.pop()) {
-      if (ts.isStringLiteralLike(node)) kinds.add(node.text, node);
+      //? A table's name is a key `Object.keys` lists: handed over without its place, where it would count as no text.
+      if (ts.isStringLiteralLike(node)) kinds.add(node.text, ts.isPropertyAssignment(node.parent) ? undefined : node);
       else if (ts.isTemplateExpression(node))
         kinds.add([node.head.text, ...node.templateSpans.map(({ literal }) => literal.text)].join("*"), node);
       forEachChild(node, (child) => void pending.push(child));
