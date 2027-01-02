@@ -19,7 +19,7 @@ const ownBuiltAt = () =>
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const isPlaying = () =>
   [...document.querySelectorAll<HTMLMediaElement>("video, audio")].some(
-    ({ paused, ended, loop }) => !paused && !ended && !loop,
+    ({ paused, ended, loop, error }) => !paused && !ended && !loop && !error,
   );
 //? In a playlist the end of a film is the one moment at which none plays.
 const nextMoment = () =>

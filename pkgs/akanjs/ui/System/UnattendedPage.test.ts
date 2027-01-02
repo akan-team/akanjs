@@ -242,6 +242,14 @@ describe("a page somebody uses", () => {
     sent.mockRestore();
   });
 
+  test("does not wait for a film whose file is gone, which WebKit goes on calling unpaused", async () => {
+    film({ error: { code: 4 } as MediaError });
+    open();
+    comeBack();
+    await minutes(3);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   test("keeps it for five minutes after the last touch, and for the first five of its life", async () => {
     openedAt = Date.now();
     open();
