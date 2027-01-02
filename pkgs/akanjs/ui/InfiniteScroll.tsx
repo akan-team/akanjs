@@ -1,10 +1,11 @@
 "use client";
 import { cn } from "akanjs/client";
 import { LineReturn } from "akanjs/common";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BiLoaderAlt } from "react-icons/bi";
-import { isAtEnd, listScrollContext, scrollerOf } from "./listScroll";
+import { drawnAround, isAtEnd, listScrollContext, scrollerOf } from "./listScroll";
 import { LoadFailed } from "./Load/LoadFailed";
+import { ReadingPlace } from "./readingPlace";
 
 export interface InfiniteScrollProps {
   hasMore: boolean;
@@ -49,11 +50,6 @@ const useReadsBack = (reverse: boolean, sentinel: RefObject<Element | null>) => 
   return readsBack;
 };
 
-const drawnAround = (sentinel: Element | null) => {
-  const drawn = sentinel?.parentElement?.getElementsByTagName("*").length ?? 0;
-  return drawn - (sentinel?.getElementsByTagName("*").length ?? 0);
-};
-
 export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading }: InfiniteScrollProps) => {
   const [isFetching, setIsFetching] = useState(false);
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
@@ -64,6 +60,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   const drawnBefore = useRef<number | null>(null);
   const latestLoadMore = useRef(onLoadMore);
   const around = useRef<Element | null>(null);
+  const place = useRef<ReadingPlace | null>(null);
   const readsBack = useReadsBack(!!reverse, target);
   const scroll = useMemo(
     () => ({ readsBack, reverse: !!reverse, isFetching: isFetchingRef, around }),
@@ -73,6 +70,11 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   useEffect(() => {
     latestLoadMore.current = onLoadMore;
   }, [onLoadMore]);
+
+  useLayoutEffect(() => {
+    place.current?.resume();
+    return () => place.current?.pause();
+  }, []);
 
   useEffect(() => {
     const sentinel = hasMore ? target.current : null;
@@ -113,35 +115,27 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   const fetchMoreItems = async () => {
     if (isFetchingRef.current) return;
 
-    // A prepend pushes everything down, so the offset from the bottom is what has to survive the load.
-    const scroller = reverse ? scrollerOf(target.current) : null;
-    const prevScrollHeight = scroller?.scrollHeight ?? 0;
-    const prevScrollTop = scroller?.scrollTop ?? 0;
-
-    drawnBefore.current = drawnAround(target.current);
     isFetchingRef.current = true;
+    drawnBefore.current = drawnAround(target.current);
+    place.current = reverse && target.current ? new ReadingPlace(target.current) : null;
     setIsFetching(true);
     setFailure(null);
+    const end = async (failed: { error: unknown } | null) => {
+      const show = () => {
+        setIsFetching(false);
+        setFailure(failed);
+      };
+      if (place.current) await place.current.end(show);
+      else show();
+      place.current = null;
+      isFetchingRef.current = false;
+    };
     try {
       await latestLoadMore.current();
-
-      const restoreScroll = () => {
-        if (scroller) {
-          scroller.scrollTop = prevScrollTop + (scroller.scrollHeight - prevScrollHeight);
-        }
-        isFetchingRef.current = false;
-        setIsFetching(false);
-      };
-
-      if (typeof requestAnimationFrame === "function") {
-        requestAnimationFrame(restoreScroll);
-      } else {
-        restoreScroll();
-      }
+      if (place.current || typeof requestAnimationFrame !== "function") void end(null);
+      else requestAnimationFrame(() => void end(null));
     } catch (error) {
-      isFetchingRef.current = false;
-      setIsFetching(false);
-      setFailure({ error });
+      void end({ error });
       throw error;
     }
   };

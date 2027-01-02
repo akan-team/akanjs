@@ -30,6 +30,16 @@ export const scrollerOf = (inside: Element | null) => {
   return document.scrollingElement;
 };
 
+/** How many elements are drawn beside the sentinel, by whichever component. */
+export const drawnAround = (sentinel: Element | null) => {
+  const drawn = sentinel?.parentElement?.getElementsByTagName("*").length ?? 0;
+  return drawn - (sentinel?.getElementsByTagName("*").length ?? 0);
+};
+
+/** Where the rows that `scroller` shows begin on screen. */
+export const topOf = (scroller: Element) =>
+  scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+
 /** Whether `scroller` stands at its end, the padding below its last row left out, or bounces past it. */
 export const isAtEnd = (scroller: Element) => {
   const padding = Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
