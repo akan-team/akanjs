@@ -8,7 +8,8 @@ import type { ErrorConstructor } from "./remoteError";
 import { makeWsUri, normalizeOrigin, sameOrigin } from "./requestScope";
 import { serverSwitched } from "./serverSwitched";
 import { shellAppBuild } from "./shellAppBuild";
-import { WsClient, type WsClientOptions } from "./wsClient";
+import { WsClient } from "./wsClient";
+import type { WsClientOptions } from "./wsClientOptions";
 
 //* The server a `FetchClient` calls, its socket there, and one more socket per `FetchPolicy.origin` it was asked for.
 export class FetchTarget {

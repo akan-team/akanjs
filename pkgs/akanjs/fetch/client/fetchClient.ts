@@ -32,7 +32,8 @@ import { SignalRegistrar } from "./signalRegistrar";
 import { TestClientIps } from "./testClientIps";
 import { hasUploadFilesEndpoint, uploadCallOf, uploadFilesOf } from "./uploadCall";
 import { ViewBridge } from "./viewBridge";
-import type { WsClient, WsClientOptions } from "./wsClient";
+import type { WsClient } from "./wsClient";
+import type { WsClientOptions } from "./wsClientOptions";
 
 export type { FetchBridge, FetchBridgeCall, FetchClaim, FetchProxy };
 

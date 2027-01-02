@@ -1,5 +1,5 @@
 import { Backoff, type Logger } from "akanjs/common";
-import type { WsClientReconnectOptions } from "./wsClient";
+import type { WsClientReconnectOptions } from "./wsClientOptions";
 
 /** The reconnect a dropped socket waits for: its backoff, the attempts in a row, and what cuts the wait short. */
 export class WsReconnect {

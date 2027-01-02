@@ -5,3 +5,4 @@ export * from "./generatedEndpoints";
 export * from "./httpClient";
 export * from "./remoteError";
 export * from "./wsClient";
+export * from "./wsClientOptions";
