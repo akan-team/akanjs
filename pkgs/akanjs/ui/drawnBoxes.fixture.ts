@@ -62,7 +62,7 @@ export class DrawnBoxes {
       },
       set(this: Element, value: number) {
         DrawnBoxes.#scrolled.set(this, value);
-        DrawnBoxes.#scrolled.set(this, DrawnBoxes.#topOf(this));
+        DrawnBoxes.#topOf(this);
       },
     });
     Object.assign(proto, {
@@ -140,9 +140,12 @@ export class DrawnBoxes {
     return box ? DrawnBoxes.topOn(box) : 0;
   }
 
+  /** A box that has become too small to stand there stays where that left it. */
   static #topOf(el: Element) {
     const most = Math.max(DrawnBoxes.#inner(el) - DrawnBoxes.#outer(el), 0);
-    return Math.min(Math.max(DrawnBoxes.#scrolled.get(el) ?? 0, 0), most);
+    const top = Math.min(Math.max(DrawnBoxes.#scrolled.get(el) ?? 0, 0), most);
+    DrawnBoxes.#scrolled.set(el, top);
+    return top;
   }
 
   static #isScroller(el: Element) {

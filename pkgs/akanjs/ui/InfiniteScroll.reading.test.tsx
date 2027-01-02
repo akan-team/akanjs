@@ -712,6 +712,20 @@ describe("a list of which a component inside draws the rows, as `Load.Units` doe
     expect(asked).toHaveLength(length);
   });
 
+  test("stops once its box is full, though a page takes no more room than the spinner", async () => {
+    const { asked, box } = await openOwn(400, { draw: (rows) => drawRows(rows.map((row) => ({ ...row, high: 20 }))) });
+    for (let turn = 0; turn < 20; turn += 1) {
+      const { resolve } = answer;
+      answer = Promise.withResolvers();
+      await frame();
+      resolve();
+      await frame();
+      await frame();
+    }
+    expect(box.scrollHeight).toBe(440);
+    expect(asked).toHaveLength(10);
+  });
+
   const hideEarlier: Draw = (rows) =>
     rows.map(({ id, high }) => (
       <p key={id} className={id < 0 ? "hidden" : ""} data-high={high}>

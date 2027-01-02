@@ -102,8 +102,12 @@ export class ReadingPlace {
       this.#frame = requestAnimationFrame(this.#onFrame);
       return;
     }
+    const scroller = this.#seen?.scroller;
+    const isOffTop = !!scroller && scroller.scrollTop > 0;
     flushSync(this.#show);
     this.#follow(true);
+    //? Rows that take no more room than the spinner did would leave the list at its top, to ask for page after page.
+    if (isOffTop && scroller.scrollTop <= 0) scroller.scrollTop = 1;
     this.#isOver = true;
     this.pause();
     this.#placed?.();
