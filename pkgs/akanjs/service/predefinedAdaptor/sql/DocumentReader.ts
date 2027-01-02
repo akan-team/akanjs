@@ -167,12 +167,14 @@ export class DocumentReader {
       const props = field.getProps();
       result[key] = props.default;
       if (!props.accumulate) continue;
-      const { $sum: sumPath, ...condition } = props.accumulate as { $sum?: unknown } & DocumentQuery;
-      //* `{ $sum: "<field>", ...condition }` adds the field up over the rows the condition also matches.
+      const asked = props.accumulate as { $sum?: unknown } & DocumentQuery;
+      const { $sum: sumPath, ...beside } = asked;
+      const condition = sumPath === undefined ? asked : beside;
+      //* `{ $sum: "<field>", ...condition }` adds the field up over the rows the condition matches; `$sum: 1` counts them.
       if (typeof sumPath === "string")
-        accumulated.push({ key, sum: sumPath, condition: Object.keys(condition).length ? condition : undefined });
-      else if (typeof props.accumulate === "object" && DocumentReader.#isCondition(props.accumulate))
-        accumulated.push({ key, condition: props.accumulate as DocumentQuery });
+        accumulated.push({ key, sum: sumPath, condition: Object.keys(beside).length ? beside : undefined });
+      else if (typeof asked === "object" && DocumentReader.#isCondition(condition))
+        accumulated.push({ key, condition });
       else accumulated.push({ key });
     }
     if (!accumulated.length) return result;
