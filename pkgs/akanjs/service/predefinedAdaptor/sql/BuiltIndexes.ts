@@ -2,6 +2,7 @@ import type { DocumentIndexDescriptor } from "akanjs/document";
 import { IndexOrder } from "./IndexOrder";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import { SqliteIndexKey } from "./SqliteIndexKey";
+import type { ToldIndex } from "./SqliteStatistics";
 import type { ReadPlans } from "./ValueLook";
 import { inlineParams, quoteIdent } from "./values";
 
@@ -10,7 +11,7 @@ interface BuiltIndexesOptions {
   compiler: QueryCompiler;
   declared: () => DocumentIndexDescriptor[];
   plans: () => ReadPlans | null | undefined;
-  told: () => ReadonlyMap<string, readonly number[]> | undefined;
+  told: () => ReadonlyMap<string, ToldIndex> | undefined;
 }
 
 /** The names SQLite has a table's declared indexes under, for a statement to be held to one of them. */
@@ -41,8 +42,8 @@ export class BuiltIndexes {
     return name;
   }
 
-  /** What SQLite was told of it: how many rows it holds, and how many share a value of its first column, its first two. */
-  toldOf(index: DocumentIndexDescriptor): readonly number[] | undefined {
+  /** What was told of it when its table was counted. */
+  toldOf(index: DocumentIndexDescriptor): ToldIndex | undefined {
     return this.#options.told()?.get(this.#definitionOf(index));
   }
 

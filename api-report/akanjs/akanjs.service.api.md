@@ -2245,7 +2245,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     indexesBuilt(table: string): Promise<void>;
     rowsWritten(written: ReadonlyMap<string, number>): Promise<void>;
     liveShareOf(table: string): number | undefined;
-    toldOf(table: string): ReadonlyMap<string, readonly number[]> | undefined;
+    toldOf(table: string): ReadonlyMap<string, ToldIndex> | undefined;
     crowdedOf(table: string): ReadonlySet<string> | undefined;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
@@ -2989,7 +2989,7 @@ interface DocumentDatabaseOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     indexesBuilt?(table: string): Promise<void>;
     liveShareOf?(table: string): number | undefined;
-    toldOf?(table: string): ReadonlyMap<string, readonly number[]> | undefined;
+    toldOf?(table: string): ReadonlyMap<string, ToldIndex> | undefined;
     crowdedOf?(table: string): ReadonlySet<string> | undefined;
     preparing?<T>(run: () => Promise<T>): Promise<T>;
     hasTable?(table: string): Promise<boolean>;
@@ -3123,6 +3123,15 @@ type JsonSchema = Record<string, unknown>;
 interface LackedRow {
     fid: number;
     size: number;
+}
+
+declare class LargeValues {
+    static readonly leastShare: number;
+    private constructor();
+    static ofSample(sampled: unknown[]): LargeValues;
+    static ofRecord(stat: string): LargeValues | null;
+    get record(): string;
+    shareOf(value: unknown): null | number;
 }
 
 interface LedgerColumn {
@@ -3674,6 +3683,11 @@ interface StatementCall {
 }
 
 type StatementVerb = "delete" | "insert" | "other" | "select" | "update";
+
+interface ToldIndex {
+    numbers: readonly number[];
+    large: LargeValues | null;
+}
 
 interface ToolCallRequest {
     id: string;

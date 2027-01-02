@@ -3,7 +3,7 @@ import type { Logger } from "akanjs/common";
 import { BulkWrites } from "./BulkWrites";
 import type { SqliteWait } from "./driver/sqliteWriteLine";
 import { type ReadInTurn, type SqliteIndex, SqliteSampler } from "./SqliteSampler";
-import { type FullIndex, SqliteStatistics } from "./SqliteStatistics";
+import { type FullIndex, SqliteStatistics, type ToldIndex } from "./SqliteStatistics";
 import type { DocumentDatabaseOwner } from "./types";
 
 export interface SqliteCountingOptions {
@@ -21,6 +21,7 @@ export interface SqliteCountingOptions {
 export class SqliteCounting {
   readonly #options: SqliteCountingOptions;
   readonly #statistics = new SqliteStatistics();
+  readonly #recounted = new Set<string>();
 
   constructor(options: SqliteCountingOptions) {
     this.#options = options;
@@ -30,7 +31,7 @@ export class SqliteCounting {
     return this.#statistics.liveShareOf(table);
   }
 
-  toldOf(table: string): ReadonlyMap<string, readonly number[]> | undefined {
+  toldOf(table: string): ReadonlyMap<string, ToldIndex> | undefined {
     return this.#statistics.toldOf(table);
   }
 
@@ -87,6 +88,7 @@ export class SqliteCounting {
     }
     const grown = await read((db) => [...this.#statistics.filledOf(db), ...this.#statistics.grownOf(db)]);
     await this.#warning(async () => void grown.push(...(await this.#crowdedSince(new Set(grown)))));
+    if (!grown.length) grown.push(...(await this.#unrecorded()));
     if (grown.length) await this.rowsWritten(new Map(grown.map((table) => [table, Number.POSITIVE_INFINITY])));
     await this.#warning(async () => {
       const turned: FullIndex[] = [];
@@ -107,6 +109,14 @@ export class SqliteCounting {
       if (shares.some(SqliteStatistics.isCrowdedAtAGlance)) crowded.push(table);
     }
     return crowded;
+  }
+
+  //? One a minute, and each once: a server of an earlier release may count it again and leave the record out.
+  async #unrecorded() {
+    const unrecorded = await this.#options.read((db) => this.#statistics.unrecordedOf(db));
+    const next = unrecorded.filter((table) => !this.#recounted.has(table)).slice(0, 1);
+    for (const table of next) this.#recounted.add(table);
+    return next;
   }
 
   async #hasTurned(index: FullIndex) {

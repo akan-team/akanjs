@@ -12,7 +12,7 @@ import { FilterParts } from "./FilterParts";
 import type { SortTerms } from "./IndexOrder";
 import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
-import { type IndexRoute, ListRoutes, type Routes } from "./ListRoutes";
+import { type IndexRoute, ListRoutes, type LongerWay, type Routes } from "./ListRoutes";
 import { ListWays } from "./ListWays";
 import type { FoundMatches, FoundRows } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
@@ -414,9 +414,12 @@ export class QueryScope {
         "invalidQuery",
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
-    const compiled = this.#compiler.compile(
-      documentQueryHelper.all(this.#live(query, { isWhole, by, isPage }), query ?? {}),
-    );
+    const longer = this.#longerOf(query, { isWhole, by, isPage });
+    const live =
+      longer === "live" ? documentQueryHelper.raw(QueryScope.#liveUnindexed) : documentQueryHelper.empty("removedAt");
+    const compiled = this.#compiler.compile(documentQueryHelper.all(live, query ?? {}), {
+      unindexed: longer && longer !== "live" ? longer : undefined,
+    });
     if (compiled.joins.length)
       return { ...compiled, joins: compiled.joins.map((join) => this.#withinIndexes(query ?? {}, join)) };
     if (!found) return compiled;
@@ -435,16 +438,14 @@ export class QueryScope {
   //? SQLite is given no statistics, so it expects 10 rows from `"removedAt" IS NULL` on an index leading with it and
   //? reads every live row sooner than five ids by primary key. The `+` keeps that index out of a read by a list of ids.
   //? With statistics it expects what a page costs of them, and that is fewer rows than each of a handful of tenants has.
-  #live(query: DocumentQuery | undefined, { isWhole, by, isPage = false }: ReadScope) {
-    const isNarrowed = () =>
-      by !== undefined &&
-      this.#wholeRead?.isMostlyLive() &&
-      this.#listRoutes?.isNarrowedUnscoped(query, { sort: by, isPage, liveShare: this.#wholeRead.liveShare });
-    return (this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)) ||
-      (isWhole && this.#wholeRead?.isTableScan(query)) ||
-      isNarrowed()
-      ? documentQueryHelper.raw(QueryScope.#liveUnindexed)
-      : documentQueryHelper.empty("removedAt");
+  /** The indexes a read is kept from. */
+  #longerOf(query: DocumentQuery | undefined, { isWhole, by, isPage = false }: ReadScope): LongerWay | null {
+    const isPlain =
+      (this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)) ||
+      (isWhole && this.#wholeRead?.isTableScan(query));
+    if (isPlain) return "live";
+    if (by === undefined || !this.#wholeRead?.isMostlyLive()) return null;
+    return this.#listRoutes?.longerOf(query, { sort: by, isPage, liveShare: this.#wholeRead.liveShare }) ?? null;
   }
 
   static #listsIds(query: DocumentQuery | undefined): boolean {

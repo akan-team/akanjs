@@ -9,6 +9,7 @@ import {
 import type { BuiltIndexes } from "./BuiltIndexes";
 import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
 import { IndexOrder } from "./IndexOrder";
+import { LargeValues } from "./LargeValues";
 import { otherValuesOf } from "./otherValues";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import type { IndexedRows, SqlFrag } from "./types";
@@ -63,17 +64,18 @@ export interface UnscopedRead {
   liveShare: number;
 }
 
+/** The index of the live rows, or those on some fields, where SQLite may take them for the shorter way and is wrong. */
+export type LongerWay = "live" | ReadonlySet<string>;
+
 /** The declared indexes a sorted list can be read through, where the number of matches decides which is the shorter. */
 export class ListRoutes {
   static readonly #stretches = new Set(["gt", "gte", "lt", "lte", "between"]);
   //? Any other key ties many rows, one most of them leave empty above all, and an index without the id sorts them all.
   static readonly #untied = new Set(["createdAt", "updatedAt", "id"]);
   //? Measured on SQLite 3.51 and 3.54: a row an index leads to is a lookup of its own, four to eight times the price of a
-  //? live one read in the order they were written. One that leads to more is the longer way, and to most rows, none:
-  //? SQLite reads the table then.
+  //? live one read in the order they were written. One that leads to more is the longer way.
   static readonly #fewShare = 1 / 8;
   static readonly #fewOfLive = 1 / 4;
-  static readonly #scannedShare = 3 / 4;
   //? SQLite takes an index of part of the rows by itself for up to 2.1 times the rows a page is told to cost.
   static readonly #takenTimes = 2.25;
   static readonly #live: Written = { query: documentQueryHelper.empty("removedAt") };
@@ -145,20 +147,21 @@ export class ListRoutes {
   }
 
   /**
-   * Whether an index of every row narrows a filter by all that any index does, and is the shorter way than the live rows:
-   * for a page in its order, or where it leads to few rows.
+   * That of the live rows where an index of every row narrows a filter by all that any does, and leads to few rows or
+   * along the order of a page; and those of the filtered fields where all they lead to is more. Null if neither is known.
    */
-  isNarrowedUnscoped(query: DocumentQuery | undefined, { sort, isPage, liveShare }: UnscopedRead): boolean {
+  longerOf(query: DocumentQuery | undefined, { sort, isPage, liveShare }: UnscopedRead): LongerWay | null {
     const leads = this.#unscoped.map(({ fields }) => Object.keys(fields)[0]);
-    if (!query || !leads.length) return false;
+    if (!query || !leads.length) return null;
     const conjuncts = FilterParts.of(query);
     const asked = new Set(conjuncts.map((part) => ("path" in part ? part.path : null)));
-    if (asked.has(null) || asked.has("removedAt") || !leads.some((lead) => asked.has(lead))) return false;
+    if (asked.has(null) || asked.has("removedAt") || !leads.some((lead) => asked.has(lead))) return null;
     const isScoped = ({ fields: { removedAt, ...fields } }: DocumentIndexDescriptor) =>
       removedAt !== undefined && Object.keys(fields).some((path) => asked.has(path));
-    if (this.#indexes.some(isScoped)) return false;
+    if (this.#indexes.some(isScoped)) return null;
     const held = this.#withOtherValues(this.#heldOf(conjuncts), conjuncts);
-    if (!held?.size) return false;
+    if (!held?.size) return null;
+    const few = Math.min(ListRoutes.#fewShare, ListRoutes.#fewOfLive * liveShare);
     const unscoped = this.#unscoped.flatMap((index) => {
       const columns = sort
         ? ListRoutes.#walkedBy(index, sort, held)
@@ -167,29 +170,47 @@ export class ListRoutes {
       const paths = new Set(columns);
       //? A stretch may be the whole table. Only a page that every row of it fills is sure to end before that.
       const isStretch = held.get(columns[0])?.hold.startsWith("stretch");
-      const isShort = isPage
-        ? !isStretch || asked.isSubsetOf(paths)
-        : this.#leadsToFew(index, this.#matchesOf(index, columns, held), { liveShare, isSorted: !!sort });
-      return isShort ? [paths] : [];
+      const leadsToFew = () => (this.#shareOf(index, held) ?? 1) <= few && this.#isFollowed(index, columns, held);
+      return (isPage ? !isStretch || asked.isSubsetOf(paths) : leadsToFew()) ? [paths] : [];
     });
-    if (!unscoped.length) return false;
     const others = this.#indexes.flatMap((index) => {
       const columns = ListRoutes.#narrowed(Object.keys(index.fields), held);
       const left = index.where ? this.#leftBy(index.where, columns, conjuncts) : [];
       const paths = new Set([...columns, ...(left ?? [])].filter((path) => path !== "removedAt"));
       if (!left || !paths.size) return [];
       const isTaken = ListRoutes.#isOfLive(index) && this.#isTaken(this.#matchesOf(index, columns, held));
-      return [{ paths, isTaken }];
+      return [{ index, paths, isTaken }];
     });
-    return (
-      !others.some(({ isTaken }) => isTaken) &&
-      unscoped.some((each) => others.every(({ paths }) => paths.isSubsetOf(each)))
-    );
+    if (others.some(({ isTaken }) => isTaken)) return null;
+    if (unscoped.some((each) => others.every(({ paths }) => paths.isSubsetOf(each)))) return "live";
+    if (sort || !others.length || this.#built?.holdsOthers()) return null;
+    const isLarge = others.every(({ index, paths }) => paths.size === 1 && (this.#shareOf(index, held) ?? 0) > few);
+    return isLarge ? new Set(others.flatMap(({ paths }) => [...paths])) : null;
+  }
+
+  /** The part of the table an index of every row leads to for the values asked of its first field; null if not known. */
+  #shareOf(index: DocumentIndexDescriptor, held: Map<string, Held>): number | null {
+    const { numbers: [rows = 0, shared = rows] = [], large } = this.#built?.toldOf(index) ?? {};
+    const conditions = held.get(Object.keys(index.fields)[0])?.conditions ?? [];
+    const shares = conditions.flatMap(({ node: { op, value } }) => {
+      if (op !== "eq" && op !== "oneOf") return [];
+      const values = op === "oneOf" && Array.isArray(value) ? [...new Set(value)] : [value];
+      return [values.map((each) => large?.shareOf(each) ?? null)];
+    });
+    if (!rows || !shares.length || shares.some((each) => each.includes(null))) return null;
+    const small = Math.min(LargeValues.leastShare, shared / rows);
+    return Math.min(...shares.map((each) => each.reduce<number>((sum, share) => sum + (share || small), 0)));
+  }
+
+  //? Told of more than half the table, SQLite reads all of it instead, or all of an index a `group` is in the order of.
+  #isFollowed(index: DocumentIndexDescriptor, columns: string[], held: Map<string, Held>) {
+    const [rows = 0] = this.#built?.toldOf(index)?.numbers ?? [];
+    return (this.#matchesOf(index, columns, held) ?? rows) * 2 <= rows;
   }
 
   /** How many rows SQLite was told an index holds for the values a filter asks of `columns`; null where that is not known. */
   #matchesOf(index: DocumentIndexDescriptor, columns: string[], held: Map<string, Held>): number | null {
-    const told = this.#built?.toldOf(index);
+    const { numbers } = this.#built?.toldOf(index) ?? {};
     let values = 1;
     let reached = 0;
     for (const column of columns) {
@@ -200,26 +221,15 @@ export class ListRoutes {
       values *= Math.min(...conditions.map(FilterParts.sizeOf));
       reached++;
     }
-    const matches = reached && told?.[reached];
+    const matches = reached && numbers?.[reached];
     return matches ? matches * values : null;
-  }
-
-  #leadsToFew(
-    index: DocumentIndexDescriptor,
-    matches: number | null,
-    { liveShare, isSorted }: { liveShare: number; isSorted: boolean },
-  ) {
-    const [rows = 0] = this.#built?.toldOf(index) ?? [];
-    if (!matches || !rows) return false;
-    const few = rows * Math.min(ListRoutes.#fewShare, ListRoutes.#fewOfLive * liveShare);
-    return matches <= few || (!isSorted && matches >= ListRoutes.#scannedShare * rows);
   }
 
   /** Whether SQLite takes an index of the live rows for shorter than the one a page is read by, and needs no help. */
   #isTaken(matches: number | null) {
     const pages = this.#indexes.flatMap((index) => {
       const isLed = Object.keys(index.fields)[0] === "removedAt";
-      return (isLed && this.#built?.toldOf(index)?.[1]) || [];
+      return (isLed && this.#built?.toldOf(index)?.numbers[1]) || [];
     });
     return !matches || !pages.length || matches <= ListRoutes.#takenTimes * Math.min(...pages);
   }

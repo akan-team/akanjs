@@ -1,12 +1,14 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createDocumentQueryHelper, type DocumentQuery, DocumentSchema } from "akanjs/document";
+import { Scheduler } from "../schedule.adaptor";
 import { queryPlanOf, type SentQuery } from "./sentStatements.fixture";
+import { SqliteStatistics } from "./SqliteStatistics";
 import { LookedStore, type StoredLook } from "./valueLook.fixture";
 
 const q = createDocumentQueryHelper();
 const rowCount = 30_000;
-/** With eight rooms the mean one is smaller than an eighth of the table, and larger than what a page of it is told to cost. */
-const rowsOf = ({ rooms = 8, isLive = (idx: number) => idx % 20 < 11, count = rowCount } = {}): StoredLook[] =>
+/** Each of nine rooms has less than an eighth of the table, and more rows than a page of it is told to cost. */
+const rowsOf = ({ rooms = 9, isLive = (idx: number) => idx % 20 < 10, count = rowCount } = {}): StoredLook[] =>
   Array.from({ length: count }, (_, idx) => ({
     id: ((idx * 7919) % 1_000_003).toString(16).padStart(24, "0"),
     createdAt: idx,
@@ -140,29 +142,98 @@ describe("an index that does not lead with removedAt (sqlite)", () => {
     expect(await looked.store.count({ room: "small" })).toBe(live("small", stored).length);
   });
 
-  test("is passed over where it leads to a large part of the table, but for a page", async () => {
-    const looked = await open(
-      schemaOf(),
-      rowsOf({ rooms: 1 }).map((row, idx) => (idx % 2 ? row : { ...row, doc: { ...row.doc, room: "r1" } })),
-    );
-    const sort = { score: 1, id: 1 } as const;
-    const whole = {
-      ...wholeReadsOf(looked, { room: "r1" }),
-      "a write": () => looked.store.updateManyByQuery({ room: "r1" }, { note: "seen" }),
-      "every match": () => looked.store.findIds({ room: "r1" }, { sort }),
-    };
-    for (const [name, read] of Object.entries(whole)) {
-      const { sent } = await looked.watch(read);
-      expect([name, sent.filter(({ sql }) => sql.includes(`+"removedAt"`))]).toEqual([name, []]);
+  const isBig = (idx: number) => idx % 5 < 4;
+  /** A room of four fifths of the rows beside `others`. */
+  const unevenOf = (others: number) =>
+    rowsOf({ rooms: others }).map((row, idx) => (isBig(idx) ? { ...row, doc: { ...row.doc, room: "big" } } : row));
+
+  test("is passed over for a value that most rows have, and read for the others", async () => {
+    for (const others of [2, 300]) {
+      const stored = unevenOf(others);
+      const looked = await open(schemaOf(), stored);
+      for (const [room, index] of [
+        ["big", "by_time (removedAt=?"],
+        ["r1", "by_room (<expr>=?"],
+      ]) {
+        const whole = {
+          ...wholeReadsOf(looked, { room }),
+          "a write": () => looked.store.updateManyByQuery({ room }, { note: room }),
+        };
+        for (const [name, read] of Object.entries(whole)) {
+          const { sent } = await looked.watch(read);
+          const plans = (await plansOf(looked, sent)).join();
+          expect([others, room, name, plans]).toEqual([others, room, name, expect.stringContaining(`INDEX ${index}`)]);
+        }
+        expect(await looked.store.count({ note: room })).toBe(live(room, stored).length);
+      }
+      await looked.close();
     }
-    const { sent } = await looked.watch(() => looked.store.findIds({ room: "r1" }, { limit: 20, sort }));
+  });
+
+  test("is read for a page of such a value in its order", async () => {
+    const looked = await open(schemaOf(), unevenOf(2));
+    const { sent } = await looked.watch(() =>
+      looked.store.findIds({ room: "big" }, { limit: 20, sort: { score: 1, id: 1 } }),
+    );
     expect((await plansOf(looked, sent)).join()).toContain("INDEX by_room (<expr>=?");
   });
 
-  test("gives way to the table where it leads to all of it", async () => {
-    const looked = await open(schemaOf(), rowsOf({ rooms: 1 }));
-    const { sent } = await looked.watch(() => looked.store.count({ room: "r0" }));
-    expect((await plansOf(looked, sent)).join()).toContain("SCAN lookRow");
+  test("is left to SQLite for a value that most rows have beside another condition", async () => {
+    const looked = await open(schemaOf().index({ phase: 1 }, { name: "by_phase" }), unevenOf(300));
+    for (const query of [
+      { room: "big", score: 7 },
+      { room: "big", phase: "rare" },
+      { room: q.oneOf(["big", "r1"]), score: 7 },
+    ]) {
+      const { answer, sent } = await looked.watch(() => looked.store.count(query));
+      expect([query, sent.filter(({ sql }) => sql.includes("+json") || sql.includes('+"rem'))]).toEqual([query, []]);
+      expect(answer).toBe((await looked.plainly(() => looked.store.count(query))).answer);
+    }
+  });
+
+  const start = async (file?: string) => {
+    const registered = spyOn(Scheduler.prototype, "registerInterval");
+    const looked = await LookedStore.start(schemaOf(), { file });
+    const look = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
+    registered.mockRestore();
+    if (!look) throw new Error("no look is registered");
+    return { looked, look };
+  };
+  /** As a server of an earlier release counts it, which writes no more than the numbers. */
+  const countAsBefore = async ({ sqlite }: LookedStore) => {
+    await sqlite.analyze();
+    const connection = sqlite.getConnection();
+    await connection.execute(
+      `UPDATE "sqlite_stat1" SET "stat" = substr("stat", 1, instr("stat", ' large=') - 1) WHERE "stat" LIKE '% large=%'`,
+    );
+    await connection.execute(`CREATE TABLE "counted" ("x")`);
+    await connection.execute(`DROP TABLE "counted"`);
+  };
+  const recordOf = async ({ sqlite }: LookedStore) => {
+    const stats = sqlite.getConnection().prepare(`SELECT "stat" FROM "sqlite_stat1" WHERE "idx" LIKE '%by_room'`);
+    return (await stats.all<{ stat: string }>()).map(({ stat }) => / large=\S+/.test(stat));
+  };
+
+  test("is left to SQLite until a table an earlier release counted is counted again, which one minute does once", async () => {
+    const before = await start();
+    await before.looked.insert(rows);
+    await countAsBefore(before.looked);
+    const { looked: beside, look } = await start(before.looked.file);
+    try {
+      const planOf = async () => {
+        const { sent } = await beside.watch(() => beside.store.count({ room: "small" }));
+        return (await plansOf(beside, sent)).join();
+      };
+      expect([await recordOf(beside), await planOf()]).toEqual([[false], expect.stringContaining("INDEX by_time (")]);
+      await look();
+      expect([await recordOf(beside), await planOf()]).toEqual([[true], expect.stringContaining("INDEX by_room (")]);
+      await countAsBefore(before.looked);
+      await look();
+      expect([await recordOf(beside), await planOf()]).toEqual([[false], expect.stringContaining("INDEX by_time (")]);
+    } finally {
+      await beside.close();
+      await before.looked.close();
+    }
   });
 
   test("is read over a range only for a page that every row of the range fills", async () => {
