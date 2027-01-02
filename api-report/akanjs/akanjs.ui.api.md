@@ -2508,7 +2508,7 @@ interface ObjectTypeProps {
     nullable?: boolean;
 }
 
-type Options<T> = EnumInstance<string, T> | LabelOption<T>[] | T[];
+type Options<T> = EnumInstance<string, NonNullable<T>> | EnumInstance<string, T> | LabelOption<T>[] | T[];
 
 type OverlaySide = "bottom" | "left" | "right" | "top";
 
