@@ -4,7 +4,7 @@ import { type FetchProxy, restoreRemoteError } from "akanjs/fetch";
 import type { SerializedSlice } from "akanjs/signal";
 import type { ErrorReportOption } from "./actionOption";
 import { createOnce } from "./createOnce";
-import { makeFormDrafts } from "./formDrafts";
+import { makeFormDrafts, nameSave } from "./formDrafts";
 import { makeModelListPatches } from "./modelListPatch";
 import { modelStateAt } from "./modelState";
 import { makeModelWriteGuard } from "./modelWriteGuard";
@@ -63,11 +63,14 @@ export const modelActionContextOf = (
     return formDrafts.clearDraft(ctx, draft);
   };
   //? An app that closed the generated create may declare its own by that name, whose next argument is no policy.
-  const createFormOnce = (form: object, input: object) => {
+  const createFormOnce = (form: object, input: object, draft: DraftState | null) => {
     const create = servedFetch<BaseObject>(names.createModel);
     const isOwn = !!fetch.serializedSignal?.[refName]?.endpoint?.[names.createModel];
     if (isOwn) return create(input);
-    return createOnce(form, (...named) => create(input, ...named), fetch.instance?.http?.baseUrl ?? "");
+    return createOnce(form, (...named) => create(input, ...named), {
+      base: fetch.instance?.http?.baseUrl ?? "",
+      onBegin: (saveKey) => void nameSave(refName, draft, form, saveKey),
+    });
   };
   return {
     refName,

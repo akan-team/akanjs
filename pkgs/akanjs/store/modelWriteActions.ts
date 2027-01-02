@@ -44,7 +44,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       const model = await withFlag(this, {
         flag: { key: names.modelLoading, value: true },
         onError,
-        request: () => savingDraft(this, draft, modelForm, () => createFormOnce(modelForm, modelInput)),
+        request: () => savingDraft(this, draft, modelForm, () => createFormOnce(modelForm, modelInput, draft)),
         land: (model, ownsFlag) => {
           const typed = typedSince(this, openSeq, modelForm);
           this.set({

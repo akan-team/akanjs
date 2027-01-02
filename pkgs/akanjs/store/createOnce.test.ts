@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { resetEnvCache } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import type { SerializedSignal } from "akanjs/signal";
+import { until } from "../test/until";
 import { store } from "./store";
 import { setTestEnv, stubSignal } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
@@ -31,7 +32,7 @@ const line = { isLost: false, isBusyFor: 0 };
 let calls: unknown[][] = [];
 let roots = 0;
 /** A page whose `createParcel` is the generated one, or one the app declares in its place. */
-const openPage = (endpoint: object = {}) => {
+const openStore = (endpoint: object = {}) => {
   const serialized = { prefix: "parcel", endpoint, slice: {} } as unknown as SerializedSignal;
   const signal = stubSignal("parcel", parcelConstant, serialized);
   Object.assign(signal.fetch, {
@@ -46,8 +47,12 @@ const openPage = (endpoint: object = {}) => {
   class ParcelStore extends store(signal, () => ({})) {}
   StoreRegistry.register(ParcelStore);
   const st = new StoreInstance(StoreRegistry.merge(`parcelRoot${roots++}`, ParcelStore));
-  return st.do as unknown as Record<string, (...args: unknown[]) => Promise<void>>;
+  return st as unknown as {
+    do: Record<string, (...args: unknown[]) => Promise<void>>;
+    get: () => { parcelForm: { title: string } };
+  };
 };
+const openPage = (endpoint?: object) => openStore(endpoint).do;
 const keysSent = () => calls.map(([, policy]) => (policy as { idempotencyKey?: string } | undefined)?.idempotencyKey);
 const tokenOf = (id: string) => `h.${Buffer.from(JSON.stringify({ self: { id } })).toString("base64url")}.s`;
 const [annToken, benToken] = [tokenOf("ann"), tokenOf("ben")];
@@ -80,6 +85,29 @@ describe("the key a new form is saved under", () => {
     expect(first).toMatch(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/);
     expect([again, answered]).toEqual([first, edited]);
     expect(edited).not.toBe(first);
+  });
+
+  test("comes back with the draft of a page that was closed, until that is edited", async () => {
+    const draft = { draftScope: "new:parcel" };
+    const openDraft = async () => {
+      const page = openStore();
+      await page.do.newParcel({}, draft);
+      await until(() => page.get().parcelForm.title === "Books");
+      return page.do;
+    };
+    const page = openPage();
+    await page.newParcel({}, draft);
+    await page.setTitleOnParcel("Books");
+    line.isLost = true;
+    await page.submitParcel().catch(() => undefined);
+    await (await openDraft()).submitParcel().catch(() => undefined);
+    const edited = await openDraft();
+    await edited.setTitleOnParcel("Two books");
+    await edited.submitParcel().catch(() => undefined);
+    const [first, again, other] = keysSent();
+    expect(first).toBeString();
+    expect(again).toBe(first);
+    expect(other).not.toBe(first);
   });
 
   test("is sent again while the first save runs, and not by whoever signs in meanwhile", async () => {

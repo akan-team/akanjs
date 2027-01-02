@@ -1,7 +1,8 @@
 import { type ChangedFields, Err, isRecord, Logger } from "akanjs/common";
-import { ConstantRegistry, immerify } from "akanjs/constant";
+import { type ConstantCls, ConstantRegistry, immerify } from "akanjs/constant";
 import { namesOfChanged } from "../common/changedFields";
 import { actionErrorKey } from "./actionErrorKey";
+import { resumeSave } from "./createOnce";
 import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import { type DraftRecord, DraftStore } from "./draftStore";
 import { emptiedAsNone } from "./emptiedAsNone";
@@ -51,14 +52,27 @@ const contentOf = (modelRef: unknown, encoded: Record<string, unknown>) =>
   DraftStore.contentHash(emptiedAsNone(modelRef, encoded) as Record<string, unknown>);
 
 const offerOf = (
-  { savedAt, baseUpdatedAt, changed }: DraftRecord,
+  { savedAt, baseUpdatedAt, changed, saveKey }: DraftRecord,
   form: object,
 ): NonNullable<DraftState["pending"]> => ({
   savedAt: new Date(savedAt),
   form,
   baseUpdatedAt,
   ...(changed ? { changed } : {}),
+  ...(saveKey ? { saveKey } : {}),
 });
+
+const restoredOf = (
+  { refName, modelRef }: { refName: string; modelRef: ConstantCls },
+  shownForm: object,
+  { form, changed }: NonNullable<DraftState["pending"]>,
+): object => {
+  if (!changed) return form;
+  // A secret is named among the changed fields but never kept, so one typed since stays.
+  const held = DraftStore.encodeForm(refName, form);
+  const drafted = draftedOf(form, { changed: changed.filter((field) => field in held) });
+  return immerify(modelRef, { ...shownForm, ...drafted });
+};
 
 /** What is typed beside a draft still on offer is kept with it: whoever leaves before they chose loses neither. */
 const besideOffered = (
@@ -80,6 +94,12 @@ const besideOffered = (
 const keepTyped = async (refName: string, draft: DraftState, form: object, opened?: OpenedForm) => {
   if (opened?.isOfAnother || isUntyped(refName, draft, form, opened)) return;
   await DraftStore.write(draft.key, draftRecordOf(refName, draft, form, opened));
+};
+
+/** Puts the key of a save that begins into the draft of the form it sends, for the page that opens it next. */
+export const nameSave = async (refName: string, draft: DraftState | null, form: object, saveKey: string) => {
+  const record = draft && (await DraftStore.read(draft.key));
+  if (record && holdsForm(refName, record, form)) await DraftStore.write(draft.key, { ...record, saveKey });
 };
 
 // A form nobody opened through the store, or that the app set to another record since, is saved whole.
@@ -173,19 +193,13 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
   }
   const restoreDraft = (ctx: SetGet, draft: DraftState) => {
     if (!draft.pending) return;
-    const { savedAt, form, changed } = draft.pending;
-    const shownForm = (ctx.get() as { [key: string]: any })[names.modelForm] as object;
-    // A secret is named among the changed fields but never kept, so one typed since stays.
-    const held = DraftStore.encodeForm(refName, form);
+    const { savedAt, saveKey } = draft.pending;
+    const formNow = () => (ctx.get() as { [key: string]: any })[names.modelForm] as object;
     ctx.set({
-      [names.modelForm]: changed
-        ? immerify(modelRef, {
-            ...shownForm,
-            ...draftedOf(form, { changed: changed.filter((field) => field in held) }),
-          })
-        : form,
+      [names.modelForm]: restoredOf({ refName, modelRef }, formNow(), draft.pending),
       [names.modelDraft]: { ...draft, pending: null, appliedAt: savedAt },
     });
+    if (saveKey) resumeSave(formNow(), saveKey);
   };
   // Restoring and discarding move the slot, which schedules no write, and the form may hold more than the draft did.
   const keepShown = (ctx: SetGet) => {
