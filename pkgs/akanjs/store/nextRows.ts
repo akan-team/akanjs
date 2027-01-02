@@ -1,6 +1,6 @@
 import { DataList } from "akanjs/base";
 import type { BaseObject } from "akanjs/constant";
-import { windowIn, withOwn } from "./applyLiveAction";
+import { rowToldBy, windowFor } from "./applyLiveAction";
 import { isLiveOrderKnown, livePlacementIndex, type LiveSortableRow, mayLiveRowMove } from "./liveInsert";
 import { isLater } from "./rowChanges";
 import type { SliceListContext } from "./sliceListActions";
@@ -20,36 +20,34 @@ export const withNextRows = (
   state: { [key: string]: unknown },
   { held, next, hasMore }: NextRows,
 ) => {
-  const { cnst, requests, told } = list;
+  const { requests, told } = list;
   const { passed } = requests;
   const answer = new DataList(next.filter(({ id }) => !(held.has(id) && passed.has(id))));
   const joined = new DataList([...held.values, ...answer.values]);
   if (!passed.size) return { rows: joined, isInDoubt: false };
-  const window = { ...windowIn(state, list), cumulative: true, hasMore };
   const old = new Set<BaseObject>();
   let { values: rows } = joined;
   let isInDoubt = false;
   for (const event of passed.values()) {
-    const { id, op, light, own } = event;
+    const { id, op, own } = event;
     if (held.has(id)) continue;
     const answered = answer.get(id);
-    const row =
-      op !== "leave" && light ? withOwn(new cnst.light().set(light) as unknown as BaseObject, event, answered) : null;
+    const row = op === "leave" ? null : rowToldBy(event, list, answered);
     if (answered && row && isLater(answered, row)) continue;
-    const places = {
-      ...window,
-      list: rows.map(
-        (shown) => (held.has(shown.id) && told.placed(shown.id)) || shown,
-      ) as unknown[] as LiveSortableRow[],
-      row: row as unknown as LiveSortableRow,
+    const placed = rows.map((shown) => (held.has(shown.id) && told.placed(shown.id)) || shown);
+    const places = row && {
+      ...windowFor(row, state, list),
+      cumulative: true,
+      hasMore,
+      list: placed as unknown[] as LiveSortableRow[],
     };
-    if (op !== "leave" && !(row && window.page === 1 && isLiveOrderKnown(places))) {
-      isInDoubt ||= !!answered || (!!row && mayLiveRowMove(places));
+    if (op !== "leave" && !(places?.page === 1 && isLiveOrderKnown(places))) {
+      isInDoubt ||= !!answered || (!!places && mayLiveRowMove(places));
       continue;
     }
     // It stands there till the others have their places: the last one answered tells how far the answer goes.
     if (answered) old.add(answered);
-    const index = row ? livePlacementIndex(places) : null;
+    const index = places && livePlacementIndex(places);
     if (!row || index === null) continue;
     rows = rows.toSpliced(index, 0, row);
     isInDoubt ||= !!own;
