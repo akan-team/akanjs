@@ -15,7 +15,7 @@ setTestEnv("liveownreads");
 process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
 await import("./liveOwnReads");
 const { CookiePage } = await import("../client/cookiePage.fixture");
-const { registerClientRuntime } = await import("../client/clientRuntime");
+const { fetch: pageFetch, registerClientRuntime } = await import("../client/clientRuntime");
 const { initAuth, resetAuth, setAuth } = await import("../client/cookie");
 
 const NoteInput = via((f) => ({ text: f(String), place: f(Int, { default: 0 }) }));
@@ -451,6 +451,36 @@ describe("the viewer's own fields of the rows that a live room tells of", () => 
     await pass(10_000);
     expect(likes()).toEqual(["new 6", "old 5"]);
     expect(reads).toEqual([[idOf(1)]]);
+  });
+
+  test("do not keep another account waiting for as long as a limiting server told the one before", async () => {
+    const { change, likes, reads, server } = await open(2);
+    Object.assign(server, { likes: 5, limitedSeconds: 3_600 });
+    change(1);
+    await pass(300);
+    page.jwt = tokenOf("ben");
+    setAuth({});
+    Object.assign(server, { likes: 6, limitedSeconds: 0 });
+    await pass(15_000);
+    expect(likes()).toEqual(["new 6", "old 6"]);
+    server.likes = 7;
+    change(2);
+    await pass(10_000);
+    expect(likes()).toEqual(["new 6", "new 7"]);
+    expect(reads).toEqual([[idOf(1)], "whole", [idOf(2)]]);
+  });
+
+  test("come with the whole list where a key that holds no claims took the place of another", async () => {
+    pageFetch.setJwt("key-of-ann");
+    const { change, likes, reads, server } = await open(2);
+    pageFetch.setJwt("key-of-ben");
+    server.likes = 5;
+    change(1);
+    await pass(10_000);
+    expect(likes()).toEqual(["new 5", "old 5"]);
+    change(1);
+    await pass(10_000);
+    expect(reads).toEqual(["whole", [idOf(1)]]);
   });
 
   test("come with the whole list where it was read for another account that has left again", async () => {

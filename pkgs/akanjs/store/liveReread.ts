@@ -115,7 +115,7 @@ export class LiveReread {
     const now = performance.now();
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return this.#waitUntilShown();
     const heldMs = (this.#target.heldUntil?.() ?? now) - now;
-    if (heldMs > 0) return this.#wait(Math.min(heldMs, LiveReread.#longestMs));
+    if (heldMs > 0) return this.#wait(Math.min(heldMs, LiveReread.#pace.longestMs));
     const isHandOn = now - this.#movedAt < LiveReread.#quietMs && now - this.#dueAt < LiveReread.#heldMs;
     if ((isHandOn && !this.#target.isStill) || this.#target.isLoading()) return this.#wait(LiveReread.#quietMs / 2);
     void this.#read();
