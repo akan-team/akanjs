@@ -39,6 +39,8 @@ const models = [
   "organizationMembershipInvitation",
   "organizationMembershipInvitationReminderLetter",
 ];
+//? `store` is a function the files of a module import, and a library may name a model so.
+const extendedModels = [...models, "store"];
 const services = ["billing", "zooKeeperNotificationDispatcher"];
 const scalars = ["address", "geoCoordinateRangeSnapshot"];
 const systems: Sys[] = [
@@ -55,6 +57,19 @@ class Scaffold {
   async apply(basePath: string, template: string, dict: Record<string, string>, options: Record<string, unknown> = {}) {
     const files = await this.workspace._applyTemplate({ basePath, template, dict: withCapitals(dict), options });
     this.written.push(...files.map((file) => file.filePath));
+  }
+
+  async extending(name: string) {
+    for (const [idx, model] of extendedModels.entries())
+      await this.apply(
+        `apps/${name}/lib/${model}`,
+        "moduleExtension",
+        { model },
+        {
+          guards: libraryGuards(idx % 2 ? "Member" : "CanChangeTheRecordsOfTheWholeOrganization"),
+          states: idx % 2 ? ["self"] : [],
+        },
+      );
   }
 
   async sys({ type, name, sharedGuards }: Sys) {
@@ -91,6 +106,18 @@ class Scaffold {
   }
 }
 
+const libraryGuards = (writer: string) => ({
+  entries: [
+    ["root", "AdminGuard"],
+    ["get", "Public"],
+    ["cru", `[${writer}, CanSeeEveryRecordOfTheOrganization]`],
+  ],
+  imports: {
+    "@libs/mylib/srvkit": [writer, "Admin as AdminGuard", "CanSeeEveryRecordOfTheOrganization"],
+    "akanjs/signal": ["Public"],
+  },
+});
+
 const firstDifference = (generated: string, formatted: string) => {
   const [generatedLines, formattedLines] = [generated.split("\n"), formatted.split("\n")];
   const line = generatedLines.findIndex((text, idx) => text !== formattedLines[idx]);
@@ -123,6 +150,7 @@ describe("scaffold output", () => {
       await scaffold.apply(`libs/${libName}`, "libRoot", { libName });
     await scaffold.apply("pkgs/tools", "pkgRoot", { pkgName: "tools", workspaceRootPath: "../.." });
     for (const sys of systems) await scaffold.sys(sys);
+    await scaffold.extending("extending");
     for (const target of ["cursor", "claude"] as const)
       scaffold.written.push(path.join(root, await new ContextRunner().installMcp(workspace, target)));
 

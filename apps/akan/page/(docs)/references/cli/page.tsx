@@ -322,13 +322,15 @@ akan create-crud-page`,
               en: (
                 <span>
                   The pages call these parts of the module. A module made with <code>create-module</code> has all of
-                  them; if you renamed or removed one, fix the generated pages to match.
+                  them, unless it extends a library's model, which comes without UI files. If you renamed or removed
+                  one, fix the generated pages to match.
                 </span>
               ),
               ko: (
                 <span>
-                  페이지는 모듈의 다음 부분을 사용합니다. <code>create-module</code>로 만든 모듈에는 모두 있으며, 이름을
-                  바꾸거나 지웠다면 생성된 페이지도 맞춰 고칩니다.
+                  페이지는 모듈의 다음 부분을 사용합니다. <code>create-module</code>로 만든 모듈에는 모두 있지만,
+                  라이브러리의 모델을 확장한 모듈에는 UI 파일이 없습니다. 이름을 바꾸거나 지웠다면 생성된 페이지도 맞춰
+                  고칩니다.
                 </span>
               ),
             })}

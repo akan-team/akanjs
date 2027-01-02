@@ -33,10 +33,11 @@ export class FmtForm {
   static callArgs(indent: string, head: string, args: string[], tail = "") {
     const leading = args.slice(0, -1);
     const lastLines = (args.at(-1) ?? "").split("\n");
-    if (lastLines.length === 1) {
+    const isHugged = !leading.some((arg) => arg.includes("\n"));
+    if (isHugged && lastLines.length === 1) {
       const flat = `${indent}${head}(${args.join(", ")})${tail}`;
       if (FmtForm.fits(flat)) return flat;
-    } else {
+    } else if (isHugged) {
       const opening = `${indent}${head}(${[...leading, lastLines[0]].join(", ")}`;
       const closing = `${lastLines.at(-1)})${tail}`;
       if (FmtForm.fits(opening) && FmtForm.fits(`${indent}${closing}`))

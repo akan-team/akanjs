@@ -5,6 +5,8 @@ export * from "./filterSource";
 export * from "./guardCatalog";
 export * from "./interactionScaffold";
 export * from "./keyRename";
+export * from "./libraryModules";
+export * from "./moduleExtension";
 export * from "./moduleIndex";
 export * from "./mutationScaffold";
 export * from "./mutationSource";

@@ -326,8 +326,15 @@ export default page()
           {
             name: l.trans({ en: "refused names", ko: "거절하는 이름" }),
             desc: l.trans({
-              en: "A reserved word, a name Akan's files use such as `base`, `dict` or `view`, or one another module or library has.",
-              ko: "예약어, `base`·`dict`·`view`처럼 Akan의 파일이 쓰는 이름, 다른 모듈이나 쓰고 있는 라이브러리의 이름은 거절합니다.",
+              en: "A reserved word, a name Akan's files use (`base`, `view`), or that of another module, a library, its service or scalar.",
+              ko: "예약어, `base`·`view`처럼 Akan의 파일이 쓰는 이름, 다른 모듈의 이름, 쓰고 있는 라이브러리와 그 서비스·스칼라의 이름은 거절합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "a library's model", ko: "라이브러리의 모델" }),
+            desc: l.trans({
+              en: "Naming a model of a library you use, like `user` of `libs/shared`, extends it: its guards copied, no UI, no `--page`.",
+              ko: "`libs/shared`의 `user`처럼 쓰고 있는 라이브러리의 모델 이름을 적으면 그 모델을 확장합니다. 가드는 그대로 옮기고, UI 파일은 만들지 않으며 `--page`는 거절합니다.",
             }),
           },
           {
@@ -399,7 +406,7 @@ akan create-module story shop --page`,
           },
         ],
         examples: `akan create-service noti
-akan create-service Security --format json
+akan create-service Billing --format json
 akan create-service cleanup --endpoint false`,
       },
       {

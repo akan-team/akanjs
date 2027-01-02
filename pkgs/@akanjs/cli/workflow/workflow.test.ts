@@ -3,7 +3,7 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
-import { createTempLib, createTempModule, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
+import { createTempLib, createTempModule, tempRoots, writeTempLib, writeText } from "@akanjs/devkit/test/testHelpers";
 import {
   createPrimitiveWriteReport,
   type PrimitiveChangedFile,
@@ -984,6 +984,40 @@ export const taskDictionary = modelDictionary("task").model<Task>((t) => ({
       expect(await messageOf("user")).toContain("user is in libs/shared, so plan this with --app shared.");
       for (const moduleName of ["address", "demo", "user"])
         expect(await messageOf(moduleName)).not.toContain("create-module");
+    });
+
+    test("sends a field for a model of a library in use to create-module, whose plan extends that model", async () => {
+      const { root, workspace, app } = track(await createTempModule("task"));
+      await app.writeFile("common/uses.ts", 'export * from "@libs/market";\n');
+      await writeTempLib(root, "market", {
+        "lib/seller/seller.constant.ts": "export {};\n",
+        "lib/pushLog/pushLog.constant.ts": "export {};\n",
+      });
+      const runner = new WorkflowRunner();
+      const planOf = async (workflow: string, inputs: Record<string, string>) =>
+        JSON.parse(
+          await runner.plan(workflow, { app: "demo", ...inputs }, { format: "json", workspace }),
+        ) as WorkflowPlan;
+
+      const field = await planOf("add-field", { module: "seller", field: "grade", type: "String" });
+      expect(field.diagnostics[0]?.message).toEndWith(
+        "seller is a model of libs/market, which demo uses: extend it in apps/demo with the create-module workflow first, then plan this again. To change the library itself, plan this with --app market.",
+      );
+
+      const { diagnostics, optionalSurfaces, predictedChanges } = await planOf("create-module", { module: "seller" });
+      expect(diagnostics).toEqual([]);
+      expect(optionalSurfaces).toEqual({ page: "skip", template: "skip", unit: "skip", view: "skip" });
+      expect(predictedChanges[0]).toMatchObject({
+        action: "create",
+        reason: expect.stringContaining("They extend the model seller of libs/market and hold no UI files."),
+      });
+
+      expect((await planOf("create-module", { module: "pushlog" })).diagnostics).toEqual([
+        expect.objectContaining({
+          code: "workflow-input-invalid",
+          message: expect.stringContaining("Use pushLog to extend it"),
+        }),
+      ]);
     });
 
     test("fails a dry run and an apply of a plan that names it, writing nothing", async () => {

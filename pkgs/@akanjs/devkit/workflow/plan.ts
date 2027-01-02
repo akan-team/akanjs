@@ -5,6 +5,7 @@ import { coerceFieldDefault, normalizeFieldType } from "./fieldExpression";
 import { fieldTypeSource } from "./fieldType";
 import { InteractionScaffold } from "./interactionScaffold";
 import { KeyRename } from "./keyRename";
+import { LibraryModules } from "./libraryModules";
 import { getSysRoot, moduleSourcePaths } from "./modulePaths";
 import { MutationScaffold } from "./mutationScaffold";
 import { NewName } from "./newName";
@@ -515,7 +516,9 @@ export const moduleMissing = async (
     (name) => name.replace(/^_/, "").toLowerCase() === module.replace(/^_/, "").toLowerCase(),
   );
   const isScalar = (await sys.getScalarModules()).includes(module);
-  const [holder] = sameName || service || isScalar ? [] : await syssHolding(workspace, module, sys);
+  const isElsewhere = !sameName && !service && !isScalar;
+  const [holder] = isElsewhere ? await syssHolding(workspace, module, sys) : [];
+  const [extended] = holder?.type === "lib" ? (await LibraryModules.of(sys)).extendedBy(module) : [];
   return {
     severity: "error",
     code: "workflow-module-missing",
@@ -529,9 +532,11 @@ export const moduleMissing = async (
           ? `${root}/lib/${service} is a service module, which stores no model, and this workflow writes only into a database module.`
           : isScalar
             ? `${root}/lib/__scalar/${module} is a scalar, and this workflow writes only into a module under ${root}/lib.`
-            : holder
-              ? `${module} is in ${getSysRoot(holder)}, so plan this with --app ${holder.name}.`
-              : `If ${module} is a new model, create it with the create-module workflow first, then plan this again.`,
+            : extended
+              ? `${module} is a model of libs/${extended}, which ${sys.name} uses: extend it in ${root} with the create-module workflow first, then plan this again. To change the library itself, plan this with --app ${extended}.`
+              : holder
+                ? `${module} is in ${getSysRoot(holder)}, so plan this with --app ${holder.name}.`
+                : `If ${module} is a new model, create it with the create-module workflow first, then plan this again.`,
     ].join(" "),
   };
 };
@@ -589,7 +594,8 @@ export const workflowTargetDiagnostics = async (
   const created = spec.name === "create-module" ? "module" : spec.name === "create-scalar" ? "scalar" : null;
   const newName = created && planString(inputs, created);
   if (created && newName) {
-    const invalid = NewName.moduleProblem(created, newName, await NewName.takenIn(sys, created, newName));
+    const taken = await NewName.takenIn(sys, created, newName, await LibraryModules.of(sys));
+    const invalid = NewName.moduleProblem(created, newName, taken);
     if (invalid) return [{ severity: "error", code: "workflow-input-invalid", input: created, message: invalid }];
     const exists = await ScaffoldTarget.moduleProblem(sys, created, newName);
     return exists ? [{ severity: "error", code: "workflow-scaffold-exists", input: created, message: exists }] : [];
@@ -625,6 +631,22 @@ const inspectCreateUiPlan = async (workspace: Workspace, plan: WorkflowPlan): Pr
   };
 };
 
+const inspectCreateModulePlan = async (workspace: Workspace, plan: WorkflowPlan): Promise<WorkflowPlan> => {
+  const sys = await resolveWorkflowSys(workspace, planString(plan.inputs, "app")).catch(() => null);
+  const module = planString(plan.inputs, "module");
+  if (!sys || !module) return plan;
+  const libs = (await LibraryModules.of(sys)).extendedBy(module);
+  if (!libs.length) return plan;
+  const reason = `New module source files are scaffolded. They extend the model ${module} of ${libs.map((lib) => `libs/${lib}`).join(" and ")} and hold no UI files.`;
+  return {
+    ...plan,
+    optionalSurfaces: Object.fromEntries(Object.keys(plan.optionalSurfaces).map((surface) => [surface, "skip"])),
+    predictedChanges: plan.predictedChanges.map((change) =>
+      change.action === "create" ? { ...change, reason } : change,
+    ),
+  };
+};
+
 const inspectPlanTarget = async (
   workspace: Workspace,
   spec: WorkflowSpec,
@@ -640,6 +662,7 @@ const inspectPlanTarget = async (
     };
   if (plan.workflow === "rename-key") return await inspectRenameKeyPlan(workspace, plan);
   if (plan.workflow === "create-ui") return await inspectCreateUiPlan(workspace, plan);
+  if (plan.workflow === "create-module") return await inspectCreateModulePlan(workspace, plan);
   if (plan.workflow !== "add-mutation" && plan.workflow !== "create-interaction") return plan;
   const sys = await resolveWorkflowSys(workspace, planString(plan.inputs, "app")).catch(() => null);
   if (!sys) return plan;
