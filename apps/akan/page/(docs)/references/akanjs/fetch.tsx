@@ -477,6 +477,20 @@ export default page()
         }),
       },
       {
+        name: "fetch.ws.configure({ heartbeat })",
+        desc: l.trans({
+          en: "On screen, a dead socket is noticed within `everyMs` + `silenceMs`, not 70 s. One question per `everyMs`; 5 s or more.",
+          ko: "화면에 보이는 페이지가 죽은 소켓을 70초가 아니라 `everyMs` + `silenceMs` 안에 알아챕니다. 대신 `everyMs`마다 서버에 한 번 묻습니다. 각각 5초 이상입니다.",
+        }),
+      },
+      {
+        name: "fetch.configureWs(options)",
+        desc: l.trans({
+          en: "The options of `fetch.ws.configure` for every socket of this client, those to other origins too.",
+          ko: "`fetch.ws.configure`와 같은 옵션을 이 client의 모든 소켓에 정합니다. 다른 origin으로 연 소켓도 포함합니다.",
+        }),
+      },
+      {
         name: "fetch.instance",
         desc: l.trans({
           en: "The `FetchClient` inside an app's `fetch` proxy.",

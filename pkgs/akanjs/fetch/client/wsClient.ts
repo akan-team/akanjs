@@ -1,5 +1,4 @@
 import {
-  type BackoffPolicy,
   decodeJwtPayload,
   isRecord,
   Logger,
@@ -21,45 +20,10 @@ import { websocketBinaryMessageContract, websocketRoomContract } from "../../com
 import { begunAnew, type GrowingPause, grown } from "./growingPause";
 import type { LiveRoomReads } from "./liveReads";
 import { type ErrorConstructor, restoreRemoteError } from "./remoteError";
+import type { WsClientOptions, WsClientState } from "./wsClientOptions";
 import { WsHeartbeat } from "./wsHeartbeat";
 import { WsReconnect } from "./wsReconnect";
 import { WsRooms } from "./wsRooms";
-
-export interface WsClientReconnectOptions extends BackoffPolicy {
-  /** Attempts in a row before the client gives up; unset, it never does. */
-  maxAttempts?: number;
-}
-
-export type WsClientState = "connecting" | "open" | "closed" | "gaveUp";
-
-export interface WsClientOptions {
-  /** `false` stays closed after a drop. */
-  reconnect?: WsClientReconnectOptions | false;
-  /** Sent with the upgrade by a server-side client, the token among them as `authorization`; a browser sends none. */
-  headers?: Record<string, string>;
-  tls?: { rejectUnauthorized?: boolean; ca?: string | string[] };
-  onStateChange?: (state: WsClientState) => void;
-  /** A room the server took back when the credential changed. */
-  onRevoked?: (roomId: string) => void;
-  /**
-   * A frame the server answered with an error, and the subscribe or message key it answered. A room that fails with a
-   * 5xx is asked for again until it is accepted, and only its first failure is told.
-   */
-  onError?: (error: unknown, key?: string) => void;
-  /**
-   * Awaited, up to `WsClient.renewTimeoutMs`, before the reconnect that follows the server closing the socket at its
-   * credential's expiry: renew the session cookie, or call `setJwt`, so the new handshake carries a live credential.
-   */
-  onCredentialExpired?: () => unknown;
-  /** @internal Called right before a handshake, which carries the cookies of that moment. */
-  onHandshake?: () => void;
-  /**
-   * Messages kept while the socket is down, the oldest dropped past it; 100 unless named, `0` keeps none and says so
-   * once, and a negative limit or `Infinity` keeps every one. Subscribes never queue here: every room is sent again
-   * on open.
-   */
-  outboxLimit?: number;
-}
 
 interface SubscribeOption {
   roomId: string;
@@ -166,9 +130,10 @@ export class WsClient {
     this.url = url;
   }
 
-  /** Merged over what was set before; read at the next connect and the next drop. */
+  /** Merged over what was set before; read at the next connect and the next drop, `heartbeat` at once. */
   configure(options: WsClientOptions) {
     this.#options = { ...this.#options, ...options };
+    if ("heartbeat" in options) this.#heartbeat.configure(options.heartbeat);
     return this;
   }
 
