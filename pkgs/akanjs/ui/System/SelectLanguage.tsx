@@ -1,6 +1,6 @@
 "use client";
 import { router, usePage } from "akanjs/client";
-import { parseAkanI18nEnv } from "akanjs/common";
+import { LocaleTag, parseAkanI18nEnv } from "akanjs/common";
 import { st } from "akanjs/store";
 
 import { agentAttrs } from "../agentAttrs";
@@ -15,8 +15,28 @@ const languageNames = {
   ja: "日本語",
 } as const;
 
-// A configured locale with no shipped display name still routes, so it is listed under its own code.
-const nameOf = (locale: string) => languageNames[locale as keyof typeof languageNames] ?? locale;
+//? ICU writes "polski" small and "Español" by its version. A Georgian capital stands in words of capitals alone.
+const capitalized = (name: string, tag: string) =>
+  name.replace(/^(?!\p{Script=Georgian})\p{Ll}/u, (letter) => letter.toLocaleUpperCase(tag));
+
+const nameOf = (locale: string) => {
+  const given = languageNames[locale as keyof typeof languageNames];
+  if (given) return given;
+  const tag = LocaleTag.of(locale);
+  try {
+    const name = new Intl.DisplayNames([tag], { type: "language", fallback: "none" }).of(tag);
+    return name ? capitalized(name, tag) : locale;
+  } catch {
+    return locale;
+  }
+};
+
+//? Chrome has no name of their own for some languages that Bun names: what the server wrote then stays.
+const LanguageName = ({ locale }: { locale: string }) => (
+  <span lang={LocaleTag.of(locale)} suppressHydrationWarning>
+    {nameOf(locale)}
+  </span>
+);
 
 const warned = new Set<string>();
 // A locale outside `AKAN_PUBLIC_LOCALES` has no route prefix and would navigate to a 404, so it is dropped.
@@ -54,7 +74,7 @@ export const SelectLanguage = ({ className, languages }: SelectLanguageProps) =>
     <Dropdown
       className={className}
       buttonClassName="mx-2 my-auto h-8 min-h-0 border-none px-3 font-medium text-xs md:mx-4"
-      value={nameOf(lang)}
+      value={<LanguageName locale={lang} />}
       content={offered.map((locale) => (
         <li key={locale}>
           <button
@@ -65,7 +85,7 @@ export const SelectLanguage = ({ className, languages }: SelectLanguageProps) =>
             }}
             {...agentAttrs(setLanguage)}
           >
-            {nameOf(locale)}
+            <LanguageName locale={locale} />
           </button>
         </li>
       ))}
