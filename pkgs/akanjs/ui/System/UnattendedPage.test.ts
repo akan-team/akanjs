@@ -35,7 +35,11 @@ const reload = spyOn(csrLocation, "reload");
 const minutes = async (count: number) => {
   for (let passed = 0; passed < count * 60; passed++) await pass(1_000);
 };
-const open = (notices: PageNotices = { unattended: true }) => giveNotices(typedFields, notices);
+const open = async (notices: PageNotices = { unattended: true }) => {
+  giveNotices(typedFields, notices);
+  await import("./UnattendedPage");
+  await pass(0);
+};
 const comeBack = () => {
   heard.get("disconnect")?.();
   heard.get("connect")?.();
@@ -77,7 +81,7 @@ afterAll(() => {
 
 describe("a page nobody uses", () => {
   test("takes another build once its socket is back and three looks in a row have named it", async () => {
-    open();
+    await open();
     comeBack();
     await minutes(2);
     expect(reload).not.toHaveBeenCalled();
@@ -87,10 +91,10 @@ describe("a page nobody uses", () => {
   });
 
   test("asks nothing without the choice, nor as its socket opens for the first time, nor where no build serves", async () => {
-    open({});
+    await open({});
     comeBack();
     await minutes(10);
-    open();
+    await open();
     heard.get("connect")?.();
     await minutes(10);
     globalThis.__AKAN_BUILT_AT__ = undefined;
@@ -101,7 +105,7 @@ describe("a page nobody uses", () => {
 
   test("waits a random part of a minute first", async () => {
     random.mockReturnValue(0.9);
-    open();
+    await open();
     comeBack();
     await pass(53_000);
     expect(looks).toEqual([]);
@@ -111,7 +115,7 @@ describe("a page nobody uses", () => {
 
   test("takes an earlier build as well, and one of a page that the browser draws", async () => {
     answer = () => documentOf(earlier);
-    open();
+    await open();
     comeBack();
     await minutes(3);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -127,7 +131,7 @@ describe("a page nobody uses", () => {
 
   test("stays while former and new servers answer in turn, and goes once the new ones are alone", async () => {
     answer = (look) => documentOf(look % 2 || look > 6 ? later : own);
-    open();
+    await open();
     comeBack();
     await minutes(8);
     expect(reload).not.toHaveBeenCalled();
@@ -136,7 +140,7 @@ describe("a page nobody uses", () => {
   });
 
   test("counts on while its socket drops again and again", async () => {
-    open();
+    await open();
     comeBack();
     for (let drop = 0; drop < 3; drop++) {
       await minutes(1);
@@ -150,11 +154,19 @@ describe("a page nobody uses", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  test("whose own file came late looks for a build it may have missed", async () => {
+    const { UnattendedPage } = await import("./UnattendedPage");
+    const page = new UnattendedPage(() => false, true);
+    await minutes(3);
+    expect(reload).toHaveBeenCalledTimes(1);
+    page.leave();
+  });
+
   test("looks again where an answer never came", async () => {
     const unanswered = (_: URL, { signal }: RequestInit) =>
       new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason as Error)));
     network.mockImplementationOnce(unanswered as unknown as typeof fetch);
-    open();
+    await open();
     comeBack();
     await minutes(6);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -180,7 +192,7 @@ describe("a page nobody uses", () => {
     ],
   ])("stays for %s, and looks ever more seldom until it stops", async (_, answered) => {
     answer = answered;
-    open();
+    await open();
     comeBack();
     await minutes(200);
     expect(reload).not.toHaveBeenCalled();
@@ -245,7 +257,7 @@ describe("a page somebody uses", () => {
       },
     ],
   ])("keeps it for %s, without a request, and goes after it", async (_, hold) => {
-    open();
+    await open();
     const end = hold();
     comeBack();
     await minutes(30);
@@ -263,7 +275,7 @@ describe("a page somebody uses", () => {
     const addFiles = { type: "mutation", fileUpload: true, args: [], returns: { refName: "Any" } };
     const signal = { refName: "file", slice: {}, endpoint: { addFiles } } as unknown as SerializedSignal;
     const files = new FetchClient("https://app.example.com", {}, { file: signal }).handler;
-    open();
+    await open();
     const upload = files.uploadFiles?.([new File(["a"], "a.txt")], "file") as Promise<unknown>;
     upload.catch(() => undefined);
     comeBack();
@@ -277,7 +289,7 @@ describe("a page somebody uses", () => {
 
   test("does not wait for a film whose file is gone, which WebKit goes on calling unpaused", async () => {
     film({ error: { code: 4 } as MediaError });
-    open();
+    await open();
     comeBack();
     await minutes(3);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -285,7 +297,7 @@ describe("a page somebody uses", () => {
 
   test("keeps it for five minutes after the last touch, and for the first five of its life", async () => {
     openedAt = Date.now();
-    open();
+    await open();
     comeBack();
     await minutes(4);
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
@@ -300,7 +312,7 @@ describe("a page somebody uses", () => {
       if (look === 3) document.body.dispatchEvent(new Event("keydown", { bubbles: true }));
       return documentOf(later);
     };
-    open();
+    await open();
     comeBack();
     await minutes(7);
     expect(reload).not.toHaveBeenCalled();
@@ -310,7 +322,7 @@ describe("a page somebody uses", () => {
 
   test("goes between two films of a playlist, and under one that plays over and over", async () => {
     const video = film({});
-    open();
+    await open();
     comeBack();
     await minutes(3);
     for (let ended = 0; ended < 3; ended++) {

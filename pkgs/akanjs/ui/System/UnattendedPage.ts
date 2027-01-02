@@ -65,11 +65,14 @@ export class UnattendedPage {
   #round = 0;
   readonly #isKept: () => boolean;
 
-  constructor(isKept: () => boolean) {
+  /** `isLate`: this file came only at a later try, so that the socket may have left and come back unseen. */
+  constructor(isKept: () => boolean, isLate = false) {
     this.#isKept = isKept;
     for (const touch of touches) document.addEventListener(touch, this.#touched, { capture: true, passive: true });
     client.ws.on("disconnect", this.#gone);
     client.ws.on("connect", this.#back);
+    this.#isAway = isLate;
+    this.#back();
   }
 
   leave() {
