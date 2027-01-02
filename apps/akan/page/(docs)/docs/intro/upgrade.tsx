@@ -1718,8 +1718,8 @@ export default page()
       {
         name: l.trans({ en: "A resolveField with .with(…) in a live list", ko: "실시간 목록의 .with(…) resolveField" }),
         desc: l.trans({
-          en: "Since 4.0.10 an edit of it shows seconds later. `perReader` names the rows that differ by reader; others show at once.",
-          ko: "4.0.10부터 고친 값이 몇 초 늦게 보입니다. 읽는 사람마다 다른 행을 `perReader`로 밝히면 나머지는 바로 보입니다.",
+          en: "Since 4.0.9 an edit of it shows seconds later. `perReader` names the rows that differ by reader; others show at once.",
+          ko: "4.0.9부터 고친 값이 몇 초 늦게 보입니다. 읽는 사람마다 다른 행을 `perReader`로 밝히면 나머지는 바로 보입니다.",
         }),
       },
       {
