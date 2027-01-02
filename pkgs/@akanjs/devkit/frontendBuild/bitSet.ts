@@ -33,6 +33,11 @@ export class BitSet {
     return count;
   }
 
+  /** The members both sets hold. */
+  both(other: BitSet): BitSet {
+    return this.without(this.without(other));
+  }
+
   /** The members none of the others hold. */
   without(...others: readonly BitSet[]): BitSet {
     const left = new BitSet(this.#words.length * 32);
