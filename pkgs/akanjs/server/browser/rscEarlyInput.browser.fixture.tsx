@@ -210,7 +210,27 @@ try {
     return await lateField(id, `${id === "lateText" ? "late" : id}State`);
   };
   //? No other browser lets a test play the input method.
-  const composed = browserName === "chrome" ? [await composedIn("lateText"), await composedIn("lateNote")] : null;
+  const composed: Awaited<ReturnType<typeof composedIn>>[] = [];
+  if (browserName === "chrome")
+    for (const id of ["lateText", "lateNote", "lateName", "lateAbout"]) composed.push(await composedIn(id));
+
+  await open();
+  await goLive();
+  await press("green");
+  for (const id of ["lateAbout", "lateName"]) {
+    await press(id);
+    await type("typed");
+  }
+  release("/late-chunk");
+  await until("document.documentElement.dataset.late === '1'");
+  await press("lateOn");
+  await Bun.sleep(300);
+  const leftAndTicked = {
+    name: await lateField("lateName", "lateNameState"),
+    about: await lateField("lateAbout", "lateAboutState"),
+    picked: await view.evaluate("document.getElementById('lateFormState').textContent"),
+    log: (await result()).log,
+  };
 
   await open();
   await goLive();
@@ -290,6 +310,7 @@ try {
       typedOn,
       filledLate,
       composed,
+      leftAndTicked,
       draft,
       deed,
       reloaded,

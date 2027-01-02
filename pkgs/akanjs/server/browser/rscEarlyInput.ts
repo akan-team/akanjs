@@ -14,6 +14,14 @@ const isField = (target: Element): target is Field => /^(?:INPUT|SELECT|TEXTAREA
 const isText = (field: Field): field is HTMLInputElement | HTMLTextAreaElement =>
   !/^(?:select-one|select-multiple|checkbox|radio|file)$/.test(field.type);
 
+const isSameRadioGroup = (one: Element, other: Field): boolean =>
+  one instanceof HTMLInputElement &&
+  [one.type, other.type].every((type) => type === "radio") &&
+  one.name === other.name &&
+  one.form === other.form;
+
+const trackerOf = (field: Field) => (field as { _valueTracker?: { setValue: (known: string) => void } })._valueTracker;
+
 const setValue = (field: HTMLInputElement | HTMLTextAreaElement, value: string) =>
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, value);
 
@@ -62,10 +70,9 @@ const changeOf = (field: Field): (() => void) => {
   if (field.type === "file") return () => field.dispatchEvent(new Event("change", { bubbles: true }));
   const { value, defaultValue: drawn } = field;
   return () => {
-    const tracker = (field as { _valueTracker?: { setValue: (known: string) => void } })._valueTracker;
     const isJoined = field.value !== drawn && field.value.includes(value);
     if (field.value !== value && !isJoined) setValue(field, value);
-    tracker?.setValue(`${field.value} `);
+    trackerOf(field)?.setValue(`${field.value} `);
     field.dispatchEvent(new Event("input", { bubbles: true }));
   };
 };
@@ -117,22 +124,33 @@ export class RscEarlyInput {
   #noteChange(event: Event): void {
     const { target } = event;
     if (event.type !== "input" || !(target instanceof Element) || !isField(target)) return;
-    this.#changes.set(event, changeOf(target));
     this.#restored.add(target);
     if (isText(target)) KeptText.hold(target);
+    //? A box back at what was drawn has nothing to tell, nor has a radio button once another of its group is picked.
+    else if (/^(?:checkbox|radio)$/.test(target.type))
+      for (const by of this.#early.held.keys())
+        if ((by === target || isSameRadioGroup(by, target)) && isAsDrawn(by as Field)) this.#early.held.delete(by);
+    this.#changes.set(event, changeOf(target));
   }
 
   async #replay(): Promise<void> {
     this.#waiting = false;
+    await this.#handOver();
+    this.#retry();
+  }
+
+  //? A press on what is pressed `next` is left out: the two count as one.
+  async #handOver(next?: Element): Promise<void> {
     for (const [by, event] of [...this.#early.held]) {
+      if (next && event.type !== "input" && by.contains(next)) continue;
       this.#deliver(by, event);
       //? React draws what a press changed in a microtask after it: without one, a save would send the form from before.
       await null;
     }
-    this.#retry();
   }
 
   #deliver(by: Element, event: Event): void {
+    if (this.#early.held.get(by) !== event) return;
     const target = event.target as Element;
     const isDue = target.isConnected && performance.now() - Math.max(event.timeStamp, this.#startedAt) < LIFE_MS;
     if (isDue && !reachesReact(target)) return;
@@ -151,6 +169,18 @@ export class RscEarlyInput {
     const { held } = this.#early;
     for (const [by, event] of held)
       if (event.type !== "input" && event.timeStamp <= answered.timeStamp) held.delete(by);
+  }
+
+  #forgetChange(field: Field): void {
+    this.#early.held.delete(field);
+    KeptText.release(field as HTMLInputElement);
+  }
+
+  #leaveToReact(field: Field): void {
+    this.#restored.add(field);
+    if (this.#early.held.get(field)?.type !== "input" || !isText(field)) return;
+    this.#forgetChange(field);
+    trackerOf(field)?.setValue(`${field.value} `);
   }
 
   #isPress({ type, target }: Event): boolean {
@@ -173,10 +203,8 @@ export class RscEarlyInput {
       //? A password manager fills a field in by script.
       if (!event.isTrusted && event.type !== "input") return;
       if (event.type !== "submit" && !event.cancelBubble) {
-        if (event.type === "input") this.#restored.add(event.target as Field);
-        if (!this.#isPress(event)) return;
-        for (const [by, kept] of [...this.#early.held]) if (!by.contains(event.target)) this.#deliver(by, kept);
-        this.#forgetPresses(event);
+        if (event.type === "input") this.#leaveToReact(event.target as Field);
+        else if (this.#isPress(event)) this.#forgetPresses(event);
         return;
       }
       if (reachesReact(event.target)) return;
@@ -184,14 +212,34 @@ export class RscEarlyInput {
       this.#noteChange(event);
       this.#retry();
     };
-    const beforeNextLetter = ({ target }: Event) => {
-      const event = target instanceof Element ? this.#early.held.get(target) : undefined;
-      if (event?.type === "input") this.#deliver(event.target as Element, event);
+    //? Before the click, which has ticked its box already: a page drawn again there takes the tick back. And not as the
+    //? button goes down, where a page that grows moves what is pressed from under the pointer.
+    const beforeNext = (event: Event) => {
+      const { target, type } = event;
+      if (!(target instanceof Element)) return;
+      const own = this.#early.held.get(target);
+      if (type === "mouseup" || ["Enter", " "].includes((event as KeyboardEvent).key)) void this.#handOver(target);
+      else if (own?.type === "input") this.#deliver(target, own);
+      //? React writes a textarea's own text anew each time it tries its part, and so over the first letter as it comes.
+      if (type !== "beforeinput" || !(target instanceof HTMLTextAreaElement)) return;
+      if (reachesReact(target)) KeptText.release(target);
+      else KeptText.hold(target);
+    };
+    //? React hears a field being left as well, and would tell of the text that is still to be handed over.
+    const onLeft = ({ target }: Event) => {
+      const isHeld = target instanceof Element && this.#early.held.get(target)?.type === "input";
+      if (isHeld && isField(target) && isText(target)) trackerOf(target)?.setValue(target.value);
+    };
+    const onReset = ({ target }: Event) => {
+      for (const [by, event] of this.#early.held)
+        if (event.type === "input" && (by as Field).form === target) this.#forgetChange(by as Field);
     };
     //? WebKit drops a letter whose field is written to in its `beforeinput`; a dictated or pasted text has no `keydown`.
     const listeners = [
       ...["click", "input", "submit"].map((type) => [type, keep] as const),
-      ...["keydown", "beforeinput"].map((type) => [type, beforeNextLetter] as const),
+      ...["mouseup", "keydown", "beforeinput"].map((type) => [type, beforeNext] as const),
+      ["change", onLeft] as const,
+      ["reset", onReset] as const,
     ];
     for (const [type, listener] of listeners) document.addEventListener(type, listener, true);
     setTimeout(() => {

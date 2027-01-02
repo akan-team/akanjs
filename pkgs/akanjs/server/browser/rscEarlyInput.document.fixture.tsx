@@ -31,6 +31,54 @@ const Late = () => {
   );
 };
 
+const Picture = () => {
+  if (globalThis.earlyInputChunk) use(globalThis.earlyInputChunk);
+  return null;
+};
+/** React draws its fields, and leaves them again for what comes after them. */
+const LateForm = () => {
+  const [name, setName] = useState("");
+  const [about, setAbout] = useState("drawn");
+  const [color, setColor] = useState("red");
+  const [isOn, setIsOn] = useState(false);
+  const [, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return (
+    <form
+      id="lateForm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        log(`save ${isOn} ${color}`);
+      }}
+    >
+      <input
+        id="lateName"
+        value={name}
+        onChange={(event) => {
+          log(`name ${event.target.value}`);
+          setName(event.target.value);
+        }}
+      />
+      <output id="lateNameState">{name}</output>
+      <textarea id="lateAbout" value={about} onChange={(event) => setAbout(event.target.value)} />
+      <output id="lateAboutState">{about}</output>
+      {["red", "green", "blue"].map((id) => (
+        <input key={id} id={id} type="radio" name="color" checked={color === id} onChange={() => setColor(id)} />
+      ))}
+      <input id="lateOn" type="checkbox" checked={isOn} onChange={() => setIsOn(!isOn)} />
+      <button id="lateTurn" type="button" onClick={() => setIsOn(!isOn)}>
+        turn
+      </button>
+      <button id="lateKeep" type="button" onClick={() => log(`keep ${isOn} ${color}`)}>
+        keep
+      </button>
+      <button id="lateSave">save</button>
+      <output id="lateFormState">{`${isOn} ${color}`}</output>
+      <Picture />
+    </form>
+  );
+};
+
 const LateDraft = () => {
   if (globalThis.earlyInputChunk) use(globalThis.earlyInputChunk);
   const field = useRef<HTMLInputElement>(null);
@@ -166,6 +214,9 @@ export const EarlyInputDocument = (): ReactNode => (
       <Choice />
       <Suspense fallback={null}>
         <Late />
+      </Suspense>
+      <Suspense fallback={null}>
+        <LateForm />
       </Suspense>
       <Suspense fallback={null}>
         <LateDraft />

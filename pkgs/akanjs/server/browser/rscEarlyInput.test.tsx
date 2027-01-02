@@ -46,8 +46,10 @@ const trusted = (element: Element, event: Event) => {
   Object.defineProperty(event, "isTrusted", { value: true });
   element.dispatchEvent(event);
 };
-const press = (id: string) =>
-  act(async () => trusted(at(id), new MouseEvent("click", { bubbles: true, cancelable: true })));
+const press = async (id: string) => {
+  await act(async () => trusted(at(id), new MouseEvent("mouseup", { bubbles: true, cancelable: true })));
+  await act(async () => trusted(at(id), new MouseEvent("click", { bubbles: true, cancelable: true })));
+};
 const holdChunk = () => {
   const { promise, resolve } = Promise.withResolvers<void>();
   globalThis.earlyInputChunk = promise;
@@ -286,6 +288,129 @@ describe("RscEarlyInput", () => {
     await press("other");
     await pastRetry();
     expect([...new Set(log())]).toEqual(["told", "late", "other"]);
+  });
+
+  describe("in a part whose fields React has drawn and left for what comes after them", () => {
+    const shownOf = (...ids: string[]) => ids.map((id) => at<HTMLInputElement>(id).value);
+
+    test("leaves a text in its field as the part comes alive", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      await goLive();
+      for (const [id, text] of Object.entries({ lateName: "typed", lateAbout: "drawn and on" })) {
+        at(id).dispatchEvent(new Event("beforeinput", { bubbles: true }));
+        at<HTMLInputElement>(id).value = text;
+        at(id).dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      await pastRetry();
+      expect(shownOf("lateName", "lateAbout")).toEqual(["typed", "drawn and on"]);
+      await chunkCame();
+      expect(shownOf("lateName", "lateAbout")).toEqual(["typed", "drawn and on"]);
+      await pastRetry();
+      at<HTMLInputElement>("lateName").value = "";
+      expect(shownOf("lateName", "lateAbout")).toEqual(["", "drawn and on"]);
+    });
+
+    for (const when of ["before", "after"])
+      test(`tells of the radio button picked last, and of no other, ${when} the page listened`, async () => {
+        serve();
+        const chunkCame = holdChunk();
+        if (when === "after") await goLive();
+        for (const id of ["blue", "green", "blue"]) await press(id);
+        if (when === "before") await goLive();
+        await chunkCame();
+        await pastRetry();
+        expect(at("lateFormState").textContent).toBe("false blue");
+        expect(at<HTMLInputElement>("blue").checked).toBe(true);
+      });
+
+    test("says nothing of a box that is back at what the page drew", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      for (const id of ["lateOn", "lateOn", "blue", "red"]) await press(id);
+      await goLive();
+      await chunkCame();
+      await pastRetry();
+      expect(at("lateFormState").textContent).toBe("false red");
+    });
+
+    test("takes a tick that comes ahead of the replay of a text, and hands the text over first", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      await goLive();
+      await press("green");
+      await chunkCame();
+      await press("lateOn");
+      await pastRetry();
+      expect(at("lateFormState").textContent).toBe("true green");
+    });
+
+    test("answers each press before the one that came ahead of the replay with the page as the last one left it", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      await goLive();
+      await press("lateTurn");
+      await press("lateKeep");
+      await chunkCame();
+      await press("other");
+      await pastRetry();
+      expect(log()).toEqual(["keep true red", "other"]);
+    });
+
+    test("answers a press once where two acts ask for it at the same time", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      await goLive();
+      await press("lateTurn");
+      await press("late");
+      await chunkCame();
+      await act(async () => {
+        for (const type of ["mouseup", "mouseup"]) at("other").dispatchEvent(new MouseEvent(type, { bubbles: true }));
+      });
+      expect(log()).toEqual(["late"]);
+      expect(at("lateFormState").textContent).toBe("true red");
+    });
+
+    for (const [key, id] of Object.entries({ Enter: "lateName", " ": "lateSave" }))
+      test(`hands over what was picked before a form is sent with "${key}"`, async () => {
+        serve();
+        const chunkCame = holdChunk();
+        await goLive();
+        await press("green");
+        await chunkCame();
+        await act(async () => at(id).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+        await act(async () => at<HTMLFormElement>("lateForm").requestSubmit());
+        expect(log()).toEqual(["save false green"]);
+      });
+
+    test("does not put a field back that was changed again once the part was alive", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      await goLive();
+      const write = (value: string) => {
+        at<HTMLInputElement>("lateName").value = value;
+        at("lateName").dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      write("50");
+      await chunkCame();
+      await act(async () => write("80"));
+      await pastRetry();
+      expect(shownOf("lateName")).toEqual(["80"]);
+    });
+
+    test("leaves a form that was reset empty", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      await goLive();
+      at<HTMLInputElement>("lateName").value = "typed";
+      at("lateName").dispatchEvent(new Event("input", { bubbles: true }));
+      //? Not `reset()`, which empties a textarea in this DOM.
+      at("lateForm").dispatchEvent(new Event("reset", { bubbles: true }));
+      at<HTMLInputElement>("lateName").value = "";
+      await chunkCame();
+      await pastRetry();
+      expect(shownOf("lateName")).toEqual([""]);
+    });
   });
 
   test("counts a press once when the same control is pressed again before the first is replayed", async () => {
