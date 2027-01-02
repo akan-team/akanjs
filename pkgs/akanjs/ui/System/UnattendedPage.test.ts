@@ -37,8 +37,7 @@ const minutes = async (count: number) => {
 };
 const open = async (notices: PageNotices = { unattended: true }) => {
   giveNotices(typedFields, notices);
-  await import("./UnattendedPage");
-  await pass(0);
+  for (let turn = 0; notices.unattended && !heard.has("connect") && turn < 1_000; turn++) await pass(0);
 };
 const comeBack = () => {
   heard.get("disconnect")?.();
