@@ -380,6 +380,69 @@ export default page()
       }),
     ];
 
+    const severalRowNotes = [
+      l.trans({
+        en: (
+          <>
+            <strong>
+              <code>{"change<Model>"}</code> comes first in the transaction.
+            </strong>{" "}
+            It holds the room until the end, so the next request for the same room waits there and then sees the new
+            booking.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>
+              트랜잭션에서 <code>{"change<Model>"}</code>이 가장 먼저 옵니다.
+            </strong>{" "}
+            트랜잭션이 끝날 때까지 그 방을 잡고 있으므로, 같은 방을 찾는 다음 요청은 기다렸다가 새 예약을 보게 됩니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>A transaction alone is not enough.</strong> On Postgres both requests still look before either
+            creates. A test on SQLite may never show it.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>트랜잭션만으로는 부족합니다.</strong> Postgres에서는 그래도 두 요청이 모두 먼저 확인할 수 있습니다.
+            SQLite에서 하는 테스트로는 드러나지 않을 수 있습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Move a booking the same way.</strong> Take its room, look for others than the booking itself, then
+            change it.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>예약을 옮길 때도 같습니다.</strong> 방을 잡고, 그 예약이 아닌 다른 예약이 있는지 확인한 뒤 바꿉니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>When equal values are all you refuse,</strong> as in one booking for each room and hour, a{" "}
+            <code>unique</code> index does it with no transaction.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>같은 값만 막으면 된다면</strong> 트랜잭션 없이 <code>unique</code> 인덱스로 됩니다. 방과 시각마다
+            예약이 하나인 경우가 그렇습니다.
+          </>
+        ),
+      }),
+    ];
+
     const batchNotes = [
       l.trans({
         en: (
@@ -548,12 +611,12 @@ export default page()
       {
         name: "mul(by)",
         desc: l.trans({
-          en: "Multiplies by `by`. A missing field counts as 0.",
-          ko: "`by`를 곱합니다. field가 없으면 0으로 봅니다.",
+          en: "Multiplies by `by`. A missing field counts as 0. Nothing is rounded, so on an `Int` field `by` is a whole number.",
+          ko: "`by`를 곱합니다. field가 없으면 0으로 봅니다. 반올림하지 않으므로 `Int` field에는 정수만 곱합니다.",
         }),
         example: sqlOf(
-          `({ mul }) => ({ price: mul(1.1) })`,
-          `json_set(_doc, '$.price', COALESCE(json_extract(_doc, '$.price'), 0) * ?)`,
+          `({ mul }) => ({ score: mul(0.9) })`,
+          `json_set(_doc, '$.score', COALESCE(json_extract(_doc, '$.score'), 0) * ?)`,
         ),
       },
       {
@@ -984,6 +1047,56 @@ export default page()
                 ),
               })}
             </Docs.Alert>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="several-rows" title={l.trans({ en: "A Rule Over Several Rows", ko: "여러 행에 걸친 규칙" })}>
+          <Docs.Title>{l.trans({ en: "A Rule Over Several Rows", ko: "여러 행에 걸친 규칙" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "No two bookings of a room may overlap, and a class holds ten people. To look first and then create is not enough: two requests can both look before either creates. Take the row that the rule is about, then look, then create:",
+                ko: "한 방의 예약은 겹칠 수 없고, 수업에는 열 명까지만 들어갑니다. 먼저 확인하고 만드는 것만으로는 부족합니다. 두 요청이 모두 확인을 마친 뒤에 만들 수 있기 때문입니다. 규칙의 기준이 되는 행을 먼저 잡고, 확인한 다음 만드세요:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/booking/booking.document.ts"
+            code={`export class BookingFilter extends from(cnst.Booking, (filter) => ({
+  query: {
+    overlapping: filter()
+      .arg("roomId", ID)
+      .arg("from", Date)
+      .arg("to", Date)
+      .query((roomId, from, to, q) => ({
+        room: roomId,
+        startAt: q.lt(to),
+        endAt: q.gt(from),
+      })),
+  },
+  sort: {},
+})) {}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/booking/booking.service.ts"
+            code={`async book(roomId: string, startAt: Dayjs, endAt: Dayjs) {
+  return await this.transaction(async () => {
+    const room = await this.roomService.changeRoom(roomId, (room) => room);
+    const isTaken = await this.existsOverlapping(room.id, startAt, endAt);
+    if (isTaken) throw new Err("booking.error.taken");
+    return await this.createBooking({ room: room.id, startAt, endAt });
+  });
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {severalRowNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

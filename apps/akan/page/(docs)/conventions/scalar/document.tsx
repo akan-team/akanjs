@@ -63,8 +63,8 @@ export default page()
           {
             name: <span className="font-sans">{l.trans({ en: "Fields and defaults", ko: "필드와 기본값" })}</span>,
             desc: l.trans({
-              en: "The value's shape, such as `amount: field(Float, { default: 0 })`.",
-              ko: "`amount: field(Float, { default: 0 })`처럼 값의 모양을 정합니다.",
+              en: "The value's shape, such as `amount: field(Int, { default: 0 })`.",
+              ko: "`amount: field(Int, { default: 0 })`처럼 값의 모양을 정합니다.",
             }),
             marks: { constant: true },
           },
@@ -367,15 +367,21 @@ export class Price extends by(cnst.Price) {}`}
           <Code.Snippet
             className="w-full"
             title="apps/<app>/lib/__scalar/price/price.constant.ts"
-            code={`import { Float } from "akanjs/base";
+            code={`import { enumOf, Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
+export class Currency extends enumOf("currency", ["KRW", "USD"] as const) {}
+
 export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
-  currency: field(String, { default: "KRW" }),
+  amount: field(Int, { default: 0 }),
+  currency: field(Currency, { default: "KRW" }),
 })) {
-  getLabel() {
-    return \`\${this.amount.toLocaleString()} \${this.currency}\`;
+  // A dollar is stored as 100 cents, a won as itself.
+  getUnit() {
+    return this.currency === "USD" ? 100 : 1;
+  }
+  getLabel(lang: string) {
+    return (this.amount / this.getUnit()).toLocaleString(lang, { style: "currency", currency: this.currency });
   }
 }`}
           />

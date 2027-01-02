@@ -1864,14 +1864,14 @@ export class InviteService extends serve("invite" as const, ({ plug }) => ({
                   {l.trans({
                     en: (
                       <span>
-                        A count is <code>Int</code> and a price is <code>Float</code>. <code>Number</code> does not
-                        typecheck.
+                        A count and a price in cents are <code>Int</code>, a longitude is <code>Float</code>.{" "}
+                        <code>Number</code> does not typecheck.
                       </span>
                     ),
                     ko: (
                       <span>
-                        개수는 <code>Int</code>, 가격은 <code>Float</code>입니다. <code>Number</code>는 타입 검사를
-                        통과하지 못합니다.
+                        개수와 센트 단위 가격은 <code>Int</code>, 경도는 <code>Float</code>입니다. <code>Number</code>는
+                        타입 검사를 통과하지 못합니다.
                       </span>
                     ),
                   })}
