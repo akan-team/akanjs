@@ -1729,6 +1729,13 @@ export default page()
           ko: "`Load.*`가 안내를 보여 주는 없는 레코드는 더는 전달되지 않습니다. 로그에 `warn` 한 줄이 남습니다.",
         }),
       },
+      {
+        name: l.trans({ en: "A job that is tried again", ko: "다시 시도하는 job" }),
+        desc: l.trans({
+          en: "Its failed run is a `warn` in the log, once a minute for each `process`. Only the last failure was logged before.",
+          ko: "실패한 실행이 `process`마다 1분에 한 번 `warn`으로 남습니다. 전에는 마지막 실패만 로그에 남았습니다.",
+        }),
+      },
     ];
     const readRows = [
       {
