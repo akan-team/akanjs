@@ -1033,6 +1033,24 @@ export const Card = ({ className, init }: CardProps) => {
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>On a line that drops, press save again.</strong> The form says the server cannot be
+                      reached and keeps what was typed, with the files already sent. Where the first save did arrive, a
+                      signed-in person's second opens its record and makes no other.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>연결이 끊기면 저장을 다시 누르면 됩니다.</strong> 폼은 서버에 연결할 수 없다고 알리고,
+                      입력한 값과 이미 보낸 파일을 그대로 둡니다. 첫 저장이 실제로 도착했다면, 로그인한 사람의 두 번째
+                      저장은 그 레코드를 열 뿐 새로 만들지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>

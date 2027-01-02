@@ -1860,8 +1860,8 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                       <strong>Two transactions can cross.</strong> When each waits for a row the other holds, Postgres
                       undoes one whole, and its caller gets 503 <code>databaseConflict</code>. Run{" "}
                       <code>transaction()</code> again if its function did nothing but ask the database. A single write,{" "}
-                      <code>updateMany</code> included, is sent again for you. Writing rows in the same order
-                      everywhere, as <code>transferPoint</code> does, avoids it.
+                      <code>updateMany</code> included, is sent again for you. Writing rows in the order of their ids,
+                      as <code>transferPoint</code> does, avoids it.
                     </span>
                   ),
                   ko: (
@@ -1869,7 +1869,7 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                       <strong>transaction 둘이 엇갈릴 수 있습니다.</strong> 서로 상대가 잡은 행을 기다리면 Postgres가
                       한쪽을 통째로 되돌리고, 그 호출자는 503 <code>databaseConflict</code>를 받습니다. 함수가 DB만 읽고
                       썼다면 <code>transaction()</code>을 다시 부릅니다. <code>updateMany</code>를 포함해 쓰기 하나는
-                      서버가 알아서 다시 보냅니다. <code>transferPoint</code>처럼 어디서나 같은 순서로 행을 쓰면 생기지
+                      서버가 알아서 다시 보냅니다. <code>transferPoint</code>처럼 어디서나 id 순서로 행을 쓰면 생기지
                       않습니다.
                     </span>
                   ),

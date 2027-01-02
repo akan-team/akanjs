@@ -593,11 +593,11 @@ interface GeneralProps {
 }
 
 export const General = ({ className, order }: GeneralProps) => {
-  const { l } = usePage();
+  const { l, lang } = usePage();
   return (
     <div className={className}>
       <span>{l(\`orderStatus.\${order.status}\`)}</span>
-      <div>{order.totalPrice.toLocaleString()}</div>
+      <div>{order.totalPrice.toLocaleString(lang, { style: "currency", currency: "KRW" })}</div>
     </div>
   );
 };`}

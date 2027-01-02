@@ -516,12 +516,12 @@ export default page()
       },
       {
         key: "fileUpload",
-        type: "boolean",
+        type: 'boolean | "each"',
         default: "false",
         tags: ["mutation"],
         desc: l.trans({
-          en: "Marks the mutation the generated upload action calls. The shared `file` module already has one.",
-          ko: "생성된 업로드 action이 호출할 mutation임을 표시합니다. shared의 `file` 모듈에 이미 있습니다.",
+          en: 'The generated upload action calls this mutation; `"each"`: once per file. The shared `file` module has one.',
+          ko: '생성된 업로드 action이 호출할 mutation입니다. `"each"`면 파일마다 한 번씩 호출합니다. shared의 `file` 모듈에 이미 있습니다.',
         }),
       },
       {
@@ -1864,14 +1864,14 @@ export class InviteService extends serve("invite" as const, ({ plug }) => ({
                   {l.trans({
                     en: (
                       <span>
-                        A count is <code>Int</code> and a price is <code>Float</code>. <code>Number</code> does not
-                        typecheck.
+                        A count and a price in cents are <code>Int</code>, a longitude is <code>Float</code>.{" "}
+                        <code>Number</code> does not typecheck.
                       </span>
                     ),
                     ko: (
                       <span>
-                        개수는 <code>Int</code>, 가격은 <code>Float</code>입니다. <code>Number</code>는 타입 검사를
-                        통과하지 못합니다.
+                        개수와 센트 단위 가격은 <code>Int</code>, 경도는 <code>Float</code>입니다. <code>Number</code>는
+                        타입 검사를 통과하지 못합니다.
                       </span>
                     ),
                   })}

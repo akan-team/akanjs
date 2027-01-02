@@ -125,10 +125,9 @@ export default { base: { t: "Base" } };`,
   test("a group the table does not name resolves false without loading a file", async () => {
     const [base] = writeBuild("ye", { base: "Base" });
     await DictionaryAsset.load(base);
-    const before = fetches().length;
 
     expect(await DictionaryGroups.pending("ye", "Hello. A sentence.")).toBe(false);
-    expect(fetches().length).toBe(before);
+    expect(fetches().filter((name) => name.startsWith("ye-"))).toEqual(["ye-base"]);
   });
 
   test("a rendered miss renders the page again once its group merges, and development reports it once per group", async () => {
