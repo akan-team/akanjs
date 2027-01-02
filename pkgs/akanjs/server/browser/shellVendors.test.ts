@@ -102,6 +102,12 @@ describe("a browser's bundle", () => {
     expect(new Set(heldIn(server ?? []).filter((file) => serverOnly.includes(file)))).toEqual(new Set(serverOnly));
   }, 60_000);
 
+  test("joins the heads a server made without the class that makes them", async () => {
+    const held = heldIn(await bundled(["server/browser/rscSegmentOutlet.tsx"], "browser"));
+    expect(held).toContain("client/route/headSnapshots.ts");
+    expect(held).not.toContain("client/route/RouteHead.ts");
+  }, 60_000);
+
   test("of a page a server draws does without the slide of the app shell's pages", async () => {
     const held = heldIn(await bundled(["ui/System/Client.tsx"], "browser", ["akanjs/*", "@akanjs/*"]));
     expect(held).toContain("webkit/FrameRootVars.ts");
