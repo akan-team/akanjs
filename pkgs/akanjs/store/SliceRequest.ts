@@ -1,6 +1,7 @@
 import { AbortSignals } from "akanjs/common";
 import type { BaseFilterSortKey } from "akanjs/document";
 import { HttpClient } from "akanjs/fetch";
+import type { LiveEventPayload } from "akanjs/signal";
 import { ReadOrder } from "./ReadOrder";
 
 export interface SliceWindow {
@@ -22,8 +23,8 @@ export class SliceRequest {
   readonly counters = new ReadOrder();
   /** Whether the rows on screen were read later than their count, so one of them may be uncounted. */
   isCountBehind = false;
-  /** The rows events told of since the request in flight was sent, whose answer may be older than they are. */
-  readonly passed = new Set<string>();
+  /** The last event of each row told of since the request in flight was sent, whose answer may be older than they are. */
+  readonly passed = new Map<string, LiveEventPayload>();
   #countOwedAfter = -1;
   #open = 0;
 
@@ -64,6 +65,11 @@ export class SliceRequest {
 
   get isOpen() {
     return this.#open !== 0;
+  }
+
+  /** Whether the request in flight asks for the rows behind those on screen, and not for a window in their place. */
+  get isLoadingMore() {
+    return this.isOpen && !this.asked;
   }
 
   isCurrent(ticket: number): boolean {

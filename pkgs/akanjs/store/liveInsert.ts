@@ -43,7 +43,7 @@ export const livePlacementIndex = ({
   const index = list.findIndex((item) => {
     const order = compareRows(row, item, paths);
     orderable = order !== null;
-    return order === null || order < 0;
+    return order === null || order <= 0;
   });
   if (!orderable) return null;
   if (index !== -1) return index;

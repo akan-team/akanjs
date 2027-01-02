@@ -33,7 +33,8 @@ const countOf = (state: { [key: string]: any }, names: SliceListContext["namesOf
     ? Number.POSITIVE_INFINITY
     : (state[names.modelInsight] as Insight).count;
 
-const windowIn = (
+/** What decides where a row stands in the list on screen. */
+export const windowIn = (
   state: { [key: string]: any },
   { namesOfSlice, slice, fetch, refName }: SliceListContext,
 ): Omit<LivePlacementProps, "row"> => ({
@@ -104,10 +105,11 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
       const light = event.light ? withOwn(new cnst.light().set(event.light) as unknown as Light, event, held) : null;
       if (event.own && (held || event.op === "enter")) readAgain();
       const moreIf = (isLeftOut: boolean) => (isLeftOut ? { [namesOfSlice.hasMoreOfModel]: true } : {});
-      // A paged window pushes its last row to the next page; a cumulative or `limit: 0` list keeps every row.
+      // A paged window pushes its last row to the next page; a cumulative or `limit: 0` list keeps every row, as does one
+      // that is about to be cumulative: the next rows were asked for from behind its last one.
       const listWith = (row: Light, index: number, rows: DataList<Light> = modelList) => {
         const inserted = [...rows.slice(0, index), row, ...rows.slice(index)];
-        const kept = isCumulative || !limit ? inserted : inserted.slice(0, limit);
+        const kept = isCumulative || !limit || requests.isLoadingMore ? inserted : inserted.slice(0, limit);
         return { [namesOfSlice.modelList]: new DataList(kept as Light[]), ...moreIf(kept.length < inserted.length) };
       };
       const windowFor = (row: Light): LivePlacementProps => ({

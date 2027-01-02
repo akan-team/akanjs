@@ -76,7 +76,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         filling = setTimeout(() => fill(this));
       }
       if (!slice.live) return;
-      if (requests.isOpen) requests.passed.add(event.id);
+      if (requests.isOpen) requests.passed.set(event.id, event);
       const { begun } = requests.rows;
       told.follow(shownIn(this), begun, isOwn ? event.id : undefined);
       const isMove = event.op === "enter" || event.op === "leave";

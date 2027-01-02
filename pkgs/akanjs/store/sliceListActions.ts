@@ -12,6 +12,7 @@ import { lastPageOf } from "./lastPageOf";
 import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
 import { noteGiven } from "./newFormOf";
+import { withNextRows } from "./nextRows";
 import { SliceRequest, type SliceWindow } from "./SliceRequest";
 import { type ShownRows, ToldRows } from "./ToldRows";
 import type { SetGet } from "./types";
@@ -419,16 +420,19 @@ export const slicePageActionsOf = (list: SliceListContext) => {
         if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgs) return;
         if (isOfFormerPerson(asker)) return;
         // Re-read: a live event may have placed a row meanwhile, and `DataList` collapses the shifted duplicate.
-        shownNow = standingIn(this.get() as { [key: string]: any });
+        const stateNow = this.get() as { [key: string]: any };
+        shownNow = standingIn(stateNow);
         const current = shownNow.held;
-        // An event overtook the answer: a row that left drew the next one up past where it began, or one of its own changed.
+        const hasMore = modelDataList.length >= servedOf(take);
+        const { rows, isInDoubt } = withNextRows(list, stateNow, { held: current, next: modelDataList, hasMore });
+        // A row that left drew the next one up past where the answer may begin.
         const hasLeft = held.values.some(({ id }) => !current.has(id));
-        const isOld = modelDataList.some(({ id }) => requests.passed.has(id) && !current.has(id));
-        if ((hasLeft || isOld) && !round) continue;
+        const isEmptied = hasMore && !!requests.passed.size && rows.length <= current.length;
+        if ((hasLeft || isInDoubt || isEmptied) && !round) continue;
         this.set({
-          [namesOfSlice.modelList]: new DataList([...current.values, ...modelDataList]),
+          [namesOfSlice.modelList]: rows,
           [namesOfSlice.isCumulativeOfModel]: true,
-          [namesOfSlice.hasMoreOfModel]: modelDataList.length >= servedOf(take),
+          [namesOfSlice.hasMoreOfModel]: hasMore,
         });
         requests.isCountBehind = true;
         told.loaded(list.shownIn(this));
