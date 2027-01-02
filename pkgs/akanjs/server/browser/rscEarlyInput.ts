@@ -154,11 +154,11 @@ export class RscEarlyInput {
     const target = event.target as Element;
     const isDue = target.isConnected && performance.now() - Math.max(event.timeStamp, this.#startedAt) < LIFE_MS;
     if (isDue && !reachesReact(target)) return;
+    if (isDue && event.type !== "input") this.#forgetPresses(event);
     this.#early.held.delete(by);
     if (event.type === "input") KeptText.release(target as HTMLInputElement);
     if (!isDue) return;
     if (event.type === "input") return this.#changes.get(event)?.();
-    this.#forgetPresses(event);
     if (event.type === "submit") (target as HTMLFormElement).requestSubmit();
     else target.dispatchEvent(new MouseEvent("click", event));
   }
@@ -166,9 +166,10 @@ export class RscEarlyInput {
   //? The person went on to what did answer: a press from before it would act on a page they no longer expect it on, or
   //? count the same control twice.
   #forgetPresses(answered: Event): void {
-    const { held } = this.#early;
-    for (const [by, event] of held)
-      if (event.type !== "input" && event.timeStamp <= answered.timeStamp) held.delete(by);
+    for (const [by, event] of this.#early.held) {
+      if (event === answered) return;
+      if (event.type !== "input") this.#early.held.delete(by);
+    }
   }
 
   #forgetChange(field: Field): void {

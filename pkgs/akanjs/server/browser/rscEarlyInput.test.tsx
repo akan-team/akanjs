@@ -428,6 +428,16 @@ describe("RscEarlyInput", () => {
     });
   });
 
+  test("answers two presses of the same millisecond, which is as finely as WebKit tells the time", async () => {
+    serve();
+    for (const id of ["turn", "keep"])
+      at(id).dispatchEvent(
+        Object.defineProperty(new MouseEvent("click", { bubbles: true, cancelable: true }), "timeStamp", { value: 5 }),
+      );
+    await goLive();
+    expect(log()).toEqual(["keep true"]);
+  });
+
   test("counts a press once when the same control is pressed again before the first is replayed", async () => {
     serve();
     const chunkCame = holdChunk();
