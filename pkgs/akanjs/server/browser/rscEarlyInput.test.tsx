@@ -398,6 +398,21 @@ describe("RscEarlyInput", () => {
       expect(shownOf("lateName")).toEqual(["80"]);
     });
 
+    test("leaves the choice made last in a select where the part has just come alive", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      await goLive();
+      const pick = (value: string) => {
+        at<HTMLSelectElement>("lateSize").value = value;
+        for (const type of ["input", "change"]) at("lateSize").dispatchEvent(new Event(type, { bubbles: true }));
+      };
+      pick("medium");
+      await chunkCame();
+      await act(async () => pick("large"));
+      await pastRetry();
+      expect([...shownOf("lateSize"), at("lateSizeState").textContent]).toEqual(["large", "large"]);
+    });
+
     test("leaves a form that was reset empty", async () => {
       serve();
       const chunkCame = holdChunk();

@@ -41,6 +41,7 @@ const LateForm = () => {
   const [about, setAbout] = useState("drawn");
   const [color, setColor] = useState("red");
   const [isOn, setIsOn] = useState(false);
+  const [size, setSize] = useState("small");
   const [, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   return (
@@ -65,6 +66,12 @@ const LateForm = () => {
       {["red", "green", "blue"].map((id) => (
         <input key={id} id={id} type="radio" name="color" checked={color === id} onChange={() => setColor(id)} />
       ))}
+      <select id="lateSize" value={size} onChange={(event) => setSize(event.target.value)}>
+        <option>small</option>
+        <option>medium</option>
+        <option>large</option>
+      </select>
+      <output id="lateSizeState">{size}</output>
       <input id="lateOn" type="checkbox" checked={isOn} onChange={() => setIsOn(!isOn)} />
       <button id="lateTurn" type="button" onClick={() => setIsOn(!isOn)}>
         turn

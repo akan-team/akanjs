@@ -178,7 +178,7 @@ export class RscEarlyInput {
 
   #leaveToReact(field: Field): void {
     this.#restored.add(field);
-    if (this.#early.held.get(field)?.type !== "input" || !isText(field)) return;
+    if (this.#early.held.get(field)?.type !== "input" || /^(?:checkbox|radio)$/.test(field.type)) return;
     this.#forgetChange(field);
     trackerOf(field)?.setValue(`${field.value} `);
   }

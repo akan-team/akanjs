@@ -8,6 +8,6 @@ More things done before a page listened now arrive as they were meant:
 
 - A name typed, the save button pressed and the name typed on: the save went out without the name.
 - A save pressed right after a part came alive went out without what had been typed or switched on there a moment before.
-- A slider, a date or a number changed once more right after its part came alive went back to the value from before.
+- A slider, a date, a number or a select changed once more right after its part came alive went back to the value from before.
 - A box ticked and unticked before the page listened ended up ticked where its handler toggles, and a form that was reset got its text back.
 - On a page that was reloaded, or come back to, while a picture was still loading, a checkbox or a select changed by the person was told to `onChange` a second time.
