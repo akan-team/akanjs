@@ -214,6 +214,11 @@ describe("akan.ssr.client-mount-load", () => {
     expect(scanOne(UI, body("fetch.listenReadMessage(setRead)"))).not.toContain("akan.ssr.client-mount-load");
   });
 
+  test("the page's own socket, set up as it opens, is not a finding", () => {
+    for (const call of ["fetch.ws.configure({ heartbeat })", "fetch.configureWs({ heartbeat })"])
+      expect(scanOne(UI, mount(`${call};`))).not.toContain("akan.ssr.client-mount-load");
+  });
+
   test("a store action that is not a load is not a finding", () => {
     expect(scanOne(UI, mount("void st.do.openModal();"))).not.toContain("akan.ssr.client-mount-load");
   });

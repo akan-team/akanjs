@@ -24,6 +24,8 @@ interface ToldRow {
 export class ToldRows {
   static readonly #most = 1_000;
   readonly #rows = new Map<string, ToldRow>();
+  /** Rows the room has told of, though a read has counted them since: the late answer to one's own create is no news. */
+  readonly #heard = new Set<string>();
   /** Each row on screen as it was when the store last put it in its place; the app may have set another since. */
   #placed = new Map<string, BaseObject>();
   /** Rows at the end of a page that may stand there before others the server holds: one fell there, or came beside it. */
@@ -32,6 +34,9 @@ export class ToldRows {
 
   /** Whether it is news. */
   tell(id: string, isIn: boolean, { begun = 0, isOwn = false } = {}): boolean {
+    if (isOwn && isIn && this.#heard.has(id)) return false;
+    if (!isOwn) this.#heard.add(id);
+    if (this.#heard.size > ToldRows.#most) this.#heard.delete([...this.#heard][0]);
     const last = this.#rows.get(id);
     const isNews = last?.isIn !== isIn && !last?.isUncounted;
     this.#rows.delete(id);
@@ -49,6 +54,7 @@ export class ToldRows {
 
   forget() {
     this.#rows.clear();
+    this.#heard.clear();
     this.#placed.clear();
     this.#unsure.clear();
     this.#shown = null;
