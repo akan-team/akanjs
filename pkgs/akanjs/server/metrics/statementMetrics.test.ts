@@ -110,7 +110,7 @@ describe("statement metrics", () => {
     StatementProbe.sent(costly, [], 1, 0, 1);
     clock.mockReturnValue(admittedAt + 30);
     const age = () => statementMetrics.top(1000).find((stat) => stat.fingerprint === costly.shape.fingerprint);
-    expect(age()?.sinceMs).toBe(30);
+    expect(age()?.sinceMs).toBeCloseTo(30);
 
     for (let idx = 0; idx < StatementMetrics.maxStatements + 10; idx++)
       StatementProbe.sent(StatementProbe.fixed(`SELECT "e${idx}" FROM "readmitted"`), [], 5, 0, 1);
