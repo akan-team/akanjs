@@ -201,7 +201,8 @@ export class TestServer {
       filePath: solidFilePath,
       ...pragmas,
       cleanupIntervalMs: 60_000,
-      queuePollIntervalMs: 60_000,
+      //? A delayed or retried job is taken on a poll alone, and a test waits for it by the second.
+      queuePollIntervalMs: 100,
       queueLeaseMs: 30_000,
     };
     this.#env.onCleanup = () => this.cleanup();
