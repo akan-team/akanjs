@@ -51,7 +51,12 @@ export class WholeRead {
   }
 
   isMostlyLive() {
-    return (this.#liveShare() ?? 0) > WholeRead.#scannedShare;
+    return this.liveShare > WholeRead.#scannedShare;
+  }
+
+  /** 0 while it is not known. */
+  get liveShare() {
+    return this.#liveShare() ?? 0;
   }
 
   #asList(part: Condition): Condition {

@@ -2245,6 +2245,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     indexesBuilt(table: string): Promise<void>;
     rowsWritten(written: ReadonlyMap<string, number>): Promise<void>;
     liveShareOf(table: string): number | undefined;
+    toldOf(table: string): ReadonlyMap<string, readonly number[]> | undefined;
     crowdedOf(table: string): ReadonlySet<string> | undefined;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
@@ -2988,6 +2989,7 @@ interface DocumentDatabaseOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     indexesBuilt?(table: string): Promise<void>;
     liveShareOf?(table: string): number | undefined;
+    toldOf?(table: string): ReadonlyMap<string, readonly number[]> | undefined;
     crowdedOf?(table: string): ReadonlySet<string> | undefined;
     preparing?<T>(run: () => Promise<T>): Promise<T>;
     hasTable?(table: string): Promise<boolean>;
@@ -3611,6 +3613,7 @@ declare class SqliteIndexKey {
     readonly where: null | string;
     private constructor();
     static leadsWithRemoval(table: string, definition: null | string): boolean;
+    static writtenOf(table: string, definition: string): string;
     static ofColumns(columns: string[]): SqliteIndexKey;
     static of(table: string, definition: string): SqliteIndexKey | null;
 }

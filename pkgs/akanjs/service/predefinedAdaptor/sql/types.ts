@@ -296,6 +296,8 @@ export interface DocumentDatabaseOwner {
   indexesBuilt?(table: string): Promise<void>;
   /** The part of `table`'s rows that is live, between 0 and 1, or undefined while it is not known. */
   liveShareOf?(table: string): number | undefined;
+  /** The numbers SQLite was told of each index of `table`, by what follows the name in the statement that made it. */
+  toldOf?(table: string): ReadonlyMap<string, readonly number[]> | undefined;
   /** The conditions, as in its statement, of each index of `table` known to hold a large part of the rows. */
   crowdedOf?(table: string): ReadonlySet<string> | undefined;
   /** Runs what prepares a table at boot, whose writes wait far longer than a request's for another process's. */

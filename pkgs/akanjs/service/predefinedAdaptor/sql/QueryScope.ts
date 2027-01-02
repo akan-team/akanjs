@@ -437,7 +437,9 @@ export class QueryScope {
   //? With statistics it expects what a page costs of them, and that is fewer rows than each of a handful of tenants has.
   #live(query: DocumentQuery | undefined, { isWhole, by, isPage = false }: ReadScope) {
     const isNarrowed = () =>
-      by !== undefined && this.#wholeRead?.isMostlyLive() && this.#listRoutes?.isNarrowedUnscoped(query, by, isPage);
+      by !== undefined &&
+      this.#wholeRead?.isMostlyLive() &&
+      this.#listRoutes?.isNarrowedUnscoped(query, { sort: by, isPage, liveShare: this.#wholeRead.liveShare });
     return (this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)) ||
       (isWhole && this.#wholeRead?.isTableScan(query)) ||
       isNarrowed()

@@ -59,8 +59,10 @@ export class SqliteStatistics {
   static readonly #crowdedAtAGlance = 0.6;
   //? What was counted, beside what is told until the index fills again. SQLite skips it like the mark.
   static readonly #emptied = /^[\d ]+ counted=([\d,]+)/;
+  static readonly #numbers = /^\d+(?: \d+)*/;
   static readonly #sign = quoteIdent("_akan_counted");
   readonly #liveShares = new Map<string, number>();
+  readonly #told = new Map<string, Map<string, readonly number[]>>();
   readonly #crowded = new Map<string, Set<string>>();
   readonly #lastRows = new Map<string, number>();
   #recalledAt = -1;
@@ -68,6 +70,11 @@ export class SqliteStatistics {
   /** The part of `table`'s rows that is live, or undefined before it was counted. */
   liveShareOf(table: string) {
     return this.#liveShares.get(table);
+  }
+
+  /** The numbers told of each of `table`'s indexes, by what follows the name in its statement. */
+  toldOf(table: string): ReadonlyMap<string, readonly number[]> | undefined {
+    return this.#told.get(table);
   }
 
   /** The conditions of `table`'s indexes that more than two fifths of its rows met when they were counted. */
@@ -174,11 +181,18 @@ export class SqliteStatistics {
     this.#recalledAt = SqliteStatistics.#versionOf(db);
     this.#liveShares.clear();
     this.#crowded.clear();
+    this.#told.clear();
     const told = SqliteStatistics.#read(db);
     const tables = SqliteStatistics.#rowsOf(told);
     for (const { table, stat, definition } of told) {
       const share = SqliteStatistics.#mark.exec(stat)?.[2];
       if (share !== undefined) this.#liveShares.set(table, Number(share) / 100);
+      const numbers = SqliteStatistics.#numbers.exec(stat)?.[0].split(" ").map(Number);
+      if (definition && numbers)
+        this.#told.set(
+          table,
+          (this.#told.get(table) ?? new Map()).set(SqliteIndexKey.writtenOf(table, definition), numbers),
+        );
       const least = SqliteStatistics.#crowdedShare * (tables.get(table) ?? 0);
       const where = SqliteIndexKey.of(table, definition ?? "")?.where;
       if (!where || !SqliteStatistics.#isCounted(stat) || Number.parseInt(stat, 10) <= least) continue;
@@ -271,7 +285,7 @@ export class SqliteStatistics {
     this.#publish(db, () => {
       for (const { table, name, stat, tableRows } of turned) {
         const [emptied, counted] = SqliteStatistics.#emptied.exec(stat) ?? [];
-        const [numbers = ""] = /^\d+(?: \d+)*/.exec(stat) ?? [];
+        const [numbers = ""] = SqliteStatistics.#numbers.exec(stat) ?? [];
         const halved = numbers.split(" ").map((shared) => Math.min(Math.round(tableRows / 2), Number(shared)));
         const now = counted
           ? stat.replace(emptied ?? "", counted.replaceAll(",", " "))

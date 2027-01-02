@@ -1,6 +1,7 @@
 import type { DocumentIndexDescriptor } from "akanjs/document";
 import { IndexOrder } from "./IndexOrder";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
+import { SqliteIndexKey } from "./SqliteIndexKey";
 import type { ReadPlans } from "./ValueLook";
 import { inlineParams, quoteIdent } from "./values";
 
@@ -9,6 +10,7 @@ interface BuiltIndexesOptions {
   compiler: QueryCompiler;
   declared: () => DocumentIndexDescriptor[];
   plans: () => ReadPlans | null | undefined;
+  told: () => ReadonlyMap<string, readonly number[]> | undefined;
 }
 
 /** The names SQLite has a table's declared indexes under, for a statement to be held to one of them. */
@@ -16,6 +18,7 @@ export class BuiltIndexes {
   readonly #options: BuiltIndexesOptions;
   readonly #opening: string;
   readonly #names = new Map<DocumentIndexDescriptor, string | null>();
+  readonly #definitions = new Map<DocumentIndexDescriptor, string>();
   readonly #refused = new Set<string>();
   #built = new Map<string, string>();
   #others: ReadonlySet<string> | null = null;
@@ -36,6 +39,11 @@ export class BuiltIndexes {
     const name = this.#built.get(this.#definitionOf(index)) ?? null;
     this.#names.set(index, name);
     return name;
+  }
+
+  /** What SQLite was told of it: how many rows it holds, and how many share a value of its first column, its first two. */
+  toldOf(index: DocumentIndexDescriptor): readonly number[] | undefined {
+    return this.#options.told()?.get(this.#definitionOf(index));
   }
 
   /** Whether the table has, or may have, one the schema does not declare: a person made it, or an earlier release. */
@@ -71,15 +79,18 @@ export class BuiltIndexes {
     this.#names.clear();
     this.#refused.clear();
     this.#others = null;
-    const definitions = [...plans.definitionsOf(this.#options.table)];
+    const { table } = this.#options;
+    const definitions = [...plans.definitionsOf(table)];
     //? One that a person wrote in words of their own stays whole, and so is none of those that are declared.
-    this.#built = new Map(definitions.map(([name, sql]) => [sql.slice(Math.max(sql.indexOf(this.#opening), 0)), name]));
+    this.#built = new Map(definitions.map(([name, sql]) => [SqliteIndexKey.writtenOf(table, sql), name]));
     this.#version = version;
     return true;
   }
 
   /** What follows the name in the statement that makes `index`. */
   #definitionOf(index: DocumentIndexDescriptor) {
+    const known = this.#definitions.get(index);
+    if (known !== undefined) return known;
     const { compiler } = this.#options;
     const order = Object.keys(index.fields).map((path) => {
       const isDescending = IndexOrder.directionOf(index, path) === -1;
@@ -87,6 +98,8 @@ export class BuiltIndexes {
     });
     const predicate = index.where && compileIndexPredicate(compiler, index.where);
     const where = predicate ? ` WHERE ${inlineParams(predicate.where, predicate.params)}` : "";
-    return `${this.#opening}${order.join(", ")})${where}`;
+    const definition = `${this.#opening}${order.join(", ")})${where}`;
+    this.#definitions.set(index, definition);
+    return definition;
   }
 }

@@ -207,6 +207,10 @@ export class SqliteDatabase
     return this.#counting.liveShareOf(table);
   }
 
+  toldOf(table: string): ReadonlyMap<string, readonly number[]> | undefined {
+    return this.#counting.toldOf(table);
+  }
+
   crowdedOf(table: string): ReadonlySet<string> | undefined {
     return this.#counting.crowdedOf(table);
   }

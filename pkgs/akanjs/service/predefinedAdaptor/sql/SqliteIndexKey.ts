@@ -18,6 +18,11 @@ export class SqliteIndexKey {
     return !!definition?.includes(` ON ${quoteIdent(table)} ("removedAt"`);
   }
 
+  /** What follows the name in the statement that made an index, or all of one a person wrote in words of their own. */
+  static writtenOf(table: string, definition: string) {
+    return definition.slice(Math.max(definition.indexOf(` ON ${quoteIdent(table)} (`), 0));
+  }
+
   static ofColumns(columns: string[]) {
     return new SqliteIndexKey(columns.map(quoteIdent), null);
   }
