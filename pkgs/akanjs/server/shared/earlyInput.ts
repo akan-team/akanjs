@@ -45,7 +45,7 @@ export const earlyInputSource = `
       e.preventDefault();
     }
     if (e.type !== "input") e.stopImmediatePropagation();
-    held.delete(by);
+    if (e.type !== "input") held.delete(by);
     held.set(by, e);
   };
   var listen = function(change) {
