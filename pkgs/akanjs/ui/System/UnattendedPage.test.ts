@@ -52,6 +52,8 @@ beforeAll(async () => {
   spyOn(performance, "now").mockImplementation(() => Date.now() - openedAt);
   registerClientRuntime({ usePage: () => ({ path: "/", lang: "en" }), fetch: { ws }, msg: {} } as never);
   ({ giveNotices } = await import("./PageNotices"));
+  //? The clock here does not wait for a file that is read from the disk for the first time.
+  await import("./UnattendedPage");
 });
 beforeEach(() => {
   globalThis.__AKAN_BUILT_AT__ = own;
