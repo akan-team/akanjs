@@ -1111,6 +1111,28 @@ export class UserEndpoint extends endpoint(
                 {l.trans({
                   en: (
                     <span>
+                      <strong>
+                        In a list, the row is the <code>Light&lt;Model&gt;</code>.
+                      </strong>{" "}
+                      A stored field it lacks is <code>undefined</code> in the handler, though its type does not say so.
+                      Name the field in the Light; <code>field.hidden</code> keeps it from the client.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        목록에서 받는 행은 <code>Light&lt;Model&gt;</code>입니다.
+                      </strong>{" "}
+                      Light에 없는 저장 필드는 핸들러에서 <code>undefined</code>인데, 타입에는 드러나지 않습니다. 그
+                      필드를 Light에 넣으세요. <code>field.hidden</code>이면 클라이언트에는 가지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Say which rows differ by reader.</strong> After a write, a live list keeps the old value
                       of a field that takes <code>.with(…)</code> until it has read its rows again, a few seconds later.{" "}
                       <code>{"resolveField(String, { perReader: (line) => line.isMasked })"}</code> shows a change of

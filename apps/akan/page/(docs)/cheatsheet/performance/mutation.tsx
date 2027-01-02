@@ -1152,6 +1152,126 @@ export default page()
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="like" title={l.trans({ en: "A Like And Its Count", ko: "좋아요와 그 수" })}>
+          <Docs.Title>{l.trans({ en: "A Like And Its Count", ko: "좋아요와 그 수" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A row for each person and post says who likes it, and a number on the post says how many. One
+                    transaction changes both:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    누가 좋아하는지는 사람과 글마다 한 행이, 몇 명인지는 글의 숫자가 말해 줍니다. 둘은 한 트랜잭션에서
+                    바꿉니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/post/post.service.ts"
+            code={`async like(postId: string, userId: string, isOn: boolean) {
+  return await this.transaction(async () => {
+    const post = await this.changePost(postId, (post) => post);
+    const like = await this.likeService.findOf(userId, postId);
+    if (!!like === isOn) return post;
+    if (like) await this.likeService.removeLike(like.id);
+    else await this.likeService.createLike({ user: userId, post: postId });
+    return await this.changePost(postId, (post) => post.set({ likeNum: post.likeNum + (isOn ? 1 : -1) }));
+  });
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Send <code>isOn</code>, never “the other way round”.
+                      </strong>{" "}
+                      A call that arrives twice then changes nothing, and two tabs agree.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        “반대로 바꿔 줘”가 아니라 <code>isOn</code>을 보냅니다.
+                      </strong>{" "}
+                      그러면 호출이 두 번 도착해도 달라지는 것이 없고, 두 탭의 화면도 같아집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A second press comes before the first answer.</strong> A button that sends{" "}
+                      <code>!post.isLiked</code> then sends the same again. Keep what was asked for in the store, draw
+                      it until the answer is there, and send the presses one after another.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>두 번째 누름은 첫 응답보다 먼저 옵니다.</strong> 이때 <code>!post.isLiked</code>를 보내는
+                      버튼은 같은 값을 또 보냅니다. 요청한 값을 스토어에 두고 응답이 올 때까지 그 값을 그리며, 누른
+                      순서대로 하나씩 보내세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Open lists follow.</strong> <code>change&lt;Model&gt;</code> reaches a live list, and each
+                      like of one post waits for the one before: 300 at once took 1 second on SQLite and 3 on Postgres.
+                      A number nobody watches, such as views, takes one <code>inc()</code> instead.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>열려 있는 목록에도 반영됩니다.</strong> <code>change&lt;Model&gt;</code>은 라이브 목록에
+                      닿고, 같은 글의 좋아요는 앞의 것이 끝나기를 기다립니다. 300개가 한꺼번에 왔을 때 SQLite는 1초,
+                      Postgres는 3초 걸렸습니다. 조회수처럼 아무도 지켜보지 않는 숫자는 <code>inc()</code> 하나로
+                      충분합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        “Do I like it?” is a <code>resolveField</code>
+                      </strong>{" "}
+                      with <code>.with(Self, {"{ nullable: true }"})</code> and a loader, so a page of 20 posts reads
+                      the likes once.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        “내가 눌렀나?”는 <code>resolveField</code>입니다.
+                      </strong>{" "}
+                      <code>.with(Self, {"{ nullable: true }"})</code>와 loader를 쓰면 글 20개짜리 페이지도 좋아요를 한
+                      번만 읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="numbers" title={l.trans({ en: "Numbers Without Gaps", ko: "빠짐없이 이어지는 번호" })}>
           <Docs.Title>{l.trans({ en: "Numbers Without Gaps", ko: "빠짐없이 이어지는 번호" })}</Docs.Title>
           <Docs.Description>

@@ -986,6 +986,117 @@ async settle(chargeId: string, status: "paid" | "refused") {
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="thousands" title={l.trans({ en: "Tell Thousands", ko: "수천 명에게 알리기" })}>
+          <Docs.Title>{l.trans({ en: "Tell Thousands", ko: "수천 명에게 알리기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Somebody with 5,000 followers writes a post. One job tells 500 of them and queues the next, so no
+                    run is long, and one that dies starts over with its own 500:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    팔로워가 5,000명인 사람이 글을 씁니다. job 하나가 500명에게 알리고 다음 job을 넣습니다. 그래서 한
+                    번의 실행이 길지 않고, 중간에 죽은 job은 자기 몫 500명만 다시 합니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/notice/notice.service.ts"
+            code={`async announce(postId: string, afterId: string | null) {
+  const post = await this.postService.loadPost(postId);
+  if (!post) return;
+  const follows = await this.followService.listAfter(post.author, afterId, 500);
+  const last = follows.at(-1);
+  if (!last) return;
+  const userIds = follows.map(({ follower }) => follower);
+  const told = new Set((await this.listOfPost(postId, userIds)).map(({ user }) => user));
+  await this.createNoticeMany(
+    userIds.filter((userId) => !told.has(userId)).map((user) => ({ user, post: postId })),
+  );
+  await this.noticeSignal.announce(postId, last.id, { attempts: 5, backoff: 1000 });
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Go on by id, not by page.</strong> <code>listAfter</code> reads the follows with a greater{" "}
+                      <code>id</code>, sorted by it. With <code>skip</code>, one person who unfollows meanwhile would
+                      have another left out.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>페이지가 아니라 id로 이어 갑니다.</strong> <code>listAfter</code>는 <code>id</code>가 더
+                      큰 팔로우를 <code>id</code> 순서로 읽습니다. <code>skip</code>으로 읽으면 그사이 한 명이 팔로우를
+                      끊을 때 다른 한 명이 빠집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Ask who was told.</strong> A batch that failed half way runs again. A <code>unique</code>{" "}
+                      index on <code>user</code> and <code>post</code> refuses what two runs would save at once.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이미 알린 사람을 먼저 찾습니다.</strong> 중간에 실패한 묶음은 다시 실행됩니다.{" "}
+                      <code>user</code>와 <code>post</code>의 <code>unique</code> 인덱스는 두 실행이 동시에 저장하는
+                      것을 막습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A batch that fails for good ends the row,</strong> as it is the last thing it does to
+                      queue the next. <code>rerun</code> above goes on from there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>끝내 실패한 묶음에서 줄이 멈춥니다.</strong> 다음 job은 맨 마지막에 넣기 때문입니다. 위의{" "}
+                      <code>rerun</code>이 거기서부터 이어 갑니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>What can fail for one person alone</strong> gets a job for each: a push or a mail to a bad
+                      address would hold up the other 499.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>한 사람만 실패할 수 있는 일은</strong> 사람마다 job 하나로 나눕니다. 잘못된 주소로 가는
+                      푸시나 메일 한 통이 나머지 499명을 막지 않게 합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="tips" title={l.trans({ en: "Tips", ko: "꿀팁" })}>
           <Docs.Title>{l.trans({ en: "Tips", ko: "꿀팁" })}</Docs.Title>
           <Docs.Description>

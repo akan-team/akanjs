@@ -1434,6 +1434,151 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutati
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="rows" title={l.trans({ en: "A List That Differs By Reader", ko: "읽는 사람마다 다른 목록" })}>
+          <Docs.Title>{l.trans({ en: "A List That Differs By Reader", ko: "읽는 사람마다 다른 목록" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    People block one another, or show their posts to followers alone. A guard lets a whole call through
+                    or refuses it, so what one list leaves out for one reader belongs into its query:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    누군가를 차단하거나, 글을 팔로워에게만 보이는 앱이 있습니다. 가드는 호출을 통째로 허락하거나 거절할
+                    뿐이므로, 같은 목록에서 사람에 따라 빠지는 행은 쿼리가 정해야 합니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/post/post.document.ts"
+            code={`byTag: filter()
+  .arg("tag", String)
+  .arg("readableIds", [ID])
+  .arg("hiddenIds", [ID])
+  .query((tag, readableIds, hiddenIds, q) =>
+    q.all(
+      { tags: tag },
+      q.any({ audience: "everyone" }, { author: q.oneOf(readableIds) }),
+      q.when(hiddenIds.length, { author: q.notOneOf(hiddenIds) }),
+    ),
+  ),`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>One service says who sees whom.</strong> Its <code>of(self?.id ?? null)</code> gives every
+                      slice the two lists of ids, and its <code>canSee(post, readerId)</code> answers the guards. A rule
+                      written twice comes apart.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>누가 누구를 보는지는 서비스 하나가 답합니다.</strong> <code>of(self?.id ?? null)</code>은
+                      모든 슬라이스에 두 id 목록을 주고, <code>canSee(post, readerId)</code>는 가드에 답합니다. 같은
+                      규칙을 두 곳에 쓰면 어긋나기 시작합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Write the audience on the row.</strong> A list cannot ask each author whether they are
+                      private. Who changes that has their posts changed with it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>공개 범위는 행에 적어 둡니다.</strong> 목록이 글마다 작성자에게 비공개인지 물을 수는
+                      없습니다. 작성자가 설정을 바꾸면 그 사람의 글도 함께 바꿉니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A relation comes back in full,</strong> whoever reads it. A quoted post is a{" "}
+                      <code>resolveField</code> that asks <code>canSee</code>, not a relation.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>관계 필드는 누가 읽든 내용까지 돌아옵니다.</strong> 인용한 글은 관계 필드가 아니라{" "}
+                      <code>canSee</code>에 물어보는 <code>resolveField</code>로 만드세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>After a block, recheck the rooms of both.</strong> A visitor who is not signed in has no
+                      id to name, so the open page of a guest goes by the query alone: a slice of one person's posts
+                      needs the <code>audience</code> too, though its guard asked before.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>차단한 뒤에는 두 사람의 방을 다시 확인합니다.</strong> 로그인하지 않은 방문자는 가리킬
+                      id가 없어, 열어 둔 페이지는 쿼리만 따릅니다. 그래서 가드가 먼저 물었더라도 한 사람의 글 목록에는{" "}
+                      <code>audience</code> 조건이 필요합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Ask at the page's guard.</strong>{" "}
+                      <code>{".guard(async ({ postId }) => void (await fetch.post(postId)))"}</code> answers 404 for a
+                      post that is gone or not theirs to see. Read in <code>.render()</code> alone, it is an error page
+                      with a 500.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>페이지의 가드에서 먼저 읽습니다.</strong>{" "}
+                      <code>{".guard(async ({ postId }) => void (await fetch.post(postId)))"}</code>는 없어졌거나 볼 수
+                      없는 글에 404로 답합니다. <code>.render()</code>에서만 읽으면 500 오류 페이지가 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>One test, every door.</strong> Write a post, block its reader, and ask by id, in each
+                      slice, its count, the search, a quote and the notices. The one you forgot answers.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>테스트 하나로 모든 문을 두드리세요.</strong> 글을 쓰고 읽는 사람을 차단한 뒤, id로,
+                      슬라이스마다, 그 개수와 검색, 인용, 알림까지 물어봅니다. 빠뜨린 곳이 대답합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide
           id="acting-user"
           title={l.trans({ en: "The Acting User Comes From The Server", ko: "호출자 정보는 서버가 넣어 줍니다" })}

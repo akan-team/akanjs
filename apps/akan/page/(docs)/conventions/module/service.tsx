@@ -1422,6 +1422,25 @@ export class ExampleService extends serve(
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Two services never need each other.</strong> A circle of <code>service()</code> is refused
+                      at the start, and TypeScript reports it as types that lost their members. Let one call and the
+                      other queue a job through <code>signal()</code>, or give what both need to a service of its own.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>두 service가 서로를 주입할 수는 없습니다.</strong> <code>service()</code>가 원을 이루면
+                      서버가 시작을 거부하고, TypeScript는 class가 자기 base expression에 있다고 말합니다. 한쪽만
+                      호출하고 다른 쪽은 <code>signal()</code>로 job을 넣거나, 둘 다 쓰는 일을 따로 떼어 service로
+                      만드세요.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>
