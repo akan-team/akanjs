@@ -11,6 +11,7 @@ import {
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
 import { appBuildContract } from "../../common/appBuild";
 import { randomUuid } from "../../common/randomUuid";
+import { maxTimerMs, timerMs } from "../../common/timerMs";
 import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
 import { EarlyReadsSlot } from "./earlyReads";
@@ -83,8 +84,6 @@ const isRateLimited = (error: unknown) => (error as RestoredError | undefined)?.
 const unexpectedResponseKey = "base.error.unexpectedResponse";
 const dictionaryErrorKey = /^\w+\.error\./;
 const transportDetailLimit = 200;
-//* A timer set past 2^31 - 1 ms fires at once.
-const maxTimerMs = 0x7fffffff;
 const defaultAttempts = 4;
 const reachTimeoutMs = 5_000;
 //? An endpoint that declares a longer `timeout` is slow to begin its answer, never to go on with one.
@@ -392,7 +391,7 @@ export class HttpClient {
         cancel();
         if (signal) reject(this.abortError(signal));
       };
-      const timer = isTimed ? setTimeout(() => end(false), ms) : undefined;
+      const timer = isTimed ? setTimeout(() => end(false), timerMs(ms)) : undefined;
       const cancel = isTimed ? () => clearTimeout(timer) : LineReturn.after(ms, end);
       signal?.addEventListener("abort", abort, { once: true });
     });

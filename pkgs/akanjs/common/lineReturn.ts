@@ -1,4 +1,5 @@
 import { Backoff, type BackoffPolicy } from "./backoff";
+import { timerMs } from "./timerMs";
 
 /** Runs what a failed line left undone: after a growing wait, and at once when the line is back or the tab is shown. */
 export class LineReturn {
@@ -48,7 +49,7 @@ export class LineReturn {
       cancel();
       run(isBack);
     };
-    const timer = ms === null ? undefined : setTimeout(() => end(false), ms);
+    const timer = ms === null ? undefined : setTimeout(() => end(false), timerMs(ms));
     const onOnline = () => end(true);
     const onShown = () => {
       if (document.visibilityState === "visible") end(true);
