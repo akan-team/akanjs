@@ -176,6 +176,9 @@ export class PostgresIndexLock {
   //? and `CREATE INDEX CONCURRENTLY` waits for it.
   async #beside(pool: PostgresPool, holder: PostgresPool, wait: Wait, work: IndexWork): Promise<Outcome> {
     let outcome: Outcome | undefined;
+    const noteBuilt = () => {
+      outcome = "done";
+    };
     const holding = PostgresTransaction.run(holder, { afterCommit: [] }, async (transaction) => {
       const held: PostgresSend = async (text) => [...(await transaction.unsafe(text))];
       //? A statement that fails would end the transaction, and with it the lock.
@@ -200,7 +203,9 @@ export class PostgresIndexLock {
         return rows;
       };
       try {
-        outcome = await pool.patiently(async () => await this.#overAnother(pool, pid, { ask, within, wait }, work));
+        outcome = await pool.patiently(
+          async () => await this.#overAnother(pool, pid, { ask, within, wait, noteBuilt }, work),
+        );
         return outcome;
       } finally {
         await watcher.end({ atOnce: true });
@@ -214,14 +219,23 @@ export class PostgresIndexLock {
   }
 
   /** Works over a second connection, and lets the lock go without one: those it waits for may wait for this lock. */
-  async #overAnother(pool: PostgresPool, holder: number, looks: Looks, work: IndexWork): Promise<Outcome> {
+  async #overAnother(
+    pool: PostgresPool,
+    holder: number,
+    { noteBuilt, ...looks }: Looks & { noteBuilt: () => void },
+    work: IndexWork,
+  ): Promise<Outcome> {
     const abreast = this.#abreast;
     const builder = pool.lone();
     const { promise: starved, resolve: starve } = Promise.withResolvers<"starved">();
     this.#holding++;
     const working = this.#watched(
       { ...looks, worker: this.#workerUnder(holder, { isBound: true }), starve: () => starve("starved") },
-      async (marking) => await PostgresTransaction.onOne(builder, async (send) => await work(marking(send))),
+      async (marking) =>
+        await PostgresTransaction.onOne(builder, async (send) => {
+          await work(marking(send));
+          noteBuilt();
+        }),
     );
     try {
       const outcome = await Promise.race([working, starved]);
