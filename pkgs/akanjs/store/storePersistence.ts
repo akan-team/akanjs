@@ -1,8 +1,9 @@
 import { Logger } from "akanjs/common";
 import { pageStorage } from "../common/pageStorage";
 import { DraftStore } from "./draftStore";
-import { draftRecordOf, isUntyped } from "./formDrafts";
+import { draftRecordOf, isUntyped, sharedOffer } from "./formDrafts";
 import { HeldForms } from "./heldForms";
+import { keepOlder } from "./olderDraft";
 import type { OpenedForm } from "./openedForm";
 import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
@@ -181,8 +182,9 @@ export class StorePersistence {
     const opened = this.openedForms.get(formKey);
     if (!draft?.key || !form || opened?.isOfAnother) return;
     try {
+      keepOlder(opened);
       // Back at the opened value: a leftover record would offer to restore what is already on screen.
-      if (!draft.pending && isUntyped(refName, draft, form, opened)) {
+      if (!sharedOffer(draft, opened) && isUntyped(refName, draft, form, opened)) {
         await DraftStore.removeOwn(draft);
         return;
       }

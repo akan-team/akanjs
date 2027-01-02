@@ -227,12 +227,27 @@ const afterAct = ({ isSaving: _, ...likely }: Likely, act: PlanAct): Likely => {
   return likely;
 };
 
+/** Somebody goes on in a form whose save is on its way, and comes back to its record once that is answered. */
+const goingOn = (dice: Dice, likely: Likely, serial: number): PlanMove[] => {
+  const { pick, chance, below } = dice;
+  const acts = Array.from({ length: 1 + below(2) }, (_, at): PlanAct => {
+    if (chance(0.1)) return { does: pick(["cancel", "restore", "discard"] as const) };
+    return chance(0.05) ? { does: "otherTab", to: serial + at } : typingOf(dice, likely, serial + at);
+  });
+  const moves = acts.map((act) => ({ after: pick(waits.slice(0, 5)), ...act }));
+  const { form, page } = likely;
+  if (!form || form === "new" || chance(0.5)) return moves;
+  const again: PlanAct = page === "book" ? { does: "edit", row: form } : { does: "reload" };
+  return [...moves, { after: 1_400, ...again }, ...(chance(0.5) ? [{ after: 900, does: "save" } as const] : [])];
+};
+
 export const formPlanOf = (seed: number): FormPlan => {
   const dice = diceOf(seed);
   const { pick, chance, below } = dice;
   const opensOn = pick(["book", "book", "book", "new", "dayNew", "a", "b"] as const);
-  //? A die of its own, so that every other plan stays the one of its seed.
+  //? Dice of their own, so that every other plan stays the one of its seed.
   const resets = diceOf(~seed).chance(0.3) ? { resets: true as const } : {};
+  const goesOn = diceOf(seed ^ 0x2f6e2b1);
   const plan = {
     opensOn,
     signedIn: chance(0.7),
@@ -256,7 +271,9 @@ export const formPlanOf = (seed: number): FormPlan => {
     const act =
       (likely.form === null) === !isAstray ? actOutside(dice, likely) : actInForm(dice, likely, moves.length + 1);
     moves.push({ after: pick(likely.isSaving ? waits.slice(0, 5) : waits), ...act });
+    const before = likely;
     likely = afterAct(likely, act);
+    if (likely.isSaving && goesOn.chance(0.5)) moves.push(...goingOn(goesOn, before, moves.length + 1));
   }
   return { ...plan, moves };
 };
