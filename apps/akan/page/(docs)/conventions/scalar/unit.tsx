@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, type IntroItem, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -40,7 +41,7 @@ export default page()
         label: l.trans({ en: "Drawing the value", ko: "값 그리기" }),
         rows: [
           {
-            name: "price.amount · price.currency",
+            name: "price.getLabel(lang)",
             desc: l.trans({
               en: "Formats the value the same way on every screen that shows it.",
               ko: "값을 보여 주는 모든 화면에서 같은 형식으로 표시합니다.",
@@ -380,21 +381,46 @@ export default page()
             <Code.Snippet
               className="w-full"
               title="apps/koyo/lib/__scalar/price/Price.Unit.tsx"
-              code={`import type { cnst } from "@apps/koyo/client";
+              code={`import { type cnst, usePage } from "@apps/koyo/client";
 
 interface LabelProps {
   className?: string;
   price: cnst.Price;
 }
 export const Label = ({ className, price }: LabelProps) => {
-  return (
-    <span className={className}>
-      {price.amount.toLocaleString()} {price.currency}
-    </span>
-  );
+  const { lang } = usePage();
+  return <span className={className}>{price.getLabel(lang)}</span>;
 };`}
             />
             <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>amount</code> holds cents, so never draw it as it is.
+                      </strong>{" "}
+                      <code>getLabel</code> writes <code>$12.50</code> for 1250, a{" "}
+                      <Link href="/conventions/scalar/document#helper-example" className="text-primary">
+                        helper on Price
+                      </Link>
+                      .
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>amount</code>는 센트 단위이므로 그대로 그리지 않습니다.
+                      </strong>{" "}
+                      <code>getLabel</code>은 1250을 <code>US$12.50</code>로 쓰는{" "}
+                      <Link href="/conventions/scalar/document#helper-example" className="text-primary">
+                        Price의 헬퍼
+                      </Link>
+                      입니다.
+                    </span>
+                  ),
+                })}
+              </li>
               <li>
                 {l.trans({
                   en: (
@@ -619,7 +645,8 @@ interface CompactProps {
   price: cnst.Price;
 }
 export const Compact = ({ className, price }: CompactProps) => {
-  return <span className={className}>{price.amount.toLocaleString()}</span>;
+  const { lang } = usePage();
+  return <span className={className}>{(price.amount / price.getUnit()).toLocaleString(lang)}</span>;
 };
 
 interface DetailProps {
@@ -627,11 +654,11 @@ interface DetailProps {
   price: cnst.Price;
 }
 export const Detail = ({ className, price }: DetailProps) => {
-  const { l } = usePage();
+  const { l, lang } = usePage();
   return (
     <div className={className}>
       <div>
-        {l("price.amount")}: {price.amount.toLocaleString()}
+        {l("price.amount")}: {price.getLabel(lang)}
       </div>
       <div>
         {l("price.currency")}: {price.currency}

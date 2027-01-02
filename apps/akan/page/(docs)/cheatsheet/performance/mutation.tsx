@@ -611,12 +611,12 @@ export default page()
       {
         name: "mul(by)",
         desc: l.trans({
-          en: "Multiplies by `by`. A missing field counts as 0.",
-          ko: "`by`를 곱합니다. field가 없으면 0으로 봅니다.",
+          en: "Multiplies by `by`. A missing field counts as 0. Nothing is rounded, so on an `Int` field `by` is a whole number.",
+          ko: "`by`를 곱합니다. field가 없으면 0으로 봅니다. 반올림하지 않으므로 `Int` field에는 정수만 곱합니다.",
         }),
         example: sqlOf(
-          `({ mul }) => ({ price: mul(1.1) })`,
-          `json_set(_doc, '$.price', COALESCE(json_extract(_doc, '$.price'), 0) * ?)`,
+          `({ mul }) => ({ score: mul(0.9) })`,
+          `json_set(_doc, '$.score', COALESCE(json_extract(_doc, '$.score'), 0) * ?)`,
         ),
       },
       {

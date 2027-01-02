@@ -493,13 +493,14 @@ export class ProductInput extends via((field) => ({
               {l.trans({
                 en: (
                   <span>
-                    The constant is one class. <code>amount</code> uses <code>Float</code> because money has decimals:
+                    The constant is one class. <code>amount</code> is an <code>Int</code> in the smallest unit of its
+                    currency, so $12.50 is <code>1250</code>, because whole numbers add up exactly:
                   </span>
                 ),
                 ko: (
                   <span>
-                    constant는 클래스 하나입니다. 금액에는 소수점이 있으므로 <code>amount</code>는 <code>Float</code>를
-                    씁니다:
+                    constant는 클래스 하나입니다. 정수는 더해도 정확하므로 <code>amount</code>는 통화의 가장 작은 단위로
+                    센 <code>Int</code>입니다. $12.50은 <code>1250</code>입니다:
                   </span>
                 ),
               })}
@@ -508,11 +509,11 @@ export class ProductInput extends via((field) => ({
           <Code.Snippet
             className="w-full"
             title="apps/<app>/lib/__scalar/price/price.constant.ts"
-            code={`import { Float } from "akanjs/base";
+            code={`import { Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
 export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
+  amount: field(Int, { default: 0 }),
   currency: field(String, { default: "KRW" }),
 })) {}`}
           />
@@ -556,7 +557,8 @@ export class Price extends by(cnst.Price) {}`}
                       <strong>
                         Writing <code>Number</code>.
                       </strong>{" "}
-                      It is not a field type. Use <code>Float</code> for decimals and <code>Int</code> for counts.
+                      It is not a field type. Use <code>Float</code> for decimals and <code>Int</code> for counts and
+                      money.
                     </span>
                   ),
                   ko: (
@@ -564,7 +566,7 @@ export class Price extends by(cnst.Price) {}`}
                       <strong>
                         <code>Number</code>를 쓰는 것.
                       </strong>{" "}
-                      필드 타입이 아닙니다. 소수에는 <code>Float</code>, 개수에는 <code>Int</code>를 씁니다.
+                      필드 타입이 아닙니다. 소수에는 <code>Float</code>, 개수와 금액에는 <code>Int</code>를 씁니다.
                     </span>
                   ),
                 })}
