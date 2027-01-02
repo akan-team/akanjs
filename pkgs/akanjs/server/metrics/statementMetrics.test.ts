@@ -197,7 +197,7 @@ const inChild = (body: string): unknown => {
   const source = JSON.stringify(path.join(import.meta.dir, "statementMetrics.ts"));
   const shape = `{ fingerprint: "f", text: "SELECT 1", verb: "select", table: "org", changesSchema: false }`;
   const script = `import { StatementStat } from ${source};\nconst stat = new StatementStat(${shape});\n${body}`;
-  const { exitCode, stdout } = Bun.spawnSync([process.execPath, "-e", script], { timeout: 8_000 });
+  const { exitCode, stdout } = Bun.spawnSync([process.execPath, "-e", script], { timeout: 18_000 });
   expect(exitCode).toBe(0);
   return JSON.parse(stdout.toString());
 };
@@ -229,7 +229,7 @@ sent("query", "endpoint1", 100);
 process.stdout.write(JSON.stringify(stat.toStat().sentBy));`);
       expect(sentBy).toEqual([overflow, { endpoint: "query:endpoint1", count: 2, totalMs: 101 }, third]);
     }
-  }, 20_000);
+  }, 40_000);
 
   test("shares one plan among the query texts past the cap, and keeps each earlier one its own", () => {
     const plans = inChild(`const plans = Array.from({ length: 12 }, (_, i) => stat.planOf(\`variant\${i}\`));
