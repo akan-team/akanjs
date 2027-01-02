@@ -194,6 +194,14 @@ describe.if(ConformanceEnv.has("write conflicts", "postgres"))("two writes that 
       "such a bulkWrite that may insert",
       async () => await hasty.store.bulkWrite(addedTo([ids.b, ids.a], { upsert: true })),
     ],
+    [
+      "a bulkWrite that passes over row a at first and names it again after row b",
+      async () =>
+        await hasty.store.bulkWrite([
+          { updateOne: { filter: { id: ids.a, title: "other" }, update: { stock: 0 } } },
+          ...addedTo([ids.b, ids.a]),
+        ]),
+    ],
   ];
   test.each(waitInLine)(
     "%s takes them in the order of their ids, whatever order they are stored in",
@@ -263,6 +271,24 @@ describe.if(ConformanceEnv.has("write conflicts", "postgres"))("two writes that 
     ]);
     expect(written).toEqual({ acknowledged: true, matchedCount: 4, modifiedCount: 4, upsertedId: null });
     expect(await stocks()).toEqual({ a: 2, b: 16 });
+  });
+
+  test("a bulkWrite given in the order of the ids does not wait for a row it passes over", async () => {
+    const impatient = await serverWith({ lock_timeout: "200ms" });
+    try {
+      await patient.database.transaction(async () => {
+        await add(patient, ids.a, 10);
+        const [soldOut, left] = addedTo([ids.a, ids.b]);
+        const written = impatient.store.bulkWrite([
+          { updateOne: { ...soldOut.updateOne, filter: { id: ids.a, stock: 0 } } },
+          left,
+        ]);
+        expect(await written).toMatchObject({ matchedCount: 1, modifiedCount: 1 });
+      });
+    } finally {
+      await impatient.store.close();
+      await impatient.driver.close();
+    }
   });
 
   test("a bulkWrite that may insert is not run again, since hooks of the app run in it", async () => {
