@@ -40,6 +40,8 @@ export class DrawnBoxes {
   static readonly #pageHeight = 400;
   /** How often anything asked where something is. */
   static reads = 0;
+  /** How often anything asked whether an element has a box, which its style tells. */
+  static styleReads = 0;
 
   static install() {
     const read = (key: string, get: (el: Element) => number) =>
@@ -75,7 +77,12 @@ export class DrawnBoxes {
         const scale = Number(this.closest<HTMLElement>("[data-scale]")?.dataset.scale ?? 1);
         return { top: top * scale, height: height * scale, bottom: (top + height) * scale };
       },
+      checkVisibility(this: Element) {
+        DrawnBoxes.styleReads += 1;
+        return DrawnBoxes.#isDrawn(this);
+      },
       getClientRects(this: Element) {
+        DrawnBoxes.reads += 1;
         return DrawnBoxes.#isDrawn(this) ? [{}] : [];
       },
     });

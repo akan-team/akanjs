@@ -102,10 +102,11 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
     // An observer tells of a change only, so a sentinel the new rows did not push off screen has to be observed afresh.
     // Not after a load that brought no rows, which would ask again and again.
     if (isFetching) return;
-    //? `Load.Units` draws new rows by itself, and the children handed in here stay the same.
-    const hasGrown = drawnBefore.current !== null && drawnAround(target.current) > drawnBefore.current;
+    const before = drawnBefore.current;
     drawnBefore.current = null;
-    if (watchedChildren.current === children && !hasGrown) return;
+    //? `Load.Units` draws new rows by itself, and the children handed in here stay the same.
+    const hasGrown = () => before !== null && drawnAround(target.current) > before;
+    if (watchedChildren.current === children && !hasGrown()) return;
     watchedChildren.current = children;
     if (!target.current || !hasMore) return;
     observerRef.current?.unobserve(target.current);

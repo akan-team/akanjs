@@ -482,6 +482,32 @@ describe("the text of a reader while earlier rows are loaded above it", () => {
     await end();
   });
 
+  test("stays with the message of which somebody opens the rest", async () => {
+    const Long = () => {
+      const [isOpen, setIsOpen] = useState(false);
+      return (
+        <div>
+          <p data-high={60}>long</p>
+          <button type="button" data-high={20} onClick={() => setIsOpen(true)}>
+            more
+          </button>
+          {isOpen ? rowsFrom(50, 54).map(drawRow) : null}
+        </div>
+      );
+    };
+    const { scroller } = await open({ draw: (rows) => rows.map((row) => (row.id ? drawRow(row) : <Long key={0} />)) });
+    await load();
+    scroller().scrollTop = 45;
+    await frame();
+    const before = at("long");
+    await act(async () => document.querySelector("button")?.click());
+    expect(at("long")).toBe(before);
+    await frame();
+    await come();
+    await end();
+    expect(at("long")).toBe(before);
+  });
+
   test("does not move as somebody scrolls a box inside a row", async () => {
     const { scroller } = await open({
       draw: (rows) =>
@@ -625,32 +651,33 @@ describe("the text of a reader while earlier rows are loaded above it", () => {
 
   test("costs a list that loads downward nothing", async () => {
     await open({ reverse: false });
-    const { reads } = DrawnBoxes;
+    const { reads, styleReads } = DrawnBoxes;
     await act(async () => reachTop());
     expect(DrawnBoxes.waiting).toBe(0);
     await act(async () => change(({ rows }) => ({ rows: [...rows, ...rowsFrom(30, 39)] })));
     await end();
     expect(DrawnBoxes.reads).toBe(reads);
+    expect(DrawnBoxes.styleReads).toBeLessThanOrEqual(styleReads + 2 * 50);
     expect(scroll?.isFetching.current).toBe(false);
   });
 });
 
 describe("a list of which a component inside draws the rows, as `Load.Units` does", () => {
   let setOwn: (next: (rows: Row[]) => Row[]) => void = () => undefined;
-  const OwnRows = () => {
+  const OwnRows = ({ draw }: { draw: Draw }) => {
     const [rows, setRows] = useState(rowsFrom(0, 1));
     setOwn = setRows;
-    return drawRows(rows);
+    return draw(rows);
   };
   /** Opens it with two rows, of which each load brings two earlier ones, up to forty. */
-  const openOwn = async (high: number) => {
+  const openOwn = async (high: number, { draw = drawRows, reverse = true } = {}) => {
     globalThis.IntersectionObserver = DrawnObserver as unknown as typeof IntersectionObserver;
     const asked: number[] = [];
     const bring = (rows: Row[]) => [...rowsFrom(rows[0].id - 2, rows[0].id - 1), ...rows];
     const Own = () => (
       <div id="box" data-high={high} style={scrolls}>
         <InfiniteScroll
-          reverse
+          reverse={reverse}
           hasMore
           loading={<i data-high={40}>loading</i>}
           onLoadMore={async () => {
@@ -659,7 +686,7 @@ describe("a list of which a component inside draws the rows, as `Load.Units` doe
             if (asked.length < 20) setOwn(bring);
           }}
         >
-          <OwnRows />
+          <OwnRows draw={draw} />
         </InfiniteScroll>
       </div>
     );
@@ -683,6 +710,32 @@ describe("a list of which a component inside draws the rows, as `Load.Units` doe
     const { length } = asked;
     await settle();
     expect(asked).toHaveLength(length);
+  });
+
+  const hideEarlier: Draw = (rows) =>
+    rows.map(({ id, high }) => (
+      <p key={id} className={id < 0 ? "hidden" : ""} data-high={high}>
+        m{id}
+      </p>
+    ));
+  test.each([{ reverse: true }, { reverse: false }])(
+    "asks once where the app hides every row that came, and not for all there are, reverse: $reverse",
+    async ({ reverse }) => {
+      const { asked } = await openOwn(400, { draw: hideEarlier, reverse });
+      answer.resolve();
+      await settle();
+      expect(document.querySelectorAll("p")).toHaveLength(4);
+      expect(asked).toHaveLength(1);
+    },
+  );
+
+  test("goes on where new rows stand beside the others and add no height, as in a grid", async () => {
+    const inLine: Draw = (rows) => rows.map(({ id }) => <p key={id} data-high={id % 4 ? 0 : 80} />);
+    const { asked } = await openOwn(400, { draw: inLine });
+    answer.resolve();
+    await settle();
+    expect(document.getElementById("box")?.scrollHeight).toBeGreaterThan(400);
+    expect(asked.length).toBeGreaterThan(8);
   });
 
   test("goes on for somebody who is back at the top before the next frame after a page came in", async () => {

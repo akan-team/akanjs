@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { drawnAround, isScroller, scrollerOf, topOf } from "./listScroll";
+import { isScroller, scrollerOf, sizeAround, topOf } from "./listScroll";
 
 interface RowInSight {
   el: Element;
@@ -44,6 +44,8 @@ export class ReadingPlace {
   //? As React is done with a change: what scrolled before it counted without the new rows, and what scrolls after, with.
   readonly #changes = new MutationObserver(() => this.#follow(true));
   #seen: Seen | null = null;
+  /** Whether somebody has pressed something since the last frame, which draws what it opens before the next. */
+  #isPressed = false;
   #frame = 0;
   #giveBack: (() => void) | null = null;
   #show: (() => void) | null = null;
@@ -69,6 +71,7 @@ export class ReadingPlace {
     if (this.#isOver) return;
     if (this.#sentinel.parentElement) this.#changes.observe(this.#sentinel.parentElement, ReadingPlace.#watched);
     document.addEventListener("scroll", this.#onScroll, { capture: true, passive: true });
+    document.addEventListener("click", this.#onClick, { capture: true });
     this.#follow(true);
     this.#frame = requestAnimationFrame(this.#onFrame);
   }
@@ -77,8 +80,10 @@ export class ReadingPlace {
   pause() {
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
+    this.#isPressed = false;
     this.#changes.disconnect();
     document.removeEventListener("scroll", this.#onScroll, { capture: true });
+    document.removeEventListener("click", this.#onClick, { capture: true });
     this.#giveBack?.();
     this.#giveBack = null;
   }
@@ -86,8 +91,13 @@ export class ReadingPlace {
   //? Before the app hears of it, so that what the person scrolled is told from what the app scrolls in answer.
   readonly #onScroll = () => this.#follow();
 
+  readonly #onClick = () => {
+    this.#isPressed = true;
+  };
+
   readonly #onFrame = () => {
     this.#follow();
+    this.#isPressed = false;
     if (!this.#show) {
       this.#frame = requestAnimationFrame(this.#onFrame);
       return;
@@ -111,7 +121,7 @@ export class ReadingPlace {
     const isShown = isDrawn(this.#sentinel) || !!last?.rows.some(({ el }) => isDrawn(el)) || this.#rows.some(isDrawn);
     if (!scroller || !isShown) return;
     this.#anchorAlone(scroller);
-    const size = drawnAround(this.#sentinel);
+    const size = sizeAround(this.#sentinel);
     const sentinel = this.#sentinel.getBoundingClientRect().height / placesIn(scroller).scale;
     const by = last ? this.#owed(last, { scroller, size, sentinel }) : 0;
     if (by) scroller.scrollBy({ top: by, behavior: "instant" });
@@ -129,7 +139,7 @@ export class ReadingPlace {
     const before = isSame ? last.scrollTop : scroller === document.scrollingElement ? scrollTop : 0;
     const moved = isSame ? 0 : placesIn(last.scroller).origin - placesIn(scroller, before).origin;
     const places = placesIn(scroller);
-    const isLonger = size > last.size;
+    const isLonger = size > last.size && !this.#isPressed;
     const growth = isSame && !last.isAhead ? scrollHeight - last.scrollHeight : 0;
     const placeOf = (el: Element) => places.of(el) - moved;
     const isBlank = last.rows.every(({ text }) => !text);

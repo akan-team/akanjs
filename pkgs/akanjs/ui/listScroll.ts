@@ -33,11 +33,17 @@ export const scrollerOf = (inside: Element | null) => {
   return document.scrollingElement;
 };
 
-/** How many elements are drawn beside the sentinel, by whichever component. */
-export const drawnAround = (sentinel: Element | null) => {
-  const drawn = sentinel?.parentElement?.getElementsByTagName("*").length ?? 0;
-  return drawn - (sentinel?.getElementsByTagName("*").length ?? 0);
+/** How many elements there are beside the sentinel, by whichever component. */
+export const sizeAround = (sentinel: Element | null) => {
+  const size = sentinel?.parentElement?.getElementsByTagName("*").length ?? 0;
+  return size - (sentinel?.getElementsByTagName("*").length ?? 0);
 };
+
+/** How many of those have a box, which a row hidden by its class has not. Nothing is laid out to tell. */
+export const drawnAround = (sentinel: Element | null) =>
+  [...(sentinel?.parentElement?.getElementsByTagName("*") ?? [])].filter(
+    (el) => (el.checkVisibility?.() ?? true) && !sentinel?.contains(el),
+  ).length;
 
 /** Where the rows that `scroller` shows begin on screen. */
 export const topOf = (scroller: Element) =>
