@@ -17,7 +17,7 @@ export default function Insight<T extends string, Insight>({
   slice,
   columns,
 }: InsightProps<T, Insight>) {
-  const { l } = usePage();
+  const { l, lang } = usePage();
   const { refName } = slice;
   const cells = (columns ?? []).filter((column) => insight[column] !== undefined && insight[column] !== null);
   if (!cells.length) return null;
@@ -31,7 +31,7 @@ export default function Insight<T extends string, Insight>({
               {dictLabel(l._, `${refName}.insight.${name}`, name)}
             </div>
             <div className="mt-1 truncate text-xl font-semibold text-foreground tabular-nums">
-              {formatStat(insight[column])}
+              {formatStat(insight[column], lang)}
             </div>
           </div>
         );

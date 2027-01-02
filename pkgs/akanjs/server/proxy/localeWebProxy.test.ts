@@ -59,6 +59,15 @@ describe("LocaleWebProxy", () => {
       expect(redirectOf(use("http://site.test/"))).toEqual({ status: 307, location: "http://site.test/en/" });
     });
 
+    test("redirects a reader of Chinese to the script they read, under the names an app gives the two", () => {
+      setI18nEnv("en,zhChs,zhCht");
+      const asked = (languages: string) =>
+        redirectOf(use("http://site.test/", { "accept-language": languages })).location;
+      expect(asked("zh-CN,zh;q=0.9,en;q=0.8")).toBe("http://site.test/zhChs/");
+      expect(asked("zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7")).toBe("http://site.test/zhCht/");
+      expect(asked("fr-FR,fr;q=0.9,en;q=0.8,zh;q=0.1")).toBe("http://site.test/en/");
+    });
+
     test("redirects an unprefixed page to the language setLang kept, over Accept-Language, unless the app dropped it", () => {
       const korean = { "accept-language": "ko-KR,ko;q=0.9" };
       expect(redirectOf(use("http://site.test/", { ...korean, cookie: "theme=dark; akan-lang=en" }))).toEqual({

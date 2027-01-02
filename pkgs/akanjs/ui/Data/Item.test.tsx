@@ -22,7 +22,11 @@ beforeAll(async () => {
   ({ convToAntdColumn, default: Item } = await import("./Item"));
 });
 
-const texts: Record<string, string> = { "orderStatus.inProgress": "진행 중" };
+const texts: Record<string, string> = {
+  "orderStatus.inProgress": "진행 중",
+  "orderKind.gift": "선물",
+  "orderKind.sample": "견본",
+};
 
 const cellOf = (column: Parameters<typeof convToAntdColumn>[0], value: unknown) => {
   const { render } = convToAntdColumn(column);
@@ -63,6 +67,18 @@ test("prints a status and a role in the reader's language, and as stored where t
   expect(
     renderToStaticMarkup(convToAntdColumn("status").render?.("open" as never, {} as never) as ReactNode),
   ).toContain(">open<");
+});
+
+test("prints an enum in the reader's language under any name, one value or several", () => {
+  class Order {
+    static [FIELD_META] = { kind: { enum: { refName: "orderKind" } }, kinds: { enum: { refName: "orderKind" } } };
+  }
+  const printed = (column: Parameters<typeof convToAntdColumn>[0], value: unknown) =>
+    renderToStaticMarkup(convToAntdColumn(column).render?.(value as never, new Order() as never) as ReactNode);
+  expect(printed("kind", "gift")).toBe("선물");
+  expect(printed({ key: "kind", title: "Kind" }, "gift")).toBe("선물");
+  expect(printed("kinds", ["gift", "sample", "other"])).toBe("선물, 견본, other");
+  expect([printed("kinds", []), printed("kind", null), printed("note", "gift")]).toEqual(["", "", "gift"]);
 });
 
 describe("Data.Item", () => {

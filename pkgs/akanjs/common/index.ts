@@ -106,6 +106,7 @@ export {
   resolveAkanI18nConfig,
 } from "./localeConfig";
 export { LocalePath } from "./localePath";
+export { LocaleTag } from "./localeTag";
 export {
   type LogContextReader,
   type LogContextSnapshot,

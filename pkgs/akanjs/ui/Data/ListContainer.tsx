@@ -38,7 +38,7 @@ import { UiError } from "../uiError";
 import { useListOutcome } from "../useListOutcome";
 import DataCardList from "./CardList";
 import { columnKey, downloadBlob, toCsvBlob, toJsonBlob } from "./dataExport";
-import { dictLabel } from "./dataText";
+import { dictLabel, formatStat } from "./dataText";
 import { QueryMakerKey } from "./QueryMakerKey";
 import { QueryMakerArgs } from "./RefPicker";
 import SliceEditModal from "./SliceEditModal";
@@ -313,7 +313,7 @@ interface ListToolbarProps<Light extends { id: string }>
   extends
     Pick<ListProps<unknown, { id: string }, Light>, "slice" | "query" | "renderTemplate" | "title">,
     Required<Pick<ListProps<unknown, { id: string }, Light>, "create" | "tools">> {
-  count: number;
+  count: string;
   l: ReturnType<typeof usePage>["l"];
   limitOfModel: number;
   listTools: ListTools;
@@ -388,9 +388,7 @@ const ListToolbar = <Light extends { id: string }>({
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2">
         <h2 className="truncate text-xl font-semibold tracking-tight text-foreground">{title ?? modelLabel}</h2>
-        <span className={badgeRecipe({ variant: "outline", size: "sm" }, "tabular-nums")}>
-          {count.toLocaleString()}
-        </span>
+        <span className={badgeRecipe({ variant: "outline", size: "sm" }, "tabular-nums")}>{count}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex rounded-field border border-border p-0.5">
@@ -506,7 +504,7 @@ export default function ListContainer<
   renderInsight,
   renderLoading,
 }: ListContainerProps<T, State, Input, Full, Light>) {
-  const { l } = usePage();
+  const { l, lang } = usePage();
   const { refName, sliceName } = slice;
   if (refName !== sliceName) throw new UiError("sliceMismatch", "ListContainer: sliceName must be the same as refName");
   const { namesOfSlice } = sliceNamesOf(refName, sliceName);
@@ -552,7 +550,7 @@ export default function ListContainer<
   return (
     <div className={cn("w-full p-4", className)} data-agent-scope={scopePath}>
       <ListToolbar
-        count={modelInsight.count}
+        count={formatStat(modelInsight.count, lang)}
         create={create}
         l={l}
         limitOfModel={limitOfModel}
