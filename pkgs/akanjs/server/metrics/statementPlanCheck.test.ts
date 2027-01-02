@@ -240,6 +240,31 @@ describe("dev query-plan check", () => {
     }
   });
 
+  for (const kind of ConformanceEnv.sqlDrivers("found rows plans"))
+    test(`says nothing of the order of rows it was given the ids or the keys of (${kind})`, async () => {
+      const keyed = sorted().index({ removedAt: 1, title: 1, ownerId: 1 });
+      const { driver, Memo, ids } = await openStatementModel(kind, StatementPlanCheck.minRows + 200, keyed);
+      const pairs = [3, 50, 777].map((idx) => ({ title: `memo ${idx}`, ownerId: `u${idx % 40}` }));
+      try {
+        statementMetrics.reset();
+        statementMetrics.planCheck = new StatementPlanCheck();
+        await traced("memosHeld", async () => {
+          expect(await Memo.find({ id: q.oneOf(ids.slice(0, 20)) } as never)).toHaveLength(20);
+          expect(await Memo.findOne({ id: ids[5] } as never)).not.toBeNull();
+          expect(await Memo.find(q.any(...(pairs as never[])))).toHaveLength(3);
+        });
+        expect(records.map(({ message }) => message)).toEqual([]);
+        await traced("memosOnTop", async () => {
+          await Memo.find({ title: q.gte("memo 1") } as never)
+            .sort({ score: -1 })
+            .limit(20);
+        });
+        expect(records.map(({ message }) => message.includes("sorts its result"))).toEqual([true]);
+      } finally {
+        await driver.close();
+      }
+    });
+
   for (const kind of ConformanceEnv.sqlDrivers("other values plans"))
     test(`says nothing of values left out whose index was tried (${kind})`, async () => {
       const owned = sorted().index({ removedAt: 1, ownerId: 1 });
