@@ -2,7 +2,11 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { version } from "akanjs/package.json";
 import { Link } from "akanjs/ui";
+import { Fragment } from "react";
+
+const patchesBefore = Array.from({ length: Number.parseInt(version.split(".")[2], 10) }, (_, patch) => patch);
 
 export default page()
   .config({ transition: "fade" })
@@ -1633,6 +1637,106 @@ export default page()
         }),
       },
     ];
+    const keptPlaceRows = [
+      {
+        name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
+        desc: l.trans({
+          en: "`akan update` calls them older. The commands it names change only the version noted in their `package.json`.",
+          ko: "`akan update`가 이전 버전이라고 알려 줍니다. 거기 나온 명령은 `package.json`에 적힌 버전만 바꿉니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A switch of language", ko: "언어 전환" }),
+        desc: l.trans({
+          en: "The page stays where it is scrolled to. `router.setLang` and `SelectLanguage` took it to the top before.",
+          ko: "보던 위치가 그대로 남습니다. 전에는 `router.setLang`과 `SelectLanguage`가 페이지를 맨 위로 올렸습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The language of a first visit", ko: "첫 방문의 언어" }),
+        desc: l.trans({
+          en: "A reader in Taiwan gets `zhCht`, a phone in Brazilian Portuguese `pt-BR`. Both got the default language.",
+          ko: "대만 방문자는 `zhCht`, 브라질 포르투갈어 폰은 `pt-BR`로 열립니다. 전에는 기본 언어로 열렸습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "hreflang and the sitemap", ko: "hreflang과 사이트맵" }),
+        desc: l.trans({
+          en: "They name `zhChs` and `zhCht` as `zh-Hans` and `zh-Hant`. The addresses stay the same.",
+          ko: "`zhChs`와 `zhCht`를 `zh-Hans`와 `zh-Hant`로 적습니다. 주소는 그대로입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Enums in an admin list", ko: "관리 목록의 enum" }),
+        desc: l.trans({
+          en: "`Data.TableList` and `Data.CardList` show the label of the dictionary. An export still writes the value.",
+          ko: "`Data.TableList`와 `Data.CardList`가 dictionary의 이름을 보여 줍니다. 내보낸 파일에는 값이 그대로 적힙니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "An insight with $sum: 1 and a condition", ko: "$sum: 1과 조건을 함께 쓴 insight" }),
+        desc: l.trans({
+          en: "It counts the rows that match. It counted every row before, so the number can get smaller.",
+          ko: "조건에 맞는 행만 셉니다. 전에는 모든 행을 셌으므로 숫자가 작아질 수 있습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "bulkWrite on Postgres", ko: "Postgres의 bulkWrite" }),
+        desc: l.trans({
+          en: "It locks the rows it names in the order of their ids. Write them in that order in your own transactions too.",
+          ko: "`id`로 지정한 행을 id 순서로 잠급니다. 직접 만든 트랜잭션에서도 같은 순서로 쓰세요.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A unique index over removedAt", ko: "removedAt이 들어간 unique 인덱스" }),
+        desc: l.trans({
+          en: "The server warns at boot, since such an index refuses no duplicate, and names the one to declare instead.",
+          ko: "중복을 막지 못하는 인덱스이므로 서버가 켜질 때 경고하고, 대신 선언할 인덱스를 알려 줍니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Words typed while a save runs", ko: "저장하는 동안 입력한 글" }),
+        desc: l.trans({
+          en: "They stay as a draft of that record and are there at its next edit. `draft={false}` keeps none.",
+          ko: "그 레코드의 초안으로 남아 다음에 수정할 때 다시 보입니다. `draft={false}`이면 남지 않습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The handlers of a save button", ko: "저장 버튼의 핸들러" }),
+        desc: l.trans({
+          en: "A press runs the `onSubmit` the page gives now. It ran the one from when the form was opened.",
+          ko: "누르는 순간 페이지가 넘기고 있는 `onSubmit`을 부릅니다. 전에는 폼을 열 때의 것을 불렀습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A live list left open", ko: "켜 둔 실시간 목록" }),
+        desc: l.trans({
+          en: "At its top, 500 new rows take it back to those loaded. `st.use.<model>List()` sees the others go.",
+          ko: "맨 위에 있는 동안 새 행이 500개 들어오면 불러온 만큼만 남깁니다. `st.use.<model>List()`에서도 빠집니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A resolveField with .with(…) in a live list", ko: "실시간 목록의 .with(…) resolveField" }),
+        desc: l.trans({
+          en: "Since 4.0.9 an edit of it shows seconds later. `perReader` names the rows that differ by reader; others show at once.",
+          ko: "4.0.9부터 고친 값이 몇 초 늦게 보입니다. 읽는 사람마다 다른 행을 `perReader`로 밝히면 나머지는 바로 보입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "setErrorReporter", ko: "setErrorReporter" }),
+        desc: l.trans({
+          en: "It hears no more of a record that is gone where `Load.*` shows the notice. The log has one `warn` line.",
+          ko: "`Load.*`가 안내를 보여 주는 없는 레코드는 더는 전달되지 않습니다. 로그에 `warn` 한 줄이 남습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A job that is tried again", ko: "다시 시도하는 job" }),
+        desc: l.trans({
+          en: "Its failed run is a `warn` in the log, once a minute for each `process`. Only the last failure was logged before.",
+          ko: "실패한 실행이 `process`마다 1분에 한 번 `warn`으로 남습니다. 전에는 마지막 실패만 로그에 남았습니다.",
+        }),
+      },
+    ];
     const readRows = [
       {
         name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
@@ -1781,41 +1885,14 @@ export default page()
                 en: "Already on 4.0? Go to the section of your version, run its commands once, and take in what the sections after it list:",
                 ko: "이미 4.0을 쓰고 있다면 지금 버전의 절로 가세요. 명령은 그 절의 것을 한 번만 실행하고, 뒤에 이어지는 절의 목록까지 확인합니다:",
               })}{" "}
-              <Link href="#from-4-0-0" className="text-primary">
-                4.0.0
-              </Link>
-              {" · "}
-              <Link href="#from-4-0-1" className="text-primary">
-                4.0.1
-              </Link>
-              {" · "}
-              <Link href="#from-4-0-2" className="text-primary">
-                4.0.2
-              </Link>
-              {" · "}
-              <Link href="#from-4-0-3" className="text-primary">
-                4.0.3
-              </Link>
-              {" · "}
-              <Link href="#from-4-0-4" className="text-primary">
-                4.0.4
-              </Link>
-              {" · "}
-              <Link href="#from-4-0-5" className="text-primary">
-                4.0.5
-              </Link>
-              {" · "}
-              <Link href="#from-4-0-6" className="text-primary">
-                4.0.6
-              </Link>
-              {" · "}
-              <Link href="#from-4-0-7" className="text-primary">
-                4.0.7
-              </Link>
-              {" · "}
-              <Link href="#from-4-0-8" className="text-primary">
-                4.0.8
-              </Link>
+              {patchesBefore.map((patch) => (
+                <Fragment key={patch}>
+                  {patch ? " · " : null}
+                  <Link href={`#from-4-0-${patch}`} className="text-primary">
+                    4.0.{patch}
+                  </Link>
+                </Fragment>
+              ))}
             </div>
             <Docs.IntroTable
               type={l.trans({ en: "Change", ko: "바뀐 것" })}
@@ -2686,6 +2763,39 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
               items={emptiedFormRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-10" title={l.trans({ en: "From 4.0.10 To 4.0.11", ko: "4.0.10에서 4.0.11로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.10 To 4.0.11", ko: "4.0.10에서 4.0.11로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.11"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "Nothing in your code has to change. `libs/util` and `libs/shared` are those of 4.0.10. Servers of both versions can run over one database and one Redis. Installed phone apps take 4.0.11 as a web update.",
+                ko: "고칠 코드는 없습니다. `libs/util`과 `libs/shared`는 4.0.10 그대로입니다. 두 버전의 서버가 데이터베이스 하나와 Redis 하나를 함께 써도 됩니다. 이미 설치된 폰 앱은 4.0.11을 웹 업데이트로 받습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "To go back to 4.0.10, `git revert` the commit of the update, run `bun install` and build again.",
+                ko: "4.0.10으로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
+              items={keptPlaceRows}
             />
           </Docs.Description>
         </Scroll.Slide>
