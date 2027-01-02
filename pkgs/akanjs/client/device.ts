@@ -1,5 +1,5 @@
 "use client";
-import { LangChoice, parseAkanI18nEnv } from "akanjs/common";
+import { LangChoice, LocaleTag, parseAkanI18nEnv } from "akanjs/common";
 import type { RefObject } from "react";
 import { shellBoot } from "../base/shellBoot";
 import { ClientRuntimeError } from "./clientRuntimeError";
@@ -105,7 +105,7 @@ const webDeviceInfo: DeviceInfo = {
   webViewVersion: null,
 };
 
-const getBrowserLanguage = () => globalThis.navigator?.language?.split("-")[0] ?? "en";
+const getBrowserLanguage = () => globalThis.navigator?.language ?? "en";
 
 /** @internal */
 export const isNativeTarget = () => {
@@ -125,8 +125,11 @@ const langInPath = (pathname: string, supportLanguages: string[] | readonly stri
 };
 
 //? A device can prefer a language the app has no pages for, and a path in it would be a 404.
-const supportedLang = (code: string, supportLanguages: string[] | readonly string[]) => {
-  if (supportLanguages.length === 0 || supportLanguages.includes(code)) return code;
+const supportedLang = (tag: string, supportLanguages: string[] | readonly string[]) => {
+  const [code = tag] = tag.split("-");
+  if (supportLanguages.length === 0) return code;
+  const matched = LocaleTag.match(tag, supportLanguages);
+  if (matched) return matched;
   const { defaultLocale } = parseAkanI18nEnv();
   return supportLanguages.includes(defaultLocale) ? defaultLocale : (supportLanguages[0] ?? code);
 };
@@ -178,7 +181,7 @@ export class Device {
       get: async () => (await native.preferences.get({ key })).value,
       set: (value) => native.preferences.set({ key, value }),
     });
-    const [info, { code: languageCode }, keptLang] = await Promise.all([
+    const [info, { tag: languageTag }, keptLang] = await Promise.all([
       native.device.getInfo(),
       native.device.getLanguage(),
       KeptLang.inStore(supportLanguages),
@@ -190,7 +193,7 @@ export class Device {
         lang ??
         langInPath(window.location.pathname, supportLanguages) ??
         keptLang ??
-        supportedLang(languageCode, supportLanguages),
+        supportedLang(languageTag, supportLanguages),
       info,
       topSafeArea,
       bottomSafeArea,

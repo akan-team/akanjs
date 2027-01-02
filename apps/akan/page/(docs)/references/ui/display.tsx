@@ -509,8 +509,8 @@ export default page()
       {
         name: '"name"',
         desc: l.trans({
-          en: "A field name. The header label comes from the model's dictionary.",
-          ko: "field 이름입니다. header 이름은 모델 dictionary에서 가져옵니다.",
+          en: "A field name. Its header and an enum's label come from the dictionary; the exports write the stored value.",
+          ko: "field 이름입니다. header와 enum의 이름은 dictionary에서 가져오고, 내보내기는 저장된 값을 씁니다.",
         }),
       },
       {

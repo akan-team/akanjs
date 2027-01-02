@@ -420,6 +420,12 @@ export declare class LocalePath {
     static join(locale: string, path: string, i18n: Omit<LocaleRouting, "locales">): string;
 }
 
+/** @internal */
+export declare class LocaleTag {
+    static of(locale: string): string;
+    static match(tag: string, locales: readonly string[]): string | undefined;
+}
+
 export type LogAttrValue = boolean | null | number | string;
 
 export interface LogAttrs {
