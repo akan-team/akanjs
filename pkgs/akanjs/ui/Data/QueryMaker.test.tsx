@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, mock, test } from "bun:test";
+import type { EnumInstance } from "akanjs/base";
 import type { SerializedArg } from "akanjs/signal";
 import { act } from "react";
 import { itemFixtureOf, l, mountSuspense, rootSliceArgs, setTestEnv } from "../testHelpers.fixture";
@@ -20,6 +21,7 @@ const filterQuery = {
   any: [],
   byTitle: [{ type: "search", name: "title", refName: "String" }],
   byAuthor: [{ type: "search", name: "authorId", refName: "ID", modelType: "object" }],
+  byKind: [{ type: "search", name: "kinds", refName: "String", enum: "queryMakerKind", arrDepth: 1 }],
   byOwner: [{ type: "search", name: "ownerId", refName: "ID", ref: "queryMakerTestOwner" }],
 };
 const ownerFilterQuery = {
@@ -66,8 +68,12 @@ const settleDebounce = async () => {
 
 beforeAll(async () => {
   setTestEnv("querymakertest");
-  const { Int } = await import("akanjs/base");
+  const { enumOf, Int } = await import("akanjs/base");
   const { ConstantRegistry, via } = await import("akanjs/constant");
+  ConstantRegistry.enum.set(
+    "queryMakerKind",
+    enumOf("queryMakerKind", ["gift", "sample"] as const) as unknown as EnumInstance,
+  );
   const { Insight, storeMaker } = await itemFixtureOf("queryMakerTestItem");
   const { registerClientRuntime } = await import("akanjs/client");
   calls = {
@@ -90,7 +96,11 @@ beforeAll(async () => {
     return ownerRows.slice(skip, skip + limit).map((row) => new OwnerLight(row));
   });
   registerClientRuntime({
-    usePage: () => ({ path: "/", lang: "en", l }),
+    usePage: () => ({
+      path: "/",
+      lang: "en",
+      l: Object.assign((key: string) => key, l, { _: (key: string) => (key === "queryMakerKind.gift" ? "선물" : key) }),
+    }),
     fetch: {
       filterQueryMap: new Map<string, { [queryKey: string]: SerializedArg[] }>([
         ["queryMakerTestItem", filterQuery as unknown as { [queryKey: string]: SerializedArg[] }],
@@ -135,6 +145,20 @@ describe("Data.QueryMaker", () => {
     await settleDebounce();
     expect(calls.queryMakerTestItemList).toHaveBeenCalled();
     expect(calls.queryMakerTestItemList.mock.calls[0]?.slice(0, 2)).toEqual(["any", []]);
+    unmount();
+  });
+
+  test("offers an enum's values by their labels, and sends the one picked as it is stored", async () => {
+    makeStore();
+    calls.queryMakerTestItemList.mockClear();
+    const { container, unmount } = await mountSuspense(<QueryMaker slice={slice} query={{ queryKey: "byKind" }} />);
+
+    await openLists();
+    expect([...document.querySelectorAll("[role=option]")].map((option) => option.textContent)).toContain("sample");
+    await pickOption("선물");
+    await settleDebounce();
+    expect(container.textContent).toContain("선물");
+    expect(calls.queryMakerTestItemList.mock.calls.at(-1)?.slice(0, 2)).toEqual(["byKind", [["gift"]]]);
     unmount();
   });
 

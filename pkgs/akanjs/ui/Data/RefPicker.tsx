@@ -11,7 +11,7 @@ import { useRelationWindow } from "../Field/useRelationWindow";
 import { LoadFailed } from "../Load/LoadFailed";
 import { Modal } from "../Modal";
 import Arg from "../Signal/Arg";
-import { dictLabel } from "./dataText";
+import { dictLabel, enumLabel } from "./dataText";
 import { QueryMakerKey } from "./QueryMakerKey";
 import { RefPickerRows, type RefRow } from "./RefPickerRows";
 import {
@@ -54,6 +54,7 @@ export const QueryMakerArgs = ({ className, slice, state }: QueryMakerArgsProps)
             endpointKey={setting.queryKey}
             arg={arg}
             label={dictLabel(l._, `${slice.refName}.query.${setting.queryKey}.arg.${arg.name}`, arg.name)}
+            labelOf={(option) => enumLabel(l._, arg.enum, option)}
             value={setting.args[idx] ?? defaultArg(arg)}
             onChange={(value: unknown) => {
               setArg(idx, value);

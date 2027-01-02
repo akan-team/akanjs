@@ -1340,7 +1340,7 @@ declare function Arg({ argType, value, onChange }: ArgProps): import("react").JS
 declare namespace Arg {
     var Table: ({ refName, endpointKey, args }: ArgTableProps) => import("react").JSX.Element;
     var Param: ({ endpointKey, arg, value, onChange }: ArgParamProps) => import("react").JSX.Element;
-    var Query: ({ endpointKey, arg, label, value, onChange, renderScalar }: ArgQueryProps) => import("react").JSX.Element;
+    var Query: ({ endpointKey, arg, label, value, onChange, labelOf, renderScalar }: ArgQueryProps) => import("react").JSX.Element;
     var FormData: ({ endpointKey, arg, value, onChange }: ArgFormDataProps) => import("react").JSX.Element;
     var ID: ({ value, onChange }: ArgIDProps) => import("react").JSX.Element;
     var Int: ({ value, onChange }: ArgIntProps) => import("react").JSX.Element;
@@ -1408,6 +1408,7 @@ interface ArgQueryProps {
     label?: string;
     value: any;
     onChange: (value: any) => void;
+    labelOf?: (option: string) => string;
     renderScalar?: (value: any, onChange: (value: any) => void) => ReactNode;
 }
 
