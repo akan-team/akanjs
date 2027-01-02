@@ -290,7 +290,7 @@ export class RuntimeModuleFacts {
       if (
         ts.isPropertyAssignment(node) &&
         RuntimeModuleFacts.#ast.nodeName(node.name) === "fileUpload" &&
-        node.initializer.kind === ts.SyntaxKind.TrueKeyword
+        (node.initializer.kind === ts.SyntaxKind.TrueKeyword || ts.isStringLiteral(node.initializer))
       )
         positions.push(node.getStart(sourceFile));
       forEachChild(node, visit);

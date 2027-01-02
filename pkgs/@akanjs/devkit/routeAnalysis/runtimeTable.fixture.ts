@@ -119,6 +119,7 @@ export class NoteStore extends store(sig.note, () => ({ pinned: false }), ...not
 `,
 };
 
+const uploadSignal = "libs/fk/lib/file/file.signal.ts";
 const uploadFiles: Record<string, string> = {
   "libs/fk/lib/file/file.constant.ts": `import { via } from "akanjs/constant";
 
@@ -127,7 +128,7 @@ export class FileObject extends via(FileInput, (field) => ({})) {}
 export class LightFile extends via(FileObject, ["url"] as const, (resolve) => ({})) {}
 export class File extends via(FileObject, LightFile, (resolve) => ({})) {}
 `,
-  "libs/fk/lib/file/file.signal.ts": `import { endpoint, Public, slice } from "akanjs/signal";
+  [uploadSignal]: `import { endpoint, Public, slice } from "akanjs/signal";
 
 import * as srv from "../srv";
 
@@ -180,8 +181,14 @@ export const runtimeFixtureTables = async (
   return { kit, demo };
 };
 
-export const runtimeUploadTable = async (outer: RuntimeLayer[] = []) =>
+export const runtimeUploadTable = async (outer: RuntimeLayer[] = [], fileUpload = "true") =>
   RuntimeNameTable.fromLayers(
-    [runtimeFixtureLayer("libs/fk", uploadFiles), ...outer],
+    [
+      runtimeFixtureLayer("libs/fk", {
+        ...uploadFiles,
+        [uploadSignal]: uploadFiles[uploadSignal].replace("fileUpload: true", `fileUpload: ${fileUpload}`),
+      }),
+      ...outer,
+    ],
     await RuntimeNameTable.readBase(import.meta.dir),
   );
