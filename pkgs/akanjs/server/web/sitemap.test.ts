@@ -98,6 +98,16 @@ describe("sitemap fallback helpers", () => {
     expect(xml).toContain("<loc>https://example.com/en/managers</loc>");
   });
 
+  test("tells search engines the language of a Chinese page by the name they know", () => {
+    const xml = createDefaultSitemapXml({
+      origin: "https://example.com",
+      entries: seedEntries("/:lang/about"),
+      i18n: { defaultLocale: "en", locales: ["en", "zhChs", "zhCht"] },
+    });
+    expect(xml).toContain('hreflang="zh-Hans" href="https://example.com/zhChs/about"');
+    expect(xml).toContain('hreflang="zh-Hant" href="https://example.com/zhCht/about"');
+  });
+
   test("recognizes root and subroute sitemap paths", () => {
     expect(getSitemapBasePath("/sitemap.xml", [])).toBeNull();
     expect(getSitemapBasePath("/sitemap.xml", ["akanjs"])).toBeUndefined();
