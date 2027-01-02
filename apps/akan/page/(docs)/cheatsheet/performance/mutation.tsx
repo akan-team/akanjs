@@ -1152,8 +1152,8 @@ export default page()
         </Scroll.Slide>
         <Divider />
 
-        <Scroll.Slide id="numbers" title={l.trans({ en: "Numbers Without Gaps", ko: "빈 번호 없는 번호" })}>
-          <Docs.Title>{l.trans({ en: "Numbers Without Gaps", ko: "빈 번호 없는 번호" })}</Docs.Title>
+        <Scroll.Slide id="numbers" title={l.trans({ en: "Numbers Without Gaps", ko: "빠짐없이 이어지는 번호" })}>
+          <Docs.Title>{l.trans({ en: "Numbers Without Gaps", ko: "빠짐없이 이어지는 번호" })}</Docs.Title>
           <Docs.Description>
             <div>
               {l.trans({
