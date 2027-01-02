@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { drawnAround, scrollerOf, topOf } from "./listScroll";
+import { drawnAround, isScroller, scrollerOf, topOf } from "./listScroll";
 
 interface RowInSight {
   el: Element;
@@ -208,7 +208,9 @@ export class ReadingPlace {
       if (!isBoxless && (at.bottom <= top || at.top >= bottom)) return;
       const { display, position } = getComputedStyle(el);
       if (display === "none" || pinned.has(position)) return;
-      if (el.childElementCount && el.localName !== "svg") for (const child of el.children) look(child);
+      //? What a box inside a row holds moves as that box is scrolled.
+      const isWhole = !el.childElementCount || el.localName === "svg" || isScroller(el);
+      if (!isWhole) for (const child of el.children) look(child);
       else if (!isBoxless) rows.push({ el, text: textOf(el), at: places.of(el) });
     };
     for (const row of this.#rows) look(row);

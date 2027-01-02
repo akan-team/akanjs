@@ -18,13 +18,16 @@ export const listScrollContext = /* @__PURE__ */ sharedContext<ListScroll | null
 
 const scrollableOverflows = new Set(["auto", "scroll", "overlay"]);
 
+// Overflow alone is not enough: an `auto` box that fits its content scrolls nothing.
+export const isScroller = (el: Element) =>
+  el.scrollHeight > el.clientHeight && scrollableOverflows.has(getComputedStyle(el).overflowY);
+
 // Resolved per call, not once: which box scrolls is a layout outcome the caller cannot name.
 export const scrollerOf = (inside: Element | null) => {
   if (typeof document === "undefined") return null;
   let el = inside?.parentElement ?? null;
   while (el && el !== document.body && el !== document.documentElement) {
-    // Overflow alone is not enough: an `auto` box that fits its content scrolls nothing.
-    if (el.scrollHeight > el.clientHeight && scrollableOverflows.has(getComputedStyle(el).overflowY)) return el;
+    if (isScroller(el)) return el;
     el = el.parentElement;
   }
   return document.scrollingElement;

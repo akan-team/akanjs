@@ -482,6 +482,28 @@ describe("the text of a reader while earlier rows are loaded above it", () => {
     await end();
   });
 
+  test("does not move as somebody scrolls a box inside a row", async () => {
+    const { scroller } = await open({
+      draw: (rows) =>
+        rows.map((row) =>
+          row.id === 0 ? (
+            <div key={0} id="code" data-high={100} style={{ overflowY: "auto" }}>
+              {drawRows(rowsFrom(100, 109))}
+            </div>
+          ) : (
+            drawRow(row)
+          ),
+        ),
+    });
+    await load();
+    scroller().scrollTop = 50;
+    await frame();
+    (document.getElementById("code") as HTMLElement).scrollTop = 30;
+    await frame();
+    expect(scroller().scrollTop).toBe(50);
+    await end();
+  });
+
   test("does not move the page behind a panel that is pinned over it and has room for all the rows", async () => {
     const { scroller } = await open({
       style: null,
@@ -597,6 +619,8 @@ describe("the text of a reader while earlier rows are loaded above it", () => {
     await act(async () => change(({ rows }) => ({ rows: [...rows, ...rowsFrom(30, 31)] })));
     await frame();
     expect(DrawnBoxes.reads).toBe(reads);
+    box().dispatchEvent(new Event("scroll"));
+    expect(box().style.overflowAnchor).toBe("auto");
   });
 
   test("costs a list that loads downward nothing", async () => {
