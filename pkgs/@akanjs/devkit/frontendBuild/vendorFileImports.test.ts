@@ -283,8 +283,8 @@ console.log(JSON.stringify({
     expect(shared.filter((file) => !Object.hasOwn(allowedInBoth, file))).toEqual([]);
   }, 120_000);
 
-  test("hold no file of client/ twice, whichever part of ui/ or webkit/ a page names", async () => {
-    const clientFilesOf = async (entrypoints: string[], build: Partial<Bun.BuildConfig>) => {
+  test("hold no file of client/ or constant/ twice, whichever part of ui/ or webkit/ a page names", async () => {
+    const facetFilesOf = async (entrypoints: string[], build: Partial<Bun.BuildConfig>) => {
       const { metafile } = await Bun.build({
         entrypoints,
         target: "browser",
@@ -299,7 +299,7 @@ console.log(JSON.stringify({
       const files = inputs.flatMap(([input, { bytesInOutput }]) =>
         bytesInOutput > 0 ? [path.relative(akanjsRoot, path.resolve(input)).split(path.sep).join("/")] : [],
       );
-      return new Set(files.filter((file) => file.startsWith("client/")));
+      return new Set(files.filter((file) => /^(?:client|constant)\//.test(file)));
     };
     const underReact = ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "scheduler", "@akanjs/native*"];
     //? What the app shell alone boots is one build, with one copy of everything.
@@ -317,11 +317,11 @@ console.log(JSON.stringify({
     const vendorFiles = new VendorFileImports(akanjsRoot, VENDOR_SPECIFIERS);
 
     const [page, runtime] = await Promise.all([
-      clientFilesOf([...parts, inAkanjs("webkit/index.ts")], {
+      facetFilesOf([...parts, inAkanjs("webkit/index.ts")], {
         external: [...underReact, ...VENDOR_SPECIFIERS],
         plugins: [withoutShell, vendorFiles.plugin()],
       }),
-      clientFilesOf(
+      facetFilesOf(
         [
           ...[...new Bun.Glob("akanjs-*.ts").scanSync({ cwd: inAkanjs("server/vendor") })].map((file) =>
             inAkanjs(`server/vendor/${file}`),
@@ -336,6 +336,8 @@ console.log(JSON.stringify({
     expect(parts.length).toBeGreaterThan(100);
     expect(page).toContain("client/nativeThemeColor.ts");
     expect(runtime).toContain("client/cookie.ts");
-    expect([...page].filter((file) => runtime.has(file))).toEqual([]);
+    expect(runtime).toContain("constant/purify.ts");
+    //? Two predicates of one line each, without state.
+    expect([...page].filter((file) => runtime.has(file))).toEqual(["constant/refKind.ts"]);
   }, 120_000);
 });
