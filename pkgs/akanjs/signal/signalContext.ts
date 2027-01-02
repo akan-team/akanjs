@@ -22,6 +22,7 @@ import { LiveReadCursor } from "./liveReadCursor";
 import type { MiddlewareCls } from "./middleware";
 import { MiddlewareChain } from "./middlewareChain";
 import { ModelUpdate } from "./modelUpdate";
+import { OwnFieldsAnswer } from "./ownFieldsAnswer";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
 import { ReturnResolver } from "./returnResolver";
 import { RoomKey } from "./roomKey";
@@ -148,7 +149,7 @@ export class SignalContext<
       else CrossSiteGuard.assertOrigin(httpCtx.req, httpCtx.url, this.key);
     }
     // Leaving a room is never refused: a client held there could not get out.
-    const admitting = this.#isLeavingRoom() ? undefined : EndpointRateLimit.admit(this, "ip");
+    const admitting = this.#isLeavingRoom() ? undefined : EndpointRateLimit.admit(this, "ip", this.#live);
     if (admitting) await admitting;
     await this.#signalArgs.read();
     return this;
@@ -307,7 +308,7 @@ export class SignalContext<
   async #answer(handler: { hasBegun: boolean }) {
     if (this.endpointInfo.lacksExec) throw new Exception.Error("Exec function is not set");
     const coreExec = async (passesAnswer: boolean) => {
-      const admitting = EndpointRateLimit.admit(this, "account");
+      const admitting = EndpointRateLimit.admit(this, "account", this.#live);
       if (admitting) await admitting;
       if (this.#spanned) await traceSpan("guards", () => this.#checkGuards("account"));
       else await this.#checkGuards("account");
@@ -328,7 +329,8 @@ export class SignalContext<
       RoomQuery.keepArgs(this);
       const execArgs = [...this.args, ...this.internalArgs];
       if (defaultArgs.length > 0) execArgs.push(...(await InternalArgValues.resolve(this, defaultArgs)));
-      const rowExec = passesAnswer && !this.#spanned ? RowAnswer.execOf(this) : null;
+      const ownExec = OwnFieldsAnswer.execOf(this);
+      const rowExec = ownExec ?? (passesAnswer && !this.#spanned ? RowAnswer.execOf(this) : null);
       const handle = async () => {
         handler.hasBegun = true;
         return await (rowExec ?? this.endpointInfo.execFn)?.call(this.adaptor, ...execArgs);
@@ -336,7 +338,7 @@ export class SignalContext<
       const traced = this.#spanned ? () => traceSpan("handler", handle) : handle;
       const run = ByteStreamAnswer.declares(this.endpointInfo)
         ? async () => await ByteStreamAnswer.open(this, await traced())
-        : EndpointCache.declares(this.endpointInfo)
+        : EndpointCache.declares(this.endpointInfo) && !ownExec
           ? () => EndpointCache.through(this, traced)
           : traced;
       if (!EndpointIdempotency.applies(this)) return await run();
@@ -355,6 +357,8 @@ export class SignalContext<
     }
     if (result instanceof Response) return result;
     if (result instanceof RowAnswer) return LiveReadCursor.stamp(result, result.toResponse());
+    if (OwnFieldsAnswer.isOf(this))
+      return await OwnFieldsAnswer.respond(this, result, { registry: this.#registry, live: this.#live });
     const resolved = await this.#resolve(result);
     const respond = () => LiveReadCursor.stamp(result, this.ctx.makeResponse(resolved, this.endpointInfo));
     return this.#spanned ? await traceSpan("serialize", async () => respond()) : respond();

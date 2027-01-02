@@ -10,6 +10,7 @@ import { FetchClientError } from "./fetchClientError";
 import type { FetchBridge, FetchHandler } from "./fetchClientTypes";
 import { classifyArgs } from "./httpArgs";
 import { HttpClient } from "./httpClient";
+import type { OwnReadPolicy } from "./liveReads";
 import { PageWrite } from "./pageWrite";
 import { deepCopy, makeRequestQueryCacheKey } from "./requestScope";
 import { makeArgSerializer, makeReturnParser, refusingUndeclaredNull } from "./signalCatalog";
@@ -75,7 +76,8 @@ export class HttpCall {
         changed?.serialize(name, args[idx]) ?? serializer(args[idx]),
       ]),
     );
-    return { option, argMap, changed, url: HttpCall.urlOf(this.key, this.endpoint, this.prefix, argMap) };
+    const url = HttpCall.urlOf(this.key, this.endpoint, this.prefix, argMap);
+    return { option, argMap, changed, url: url + ((option as OwnReadPolicy | undefined)?.beside ?? "") };
   }
 
   async #open(argData: unknown[], method?: HttpMutationMethod) {

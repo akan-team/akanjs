@@ -1,8 +1,10 @@
 import { addressBlockOf, Logger } from "akanjs/common";
-import { CacheAdaptorRole, type RateCounter, RateLimiter } from "akanjs/service";
+import { CacheAdaptorRole, type LiveRegistry, type RateCounter, RateLimiter } from "akanjs/service";
+import { ownFieldsKey } from "../common/ownFieldsAsk";
 import { carriedClientIps } from "./carriedClientIps";
 import type { EndpointInfo } from "./endpointInfo";
 import { Exception } from "./exception";
+import { OwnFieldsAnswer } from "./ownFieldsAnswer";
 import type { SignalContext } from "./signalContext";
 
 export interface RateLimitBudget {
@@ -132,8 +134,11 @@ export class EndpointRateLimit {
     };
   }
 
-  /** `ip` runs before the request body is read; `account` after the middlewares resolved the caller. */
-  static admit(context: SignalContext, phase: "ip" | "account"): Promise<void> | undefined {
+  /**
+   * `ip` runs before the request body is read; `account` after the middlewares resolved the caller. What open pages
+   * ask of their reader's own fields of a live list is counted apart, so that it refuses nobody the list.
+   */
+  static admit(context: SignalContext, phase: "ip" | "account", live?: LiveRegistry): Promise<void> | undefined {
     if (context.transport === "http" && carriedClientIps.get(context.getHttpContext().req)?.isCounted) return;
     const subscribing =
       context.transport === "websocket" && context.getWebSocketContext().eventType === "subscribe"
@@ -141,7 +146,10 @@ export class EndpointRateLimit {
         : null;
     const budget = EndpointRateLimit.budgetOf(context.key, context.endpointInfo);
     const own = budget?.by === phase ? budget : null;
-    if (!subscribing) return own ? EndpointRateLimit.#consume(context, phase, own) : undefined;
+    if (!subscribing) {
+      const asksOwnFields = !!own && !!live && OwnFieldsAnswer.isAskedIn(context, live);
+      return own ? EndpointRateLimit.#consume(context, phase, own, asksOwnFields) : undefined;
+    }
     return EndpointRateLimit.#consumeSubscribe(context, phase, subscribing).then(async () => {
       if (own) await EndpointRateLimit.#consume(context, phase, own);
     });
@@ -192,14 +200,20 @@ export class EndpointRateLimit {
     return EndpointRateLimit.#socketLimiter;
   }
 
-  static async #consume(context: SignalContext, phase: "ip" | "account", budget: ResolvedBudget) {
+  static async #consume(
+    context: SignalContext,
+    phase: "ip" | "account",
+    budget: ResolvedBudget,
+    asksOwnFields = false,
+  ) {
     const caller =
       (phase === "account" ? EndpointRateLimit.#accountOf(context) : null) ?? EndpointRateLimit.#ipOf(context);
-    const verdict = await EndpointRateLimit.#limiterOf(context).consume(`${context.key}:${caller}`, budget);
+    const counted = asksOwnFields ? `${context.key}:${ownFieldsKey}` : context.key;
+    const verdict = await EndpointRateLimit.#limiterOf(context).consume(`${counted}:${caller}`, budget);
     if (verdict.ok) return;
     EndpointRateLimit.#warnOnce(
-      `refused:${context.key}`,
-      `"${context.key}" refused a caller over its budget of ${budget.calls} calls / ${Math.round(budget.windowMs / 1000)}s by ${budget.by}; later refusals are not logged.`,
+      `refused:${counted}`,
+      `"${context.key}"${asksOwnFields ? ", asked for its reader's own fields alone," : ""} refused a caller over its budget of ${budget.calls} calls / ${Math.round(budget.windowMs / 1000)}s by ${budget.by}; later refusals are not logged.`,
     );
     throw new Exception(429, "base.error.tooManyRequests", undefined, {
       seconds: Math.max(1, Math.ceil(verdict.retryAfterMs / 1000)),

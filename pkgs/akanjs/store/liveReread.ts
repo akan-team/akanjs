@@ -1,5 +1,13 @@
 import { Backoff } from "akanjs/common";
+import { askingToken } from "../client/sessionIdentity";
 import type { ReadOrder } from "./ReadOrder";
+
+interface LiveRereadPace {
+  /** The longest wait while events keep coming, in a room of few. */
+  longestMs: number;
+  /** In a room of many the wait is this long for each of them. */
+  msPerViewer: number;
+}
 
 interface LiveRereadTarget {
   /** Reads again, and answers for its own failure. */
@@ -7,15 +15,23 @@ interface LiveRereadTarget {
   order: Pick<ReadOrder, "begun" | "hasReadSince">;
   /** A load is on its way, which this one would cut off or which may bring what it would. */
   isLoading: () => boolean;
+  /** Asked before each wait; five seconds and ten milliseconds where there is none. */
+  paceOf?: () => LiveRereadPace | null;
+  /** What is read moves no row, so a hand on the page is not waited for. */
+  isStill?: boolean;
+  /** When a server that refused the last one takes another, by `performance.now()`. */
+  heldUntil?: () => number;
 }
 
 /** Reads a live list, or its counters, again for events that do not tell all: one read for all that come before it. */
 export class LiveReread {
+  static readonly #pace: LiveRereadPace = { longestMs: 5_000, msPerViewer: 10 };
   static readonly #quietMs = 500;
   static readonly #heldMs = 10_000;
-  static readonly #msPerViewer = 10;
   static readonly #longestMs = 60_000;
   static readonly #handEvents = ["scroll", "keydown", "input", "pointermove", "dragover"];
+  /** With whose token the page asked as its room was opened. */
+  readonly askedAs = askingToken();
   readonly #target: LiveRereadTarget;
   readonly #left = new AbortController();
   /** The reads that had begun by the last event, which none of them is sure to hold. */
@@ -47,7 +63,7 @@ export class LiveReread {
     return !!this.#letGo;
   }
 
-  /** `viewers` were told at once, so each waits up to ten milliseconds per viewer; one's own row does not wait. */
+  /** `viewers` were told at once, so each waits the longer the more they are; one's own row does not wait. */
   ask({ viewers = 1, isOwn = false }: { viewers?: number; isOwn?: boolean } = {}) {
     this.#begunBefore = this.#target.order.begun;
     if (!isOwn) this.#viewers = viewers;
@@ -64,8 +80,9 @@ export class LiveReread {
   #plan() {
     if (performance.now() - this.#endedAt > 2 * this.#ceiling) this.#attempts = 0;
     this.#attempts += 1;
-    const crowdMs = Math.min(this.#viewers * LiveReread.#msPerViewer, LiveReread.#longestMs);
-    const policy = { min: Math.max(1_000, crowdMs), max: Math.max(5_000, crowdMs, this.#strainMs()), jitter: 0.8 };
+    const { longestMs, msPerViewer } = this.#target.paceOf?.() ?? LiveReread.#pace;
+    const crowdMs = Math.min(this.#viewers * msPerViewer, LiveReread.#longestMs);
+    const policy = { min: Math.max(1_000, crowdMs), max: Math.max(longestMs, crowdMs, this.#strainMs()), jitter: 0.8 };
     this.#ceiling = Backoff.delay(this.#attempts, { ...policy, jitter: 0 });
     const waitMs = Backoff.delay(this.#attempts, policy);
     this.#dueAt = performance.now() + waitMs;
@@ -97,8 +114,10 @@ export class LiveReread {
   #come() {
     const now = performance.now();
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return this.#waitUntilShown();
+    const heldMs = (this.#target.heldUntil?.() ?? now) - now;
+    if (heldMs > 0) return this.#wait(Math.min(heldMs, LiveReread.#pace.longestMs));
     const isHandOn = now - this.#movedAt < LiveReread.#quietMs && now - this.#dueAt < LiveReread.#heldMs;
-    if (isHandOn || this.#target.isLoading()) return this.#wait(LiveReread.#quietMs / 2);
+    if ((isHandOn && !this.#target.isStill) || this.#target.isLoading()) return this.#wait(LiveReread.#quietMs / 2);
     void this.#read();
   }
 

@@ -558,7 +558,7 @@ export declare class EndpointRateLimit {
     static reset(): void;
     static subscribeBudgetOf(per: keyof SubscribeRateSetting): WindowBudget | null;
     static budgetOf(key: string, endpointInfo: EndpointInfo): ResolvedBudget | null;
-    static admit(context: SignalContext, phase: "account" | "ip"): Promise<void> | undefined;
+    static admit(context: SignalContext, phase: "account" | "ip", live?: LiveRegistry): Promise<void> | undefined;
     static callerOf(context: SignalContext): null | string;
 }
 
@@ -1487,7 +1487,7 @@ export interface ReturnInfo<Returns extends ConstantFieldTypeInput = any, Nullab
 }
 
 export declare class ReturnResolver {
-    static resolveReturn(value: unknown, { signalContext, returnRef, arrDepth, registry, live, cache, path, heldBy, }: {
+    static resolveReturn(value: unknown, { signalContext, returnRef, arrDepth, registry, live, cache, path, heldBy, keys, }: {
         signalContext?: SignalContext | null;
         returnRef: ConstantFieldTypeInput;
         arrDepth: number;
@@ -1496,6 +1496,7 @@ export declare class ReturnResolver {
         cache?: ResolveCache;
         path?: string;
         heldBy?: null | string;
+        keys?: readonly string[];
     }): Promise<unknown>;
     static ownFieldsOf(modelRef: ConstantCls, live: LiveRegistry, within?: readonly ConstantCls[]): OwnField[];
     static loadNested(value: unknown, service: DatabaseService, { arrDepth }: {

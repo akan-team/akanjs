@@ -47,6 +47,7 @@ export class ReturnResolver {
       cache = new Map(),
       path = "",
       heldBy = null,
+      keys,
     }: {
       signalContext?: SignalContext | null;
       returnRef: ConstantFieldTypeInput;
@@ -58,6 +59,8 @@ export class ReturnResolver {
       path?: string;
       /** The id of the document that `value` is a part of, told where a relation of it cannot load. */
       heldBy?: string | null;
+      /** Those of its fields that are wanted, where not all are. */
+      keys?: readonly string[];
     },
   ): Promise<unknown> {
     if (value === null || value === undefined) return value;
@@ -76,6 +79,7 @@ export class ReturnResolver {
             cache,
             path,
             heldBy,
+            keys,
           }),
         ),
       );
@@ -91,7 +95,7 @@ export class ReturnResolver {
         }),
       );
     for (const { key, field, kind } of plan.entries) {
-      if (kind === "masked") continue;
+      if (kind === "masked" || (keys && !keys.includes(key))) continue;
       if (kind === "value") {
         resolvedValue[key] = valueRecord[key];
         continue;

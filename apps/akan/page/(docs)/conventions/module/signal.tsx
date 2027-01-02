@@ -1112,16 +1112,16 @@ export class UserEndpoint extends endpoint(
                   en: (
                     <span>
                       <strong>Say which rows differ by reader.</strong> After a write, a live list keeps the old value
-                      of a field that takes <code>.with(…)</code> until it has read its rows again, a few seconds later.{" "}
-                      <code>{"resolveField(String, { perReader: (line) => line.isMasked })"}</code> shows a change of
-                      every other row at once, as read with <code>null</code>; <code>perReader: false</code> does so for
-                      all.
+                      of a field that takes <code>.with(…)</code> until it has asked for that field anew, within about
+                      two seconds. <code>{"resolveField(String, { perReader: (line) => line.isMasked })"}</code> shows a
+                      change of every other row at once, as read with <code>null</code>; <code>perReader: false</code>{" "}
+                      does so for all.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>읽는 사람마다 다른 줄을 밝혀 주세요.</strong> 라이브 목록은 <code>.with(…)</code>를 받는
-                      필드의 옛 값을 두었다가 몇 초 뒤에 줄을 다시 읽어 바꿉니다.{" "}
+                      필드의 옛 값을 두었다가 2초쯤 안에 그 필드만 다시 읽어 바꿉니다.{" "}
                       <code>{"resolveField(String, { perReader: (line) => line.isMasked })"}</code>를 쓰면 그 밖의 줄은{" "}
                       <code>null</code>로 읽은 값을 바로 보여 주고, <code>perReader: false</code>는 모든 줄에 그렇게
                       합니다.
@@ -1749,13 +1749,15 @@ export class UserEndpoint extends endpoint(
                   en: (
                     <span>
                       <strong>Where it applies.</strong> Everywhere but a <code>local</code> environment, tests
-                      included. Servers that share a cache share one count.
+                      included. Servers that share a cache share one count. What the open pages of a live list ask of
+                      their reader's own fields alone is counted apart, in a budget of the same size.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>어디서 적용되는가.</strong> 테스트를 포함해 <code>local</code>이 아닌 모든 환경입니다.
-                      캐시를 함께 쓰는 서버들은 횟수도 함께 셉니다.
+                      캐시를 함께 쓰는 서버들은 횟수도 함께 셉니다. 열린 페이지가 실시간 목록에서 보는 사람 자신의
+                      필드만 다시 묻는 요청은 같은 크기의 budget으로 따로 셉니다.
                     </span>
                   ),
                 })}

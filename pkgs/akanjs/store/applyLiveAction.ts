@@ -111,7 +111,6 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
       }
       const held = modelList.get(event.id);
       const light = rowToldBy(event, list, held);
-      if (event.own && (held || event.op === "enter")) readAgain();
       const moreIf = (isLeftOut: boolean) => (isLeftOut ? { [namesOfSlice.hasMoreOfModel]: true } : {});
       // A paged window pushes its last row to the next page; a cumulative or `limit: 0` list keeps every row, as does one
       // that is about to be cumulative: the next rows were asked for from behind its last one.
@@ -141,7 +140,6 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
           }
           this.set({ ...listWith(light, lifted), ...staleAt });
           cameTo(lifted);
-          if (event.own) readAgain();
           return;
         }
         const [places, at] = [placesFor(light), modelList.indexOf(event.id)];

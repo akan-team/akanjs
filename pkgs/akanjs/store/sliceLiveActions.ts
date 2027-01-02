@@ -39,6 +39,18 @@ const hasLiveCounters = ({ cnst, slice }: SliceListContext) =>
   !!slice.live &&
   Object.entries(cnst.insight[FIELD_META]).some(([key, field]) => key !== "count" && field.getProps().accumulate);
 
+const livePauseIdxsOf = ({ live, args }: SliceListContext["slice"]) =>
+  (live?.pauseOn ?? []).map((name) => args.findIndex((arg) => arg.name === name)).filter((idx) => idx >= 0);
+
+const readOwnFields = (list: SliceListContext, self: SetGet, again: LiveReread, event: LiveEventPayload) => {
+  const { begun } = list.requests.rows;
+  //? Loaded by the first such event, as most lists have no field of the reader's own.
+  void import("./liveOwnReads").then(
+    ({ LiveOwnReads }) => LiveOwnReads.of(again, { list, self }).ask(event, begun),
+    () => again.ask(event),
+  );
+};
+
 export const sliceLiveActionsOf = (list: SliceListContext) => {
   const { fetch, keys, slice, requests, room, told, roomArgsOf, signatureIn, shownIn, namesOfSlice } = list;
   const reread: LiveRereadSlot = { open: null, counters: null };
@@ -65,9 +77,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
     liveClosed = { signature: room.signature, rows: rowsDrawnIn(self), begun: requests.rows.begun };
     room.close();
   };
-  const livePauseIdxs = (slice.live?.pauseOn ?? [])
-    .map((name) => slice.args.findIndex((arg) => arg.name === name))
-    .filter((idx) => idx >= 0);
+  const livePauseIdxs = livePauseIdxsOf(slice);
   return {
     [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload, { isOwn = false } = {}) {
       //? A turn later, as the action that removed the row may read the list by itself.
@@ -90,6 +100,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       const hadRows = shownIn(this).rows.length > 0;
       applyRow.call(this, event, { isOwn, isNews });
       showTold();
+      if (event.own && reread.open) readOwnFields(list, this, reread.open, event);
       if (event.op === "leave" && hadRows && isEmptied(this)) reread.open?.ask({ viewers: event.viewers });
       // After the rows, whose own read may have begun by now and brings the counters too.
       if (isOwn || isNews || event.op !== "enter") reread.counters?.ask({ viewers: event.viewers, isOwn });

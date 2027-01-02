@@ -13,6 +13,7 @@ import { appBuildContract } from "../../common/appBuild";
 import { randomUuid } from "../../common/randomUuid";
 import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
+import type { LimitRetry } from "./callBudget";
 import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
 import { keepBody } from "./keptBodies";
@@ -360,7 +361,7 @@ export class HttpClient {
       unanswered,
     }: {
       deadline: number;
-      retry: RetryPolicy | null;
+      retry: LimitRetry | null;
       signal?: AbortSignal;
       unanswered?: ReturnType<typeof unansweredRead>;
     },
@@ -370,6 +371,7 @@ export class HttpClient {
         return await send(attempt);
       } catch (error) {
         if (signal?.aborted) throw this.abortError(signal);
+        if (retry?.whenLimited === false && isRateLimited(error)) throw error;
         const wait = unanswered
           ? await unanswered.waitAfter(error, attempt)
           : retry && HttpClient.retryWait(error, attempt, retry);
