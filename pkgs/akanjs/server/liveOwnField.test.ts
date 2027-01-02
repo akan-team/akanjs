@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -22,6 +22,7 @@ import { TestPort } from "../test/testPort";
 import { until } from "../test/until";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
+import { SignalResolver } from "./resolver/signal.resolver";
 
 setTestEnv("ownFieldTest");
 const { FetchClient } = await import("akanjs/fetch");
@@ -31,6 +32,7 @@ const { AkanServer } = await import("./akanServer");
 /** How many messages each person has not read, by room and name. */
 const unread = new Map<string, number>();
 let takesSomebody = false;
+let refusesRow = false;
 
 class Caller implements InternalArg<string | null> {
   getArg(context: SignalContext) {
@@ -79,7 +81,12 @@ class ParlorInternal extends internal(service, ({ resolveField }) => ({
       return unread.get(`${title}/${name ?? ""}`) ?? 0;
     }),
   size: resolveField(Int).exec(({ lastText }) => lastText.length),
-  notice: resolveField(String, { perReader: ({ title }) => title.startsWith("own ") })
+  notice: resolveField(String, {
+    perReader: ({ title }) => {
+      if (refusesRow) throw new TypeError("not of this row");
+      return title.startsWith("own ");
+    },
+  })
     .with(Caller, { nullable: true })
     .exec(({ title, lastText }, name) => (title.startsWith("own ") && name ? `${lastText} for ${name}` : lastText)),
   heard: resolveField(String, { perReader: false })
@@ -116,6 +123,7 @@ interface ParlorRow {
 type Parlors = DatabaseService & {
   createParlor: (data: { title: string; lastText?: string }) => Promise<ParlorRow>;
   updateParlor: (id: string, data: { title: string; lastText: string }) => Promise<ParlorRow>;
+  removeParlor: (id: string) => Promise<ParlorRow>;
 };
 type Do = Record<string, (...args: unknown[]) => Promise<void>>;
 
@@ -139,6 +147,7 @@ describe("a field of a live row that is another for each viewer", () => {
   beforeEach(async () => {
     unread.clear();
     takesSomebody = false;
+    refusesRow = false;
     port = TestPort.next();
     process.env.PORT = String(port);
     const env = {
@@ -232,5 +241,18 @@ describe("a field of a live row that is another for each viewer", () => {
     await until(() => ben.length > 2);
     expect(ann).toEqual(['"hi" "hi"', '"hello" "hello"']);
     expect(ben).toEqual(['"hey for ben" "hey"', '"hey for ben" "hello"', '"hello for ben" "hello"']);
+  });
+
+  test("is not asked about for a row that leaves", async () => {
+    const [left, kept] = [await parlors.createParlor({ title: "left" }), await parlors.createParlor({ title: "kept" })];
+    const ann = await openAs("ann", ({ title, lastText }) => `${title}${lastText}`);
+    await parlors.updateParlor(kept.id, { title: "kept", lastText: "!" });
+    await until(() => !!ann.at(-1)?.includes("kept!"));
+    const warned = spyOn(SignalResolver.logger, "warn");
+    refusesRow = true;
+    await parlors.removeParlor(left.id);
+    await until(() => ann.at(-1) === "kept!");
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
   });
 });

@@ -244,7 +244,7 @@ export class SignalResolver {
       const tellRow = (light: unknown) => {
         const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
         if (needsLight) ownFields ??= ReturnResolver.ownFieldsOf(cnst.light, live);
-        const own = ownFields?.filter(({ isIn }) => isIn(row)).map(({ key }) => key);
+        const own = needsLight ? ownFields?.filter(({ isIn }) => isIn(row)).map(({ key }) => key) : null;
         const told = { light: lightData, ...(own?.length ? { own } : {}) };
         tell((target) =>
           target.invalidate
