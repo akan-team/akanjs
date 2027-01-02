@@ -4,6 +4,7 @@ import type { Sys, Workspace } from "../command";
 import { devkitAssetDir } from "../util/devkitAssets";
 import { ModuleLayout } from "../workspace/moduleLayout";
 import { libFacetRootAllowedFiles, rootAllowedDirs, unsearchedDirs } from "../workspace/workspaceLayout";
+import type { LibraryModules } from "./libraryModules";
 
 export type NewModuleKind = "module" | "service" | "scalar";
 
@@ -116,12 +117,13 @@ export class NewName {
   }
 
   //? The module already of this kind and name is left out: `ScaffoldTarget` refuses it and names its files.
-  static async takenIn(sys: Sys, kind: NewModuleKind, name: string): Promise<Map<string, string>> {
+  static async takenIn(
+    sys: Sys,
+    kind: NewModuleKind,
+    name: string,
+    libraries: LibraryModules,
+  ): Promise<Map<string, string>> {
     const root = `${sys.type}s/${sys.name}`;
-    const manifest = `akan.${sys.type}.json`;
-    const { libDeps = [] } = (await sys.exists(manifest))
-      ? ((await sys.readJson(manifest)) as { libDeps?: string[] })
-      : {};
     const others = (await ModuleLayout.modulesOf(sys.cwdPath)).filter(
       (module) => module.name !== name || module.kind !== (kind === "module" ? "database" : kind),
     );
@@ -131,7 +133,8 @@ export class NewName {
         ? `${root}/lib/${folder}, the service module every ${sys.type} starts with. Delete that folder if nothing uses it, or choose another name`
         : `${root}/lib/${folder}`;
     return new Map([
-      ...NewName.sysNames("lib", libDeps),
+      ...libraries.takenBy(kind, name),
+      ...NewName.sysNames("lib", libraries.libs),
       ...others.map((module): [string, string] => [module.name.toLowerCase(), holderOf(module.folder)]),
     ]);
   }

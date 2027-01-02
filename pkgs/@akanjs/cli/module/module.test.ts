@@ -2,18 +2,20 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
-import { ModuleExecutor } from "@akanjs/devkit/executors";
+import { LibExecutor, ModuleExecutor, WorkspaceExecutor } from "@akanjs/devkit/executors";
 import {
   createCallRecorder,
   createTempApp,
   createTempLib,
   createTempModule,
   tempRoots,
+  writeTempLib,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
 import { renderPrimitiveReport } from "@akanjs/devkit/workflow";
 import { LibraryRunner } from "../library/library.runner";
 import { ScalarRunner } from "../scalar/scalar.runner";
+import { ScalarScript } from "../scalar/scalar.script";
 import { ModuleRunner } from "./module.runner";
 import { ModuleScript } from "./module.script";
 
@@ -159,9 +161,12 @@ describe("ModuleScript", () => {
     type: "app",
     name: "demo",
     cwdPath: "/nowhere/apps/demo",
-    workspace: {},
+    workspace: { getLibs: async () => [] },
     exists: async () => false,
-    scan: async () => recorder.record("scan"),
+    scan: async ({ write = true }: { write?: boolean } = {}) => {
+      if (write) recorder.record("scan");
+      return { getLibInfos: () => new Map() };
+    },
   });
 
   test("creates module template, optionally creates crud page, and scans system", async () => {
@@ -264,6 +269,127 @@ describe("ModuleScript", () => {
     await expect(script.createModuleTemplate(app, "mail")).rejects.toThrow("is the name of apps/demo/lib/_mail");
     await expect(script.createService(app, "memo")).rejects.toThrow("is the name of apps/demo/lib/memo");
     await expect(script.createModuleTemplate(app, "meMo")).rejects.toThrow("is the name of apps/demo/lib/memo");
+
+    expect(await filesOf()).toEqual(before);
+  });
+});
+
+describe("ModuleScript beside a library", () => {
+  const constant = (name: string, folder = name) => ({ [`lib/${folder}/${name}.constant.ts`]: "export {};\n" });
+  const signal = (model: string, guards: string) =>
+    `import { Staff } from "../../srvkit";\nimport { Public, slice } from "akanjs/signal";\n\nexport class ${model}Slice extends slice(srv.x, { guards: ${guards} }, () => ({})) {}\n`;
+
+  const marketplace = async (uses = 'export * from "@libs/market";\n') => {
+    const { root, app } = track(await createTempApp("demo"));
+    await writeText(path.join(root, "apps/demo/common/uses.ts"), uses);
+    await writeTempLib(root, "market", {
+      ...constant("seller"),
+      "lib/seller/seller.signal.ts": signal("Seller", "{ root: Staff, get: Public, cru: Staff }"),
+      ...constant("pushLog"),
+      ...constant("address", "__scalar/address"),
+      "lib/_mail/mail.service.ts": "export {};\n",
+    });
+    const filesOf = async () =>
+      (await Array.fromAsync(new Bun.Glob("**").scan({ cwd: path.join(root, "apps/demo"), dot: true }))).sort();
+    return { root, app, filesOf, script: CommandContainer.get(ModuleScript) };
+  };
+
+  test("extends the library's model of that name, with its guards and without the files it does not need", async () => {
+    const { app, script } = await marketplace();
+
+    const { status, changedFiles, notes } = await script.createModuleTemplate(app, "seller");
+
+    const written = [
+      "abstract.md",
+      ..."constant dictionary document service signal store".split(" ").map((r) => `${r}.ts`),
+    ];
+    expect((await readdir(`${app.cwdPath}/lib/seller`)).sort()).toEqual(written.map((file) => `seller.${file}`));
+    expect([status, changedFiles.map(({ path }) => path).sort()]).toEqual([
+      "passed",
+      written.map((file) => `apps/demo/lib/seller/seller.${file}`),
+    ]);
+    expect(notes?.[0]).toStartWith("seller extends the model of libs/market: ");
+    const source = await app.readFile("lib/seller/seller.signal.ts");
+    expect(source).toContain('import { Staff } from "@libs/market/srvkit";');
+    expect(source).toContain("      root: Staff,\n      get: Public,\n      cru: Staff,\n");
+    expect(await app.readFile("lib/seller/seller.constant.ts")).toContain(
+      "export class SellerInput extends via((field) => ({}), ...seller.inputs) {}",
+    );
+    expect(await app.readFile("lib/__lib/lib.constant.ts")).toContain("inputs: [market.SellerInput] as const");
+    expect(await app.readFile("lib/seller/seller.abstract.md")).toContain(
+      "Extends the seller of `libs/market/lib/seller`",
+    );
+  });
+
+  test("says so where the library's guards cannot be copied, and leaves every one closed", async () => {
+    const { root, app, script } = await marketplace();
+    await writeText(path.join(root, "libs/market/lib/seller/seller.signal.ts"), signal("Seller", "ownGuards"));
+
+    const { notes } = await script.createModuleTemplate(app, "seller");
+
+    expect(notes?.[1]).toBe(
+      "The guards of libs/market could not be copied, so nothing reads or writes seller until lib/seller/seller.signal.ts names some.",
+    );
+    expect(await app.readFile("lib/seller/seller.signal.ts")).toContain(
+      "      root: None,\n      get: None,\n      cru: None,\n",
+    );
+  });
+
+  test("a library that uses another one extends its models the same way", async () => {
+    const { root, script } = await marketplace();
+    await writeTempLib(root, "outlet", { "common/uses.ts": 'export * from "@libs/market";\n' });
+    const outlet = LibExecutor.from(WorkspaceExecutor.fromRoot({ workspaceRoot: root, repoName: "repo" }), "outlet");
+
+    await script.createModuleTemplate(outlet, "seller", { page: true });
+
+    expect(await outlet.readFile("lib/seller/seller.service.ts")).toContain("...seller.services");
+    expect(await outlet.readFile("lib/seller/seller.abstract.md")).toContain("with what libs/outlet adds to it");
+  });
+
+  test("writes a module of the app's own beside a library it uses nothing of, and says which one holds the name", async () => {
+    const { app, script } = await marketplace("export {};\n");
+
+    const { notes } = await script.createModuleTemplate(app, "seller");
+
+    expect(await app.readFile("lib/seller/seller.constant.ts")).toContain("name: field(String)");
+    expect(notes?.at(-1)).toBe(
+      "libs/market has a model seller too, but demo uses nothing of that library, so this one stands alone. To extend the library's instead, import from @libs/market first, then scaffold it again.",
+    );
+  });
+
+  test("refuses what would take the place of something of the library, names the way, and writes nothing", async () => {
+    const { app, script, filesOf } = await marketplace();
+    await app.scan();
+    const before = await filesOf();
+    const scalars = CommandContainer.get(ScalarScript);
+
+    for (const [run, message] of [
+      [
+        () => script.createModuleTemplate(app, "pushlog"),
+        '"pushlog" is the name of libs/market/lib/pushLog, in other letters. Use pushLog to extend it, or choose another name',
+      ],
+      [
+        () => script.createModuleTemplate(app, "mail"),
+        '"mail" is the name of libs/market/lib/_mail. Use it as srv.market.MailService, or choose another name',
+      ],
+      [
+        () => script.createService(app, "mail"),
+        '"mail" is no service name: "mail" is the name of libs/market/lib/_mail. Use it as srv.market.MailService',
+      ],
+      [
+        () => script.createService(app, "seller"),
+        '"seller" is the name of libs/market/lib/seller. Extend that model with create-module seller, or choose another name',
+      ],
+      [
+        () => scalars.createScalar(app, "address"),
+        '"address" is the name of libs/market/lib/__scalar/address. Use it as cnst.market.Address, or choose another name',
+      ],
+      [
+        () => script.createModuleTemplate(app, "seller", { page: true }),
+        "a module that extends the one of libs/market starts without them. Leave --page out.",
+      ],
+    ] as const)
+      await expect(run()).rejects.toThrow(message);
 
     expect(await filesOf()).toEqual(before);
   });

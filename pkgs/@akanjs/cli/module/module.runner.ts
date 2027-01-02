@@ -3,6 +3,7 @@ import {
   bilingualDescriptionForField,
   bilingualLabelForField,
   languagesOfNewDictionary,
+  type ModuleExtension,
   moduleSourcePaths,
 } from "@akanjs/devkit/workflow";
 import { capitalize } from "akanjs/common";
@@ -30,24 +31,24 @@ ${purpose}
 `;
 };
 
+const extensionAbstractContent = ({ name, sys }: Module, libs: readonly string[]) => {
+  const sources = libs.map((lib) => `\`libs/${lib}/lib/${name}\``).join(" and ");
+  return `# ${name} Abstract
+Extends the ${name} of ${sources} with what ${sys.type}s/${sys.name} adds to it.
+
+## Rules
+- What the library's module does holds here too. Only what differs, and what is new, is written in this folder.
+- The guards of the slice are written out here and do not follow the library's when those change.
+`;
+};
+
 interface ServiceFile {
   filename: string;
   content: string;
 }
 
-const moduleFileKeys = [
-  "abstract",
-  "constant",
-  "dictionary",
-  "service",
-  "store",
-  "signal",
-  "unit",
-  "view",
-  "template",
-  "zone",
-  "util",
-] as const;
+const extensionFileKeys = ["abstract", "constant", "dictionary", "document", "service", "store", "signal"] as const;
+const moduleFileKeys = [...extensionFileKeys, "unit", "view", "template", "zone", "util"] as const;
 
 export class ModuleRunner extends runner("module") {
   async createService(
@@ -111,10 +112,7 @@ export class ModuleRunner extends runner("module") {
     const names = pluralizeName(module.name);
     const modelLabel = bilingualLabelForField(module.name);
     const modelDescription = bilingualDescriptionForField(module.name);
-    const paths = moduleSourcePaths(module.name);
-    const filenames = Object.fromEntries(
-      moduleFileKeys.map((key) => [key, paths[key].replace(`lib/${module.name}/`, "")]),
-    ) as Record<(typeof moduleFileKeys)[number], string>;
+    const filenames = ModuleRunner.#filenamesOf(module, moduleFileKeys);
     const sharedGuards = await this.#hasSharedGuards(module);
     await module.applyTemplate({
       basePath: `.`,
@@ -133,5 +131,25 @@ export class ModuleRunner extends runner("module") {
     });
     await module.writeFile(filenames.abstract, moduleAbstractContent(module.name, sharedGuards));
     return await this.#readFiles(module, filenames);
+  }
+
+  async extendModule(module: Module, { libs, guards, states }: ModuleExtension) {
+    const filenames = ModuleRunner.#filenamesOf(module, extensionFileKeys);
+    await module.applyTemplate({
+      basePath: ".",
+      template: "moduleExtension",
+      options: { guards, states, languages: await languagesOfNewDictionary(module.sys) },
+      dict: { model: module.name },
+    });
+    await module.writeFile(filenames.abstract, extensionAbstractContent(module, libs));
+    return await this.#readFiles(module, filenames);
+  }
+
+  static #filenamesOf<Key extends keyof ReturnType<typeof moduleSourcePaths>>(module: Module, keys: readonly Key[]) {
+    const paths = moduleSourcePaths(module.name);
+    return Object.fromEntries(keys.map((key) => [key, paths[key].replace(`lib/${module.name}/`, "")])) as Record<
+      Key,
+      string
+    >;
   }
 }

@@ -3,6 +3,7 @@ import {
   assertPlainName,
   createPassedPrimitiveReport,
   generatedFilesForSync,
+  LibraryModules,
   NewName,
   type PrimitiveWriteReport,
   ScaffoldTarget,
@@ -12,7 +13,8 @@ import { ScalarRunner } from "./scalar.runner";
 
 export class ScalarScript extends script("scalar", [ScalarRunner]) {
   async createScalar(sys: Sys, scalarName: string): Promise<PrimitiveWriteReport> {
-    NewName.assert(NewName.moduleProblem("scalar", scalarName, await NewName.takenIn(sys, "scalar", scalarName)));
+    const taken = await NewName.takenIn(sys, "scalar", scalarName, await LibraryModules.of(sys));
+    NewName.assert(NewName.moduleProblem("scalar", scalarName, taken));
     NewName.assert(await ScaffoldTarget.moduleProblem(sys, "scalar", scalarName));
     const files = await this.scalarRunner.applyScalarTemplate(sys, scalarName);
     return createPassedPrimitiveReport({

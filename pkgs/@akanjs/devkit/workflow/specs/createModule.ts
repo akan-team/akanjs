@@ -12,7 +12,8 @@ export const createModuleWorkflowSpec: WorkflowSpec = {
   schemaVersion: 1,
   name: "create-module",
   description: "Plan a new database-backed domain module using Akan module conventions.",
-  whenToUse: "Use when the user asks for a new business entity with constant, service, signal, store, and UI surfaces.",
+  whenToUse:
+    "Use when the user asks for a new business entity with constant, service, signal, store, and UI surfaces, or for an app's own part of a model that a library it uses holds: the same name extends that model.",
   inputs: {
     ...sysInputs,
     module: { type: "string", required: true, description: "Name of the module to create." },

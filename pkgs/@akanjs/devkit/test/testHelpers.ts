@@ -324,6 +324,16 @@ export const createTempLib = async (libName = "shared") => {
   return { root, workspace, lib };
 };
 
+/** Writes a library into a temporary workspace; an app uses it once a file of the app imports `@libs/<name>`. */
+export const writeTempLib = async (root: string, libName: string, files: Record<string, string> = {}) => {
+  const libDir = path.join(root, "libs", libName);
+  await writeJson(path.join(libDir, "package.json"), { type: "module", name: `@${libName}`, version: "0.0.1" });
+  await writeJson(path.join(libDir, "tsconfig.json"), tsconfigJson);
+  await writeText(path.join(libDir, "akan.config.ts"), "export default {};\n");
+  await mkdir(path.join(libDir, "lib", "__scalar"), { recursive: true });
+  for (const [file, content] of Object.entries(files)) await writeText(path.join(libDir, file), content);
+};
+
 export const createTempPackage = async (pkgName = "@sample/tool") => {
   const { root, workspace } = await makeCliTempWorkspace();
   await writeJson(path.join(root, "package.json"), {
