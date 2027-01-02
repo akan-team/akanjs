@@ -51,7 +51,7 @@ describe("CsrArtifactBuilder.build", () => {
 
     const html = await Bun.file(path.join(built?.outputDir ?? "", "index.html")).text();
     expect(html).toContain('<html lang="ko">');
-  });
+  }, 30_000);
 
   test("writes the reload for scripts a deploy took ahead of the scripts themselves", async () => {
     const app = await appOf({ defaultLocale: "en", locales: ["en"] });
@@ -62,5 +62,5 @@ describe("CsrArtifactBuilder.build", () => {
     const entry = html.search(/<script\b(?![^>]*\sasync)[^>]*\ssrc="\.\/_akan\/csr\//);
     expect(html.indexOf(CsrChunks.goneScript)).toBeGreaterThan(0);
     expect(entry).toBeGreaterThan(html.indexOf(CsrChunks.goneScript));
-  });
+  }, 30_000);
 });

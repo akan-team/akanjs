@@ -21,6 +21,12 @@ export const dictionaryTextGroupOf = (key: string): string => {
 export const lateTextsGlobal = "__AKAN_LATE_TEXTS__";
 
 /**
+ * Where a CSR build's entry names the descriptions its first files can show, which no `import()` opens.
+ * @internal
+ */
+export const startTextsGlobal = "__AKAN_START_TEXTS__";
+
+/**
  * Every text of a locale, at the one address each build writes it to: a tab left open finds it once its own are gone.
  * @internal
  */

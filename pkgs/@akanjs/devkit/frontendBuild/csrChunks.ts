@@ -1,4 +1,5 @@
 import path from "node:path";
+import { startTextsGlobal } from "akanjs/client/dictionaryTextGroup";
 import { CSR_CHUNK_DIR, CSR_GONE_SCRIPT, CSR_NONCE_PLACEHOLDER } from "akanjs/server/csrChunks";
 import { BundledChunk } from "./bundledChunk";
 import { LateImports } from "./lateImports";
@@ -10,6 +11,7 @@ export class CsrChunks {
   static readonly bundleOptions = { splitting: true, naming: { chunk: `${CSR_CHUNK_DIR}/[hash].[ext]` } } as const;
   static readonly #tag = new RegExp(`<(script|link)\\b(?=[^>]*\\s(?:src|href)="\\./${CSR_CHUNK_DIR}/)`, "g");
   static readonly #inHtml = new RegExp(`${CSR_CHUNK_DIR}/([a-z0-9]+\\.js)`, "g");
+  static readonly #entry = new RegExp(`<script\\b[^>]*\\ssrc="\\./${CSR_CHUNK_DIR}/([a-z0-9]+\\.js)"`);
   static readonly #inChunk = /\.\/([a-z0-9]+\.js)/g;
 
   //? The meta is where `client/lateFiles` of akanjs reads the nonce for the `<link rel="modulepreload">` it adds for an `import()`.
@@ -22,8 +24,13 @@ export class CsrChunks {
     return html.replace(CsrChunks.#tag, `<$1 nonce="${CSR_NONCE_PLACEHOLDER}"`);
   }
 
-  /** Has every chunk under `csrDir` ask for the files of a late one before it opens it, as a linked chunk does. */
+  /**
+   * Has every chunk under `csrDir` ask for the files of a late one before it opens it, as a linked chunk does, and for
+   * the descriptions those can show, which `akanjs/webkit`'s `CsrDictionary` reads.
+   */
   static async writeLateImports(csrDir: string): Promise<void> {
+    //? Imported here: the reader pulls in `typescript`, and this file is reached from commands that build nothing.
+    const { ChunkDescriptions } = await import("./chunkDescriptions");
     const dir = path.join(csrDir, CSR_CHUNK_DIR);
     const textsIn = async (cwd: string, pattern: string) =>
       new Map(
@@ -51,18 +58,33 @@ export class CsrChunks {
     //? A chunk more than one document can load finds only what each of them starts with.
     const [start = new Set<string>(), ...others] = starts;
     const started = [...start].filter((name) => others.every((other) => other.has(name)));
+    const descriptions = new ChunkDescriptions(chunks);
+    const textsOfEntry = new Map(
+      [...documents.values()].map((html, idx) => [
+        CsrChunks.#entry.exec(html)?.[1],
+        descriptions.shownBy(starts[idx] ?? []),
+      ]),
+    );
     await Promise.all(
       [...chunks].map(async ([name, source]) => {
         const late = new Set<string>();
-        const { code, hasLate } = LateImports.write(BundledChunk.withoutPreloadTable(source), (file) => {
-          const isChunk = chunks.has(file.slice(2));
-          if (isChunk) late.add(file.slice(2));
-          return isChunk;
-        });
-        if (!hasLate) return;
+        const { code, hasLate, hasTexts } = LateImports.write(
+          BundledChunk.withoutPreloadTable(source),
+          (file) => {
+            const isChunk = chunks.has(file.slice(2));
+            if (isChunk) late.add(file.slice(2));
+            return isChunk;
+          },
+          (file) => descriptions.shownBy(closureOf(file.slice(2)), started),
+        );
+        const texts = textsOfEntry.get(name);
+        if (!hasLate && !texts) return;
         const loaded = closureOf(name, ...started);
-        const head = LateImports.head({ late, closureOf, loaded, urlOf: (chunk) => `./${chunk}` });
-        await Bun.write(path.join(dir, name), `${head}${code}`);
+        const head = hasLate
+          ? LateImports.head({ late, hasTexts, closureOf, loaded, urlOf: (chunk) => `./${chunk}` })
+          : "";
+        const atStart = texts ? `globalThis.${startTextsGlobal}=${JSON.stringify(texts)};` : "";
+        await Bun.write(path.join(dir, name), `${atStart}${head}${hasLate ? code : source}`);
       }),
     );
   }

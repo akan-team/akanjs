@@ -68,6 +68,11 @@ export class DictionaryAsset {
     };
   }
 
+  //? A CSR page turns with no page file to ask for: counted as one, so a part that failed is tried again on it.
+  static moved(): void {
+    TranslatorState.get().loadSeq = ++loadSeq;
+  }
+
   //? A route file asked for by a key the build did not count: merged only onto the build its locale already holds.
   static async add(url: string): Promise<boolean> {
     //? One that is here goes in before the call returns, so nothing is drawn between it and what went in just before.

@@ -121,6 +121,57 @@ describe("CsrChunks", () => {
     expect(await Bun.file(path.join(out, "_akan/csr", shared)).text()).toContain('"shared"');
   });
 
+  test("has a late chunk wait for the descriptions it or a file it needs adds to the start's, which the entry names", async () => {
+    const root = await makeTempRoot();
+    const out = path.join(root, "csr");
+    await write(path.join(root, "index.html"), page("index.ts"));
+    await write(path.join(root, "form.ts"), 'export const form = (l) => l("user.name.desc") + l("user.name");\n');
+    for (const name of ["signUp", "profile"])
+      await write(
+        path.join(root, `${name}.ts`),
+        `import { form } from "./form";\nexport default (l) => "${name}" + form(l) + l("${name}.title.desc") + l("app.title.desc");\n`,
+      );
+    await write(
+      path.join(root, "table.ts"),
+      `export default (l, name) => l(\`\${name}.title.desc\`) + l("a.b.desc");\n`,
+    );
+    await write(path.join(root, "plain.ts"), 'export default (l) => l("user.name") + "asc" + "desc";\n');
+    await write(
+      path.join(root, "index.ts"),
+      `globalThis.pages = { signUp: () => import("./signUp"), profile: () => import("./profile"), table: () => import("./table"), plain: () => import("./plain"), layout: (l) => l("app.title.desc") };\n`,
+    );
+    await Bun.build({
+      ...CsrChunks.bundleOptions,
+      entrypoints: [path.join(root, "index.html")],
+      root,
+      outdir: out,
+      target: "browser",
+      minify: true,
+    });
+    await CsrChunks.writeLateImports(out);
+    const script = path.join(root, "run.js");
+    await write(
+      script,
+      `const [entry] = ${JSON.stringify(await Bun.file(path.join(out, "index.html")).text())}.match(/_akan\\/csr\\/[a-z0-9]+\\.js/);
+      const said = [];
+      globalThis.__AKAN_LATE_TEXTS__ = async (groups) => {
+        await Bun.sleep(5);
+        said.push(groups);
+      };
+      await import(${JSON.stringify(`${out}/`)} + entry);
+      for (const name of ["signUp", "profile", "table", "plain"]) {
+        await pages[name]();
+        said.push(name);
+      }
+      console.log(JSON.stringify([globalThis.__AKAN_START_TEXTS__, said]));`,
+    );
+
+    expect(await Bun.$`${process.execPath} ${script}`.json()).toEqual([
+      "app#desc",
+      ["signUp#desc,user#desc", "signUp", "profile#desc,user#desc", "profile", "*#desc", "table", "plain"],
+    ]);
+  });
+
   test("marks the tags that load a chunk for a response's nonce, and no other tag", async () => {
     const { out } = await buildTwoPages();
     const built = await Bun.file(path.join(out, "index.html")).text();

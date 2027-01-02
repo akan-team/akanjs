@@ -6,6 +6,7 @@ import { st } from "akanjs/store";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import * as ReactDOM from "react-dom/client";
 import { followTabAccount } from "../client/cookie";
+import { DictionaryAsset } from "../client/dictionaryAsset";
 import { FrozenWork } from "../client/frozenWork";
 import { quietAnswered } from "../common/answeredFailure";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
@@ -74,7 +75,7 @@ const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootC
   if (!mobileTarget && !pathname.startsWith(`/${device.lang}`))
     csrLocation.relocate(`/${device.lang}${pathname}${window.location.search}${window.location.hash}`);
 
-  CsrDictionary.install(dictionaries ?? {});
+  CsrDictionary.install(dictionaries ?? {}, () => router.refresh());
   const texts = CsrDictionary.pending(device.lang);
 
   //? With nothing stored, a web CSR page still adopts a session cookie an SSR page on its origin wrote at sign-in.
@@ -113,8 +114,9 @@ const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootC
     //? `router.setLang` waits for a locale's file; a link or a history entry in another locale does not, and a file
     //? that failed is asked for again here. The pages drawn with keys are run again once the texts are in.
     useEffect(() => {
-      void CsrDictionary.pending(lang)?.then((isIn) => isIn && router.refresh());
+      if (!CsrDictionary.holds(lang)) void CsrDictionary.pending(lang)?.then((isIn) => isIn && router.refresh());
     }, [lang]);
+    useEffect(DictionaryAsset.moved, [location.href]);
     //? An unmatched path never gets here (useLocation sends it to /404), and every app has a root layout, generated if
     //? need be: none means the table misplaced them, which used to render an empty page with nothing in the console.
     if (location.pathRoute.renderRootLayouts.length === 0)
