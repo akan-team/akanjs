@@ -56,7 +56,7 @@ declare global {
 }
 
 let _requestStorage: RequestStorage | null = null;
-if (typeof window === "undefined") {
+if (typeof window === "undefined" && !process.browser) {
   try {
     // Synchronous on purpose: a top-level `await import()` makes the CSR `export *` chain async under Bun's HMR,
     // where named imports (`FetchClient` in `akanjs/client/useClient.ts`) read `null` mid-evaluation.
@@ -176,6 +176,8 @@ export function getRequestSplitFontSrcs(): Record<string, string> {
 // Here, free of client deps, so the RSC worker reads request headers/cookies without `akanjs/client`'s macro chain.
 // Security: no fallback outside the ALS scope; with renders in flight any guess can be another visitor's request.
 export function getRequestStore(): AkanRequestStore | undefined {
+  //? Bun writes `true` for `process.browser` in a browser's bundle, which so leaves out what only a server runs.
+  if (process.browser) return undefined;
   const store = requestStorage?.getStore() as Request | AkanRequestStore | undefined;
   return store ? normalizeRequestStore(store) : undefined;
 }

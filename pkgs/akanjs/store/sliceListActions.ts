@@ -12,6 +12,7 @@ import { lastPageOf } from "./lastPageOf";
 import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
 import { noteGiven } from "./newFormOf";
+import { withNextRows } from "./nextRows";
 import { SliceRequest, type SliceWindow } from "./SliceRequest";
 import { type ShownRows, ToldRows } from "./ToldRows";
 import type { SetGet } from "./types";
@@ -222,6 +223,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         if (slice.live) {
           requests.rows.landed(begun);
           requests.isCountBehind = !isCounted;
+          requests.isOverfull = false;
           if (counting) requests.counters.landed(counting);
           if (isCounted) told.counted(begun);
           told.loaded(shownIn(self));
@@ -364,8 +366,20 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
   };
 };
 
+/** How often the next rows of a live list are asked for while rows above them go on leaving. */
+const mostRounds = 4;
+
 export const slicePageActionsOf = (list: SliceListContext) => {
-  const { requests, told, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
+  const { slice, requests, told, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
+  const rounds = slice.live ? mostRounds : 2;
+  /** Lets go what the first page kept for the next rows, which do not come. */
+  const endPage = (self: SetGet) => {
+    if (!requests.isOverfull) return;
+    requests.isOverfull = false;
+    const state = self.get() as { [key: string]: any };
+    const { values } = state[namesOfSlice.modelList] as DataList<Light>;
+    self.set({ [namesOfSlice.modelList]: new DataList(values.slice(0, state[namesOfSlice.limitOfModel])) });
+  };
   return {
     [namesOfSlice.selectModel]: function (
       this: SetGet,
@@ -403,7 +417,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
       };
       let shownNow = standingIn(state);
       if (options?.signal?.aborted) return requests.endSpent(options.signal);
-      for (let round = 0; round < 2; round += 1) {
+      for (let round = 1; round <= rounds; round += 1) {
         const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal);
         const { held, take } = shownNow;
         const asker = askingToken();
@@ -412,6 +426,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
           signal,
         })
           .catch((error: unknown) => {
+            if (requests.isCurrent(ticket)) endPage(this);
             if (endsQuietly()) return null;
             throw error;
           })
@@ -419,17 +434,21 @@ export const slicePageActionsOf = (list: SliceListContext) => {
         if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgs) return;
         if (isOfFormerPerson(asker)) return;
         // Re-read: a live event may have placed a row meanwhile, and `DataList` collapses the shifted duplicate.
-        shownNow = standingIn(this.get() as { [key: string]: any });
+        const stateNow = this.get() as { [key: string]: any };
+        shownNow = standingIn(stateNow);
         const current = shownNow.held;
-        // An event overtook the answer: a row that left drew the next one up past where it began, or one of its own changed.
-        const hasLeft = held.values.some(({ id }) => !current.has(id));
-        const isOld = modelDataList.some(({ id }) => requests.passed.has(id) && !current.has(id));
-        if ((hasLeft || isOld) && !round) continue;
+        const hasMore = modelDataList.length >= servedOf(take);
+        const { rows, isInDoubt } = withNextRows(list, stateNow, { held: current, next: modelDataList, hasMore });
+        // A row that left drew the next one up past where the answer may begin.
+        const hasLeft = held.values.some(({ id }) => requests.away.has(id) || !current.has(id));
+        const isEmptied = hasMore && !!requests.passed.size && rows.length <= current.length;
+        if (hasLeft ? round < rounds : round === 1 && (isInDoubt || isEmptied)) continue;
         this.set({
-          [namesOfSlice.modelList]: new DataList([...current.values, ...modelDataList]),
+          [namesOfSlice.modelList]: rows,
           [namesOfSlice.isCumulativeOfModel]: true,
-          [namesOfSlice.hasMoreOfModel]: modelDataList.length >= servedOf(take),
+          [namesOfSlice.hasMoreOfModel]: hasMore,
         });
+        requests.isOverfull = false;
         requests.isCountBehind = true;
         told.loaded(list.shownIn(this));
         return;

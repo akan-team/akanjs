@@ -24,8 +24,8 @@ const slot: OutboundSlot = typeof process === "undefined" ? {} : (process as Out
 const traceparentShape = /^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/;
 const hexIdShape = /^[0-9a-f]{32}$/;
 const uuidShape = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const zeroTraceId = "0".repeat(32);
-const zeroSpanId = "0".repeat(16);
+const zeroTraceId = /* @__PURE__ */ "0".repeat(32);
+const zeroSpanId = /* @__PURE__ */ "0".repeat(16);
 
 const hexOf = (bytes: Uint8Array): string => {
   crypto.getRandomValues(bytes);
@@ -42,8 +42,8 @@ export class TraceContext {
   static readonly requestIdHeader = "x-request-id";
   static readonly linkHeader = "x-akan-trace-link";
   static readonly ownCallHeader = "x-akan-own-call";
-  static readonly #traceBytes = new Uint8Array(16);
-  static readonly #spanBytes = new Uint8Array(8);
+  static readonly #traceBytes = /* @__PURE__ */ new Uint8Array(16);
+  static readonly #spanBytes = /* @__PURE__ */ new Uint8Array(8);
 
   static mintTraceId(): string {
     return hexOf(TraceContext.#traceBytes);
