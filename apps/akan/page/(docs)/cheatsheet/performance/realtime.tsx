@@ -1046,6 +1046,104 @@ export const List = ({ className, init }: ListProps) => {
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="hold" title={l.trans({ en: "Hold New Rows Back", ko: "새 행 잠시 붙잡아 두기" })}>
+          <Docs.Title>{l.trans({ en: "Hold New Rows Back", ko: "새 행 잠시 붙잡아 두기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    In a feed, new rows come in above the one being read, and in Safari they push it away. Hold them
+                    back with the <code>filter</code> of <code>Load.Units</code> and show a button with their number:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    피드에서는 새 행이 읽고 있는 행의 위로 들어오고, Safari에서는 읽던 자리가 밀려납니다.{" "}
+                    <code>Load.Units</code>의 <code>filter</code>로 잠시 붙잡아 두고, 그 수를 버튼으로 보여 주세요:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/post/Post.Zone.tsx"
+            code={`export const Feed = ({ className, init }: FeedProps) => {
+  const { l } = usePage();
+  const postList = st.use.postListInFeed();
+  const top = useRef<HTMLDivElement>(null);
+  const [isAway, setIsAway] = useState(false);
+  const [newest, setNewest] = useState<cnst.LightPost | null>(null);
+  const isHeld = (post: cnst.LightPost) => isAway && !!newest && post.createdAt.isAfter(newest.createdAt);
+  const heldNum = postList.filter(isHeld).length;
+  useEffect(() => {
+    if (!isAway || !newest) setNewest(postList.values[0] ?? null);
+  }, [isAway, postList]);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setIsAway(!entry?.isIntersecting));
+    if (top.current) observer.observe(top.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <>
+      <div ref={top} />
+      <output className="sticky top-2 z-10 flex h-0 items-start justify-center">
+        {heldNum ? (
+          <button type="button" onClick={() => top.current?.scrollIntoView({ block: "center" })}>
+            {l("post.newPosts", { count: heldNum })}
+          </button>
+        ) : null}
+      </output>
+      <Load.Units
+        className={className}
+        init={init}
+        filter={(post) => !isHeld(post)}
+        renderItem={(post) => <Post.Unit.Card key={post.id} post={post} />}
+      />
+    </>
+  );
+};`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>At the top nothing is held.</strong> The empty <code>div</code> is in view there, and the
+                      button leads to it. With <code>h-0</code> around it, the button moves no row either.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>맨 위에서는 붙잡지 않습니다.</strong> 그때는 빈 <code>div</code>가 화면에 있고, 버튼은
+                      그곳으로 데려갑니다. 버튼을 <code>h-0</code>으로 감싸면 버튼 때문에 행이 밀리지도 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Show a person their own post at once.</strong> Add <code>post.author.id !== self.id</code>{" "}
+                      to <code>isHeld</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>자기가 쓴 글은 바로 보여 주세요.</strong> <code>isHeld</code>에{" "}
+                      <code>post.author.id !== self.id</code>를 더합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="room" title={l.trans({ en: "Design Rooms", ko: "room 설계" })}>
           <Docs.Title>{l.trans({ en: "Design Rooms", ko: "room 설계" })}</Docs.Title>
           <Docs.Description>
