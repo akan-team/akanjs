@@ -69,7 +69,7 @@ export const modelActionContextOf = (
     if (isOwn) return create(input);
     return createOnce(form, (...named) => create(input, ...named), {
       base: fetch.instance?.http?.baseUrl ?? "",
-      onBegin: (saveKey) => void nameSave(refName, draft, form, saveKey),
+      onBegin: (saveKey) => nameSave(refName, draft, form, saveKey),
     });
   };
   return {

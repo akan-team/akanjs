@@ -110,6 +110,22 @@ describe("the key a new form is saved under", () => {
     expect(other).not.toBe(first);
   });
 
+  test.each(["discardParcelFormDraft", "resetParcel"])(
+    "does not bring back a draft that %s drops in the step that saves",
+    async (drop) => {
+      const page = openPage();
+      await page.newParcel({}, { draftScope: "new:parcel" });
+      await page.setTitleOnParcel("Books");
+      line.isLost = true;
+      const saving = page.submitParcel().catch(() => undefined);
+      void page[drop]();
+      await saving;
+      expect(calls).toHaveLength(1);
+      const kept = Array.from({ length: localStorage.length }, (_, at) => localStorage.key(at));
+      expect(kept.filter((key) => key?.startsWith("akan.draft."))).toEqual([]);
+    },
+  );
+
   test("is sent again while the first save runs, and not by whoever signs in meanwhile", async () => {
     const page = openPage();
     await page.newParcel();

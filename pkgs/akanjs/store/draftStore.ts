@@ -44,6 +44,28 @@ interface NewScopeInput {
   routePath: string;
 }
 
+/** The record under a key at once, for a step that cannot wait; one that cannot be read is taken away. */
+export const draftRecordAt = (key: string): DraftRecord | null => {
+  const storage = pageStorage("localStorage");
+  if (!storage) return null;
+  let raw: string | null = null;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    // Reading can throw where writing did not; treat it as no draft.
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const record = JSON.parse(raw) as DraftRecord;
+    if (record.v === DRAFT_VERSION && record.form) return record;
+  } catch {
+    // Falls through to the removal, as a record of another version does.
+  }
+  void DraftStore.remove(key);
+  return null;
+};
+
 /** @internal Storage methods are async although localStorage is not, so the backend can move to IndexedDB unchanged. */
 export class DraftStore {
   static #warnedKeys = new Set<string>();
@@ -106,27 +128,7 @@ export class DraftStore {
   }
 
   static async read(key: string): Promise<DraftRecord | null> {
-    const storage = pageStorage("localStorage");
-    if (!storage) return null;
-    let raw: string | null = null;
-    try {
-      raw = storage.getItem(key);
-    } catch {
-      // Reading can throw where writing did not; treat it as no draft.
-      return null;
-    }
-    if (!raw) return null;
-    try {
-      const record = JSON.parse(raw) as DraftRecord;
-      if (record.v !== DRAFT_VERSION || !record.form) {
-        await DraftStore.remove(key);
-        return null;
-      }
-      return record;
-    } catch {
-      await DraftStore.remove(key);
-      return null;
-    }
+    return draftRecordAt(key);
   }
 
   static async write(key: string, record: DraftRecord): Promise<void> {

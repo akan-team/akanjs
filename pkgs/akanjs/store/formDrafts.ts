@@ -4,7 +4,7 @@ import { namesOfChanged } from "../common/changedFields";
 import { actionErrorKey } from "./actionErrorKey";
 import { resumeSave } from "./createOnce";
 import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
-import { type DraftRecord, DraftStore } from "./draftStore";
+import { type DraftRecord, draftRecordAt, DraftStore } from "./draftStore";
 import { emptiedAsNone } from "./emptiedAsNone";
 import { OpenedForm, type OpenedFormsHolder, openedFormsKey } from "./openedForm";
 import type { DraftState } from "./state";
@@ -96,10 +96,13 @@ const keepTyped = async (refName: string, draft: DraftState, form: object, opene
   await DraftStore.write(draft.key, draftRecordOf(refName, draft, form, opened));
 };
 
-/** Puts the key of a save that begins into the draft of the form it sends, for the page that opens it next. */
-export const nameSave = async (refName: string, draft: DraftState | null, form: object, saveKey: string) => {
-  const record = draft && (await DraftStore.read(draft.key));
-  if (record && holdsForm(refName, record, form)) await DraftStore.write(draft.key, { ...record, saveKey });
+/**
+ * Puts the key of a save that begins into the draft of the form it sends, for the page that opens it next: at once, as
+ * an app may discard the draft in the very step that saves.
+ */
+export const nameSave = (refName: string, draft: DraftState | null, form: object, saveKey: string) => {
+  const record = draft && draftRecordAt(draft.key);
+  if (record && holdsForm(refName, record, form)) void DraftStore.write(draft.key, { ...record, saveKey });
 };
 
 // A form nobody opened through the store, or that the app set to another record since, is saved whole.
