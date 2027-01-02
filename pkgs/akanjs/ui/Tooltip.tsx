@@ -49,7 +49,7 @@ const DefaultTooltip = ({ content, children, side = "top", className, variant = 
   const showTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tooltipId = useId();
   const portal = useOverlayPortal();
-  const position = useAnchoredPosition({ opened: open, triggerRef, panelRef: bubbleRef, side });
+  const position = useAnchoredPosition({ opened: open && !!portal, triggerRef, panelRef: bubbleRef, side });
   const cancelShow = () => {
     if (showTimer.current) clearTimeout(showTimer.current);
     showTimer.current = null;
