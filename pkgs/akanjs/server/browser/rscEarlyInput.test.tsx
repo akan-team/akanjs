@@ -179,6 +179,20 @@ describe("RscEarlyInput", () => {
     expect(log()).toEqual(["keep true"]);
   });
 
+  test("saves with what a field shows, also where it was changed once more after the save was pressed", async () => {
+    serve();
+    const size = at<HTMLSelectElement>("size");
+    const pick = (value: string) => {
+      size.value = value;
+      size.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    pick("large");
+    at("send").click();
+    pick("large");
+    await goLive();
+    expect(log()).toEqual(["submit  false large"]);
+  });
+
   test("leaves a field that follows the caret every letter typed into it", async () => {
     serve();
     await goLive();
