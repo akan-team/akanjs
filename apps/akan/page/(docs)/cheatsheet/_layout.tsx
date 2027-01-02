@@ -81,6 +81,16 @@ export default layout()
             href: "/cheatsheet/interface/webhook",
             audience: "both",
           },
+          {
+            name: l.trans({ en: "Public API", ko: "공개 API" }),
+            href: "/cheatsheet/interface/public-api",
+            audience: "both",
+          },
+          {
+            name: l.trans({ en: "Import A File", ko: "파일 가져오기" }),
+            href: "/cheatsheet/interface/import",
+            audience: "both",
+          },
           { name: l.trans({ en: "MCP Server", ko: "MCP 서버" }), href: "/cheatsheet/interface/mcp", audience: "both" },
           {
             name: l.trans({ en: "Server Agent Loop", ko: "서버 에이전트 루프" }),

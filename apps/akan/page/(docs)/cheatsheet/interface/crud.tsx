@@ -142,6 +142,14 @@ export default page()
 
     const nextLinks = [
       {
+        href: "/cheatsheet/interface/import",
+        title: l.trans({ en: "Import A File", ko: "파일 가져오기" }),
+        desc: l.trans({
+          en: "The way back in: read a CSV from Excel, show the wrong lines, write 100,000 rows.",
+          ko: "반대로 가져옵니다. 엑셀 CSV를 읽고, 틀린 줄을 보여 주고, 10만 행을 씁니다.",
+        }),
+      },
+      {
         href: "/cheatsheet/interface/form",
         title: l.trans({ en: "Forms", ko: "폼 만들기" }),
         desc: l.trans({
