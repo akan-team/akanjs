@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createDocumentQueryHelper, type DocumentQuery, DocumentSchema } from "akanjs/document";
+import { sqliteSince } from "../../../test/sqliteSince";
 import { Scheduler } from "../schedule.adaptor";
 import { queryPlanOf, type SentQuery } from "./sentStatements.fixture";
 import { SqliteStatistics } from "./SqliteStatistics";
@@ -199,8 +200,13 @@ describe("an index that does not lead with removedAt (sqlite)", () => {
     if (!look) throw new Error("no look is registered");
     return { looked, look };
   };
+  const recordOf = async ({ sqlite }: LookedStore) => {
+    const stats = sqlite.getConnection().prepare(`SELECT "stat" FROM "sqlite_stat1" WHERE "idx" LIKE '%by_room'`);
+    return (await stats.all<{ stat: string }>()).map(({ stat }) => / large=\S+/.test(stat));
+  };
   /** As a server of an earlier release counts it, which writes no more than the numbers. */
-  const countAsBefore = async ({ sqlite }: LookedStore) => {
+  const countAsBefore = async (looked: LookedStore) => {
+    const { sqlite } = looked;
     await sqlite.analyze();
     const connection = sqlite.getConnection();
     await connection.execute(
@@ -208,10 +214,7 @@ describe("an index that does not lead with removedAt (sqlite)", () => {
     );
     await connection.execute(`CREATE TABLE "counted" ("x")`);
     await connection.execute(`DROP TABLE "counted"`);
-  };
-  const recordOf = async ({ sqlite }: LookedStore) => {
-    const stats = sqlite.getConnection().prepare(`SELECT "stat" FROM "sqlite_stat1" WHERE "idx" LIKE '%by_room'`);
-    return (await stats.all<{ stat: string }>()).map(({ stat }) => / large=\S+/.test(stat));
+    expect(await recordOf(looked)).toEqual([false]);
   };
 
   test("is left to SQLite until a table an earlier release counted is counted again, which one minute does once", async () => {
@@ -220,16 +223,19 @@ describe("an index that does not lead with removedAt (sqlite)", () => {
     await countAsBefore(before.looked);
     const { looked: beside, look } = await start(before.looked.file);
     try {
-      const planOf = async () => {
+      const seen = async () => {
         const { sent } = await beside.watch(() => beside.store.count({ room: "small" }));
-        return (await plansOf(beside, sent)).join();
+        return [await recordOf(beside), (await plansOf(beside, sent)).join()];
       };
-      expect([await recordOf(beside), await planOf()]).toEqual([[false], expect.stringContaining("INDEX by_time (")]);
-      await look();
-      expect([await recordOf(beside), await planOf()]).toEqual([[true], expect.stringContaining("INDEX by_room (")]);
-      await countAsBefore(before.looked);
-      await look();
-      expect([await recordOf(beside), await planOf()]).toEqual([[false], expect.stringContaining("INDEX by_time (")]);
+      const recorded = [[true], expect.stringContaining("INDEX by_room (")];
+      const unrecorded = [[false], expect.stringContaining("INDEX by_time (")];
+      //? Before 3.46 every start counts every table (`SqliteStatistics`).
+      expect(await seen()).toEqual(sqliteSince("3.46.0") ? unrecorded : recorded);
+      for (const expected of [recorded, unrecorded]) {
+        await countAsBefore(before.looked);
+        await look();
+        expect(await seen()).toEqual(expected);
+      }
     } finally {
       await beside.close();
       await before.looked.close();
