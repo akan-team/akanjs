@@ -75,7 +75,13 @@ const open = async (
   if (isCodeHere) await import("./liveCounters");
   const Model = refName.replace(/^./, (letter) => letter.toUpperCase());
   const constant = constants[refName];
-  const server = { rows: [...rows], hold: null as Promise<unknown> | null, refusal: null as string | null, cut: 0 };
+  const server = {
+    rows: [...rows],
+    hold: null as Promise<unknown> | null,
+    afterCreate: null as Promise<unknown> | null,
+    refusal: null as string | null,
+    cut: 0,
+  };
   let tell: (event: LiveEventPayload) => void = () => undefined;
   const answered = async <T>(answer: T, signal?: AbortSignal) => {
     const { refusal } = server;
@@ -111,6 +117,7 @@ const open = async (
     [`create${Model}`]: async (data: Row) => {
       const row = { ...rowOf(data.name), done: data.done };
       server.rows.push(row);
+      await server.afterCreate;
       return new constant.full(row as never);
     },
     [`update${Model}`]: async (id: string, data: Row) => {
@@ -322,6 +329,22 @@ describe("the count of a live list", () => {
     await creating;
     expect(counted()[1]).toBe(6);
     expect(names()).toEqual(["Bread"]);
+  });
+
+  test("rises once for one's own new row whose answer comes after its event and a read of the list", async () => {
+    const { act, counted, names, server, tell } = await open(shopping(), { refName: "parcel", limit: 3 });
+    await act.setPageOfParcelInGroup(2);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    server.afterCreate = promise;
+    const creating = act.createParcel({ name: "Yam", done: false }, { sliceName: "parcelInGroup" });
+    await pass(2);
+    const yam = server.rows.at(-1) as Row;
+    tell({ op: "enter", id: yam.id, light: { ...yam } });
+    await act.refreshParcelInGroup({ invalidate: true });
+    expect(counted()[1]).toBe(5);
+    resolve();
+    await creating;
+    expect([names(), counted()[1]]).toEqual([["Eggs", "Bread"], 5]);
   });
 
   test("agrees with the rows where a new row came between the read of the rows and that of the count", async () => {

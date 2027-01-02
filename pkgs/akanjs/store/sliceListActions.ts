@@ -383,6 +383,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
     if (!requests.isOverfull) return;
     requests.isOverfull = false;
     const state = self.get() as { [key: string]: any };
+    if (state[namesOfSlice.isCumulativeOfModel]) return;
     const { values } = state[namesOfSlice.modelList] as DataList<Light>;
     self.set({ [namesOfSlice.modelList]: new DataList(values.slice(0, state[namesOfSlice.limitOfModel])) });
   };
