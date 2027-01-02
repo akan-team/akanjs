@@ -1,9 +1,10 @@
 import { addressBlockOf, Logger } from "akanjs/common";
-import { CacheAdaptorRole, type RateCounter, RateLimiter } from "akanjs/service";
+import { CacheAdaptorRole, type LiveRegistry, type RateCounter, RateLimiter } from "akanjs/service";
 import { ownFieldsKey } from "../common/ownFieldsAsk";
 import { carriedClientIps } from "./carriedClientIps";
 import type { EndpointInfo } from "./endpointInfo";
 import { Exception } from "./exception";
+import { OwnFieldsAnswer } from "./ownFieldsAnswer";
 import type { SignalContext } from "./signalContext";
 
 export interface RateLimitBudget {
@@ -134,14 +135,10 @@ export class EndpointRateLimit {
   }
 
   /**
-   * `ip` runs before the request body is read; `account` after the middlewares resolved the caller. One that
-   * `asksOwnFields` of a live list is counted apart, so what open pages ask by themselves refuses nobody the list.
+   * `ip` runs before the request body is read; `account` after the middlewares resolved the caller. What open pages
+   * ask of their reader's own fields of a live list is counted apart, so that it refuses nobody the list.
    */
-  static admit(
-    context: SignalContext,
-    phase: "ip" | "account",
-    asksOwnFields: () => boolean = () => false,
-  ): Promise<void> | undefined {
+  static admit(context: SignalContext, phase: "ip" | "account", live?: LiveRegistry): Promise<void> | undefined {
     if (context.transport === "http" && carriedClientIps.get(context.getHttpContext().req)?.isCounted) return;
     const subscribing =
       context.transport === "websocket" && context.getWebSocketContext().eventType === "subscribe"
@@ -149,7 +146,10 @@ export class EndpointRateLimit {
         : null;
     const budget = EndpointRateLimit.budgetOf(context.key, context.endpointInfo);
     const own = budget?.by === phase ? budget : null;
-    if (!subscribing) return own ? EndpointRateLimit.#consume(context, phase, own, asksOwnFields()) : undefined;
+    if (!subscribing) {
+      const asksOwnFields = !!own && !!live && OwnFieldsAnswer.isAskedIn(context, live);
+      return own ? EndpointRateLimit.#consume(context, phase, own, asksOwnFields) : undefined;
+    }
     return EndpointRateLimit.#consumeSubscribe(context, phase, subscribing).then(async () => {
       if (own) await EndpointRateLimit.#consume(context, phase, own);
     });

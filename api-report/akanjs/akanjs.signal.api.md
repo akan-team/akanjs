@@ -558,7 +558,7 @@ export declare class EndpointRateLimit {
     static reset(): void;
     static subscribeBudgetOf(per: keyof SubscribeRateSetting): WindowBudget | null;
     static budgetOf(key: string, endpointInfo: EndpointInfo): ResolvedBudget | null;
-    static admit(context: SignalContext, phase: "account" | "ip"): Promise<void> | undefined;
+    static admit(context: SignalContext, phase: "account" | "ip", live?: LiveRegistry): Promise<void> | undefined;
     static callerOf(context: SignalContext): null | string;
 }
 
