@@ -100,6 +100,7 @@ export const adversarialRows: AdversarialRow[] = [
   },
   refused("nested arrays where [String] is declared", "the element parser sees an array", { tags: `[["a"]]` }),
   refused("non-strings inside [String]", "each element is coerced or refused", { tags: `[1,{"x":1},null]` }),
+  refused("an empty place inside [String]", "String(null) is the text null", { tags: `["a",null]` }),
   row("a numeric string for Int", "query strings carry numbers as text, JSON bodies should not need to", {
     count: `"3"`,
   }),

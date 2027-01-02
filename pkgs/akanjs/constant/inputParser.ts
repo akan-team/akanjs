@@ -53,9 +53,10 @@ export class InputParser {
     return InputParser.#walk(value, arrDepth, key, (item, path) => InputParser.#value(argRef, item, path));
   }
 
-  //? `Number("")` and `Number([])` are 0, and `String({})` is "[object Object]".
+  //? `Number("")`, `Number([])` and `Number(null)` are 0, and `String({})` is "[object Object]".
   static #requireSpelling(primitive: typeof PrimitiveScalar, value: unknown, path: string) {
-    if (value === null || value === undefined || !primitive.isWireValue || primitive.isWireValue(value)) return;
+    if (!primitive.isWireValue || primitive.isWireValue(value)) return;
+    if (value === null || value === undefined) throw new InvalidInputError(path, null);
     const isText = typeof value === "string" && value.trim() !== "";
     const isSpelled = ["Int", "Float", "Date"].includes(primitive.refName) ? isText : typeof value !== "object";
     if (!isSpelled) throw new InvalidInputError(path, primitive.refName);

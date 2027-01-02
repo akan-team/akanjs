@@ -169,6 +169,14 @@ describe("InputParser", () => {
     expect(refusal([1, ""], parseAmounts)).toEqual({ path: "amounts.1", expected: "Int" });
   });
 
+  test("refuses an empty place in a list, which would be stored as 0 or as the text null", () => {
+    for (const ref of [Int, Float, String, ID, Boolean, Date] as Cls[])
+      expect(refusal([[null]], (value) => InputParser.parse(ref, 2, value, { key: "rows", nullable: true }))).toEqual({
+        path: "rows.0.0",
+        expected: null,
+      });
+  });
+
   test("still reads a primitive argument from the text of a path, a query or a form", () => {
     const read = (ref: Cls, value: unknown) => InputParser.parse(ref, 0, value, { key: "amount" });
 
