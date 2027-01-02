@@ -69,10 +69,9 @@ const press = async (id: string) => {
   const { x, y } = (await view.evaluate(
     `(() => { const box = document.getElementById("${id}").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`,
   )) as { x: number; y: number };
-  for (const type of ["mousePressed", "mouseReleased"])
-    await view.cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  await view.click(x, y);
 };
-const type = (text: string) => view.cdp("Input.insertText", { text });
+const type = (text: string) => view.type(text);
 const pickLarge = () =>
   view.evaluate(
     "(() => { const size = document.getElementById('size'); size.value = 'large'; for (const type of ['input', 'change']) size.dispatchEvent(new Event(type, { bubbles: true })); })()",
@@ -83,7 +82,7 @@ const open = async () => {
   documents.length = 0;
   await view.navigate("about:blank");
   //? Not `navigate`, which waits for the load event the held client module keeps back.
-  await view.cdp("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
+  await view.evaluate(`void setTimeout(() => location.assign("http://127.0.0.1:${server.port}/"), 50)`);
   await until("!!document.getElementById('late')");
 };
 const goLive = async () => {
@@ -117,6 +116,12 @@ try {
   await pickLarge();
   await goLive();
   const fields = await result();
+
+  await open();
+  await press("turn");
+  await press("keep");
+  await goLive();
+  const chosen = await result();
 
   await open();
   await press("text");
@@ -154,7 +159,7 @@ try {
   await type(" early");
   release("/late-chunk");
   await until("document.documentElement.dataset.late === '1'");
-  await type(" and on");
+  for (const letter of " and on") await view.press(letter);
   await Bun.sleep(300);
   const typedOn = await lateField();
 
@@ -167,6 +172,20 @@ try {
   await until("document.documentElement.dataset.late === '1'");
   await Bun.sleep(300);
   const typedLate = await lateField();
+
+  await open();
+  await goLive();
+  await view.evaluate(`(() => {
+    const field = document.getElementById("lateText");
+    field.value = "filled in";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    window.told = 0;
+    addEventListener("input", () => (window.told += 1), true);
+  })()`);
+  release("/late-chunk");
+  await until("document.documentElement.dataset.late === '1'");
+  await Bun.sleep(300);
+  const filledLate = { ...(await lateField()), told: await view.evaluate("window.told") };
 
   await open();
   await goLive();
@@ -212,12 +231,16 @@ try {
   await goLive();
   release("/late-chunk");
   await fillIn();
+  await view.evaluate("void delete document.documentElement.dataset.live");
   await view.reload();
   await goLive();
   const reloaded = await shown();
 
   await open();
   await goLive();
+  //? WebKit keeps the page as it is, and a request it left behind has failed by the time it is back.
+  release("/late-chunk");
+  await until("document.documentElement.dataset.late === '1'");
   await fillIn();
   const filled = await shown();
   await view.evaluate("void (window.isWhole = true)");
@@ -233,12 +256,14 @@ try {
       presses,
       pressedLive,
       fields,
+      chosen,
       submitted,
       typedLive,
       beforeChunk,
       afterChunk,
       typedLate,
       typedOn,
+      filledLate,
       draft,
       deed,
       reloaded,

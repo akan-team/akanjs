@@ -97,6 +97,20 @@ const Pick = () => {
   );
 };
 
+const Choice = () => {
+  const [isOn, setIsOn] = useState(false);
+  return (
+    <>
+      <button id="turn" type="button" role="switch" aria-checked={isOn} onClick={() => setIsOn(!isOn)}>
+        turn
+      </button>
+      <button id="keep" type="button" onClick={() => log(`keep ${isOn}`)}>
+        keep
+      </button>
+    </>
+  );
+};
+
 const Drag = () => {
   const until = globalThis.earlyInputDrags ? performance.now() + 8 : 0;
   while (performance.now() < until);
@@ -146,6 +160,7 @@ export const EarlyInputDocument = (): ReactNode => (
       <Fields />
       <Composer />
       <Pick />
+      <Choice />
       <Suspense fallback={null}>
         <Late />
       </Suspense>

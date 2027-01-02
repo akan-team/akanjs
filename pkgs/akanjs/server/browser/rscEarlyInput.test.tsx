@@ -170,6 +170,15 @@ describe("RscEarlyInput", () => {
     expect(log()).toEqual(["submit  true small"]);
   });
 
+  test("answers a press with the page as the press before it left it", async () => {
+    serve();
+    at("turn").click();
+    at("keep").click();
+    await goLive();
+    expect(at("turn").getAttribute("aria-checked")).toBe("true");
+    expect(log()).toEqual(["keep true"]);
+  });
+
   test("leaves a field that follows the caret every letter typed into it", async () => {
     serve();
     await goLive();
@@ -204,6 +213,36 @@ describe("RscEarlyInput", () => {
     await chunkCame();
     await pastRetry();
     expect(log()).toEqual(["late"]);
+  });
+
+  //? React hears no text field's `input` in this DOM; what it is told is what reaches the field's own listener.
+  const fillLate = (value: string) => {
+    at<HTMLInputElement>("lateText").value = value;
+    at("lateText").dispatchEvent(new Event("input", { bubbles: true }));
+    const told: string[] = [];
+    at("lateText").addEventListener("input", () => told.push(at<HTMLInputElement>("lateText").value));
+    return told;
+  };
+
+  test("tells a part that comes later of what a script filled in", async () => {
+    serve();
+    const chunkCame = holdChunk();
+    await goLive();
+    const told = fillLate("filled in");
+    await chunkCame();
+    await pastRetry();
+    expect(told).toContain("filled in");
+  });
+
+  test("hands over what a field holds as the next key goes down, before its letter comes", async () => {
+    serve();
+    const chunkCame = holdChunk();
+    const told = fillLate("typed");
+    await goLive();
+    await chunkCame();
+    expect(told).toEqual([]);
+    await act(async () => at("lateText").dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true })));
+    expect(told).toEqual(["typed"]);
   });
 
   test("counts a press once when the same control is pressed again before the first is replayed", async () => {

@@ -178,7 +178,7 @@ export class RscEarlyInput {
       const event = target instanceof Element ? this.#early.held.get(target) : undefined;
       if (event?.type === "input") this.#deliver(event.target as Element, event);
     };
-    //? WebKit drops a letter whose field is written to in its `beforeinput`; a pasted text has no `keydown` before it.
+    //? WebKit drops a letter whose field is written to in its `beforeinput`; a dictated or pasted text has no `keydown`.
     const listeners = [
       ...["click", "input", "submit"].map((type) => [type, keep] as const),
       ...["keydown", "beforeinput"].map((type) => [type, beforeNextLetter] as const),
