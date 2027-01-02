@@ -29,7 +29,8 @@ export const clockOf = (timeZone: string | null | undefined) => {
 };
 
 const partsOf = (date: Dayjs) => date as Dayjs & DateParts;
-const clockIn = (date: Dayjs) => partsOf(date).$x.clock;
+//? Only a date of dayjs holds one, so a text, a number or nothing at all is asked too, and made into no date for it.
+const clockIn = (date: unknown) => (date as Partial<DateParts> | null | undefined)?.$x?.clock;
 const isOfVisitor = (date: Dayjs) => (partsOf(date).$u ?? partsOf(date).$offset) === undefined;
 
 //? A plugin and no class of its own: dayjs makes every new date of the one class it has.
@@ -38,8 +39,9 @@ const keepClocks = (_: unknown, { prototype }: { prototype: Dayjs }) => {
   const { parse, toDate } = methods;
   methods.parse = function (this: DateParts, config) {
     parse.call(this, config);
-    const { date, x: { clock } = {} } = config;
+    const clock = config.x?.clock;
     if (!clock) return;
+    const { date } = config;
     //? dayjs writes the first and the last day of a month, a year and a week as a `Date` of the machine.
     const isDay = date instanceof Date && date.constructor !== clock;
     this.$d = isDay ? new clock(date.getFullYear(), date.getMonth(), date.getDate()) : new clock(this.$d);
@@ -54,10 +56,9 @@ const keepClocks = (_: unknown, { prototype }: { prototype: Dayjs }) => {
     const compare = methods[name] as (...args: Compared) => unknown;
     Object.assign(methods, {
       [name](this: Dayjs, other: Compared[0], ...rest: [Compared[1]]) {
-        const that = dayjs(other);
-        const clock = clockIn(this) ?? (isOfVisitor(this) ? clockIn(that) : undefined);
+        const clock = clockIn(this) ?? (isOfVisitor(this) ? clockIn(other) : undefined);
         return clock
-          ? compare.call(readBy(clock, this), readBy(clock, that), ...rest)
+          ? compare.call(readBy(clock, this), readBy(clock, dayjs(other)), ...rest)
           : compare.call(this, other, ...rest);
       },
     });
