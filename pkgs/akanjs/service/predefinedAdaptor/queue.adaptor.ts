@@ -251,7 +251,10 @@ export class BullQueue
     return run;
   }
   #failed(key: string, job: BullJob | undefined, error: unknown, { onFailed }: ProcessWorkerOptions) {
-    if (job && !BullQueue.failedForGood(job)) return;
+    if (job && !BullQueue.failedForGood(job)) {
+      this.#runs.tellRetry(job, BullQueue.#endedRunsOf(job), error, this.logger);
+      return;
+    }
     const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
     this.logger.error(`Queue job failed ${key}/${job?.id}: ${message}`);
     if (!job || !onFailed) return;

@@ -313,6 +313,7 @@ export class SolidQueue
     )) as { status: string } | null;
     if (!row) this.#dropLate(job);
     else if (row.status === "failed") await this.#fail(job, error, message, onFailed);
+    else this.#runs.tellRetry(job, job.attemptsMade, error, this.logger);
   }
 
   async #settle<T>(attempt: SolidAttempt<T>) {
