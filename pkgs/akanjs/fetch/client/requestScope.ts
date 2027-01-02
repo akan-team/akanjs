@@ -67,7 +67,7 @@ export const originFromEnv = () => {
 const isSelfOrigin = (origin: string) =>
   /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/.test(origin) && sameOrigin(origin, originFromEnv());
 export const ownCallHeaders = (origin: string | undefined): Record<string, string> => {
-  const mark = origin && isSelfOrigin(origin) ? TraceContext.ownCall() : undefined;
+  const mark = !process.browser && origin && isSelfOrigin(origin) ? TraceContext.ownCall() : undefined;
   return mark ? { [TraceContext.ownCallHeader]: mark } : {};
 };
 
@@ -76,7 +76,8 @@ const HOST_TOKEN_HEADER = "x-akan-host-token";
 const HOST_CONTEXT_HEADER = "x-akan-host-context";
 const CALLER_HOPS_HEADER = "x-akan-caller-hops";
 /** What tells this app's own server for whom a call is made; no other server a redirect leads to is sent it. */
-const ownServerHeaders: readonly string[] = [
+//? Asked for, as a browser's bundle drops a function nothing calls there and keeps a list with what it names.
+const ownServerHeaders = (): readonly string[] => [
   "x-real-ip",
   "x-forwarded-host",
   "x-forwarded-proto",
@@ -90,7 +91,7 @@ const visitorHeaders: readonly string[] = ["x-real-ip", CALLER_HOPS_HEADER];
 //? Where an answer redirects to another server, `fetch` leaves only the credential behind. No browser sends these.
 const sendFromServer = (url: string, init: RequestInit): Promise<Response> => {
   const outside = new Headers(init.headers);
-  const sent = ownServerHeaders.filter((name) => outside.has(name));
+  const sent = ownServerHeaders().filter((name) => outside.has(name));
   if (!sent.length) return fetch(url, init);
   for (const name of sent) outside.delete(name);
   return HomeRedirects.fetch(url, init, { home: url, outside, returning: visitorHeaders });

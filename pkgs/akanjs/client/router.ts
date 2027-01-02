@@ -438,7 +438,7 @@ class Router {
         `router.redirect(${target}) leaves this origin, so it redirects to ${this.#deepLinks.indexPath} instead; pass { external: true } to leave on purpose`,
       );
     const href = offsite ? this.#deepLinks.indexPath : target;
-    if (getEnv().side === "server") {
+    if (!process.browser && getEnv().side === "server") {
       const { lang, basePath } = getRequestScope(this.#address.lang, this.#address.prefix);
       const { pathname, href: fullHref } = this.#address.visiblePathInfo(href, lang, basePath);
       Logger.info(`redirect to:${pathname}`);

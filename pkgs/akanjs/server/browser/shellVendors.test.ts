@@ -91,8 +91,13 @@ describe("the akanjs/client vendor", () => {
 });
 
 describe("a browser's bundle", () => {
-  const serverOnly = ["base/databaseModes.ts", "common/homeRedirects.ts"];
-  const entries = ["base/baseEnv.ts", "fetch/client/requestScope.ts"];
+  const serverOnly = [
+    "base/databaseModes.ts",
+    "common/homeRedirects.ts",
+    "common/requestOrigin.ts",
+    "common/TraceContext.ts",
+  ];
+  const entries = ["base/baseEnv.ts", "client/requestRoute.ts", "fetch/client/fetchCaller.ts"];
 
   test("carries none of what only a server runs, and a server's carries it", async () => {
     const [browser, server] = await Promise.all(
