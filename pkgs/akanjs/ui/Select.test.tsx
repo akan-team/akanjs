@@ -1,6 +1,6 @@
 import "../test/registerDom";
 import { beforeAll, describe, expect, mock, test } from "bun:test";
-import { enumOf } from "akanjs/base";
+import { type EnumInstance, enumOf } from "akanjs/base";
 import { act, type ReactNode, useCallback, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
@@ -245,6 +245,59 @@ describe("Select options", () => {
     );
     expect(rowsOf().map((el) => el.textContent)).toEqual(["Warm Tone", "cool"]);
     unmount();
+  });
+
+  test("takes an enum class for a value that may be empty, and hands null on when it is cleared", async () => {
+    class Shade extends enumOf("selectTestShade", ["warm", "cool"] as const) {}
+    type Tone = Shade["value"];
+    const Page = () => {
+      const [tone, setTone] = useState<Tone | null>("warm");
+      return (
+        <>
+          <Select nullable value={tone} options={Shade} onChange={setTone} />
+          <output>{String(tone)}</output>
+        </>
+      );
+    };
+    const given: unknown[] = [];
+    const empty = null as Tone | null;
+    const missing = undefined as Tone | undefined;
+    const selects = (
+      <>
+        <Select
+          nullable
+          value={empty}
+          options={Shade}
+          onChange={(tone) => void given.push(tone satisfies Tone | null)}
+        />
+        <Select nullable searchable value={empty} options={Shade} onChange={(tone) => void given.push(tone)} />
+        <Select nullable value={missing} options={Shade} onChange={(tone: Tone | undefined) => void given.push(tone)} />
+        <Select value={"warm" as Tone} options={Shade} onChange={(tone) => void given.push(tone satisfies Tone)} />
+      </>
+    );
+    expect(selects.props.children).toHaveLength(4);
+    class Size extends enumOf("selectTestSize", ["small", "large"] as const) {}
+    // @ts-expect-error an enum of other values does not fit
+    const wrong = <Select nullable value={empty} options={Size} onChange={() => undefined} />;
+    expect(wrong.props.value).toBeNull();
+
+    const { container, unmount } = await hydrate(<Page />);
+    await click(triggerOf(container));
+    await click(rowsOf()[0]?.firstElementChild ?? undefined);
+    expect(container.querySelector("output")?.textContent).toBe("null");
+    unmount();
+  });
+
+  test("takes the enum class a component that is generic itself was given", () => {
+    interface PickerProps<T extends string> {
+      value: T;
+      options: EnumInstance<string, T>;
+      onPick: (value: T) => void;
+    }
+    const Picker = <T extends string>({ value, options, onPick }: PickerProps<T>) => (
+      <Select value={value} options={options} onChange={(next) => onPick(next)} />
+    );
+    expect(Picker).toBeFunction();
   });
 });
 
