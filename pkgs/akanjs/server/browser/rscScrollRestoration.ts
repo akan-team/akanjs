@@ -12,6 +12,9 @@ const KEPT_POSITIONS = 100;
 export interface ScrollRequest {
   scrollY: number;
   hash?: string;
+  staysInPlace?: boolean;
+  /** The end of a page that is still arriving. */
+  streamed?: PromiseLike<void>;
 }
 
 interface AkanEntryState {
@@ -121,7 +124,7 @@ export class RscScrollRestoration {
   }
 
   /** Holds the offset as the page grows; a document that is still arriving passes `streamed`, its end. */
-  scrollTo(scrollY: number, streamed?: Promise<void>) {
+  scrollTo(scrollY: number, streamed?: PromiseLike<void>) {
     this.#cancelPending?.();
     window.scrollTo(0, scrollY);
     if (scrollY === 0 || typeof ResizeObserver === "undefined") return;
@@ -133,9 +136,25 @@ export class RscScrollRestoration {
     this.#holdWhile(observer, RESTORE_WINDOW_MS, streamed);
   }
 
+  /** Leaves the page where the browser keeps it, by the offset or by the paragraph on screen, and takes one that was cut
+   * off at its end, as a loading view is, back there as it grows. */
+  stayAt(scrollY: number, streamed?: PromiseLike<void>) {
+    this.#cancelPending?.();
+    if (typeof ResizeObserver === "undefined") return;
+    let isCutOff = false;
+    const observer = new ResizeObserver(() => {
+      if (isCutOff) return window.scrollTo(0, scrollY);
+      const end = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+      isCutOff = end < scrollY && window.scrollY >= end - 1;
+      if (!isCutOff) cancel();
+    });
+    observer.observe(document.body);
+    const cancel = this.#holdWhile(observer, RESTORE_WINDOW_MS, streamed);
+  }
+
   //? The browser looks for a fragment's target only while the document loads, so one that a `.loading()` boundary or a
   //? navigation brings in later is scrolled to when it appears; React parks a segment it has not revealed in `[hidden]`.
-  scrollToHash(hash: string, fallbackScrollY = 0, streamed?: Promise<void>) {
+  scrollToHash(hash: string, fallbackScrollY = 0, streamed?: PromiseLike<void>) {
     this.#cancelPending?.();
     const id = fragmentIdOf(hash);
     const shownTarget = () => {
@@ -159,7 +178,7 @@ export class RscScrollRestoration {
     const cancel = this.#holdWhile(observer, FRAGMENT_WAIT_MS, streamed);
   }
 
-  restoreDocumentLoad(streamed?: Promise<void>) {
+  restoreDocumentLoad(streamed?: PromiseLike<void>) {
     if (window.history.scrollRestoration === "manual") {
       this.#manual = true;
       const { scrollY } = RscScrollRestoration.#entryOf(window.history.state);
@@ -178,7 +197,7 @@ export class RscScrollRestoration {
     return entry?.type === "reload" || entry?.type === "back_forward";
   }
 
-  #holdWhile(observer: { disconnect: () => void }, windowMs: number, streamed?: Promise<void>): () => void {
+  #holdWhile(observer: { disconnect: () => void }, windowMs: number, streamed?: PromiseLike<void>): () => void {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let isHeld = true;
     const cancel = () => {
@@ -191,7 +210,7 @@ export class RscScrollRestoration {
     const countDown = () => {
       if (isHeld) timer = setTimeout(cancel, windowMs);
     };
-    if (streamed) void streamed.then(countDown);
+    if (streamed) void streamed.then(countDown, countDown);
     else countDown();
     for (const type of personScrollEvents) window.addEventListener(type, cancel, { capture: true, passive: true });
     this.#cancelPending = cancel;

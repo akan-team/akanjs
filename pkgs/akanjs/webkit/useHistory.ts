@@ -13,6 +13,7 @@ export interface setForwardOptions {
   location: Location;
   scrollTop?: number;
   scrollToTop?: boolean;
+  staysInPlace?: boolean;
   /** The browser has gone to an address nothing was drawn ahead for. */
   isUndrawn?: boolean;
 }
@@ -55,6 +56,7 @@ export const useHistory = (
     if (currentLocation && landed) landInstance(currentLocation, landed, { isBack: false, isDrawnAhead: !isUndrawn });
     if (scrollToTop) keepRecent(history.current.scrollMap, location.href, 0, KEPT_HREFS);
     if (location.hash && type !== "popForward") history.current.scrollMap.delete(location.href);
+    if (move.staysInPlace) keepRecent(history.current.scrollMap, location.href, scrollTop, KEPT_HREFS);
     history.current.type = "forward";
     keepRecent(history.current.idxMap, location.href, history.current.idx, KEPT_HREFS);
     if (type === "push")

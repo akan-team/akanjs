@@ -54,7 +54,8 @@ const waitFor = async (done: () => boolean) => {
     });
   }
 };
-const navigate = async (href: string, options?: { shallow?: boolean; replace?: boolean }) => {
+type NavigateOptions = NonNullable<Parameters<NonNullable<typeof globalThis.__AKAN_RSC_NAVIGATE__>>[1]>;
+const navigate = async (href: string, options?: NavigateOptions) => {
   await act(async () => {
     await globalThis.__AKAN_RSC_NAVIGATE__?.(href, options);
   });
@@ -609,6 +610,17 @@ describe("rscClient scroll restoration", () => {
     await back("/docs");
 
     expect((window.history.state as { __akanRouter?: { scrollY?: number } }).__akanRouter?.scrollY).toBe(420);
+  });
+
+  test("the page in another language stays where it was, and its entry too", async () => {
+    await navigate("/en/story");
+    window.scrollTo(0, 700);
+    await navigate("/ko/story", { replace: true, scrollToTop: false, staysInPlace: true });
+    expect([shown(), window.scrollY]).toEqual(["/ko/story", 700]);
+
+    await navigate("/ko/next");
+    await back("/ko/story");
+    expect(window.scrollY).toBe(700);
   });
 
   test("a shallow entry restores its offset without rendering the page again", async () => {

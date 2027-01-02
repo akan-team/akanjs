@@ -115,6 +115,7 @@ function Root(): ReactNode {
 
   useLayoutEffect(() => {
     if (scrollRequest?.hash) scroll.scrollToHash(scrollRequest.hash, scrollRequest.scrollY);
+    else if (scrollRequest?.staysInPlace) scroll.stayAt(scrollRequest.scrollY, scrollRequest.streamed);
     else if (scrollRequest) scroll.scrollTo(scrollRequest.scrollY);
   }, [scrollRequest]);
 

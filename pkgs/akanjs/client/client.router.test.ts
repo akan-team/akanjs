@@ -120,7 +120,7 @@ const installClientWindow = (pathname = "/en/admin/current", search = "", hash =
     configurable: true,
   });
   Object.defineProperty(globalThis, "document", {
-    value: { referrer: "https://example.test/en/admin/previous" },
+    value: { referrer: "https://example.test/en/admin/previous", querySelectorAll: () => [] },
     configurable: true,
   });
   Object.defineProperty(globalThis, "location", {
@@ -196,6 +196,8 @@ const installSessionHistory = (pathname: string) => {
     browserForward: () => traverse(1),
   };
 };
+
+const inPlace = { scrollToTop: false, staysInPlace: true };
 
 const recordingRouter = (calls: unknown[]): RouterInstance => ({
   push: (href, options) => {
@@ -865,7 +867,7 @@ describe("router", () => {
 
     router.setLang("ko");
     flushTimeouts();
-    expect(calls.at(-1)).toEqual(["replace", "/ko/admin/current", undefined]);
+    expect(calls.at(-1)).toEqual(["replace", "/ko/admin/current", inPlace]);
     restoreTimeout();
   });
 
@@ -1065,6 +1067,7 @@ describe("router", () => {
   test("ssr setLang preserves production public paths while switching locale", async () => {
     envState.side = "client";
     envState.operationMode = "main";
+    globalThis.CSS ??= { escape: (id: string) => id } as typeof CSS;
     installClientWindow("/ko/docs/intro/fundamentals", "?from=nav", "#section");
     const calls: unknown[] = [];
     const { router } = await import("./router");
@@ -1079,7 +1082,7 @@ describe("router", () => {
 
     router.setLang("ko");
 
-    expect(calls).toEqual([["replace", "/ko/docs/intro/fundamentals?from=nav#section", undefined]]);
+    expect(calls).toEqual([["replace", "/ko/docs/intro/fundamentals?from=nav#section", inPlace]]);
     expect(messages[0]).toMatchObject({
       type: "pathChange",
       path: "/docs/intro/fundamentals",
@@ -1140,11 +1143,11 @@ describe("router", () => {
     expect(router.getFullPath()).toBe("/pokemon/deoxys");
 
     router.setLang("ko");
-    expect(calls.at(-1)).toEqual(["replace", "/ko/pokemon/deoxys?from=nav", undefined]);
+    expect(calls.at(-1)).toEqual(["replace", "/ko/pokemon/deoxys?from=nav", inPlace]);
 
     Object.assign(window.location, { pathname: "/ko/pokemon/deoxys" });
     router.setLang("en");
-    expect(calls.at(-1)).toEqual(["replace", "/pokemon/deoxys?from=nav", undefined]);
+    expect(calls.at(-1)).toEqual(["replace", "/pokemon/deoxys?from=nav", inPlace]);
   });
 
   test('a CSR router keeps every locale segment under "as-needed", since its routes match on it', async () => {
@@ -1216,7 +1219,7 @@ describe("router", () => {
     texts.resolve(true);
     await texts.promise;
     flushTimeouts();
-    expect(calls).toEqual([["replace", "/ko/admin/current", undefined]]);
+    expect(calls).toEqual([["replace", "/ko/admin/current", inPlace]]);
     delete TranslatorState.get().locales;
     restoreTimeout();
   });
@@ -2412,7 +2415,7 @@ describe("router navigation guards", () => {
     expect(calls).toEqual([
       ["replace", "/en/admin/signin", {}],
       ["replace", "/en/admin/404", {}],
-      ["replace", "/ko/admin/doc/1", undefined],
+      ["replace", "/ko/admin/doc/1", inPlace],
       ["push", "https://sso.example/authorize"],
     ]);
     restoreTimeout();

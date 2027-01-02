@@ -47,7 +47,7 @@ export class RscMove {
   readonly #signal: AbortSignal;
   readonly #pending: PendingNavigationEntry;
   readonly #line: RscMoveLine;
-  readonly #requestScroll: (() => void) | undefined;
+  readonly #requestScroll: ((streamed?: PromiseLike<void>) => void) | undefined;
   readonly #asker = globalThis.__AKAN_PAGE_ASKED__?.();
   /** The address whose kept page serves this move: the target's, or the one a query was changed in place over. */
   #kept: string;
@@ -94,7 +94,10 @@ export class RscMove {
     this.#line = new RscMoveLine(this.#pending, { scroll, retry, isCurrent: () => this.#isCurrent() });
     const scrollY = options.scrollY ?? ((options.scrollToTop ?? true) ? 0 : undefined);
     const hash = options.scrollY === undefined ? new URL(target).hash : "";
-    this.#requestScroll = scrollY === undefined ? undefined : () => root.setScrollRequest({ scrollY, hash });
+    if (options.staysInPlace)
+      this.#requestScroll = (streamed) =>
+        root.setScrollRequest({ scrollY: window.scrollY, staysInPlace: true, streamed });
+    else if (scrollY !== undefined) this.#requestScroll = () => root.setScrollRequest({ scrollY, hash });
   }
 
   #isCurrent() {
@@ -246,7 +249,7 @@ export class RscMove {
         this.#line.drawnWith(thenable);
       },
       updateHistory: () => entries.commit(this.#target, this.#options.replace, isReplay ? this.#kept : this.#target),
-      requestScroll: this.#requestScroll,
+      requestScroll: () => this.#requestScroll?.(node.streamed),
       navId: this.#navId,
       getCurrentNavId: () => requests.navId,
     });

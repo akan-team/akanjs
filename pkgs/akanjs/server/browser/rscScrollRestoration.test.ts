@@ -122,3 +122,79 @@ describe("RscScrollRestoration over a long visit", () => {
     expect(scroll.traverseTo(entry(keys[0], 7))).toBe(7);
   });
 });
+
+describe("RscScrollRestoration on a page turned to another language", () => {
+  let resized: () => void = () => undefined;
+  let height = 0;
+  const page = document.documentElement;
+  const drawnAs = (to: number) => {
+    height = to;
+    if (window.scrollY > to) window.scrollTo(0, to);
+    resized();
+  };
+  const ownObserver = globalThis.ResizeObserver;
+  const isWatched = () => resized !== none;
+  const none = () => undefined;
+
+  beforeEach(() => {
+    resized = none;
+    Object.defineProperty(page, "scrollHeight", { configurable: true, get: () => height + page.clientHeight });
+    globalThis.ResizeObserver = class {
+      constructor(told: () => void) {
+        resized = told;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        resized = none;
+      }
+    } as unknown as typeof ResizeObserver;
+  });
+  afterEach(() => {
+    globalThis.ResizeObserver = ownObserver;
+    Reflect.deleteProperty(page, "scrollHeight");
+  });
+
+  test("leaves one that is long enough to the browser", () => {
+    window.scrollTo(0, 2_000);
+    new RscScrollRestoration().stayAt(2_000);
+    drawnAs(5_000);
+    expect([window.scrollY, isWatched()]).toEqual([2_000, false]);
+  });
+
+  test("leaves one the browser has kept at the same paragraph there, where the texts are shorter", () => {
+    window.scrollTo(0, 1_900);
+    new RscScrollRestoration().stayAt(3_800);
+    drawnAs(2_400);
+    expect([window.scrollY, isWatched()]).toEqual([1_900, false]);
+  });
+
+  test("takes one whose loading view was shorter back there as it grows, until the visitor scrolls", () => {
+    window.scrollTo(0, 2_000);
+    new RscScrollRestoration().stayAt(2_000);
+    drawnAs(0);
+    expect(window.scrollY).toBe(0);
+    drawnAs(5_000);
+    expect(window.scrollY).toBe(2_000);
+    window.dispatchEvent(new Event("wheel"));
+    expect(isWatched()).toBe(false);
+  });
+
+  test("waits for a page that loads for long, and a while past its end", async () => {
+    jest.useFakeTimers();
+    try {
+      const streamed = Promise.withResolvers<void>();
+      window.scrollTo(0, 2_000);
+      new RscScrollRestoration().stayAt(2_000, streamed.promise);
+      drawnAs(0);
+      jest.advanceTimersByTime(60_000);
+      expect(isWatched()).toBe(true);
+      streamed.reject(new Error("cut"));
+      await streamed.promise.catch(() => undefined);
+      jest.advanceTimersByTime(60_000);
+      expect(isWatched()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

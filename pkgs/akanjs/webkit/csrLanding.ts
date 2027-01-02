@@ -1,6 +1,7 @@
 "use client";
 import type { Location, RouteOptions } from "akanjs/client";
 import { LaidUnder } from "../client/laidUnder";
+import type { LangTurnOptions } from "../client/langTurn";
 import { isSamePath as isSamePathname } from "../client/routePath";
 import type { EntryWrite } from "./csrCommit";
 import { CsrInstances } from "./CsrInstances";
@@ -89,6 +90,7 @@ export const landingOf = (
   //? By the route as it is now: a page a `cache` route keeps still has the one it was first opened with.
   const isStill = CsrSlide.settleMove(kind, fromLocation, { ...toLocation, pathRoute: target.pathRoute });
   const slides = !isStill && CsrStack.keyOf(toLocation) !== CsrStack.keyOf(fromLocation);
-  const entry: EntryWrite = { kind, href, toLocation, under, scrollTop, scrollToTop: options?.scrollToTop };
+  const { scrollToTop, staysInPlace }: LangTurnOptions = options ?? {};
+  const entry: EntryWrite = { kind, href, toLocation, under, scrollTop, scrollToTop, staysInPlace };
   return { fromLocation, entry, slides, isLink: !!laid };
 };
