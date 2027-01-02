@@ -638,6 +638,66 @@ export default page()
       }),
     ];
 
+    const teamNotes = [
+      l.trans({
+        en: (
+          <span>
+            <strong>One guard covers the generated writes.</strong> Name it as <code>cru:</code> in the slice's guards
+            map. A list takes the shop's id, and its guard asks for a role in that shop.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>자동으로 생기는 쓰기는 이 가드 하나로 막습니다.</strong> 슬라이스 guards 맵의 <code>cru:</code>에
+            적습니다. 목록은 매장 id를 받고, 그 가드는 그 매장에서의 역할을 확인합니다.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
+            <strong>An order does not change shops by an update.</strong> Where that is wanted, write an endpoint for it
+            whose guards ask for a role in both.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>수정으로는 주문을 다른 매장에 옮길 수 없습니다.</strong> 옮겨야 한다면 두 매장의 역할을 모두
+            확인하는 엔드포인트를 따로 만듭니다.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
+            <strong>Somebody left, or got a smaller role?</strong> Recheck their rooms as above, in{" "}
+            <code>afterCommit</code>, or the page they have open stays live.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>누가 나가거나 역할이 줄었나요?</strong> 위에 적은 대로 <code>afterCommit</code>에서 그 사람의 방을
+            다시 확인하세요. 그러지 않으면 열려 있던 페이지가 계속 실시간으로 갱신됩니다.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
+            <strong>Whoever is invited may have no account yet.</strong>{" "}
+            <Link href="/cheatsheet/general/signin#signup">The sign-up steps</Link> can bring them back to the
+            invitation.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>초대받은 사람은 아직 계정이 없을 수 있습니다.</strong>{" "}
+            <Link href="/cheatsheet/general/signin#signup">가입 단계</Link>를 마치면 초대 페이지로 돌아오게 할 수
+            있습니다.
+          </span>
+        ),
+      }),
+    ];
     const internalArgRows = [
       {
         name: ".with(Self)",
@@ -1288,6 +1348,85 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutati
             </Docs.SubSubTitle>
             <ul className={bulletList}>
               {gateNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="teams" title={l.trans({ en: "Several Teams In One App", ko: "여러 팀이 함께 쓰는 앱" })}>
+          <Docs.Title>{l.trans({ en: "Several Teams In One App", ko: "여러 팀이 함께 쓰는 앱" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Many shops use one koyo, and each keeps its orders to itself. Who works where is a model of its own,{" "}
+                    <code>shopMember</code>, with a <code>shop</code>, a <code>user</code> and a <code>role</code>. The
+                    guards ask its service.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    koyo 하나를 여러 매장이 쓰고, 주문은 매장마다 따로 봅니다. 누가 어느 매장에서 일하는지는{" "}
+                    <code>shop</code>, <code>user</code>, <code>role</code>을 담은 모델 <code>shopMember</code>에 두고,
+                    가드가 그 서비스에 물어봅니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>Look at everything the call names.</strong> The stored order says which shop it is of, but
+                    the client also chooses what is in <code>data</code>: the shop, and each relation, which the answer
+                    brings back in full. All of them have to be of one shop, and the caller has to work there:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>호출이 가리키는 것을 모두 확인하세요.</strong> 저장된 주문의 매장만 봐서는 모자랍니다.{" "}
+                    <code>data</code>에 담긴 매장과 관계 필드도 클라이언트가 고른 값이고, 관계 필드는 응답에 내용까지
+                    채워져 돌아갑니다. 전부 한 매장의 것이어야 하고, 호출자가 그 매장에서 일해야 합니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/koyo/srvkit/guards.ts"
+              code={`export class CanWriteIcecreamOrder implements Guard {
+  static name = "CanWriteIcecreamOrder";
+  static scope: GuardScope = "resource";
+  static #logger = new Logger("CanWriteIcecreamOrder");
+
+  async canPass(context: SignalContext): Promise<boolean> {
+    const account = context.get<{ self?: { id: string }; me?: { id: string } }>("account");
+    if (account?.me) return true;
+    const data = context.getArg<{ shop?: string; coupon?: string | null } | null>("data");
+    const icecreamOrderId = context.getArg<string>("icecreamOrderId");
+    try {
+      const orders = context.getService<srv.IcecreamOrderService>("icecreamOrder");
+      const coupons = context.getService<srv.CouponService>("coupon");
+      const named = [ // [!code highlight:4]
+        icecreamOrderId ? await orders.getIcecreamOrder(icecreamOrderId) : null,
+        data?.coupon ? await coupons.getCoupon(data.coupon) : null,
+      ].flatMap((record) => (record ? [record.shop] : []));
+      const shop = data?.shop ?? named[0];
+      if (!account?.self || !shop || named.some((of) => of !== shop)) return false; // [!code highlight]
+      const role = await context.getService<srv.ShopMemberService>("shopMember").roleOf(shop, account.self.id);
+      return role === "owner" || role === "editor";
+    } catch (error) {
+      CanWriteIcecreamOrder.#logger.warn(\`write guard could not decide: \${String(error)}\`);
+      return false;
+    }
+  }
+}`}
+            />
+            <ul className={bulletList}>
+              {teamNotes.map((note, idx) => (
                 <li key={idx}>{note}</li>
               ))}
             </ul>
