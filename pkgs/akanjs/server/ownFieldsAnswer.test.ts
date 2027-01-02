@@ -15,6 +15,7 @@ import { internal } from "../signal/internal";
 import type { InternalArg } from "../signal/internalArg";
 import { middleware } from "../signal/middleware";
 import { OwnFieldsAnswer } from "../signal/ownFieldsAnswer";
+import { ReturnResolver } from "../signal/returnResolver";
 import { serverSignal } from "../signal/serverSignal";
 import { DatabaseSignal } from "../signal/signalRegistry";
 import { slice } from "../signal/slice";
@@ -320,6 +321,16 @@ describe("the own fields of some rows of a live list", () => {
       for (const spy of older) spy.mockRestore();
       expect(await passed([id], own)).toBe(calls);
       expect(await passed([], own)).toBe(calls - 1);
+    });
+
+    test("are looked for in the model once, however many ask and are refused", async () => {
+      const id = await boothIn("looked");
+      const own = { group: "looked", list: "boothListInSession" };
+      limit(own.list);
+      const looked = spyOn(ReturnResolver, "ownFieldsOf");
+      expect(await passed([id], own)).toBe(calls);
+      expect(looked.mock.calls.length).toBeLessThanOrEqual(1);
+      looked.mockRestore();
     });
 
     test("have none where the list has none", async () => {

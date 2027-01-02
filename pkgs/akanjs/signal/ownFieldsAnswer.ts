@@ -24,6 +24,7 @@ export class OwnFieldsAnswer {
   //? By the handler, as in `RowAnswer`: one put in its place knows nothing of this and answers with its page.
   static readonly #byExec = new WeakMap<ExecFn, (ids: string[]) => ExecFn>();
   static readonly #answered = new WeakMap<SignalContext, OwnAsk>();
+  static readonly #ownByServer = new WeakMap<LiveRegistry, WeakMap<EndpointInfo, string[]>>();
 
   /** `execOf` gives the handler that finds the rows of `ids` which are in the list. */
   static mark<Info extends EndpointInfo>(endpointInfo: Info, execOf: (ids: string[]) => ExecFn): Info {
@@ -67,8 +68,13 @@ export class OwnFieldsAnswer {
   }
 
   static #ownOf({ endpointInfo }: SignalContext, { fields }: OwnAsk, live: LiveRegistry) {
-    const own = ReturnResolver.ownFieldsOf(endpointInfo.returns.returnRef as ConstantCls, live);
-    return own.flatMap(({ key }) => (fields.includes(key) ? [key] : []));
+    const known = OwnFieldsAnswer.#ownByServer.get(live) ?? new WeakMap<EndpointInfo, string[]>();
+    OwnFieldsAnswer.#ownByServer.set(live, known);
+    const own =
+      known.get(endpointInfo) ??
+      ReturnResolver.ownFieldsOf(endpointInfo.returns.returnRef as ConstantCls, live).map(({ key }) => key);
+    known.set(endpointInfo, own);
+    return own.filter((key) => fields.includes(key));
   }
 
   /** A field that is everybody's is left out, as is one this server does not know. */
