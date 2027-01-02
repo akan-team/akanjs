@@ -380,6 +380,51 @@ export default page()
       }),
     ];
 
+    const numberNotes = [
+      l.trans({
+        en: (
+          <>
+            <strong>The next invoice waits.</strong> The series row is held until the transaction ends, and only then
+            does another take its number. One that fails gives its number back.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>다음 청구서는 기다립니다.</strong> 트랜잭션이 끝날 때까지 번호 행을 잡고 있으므로, 그 뒤에야 다음
+            청구서가 번호를 받습니다. 실패한 청구서는 번호를 돌려줍니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>So keep it short.</strong> Ask a tax or payment service before the transaction or after it, never
+            inside.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>그래서 짧게 끝냅니다.</strong> 세금이나 결제 서비스에는 트랜잭션 앞이나 뒤에서 묻고, 안에서는 묻지
+            않습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>An issued number stays.</strong> A canceled invoice keeps its own, and the credit note takes one
+            from a series such as <code>CN-2027</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>나간 번호는 그대로 둡니다.</strong> 취소한 청구서도 번호를 유지하고, 취소 전표는{" "}
+            <code>CN-2027</code> 같은 다른 번호 묶음에서 받습니다.
+          </>
+        ),
+      }),
+    ];
+
     const severalRowNotes = [
       l.trans({
         en: (
@@ -1100,6 +1145,49 @@ export default page()
           <Docs.Description>
             <ul className={bulletList}>
               {severalRowNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="numbers" title={l.trans({ en: "Numbers Without Gaps", ko: "빈 번호 없는 번호" })}>
+          <Docs.Title>{l.trans({ en: "Numbers Without Gaps", ko: "빈 번호 없는 번호" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "Invoices often have to be numbered 1, 2, 3, with none missing and none twice. Keep the last number in a row of its own, and raise it in the transaction that creates the invoice:",
+                ko: "청구서 번호는 빠지거나 겹치지 않고 1, 2, 3으로 이어져야 할 때가 많습니다. 마지막 번호를 행 하나에 따로 두고, 청구서를 만드는 트랜잭션 안에서 올리세요:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/numberSeries/numberSeries.document.ts"
+            code={`export class NumberSeriesModel extends into(NumberSeries, NumberSeriesFilter, cnst.numberSeries, () => ({})) {
+  async next(series: string) {
+    await this.NumberSeries.updateOne({ series }, ({ inc }) => ({ last: inc(1) }), { upsert: true });
+    return (await this.NumberSeries.pickOne({ series })).last;
+  }
+  static override _onSchema(schema: SchemaOf<NumberSeriesModel, NumberSeries>) {
+    schema.index({ series: 1 }, { unique: true });
+  }
+}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/invoice/invoice.service.ts"
+            code={`async issue(orderId: string, total: number) {
+  return await this.transaction(async () => {
+    const number = await this.numberSeriesService.next("2027");
+    return await this.createInvoice({ order: orderId, number, total });
+  });
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {numberNotes.map((note, idx) => (
                 <li key={idx}>{note}</li>
               ))}
             </ul>

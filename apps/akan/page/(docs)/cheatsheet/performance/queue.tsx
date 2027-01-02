@@ -839,6 +839,153 @@ bun main.js ops jobs drop generateReport <id>`}
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="once" title={l.trans({ en: "A Call That Costs Money", ko: "돈이 나가는 호출" })}>
+          <Docs.Title>{l.trans({ en: "A Call That Costs Money", ko: "돈이 나가는 호출" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A job runs again after an error, a timeout or a kill, and a card must not be charged again with it. Store the charge before you ask for it, and send its id as the provider's idempotency key:",
+                ko: "job은 에러나 timeout이 나거나 강제로 종료되면 다시 실행됩니다. 그때 카드까지 다시 결제되면 안 됩니다. 요청하기 전에 결제 행을 저장하고, 그 id를 결제사의 멱등 키로 보내세요:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/charge/charge.service.ts"
+            code={`async collect(invoiceId: string) {
+  const charge = await this.begin(invoiceId);
+  if (!charge) return;
+  const { id, amount } = charge;
+  await this.settle(id, await this.paymentApi.charge({ key: id, amount }));
+}
+async begin(invoiceId: string) {
+  return await this.transaction(async () => {
+    const invoice = await this.invoiceService.changeInvoice(invoiceId, (invoice) => invoice);
+    if (invoice.status !== "open") return null;
+    const asked = await this.findAskedOf(invoice.id);
+    return asked ?? (await this.createCharge({ invoice: invoice.id, amount: invoice.total, status: "asked" }));
+  });
+}
+async settle(chargeId: string, status: "paid" | "refused") {
+  await this.transaction(async () => {
+    if (!(await this.chargeModel.settle(chargeId, status))) return;
+    const { invoice } = await this.getCharge(chargeId);
+    if (status === "paid") await this.invoiceService.markPaid(invoice);
+  });
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A timeout is no refusal.</strong> The card may have been charged. Leave the row at{" "}
+                      <code>asked</code> and throw: the next run sends the same key, and the provider answers with what
+                      it did.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>timeout은 거절이 아닙니다.</strong> 이미 결제됐을 수 있습니다. 행을 <code>asked</code>로
+                      둔 채 에러를 던지세요. 다음 실행이 같은 키를 보내면 결제사는 처음에 한 일을 답합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Same key, same body.</strong> Providers refuse a key that comes back with another amount
+                      or card. Only a refused charge is followed by a new row, with a new id.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>키가 같으면 내용도 같아야 합니다.</strong> 금액이나 카드가 달라진 채 같은 키가 오면
+                      결제사는 거절합니다. 새 행과 새 id는 앞의 결제가 거절된 뒤에만 만듭니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Call outside the transaction.</strong> Inside, a failed call takes the stored row back
+                      with it, and the invoice is held for as long as the provider takes.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>호출은 트랜잭션 밖에서 합니다.</strong> 안에서 하면 호출이 실패할 때 저장한 행도 함께
+                      사라지고, 결제사가 답할 때까지 청구서를 잡고 있게 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The answer and the webhook bring the same news.</strong> <code>settle</code> of the model
+                      is one write, <code>{'updateOne({ id, status: "asked" }, { status })'}</code>, so the second to
+                      come changes nothing.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>응답과 webhook은 같은 소식입니다.</strong> model의 <code>settle</code>은 쓰기 하나,{" "}
+                      <code>{'updateOne({ id, status: "asked" }, { status })'}</code>입니다. 나중에 온 쪽은 아무것도
+                      바꾸지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Let a <code>cron</code> ask again
+                      </strong>{" "}
+                      for what has been <code>asked</code> for ten minutes: its job used up its attempts.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>cron</code>이 다시 묻게 합니다.
+                      </strong>{" "}
+                      10분이 넘도록 <code>asked</code>인 행은 job이 실행 횟수를 다 쓴 것입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A mail needs a mark too.</strong> What <code>afterCommit</code> starts is lost if the
+                      server stops right then. Keep a <code>mailedAt</code> on the invoice, and let a <code>cron</code>{" "}
+                      send those without one.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>메일에도 표시가 필요합니다.</strong> 바로 그때 서버가 멈추면 <code>afterCommit</code>이
+                      시작한 일은 사라집니다. 청구서에 <code>mailedAt</code>을 두고, 비어 있는 것은 <code>cron</code>이
+                      보내게 하세요.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="tips" title={l.trans({ en: "Tips", ko: "꿀팁" })}>
           <Docs.Title>{l.trans({ en: "Tips", ko: "꿀팁" })}</Docs.Title>
           <Docs.Description>
@@ -868,6 +1015,22 @@ bun main.js ops jobs drop generateReport <id>`}
                     <span>
                       <strong>job은 멱등(idempotent)하게 만듭니다.</strong> 같은 job을 다시 실행해도 데이터가 깨지면 안
                       됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>One job per row.</strong> For a night with many rows, let the <code>cron</code> queue an
+                      id each. One bad row then fails alone, and a deploy in between loses nothing.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>행마다 job 하나.</strong> 밤마다 많은 행을 처리한다면 <code>cron</code>이 id를 하나씩 큐에
+                      넣게 하세요. 잘못된 행 하나는 혼자 실패하고, 중간에 배포해도 잃는 것이 없습니다.
                     </span>
                   ),
                 })}
