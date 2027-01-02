@@ -305,6 +305,7 @@ export interface FileUploadCapability {
     refName: string;
     endpointKey: string;
     prefix?: string;
+    sendsEach: boolean;
 }
 
 /** @internal */
@@ -647,7 +648,7 @@ export interface McpExposureEndpoint {
         nullable?: boolean;
     }[];
     guards?: string[];
-    fileUpload?: boolean;
+    fileUpload?: "each" | boolean;
     mcp?: McpShelf;
     agents?: boolean;
     destructive?: boolean;
@@ -1591,7 +1592,7 @@ export declare function resolveAkanI18nConfig(input?: AkanI18nConfigInput): Akan
 export declare const resolveFileUploadCapability: (serializedSignal: Record<string, {
     prefix?: string;
     endpoint: Record<string, {
-        fileUpload?: boolean;
+        fileUpload?: "each" | boolean;
     }>;
 }>) => FileUploadCapability | null;
 

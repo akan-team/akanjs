@@ -1718,7 +1718,7 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
     globalPrefix?: false;
     method?: HttpMutationMethod;
     crossSite?: true;
-    fileUpload?: boolean;
+    fileUpload?: "each" | boolean;
     mcp?: McpShelf;
     destructive?: boolean;
     errors?: EndpointErrors;
@@ -3072,7 +3072,7 @@ interface SerializedSignalOption {
     globalPrefix?: false;
     guards?: string[];
     method?: HttpMutationMethod;
-    fileUpload?: boolean;
+    fileUpload?: "each" | boolean;
     mcp?: "agent" | false;
     agents?: false;
 }

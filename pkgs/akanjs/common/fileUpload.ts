@@ -12,16 +12,18 @@ export interface FileUploadCapability {
   refName: string;
   endpointKey: string;
   prefix?: string;
+  sendsEach: boolean;
 }
 
 /** @internal */
 export const resolveFileUploadCapability = (
-  serializedSignal: Record<string, { prefix?: string; endpoint: Record<string, { fileUpload?: boolean }> }>,
+  serializedSignal: Record<string, { prefix?: string; endpoint: Record<string, { fileUpload?: boolean | "each" }> }>,
 ): FileUploadCapability | null => {
   const matches: FileUploadCapability[] = [];
   for (const [refName, signal] of Object.entries(serializedSignal))
     for (const [endpointKey, endpoint] of Object.entries(signal.endpoint))
-      if (endpoint.fileUpload) matches.push({ refName, endpointKey, prefix: signal.prefix });
+      if (endpoint.fileUpload)
+        matches.push({ refName, endpointKey, prefix: signal.prefix, sendsEach: endpoint.fileUpload === "each" });
   if (matches.length > 1)
     console.warn(
       `[akan] Multiple fileUpload endpoints found (${matches
