@@ -112,4 +112,16 @@ describe("the save button of a form that stays open", () => {
     await turn({ renderSubmit: () => <button type="button">two</button> });
     expect(buttonOf()?.textContent).toBe("two");
   });
+
+  for (const type of ["form", "modal"])
+    test(`is the app's own, none or the usual one as the page of a ${type} turns from one to another`, async () => {
+      const own = () => <button type="button">own</button>;
+      const turn = await show<{ type: string; renderSubmit?: boolean | (() => ReactNode) }>({ type }, form);
+      const drawn: (string | null)[] = [];
+      for (const renderSubmit of [own, false, own, undefined, false, true]) {
+        await turn({ type, renderSubmit });
+        drawn.push(buttonOf()?.textContent || null);
+      }
+      expect(drawn).toEqual(["own", null, "own", "Create item", null, "Create item"]);
+    });
 });

@@ -33,11 +33,12 @@ export const useSubmitButton = <Full extends { id: string }>({ slice, ...options
   //? The button stays one component, which keeps its focus, while its text or its language changes around it.
   const given = useRef(options);
   given.current = options;
+  const drawnBy = renderSubmit === false ? "nobody" : typeof renderSubmit === "function" ? "app" : "form";
   return useMemo<() => ReactNode>(
     () =>
-      renderSubmit === false
+      drawnBy === "nobody"
         ? () => <></>
-        : typeof renderSubmit === "function"
+        : drawnBy === "app"
           ? () => {
               const form = namedStore.use[names.modelForm]() as Full;
               const { renderSubmit } = given.current;
@@ -108,6 +109,6 @@ export const useSubmitButton = <Full extends { id: string }>({ slice, ...options
                 </Button>
               );
             },
-    [disabled, modelFormId, type],
+    [disabled, modelFormId, type, drawnBy],
   );
 };
