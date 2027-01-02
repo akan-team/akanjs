@@ -5,6 +5,7 @@ declare global {
   var earlyInputLog: string[] | undefined;
   var earlyInputChunk: Promise<unknown> | undefined;
   var earlyInputDrags: boolean | undefined;
+  var earlyInputBeforeRedraw: (() => void) | undefined;
 }
 
 const log = (entry: string) => (globalThis.earlyInputLog ??= []).push(entry);
@@ -43,7 +44,10 @@ const LateForm = () => {
   const [isOn, setIsOn] = useState(false);
   const [size, setSize] = useState("small");
   const [, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+    globalThis.earlyInputBeforeRedraw?.();
+  }, []);
   return (
     <form
       id="lateForm"

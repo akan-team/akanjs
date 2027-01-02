@@ -1,11 +1,14 @@
 import "../../test/registerDom";
-import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { act } from "react";
-import { hydrateRoot, type Root } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.edge";
 import { earlyInputSource } from "../shared/earlyInput";
 import { RscEarlyInput } from "./rscEarlyInput";
 import { EarlyInputDocument } from "./rscEarlyInput.document.fixture";
+
+//? A static import runs before the page's DOM is there, and a React that found none hears no typing.
+const { hydrateRoot } = await import("react-dom/client");
 
 let root: Root | undefined;
 let html = "";
@@ -35,9 +38,11 @@ const log = () => globalThis.earlyInputLog;
 const held = () => [...(globalThis.__AKAN_EARLY_INPUT__?.held.keys() ?? [])].map((element) => element.id);
 
 afterEach(async () => {
+  mock.restore();
   globalThis.__AKAN_EARLY_INPUT__?.stop();
   globalThis.__AKAN_EARLY_INPUT__ = undefined;
   globalThis.earlyInputChunk = undefined;
+  globalThis.earlyInputBeforeRedraw = undefined;
   await act(async () => root?.unmount());
   root = undefined;
 });
@@ -59,6 +64,16 @@ const holdChunk = () => {
       await promise;
       await new Promise((settled) => setTimeout(settled, 5));
     });
+};
+/** The next try of a replay comes when the test says so, not when the machine gets to it. */
+const holdRetries = () => {
+  const held: (() => void)[] = [];
+  const later = globalThis.setTimeout;
+  const keep = (run: () => void, ms?: number) => (ms === 100 ? held.push(run) : later(run, ms));
+  spyOn(globalThis, "setTimeout").mockImplementation(keep as unknown as typeof setTimeout);
+  return () => {
+    for (const run of held.splice(0)) run();
+  };
 };
 const pastRetry = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 250)));
 
@@ -231,7 +246,6 @@ describe("RscEarlyInput", () => {
     expect(log()).toEqual(["late"]);
   });
 
-  //? React hears no text field's `input` in this DOM; what it is told is what reaches the field's own listener.
   const fillLate = (value: string) => {
     at<HTMLInputElement>("lateText").value = value;
     at("lateText").dispatchEvent(new Event("input", { bubbles: true }));
@@ -268,6 +282,7 @@ describe("RscEarlyInput", () => {
 
   test("hands over what a field holds as the next key goes down, before its letter comes", async () => {
     serve();
+    holdRetries();
     const chunkCame = holdChunk();
     const told = fillLate("typed");
     await goLive();
@@ -293,22 +308,45 @@ describe("RscEarlyInput", () => {
   describe("in a part whose fields React has drawn and left for what comes after them", () => {
     const shownOf = (...ids: string[]) => ids.map((id) => at<HTMLInputElement>(id).value);
 
-    test("leaves a text in its field as the part comes alive", async () => {
-      serve();
-      const chunkCame = holdChunk();
-      await goLive();
+    const typeEarly = () => {
       for (const [id, text] of Object.entries({ lateName: "typed", lateAbout: "drawn and on" })) {
         at(id).dispatchEvent(new Event("beforeinput", { bubbles: true }));
         at<HTMLInputElement>(id).value = text;
         at(id).dispatchEvent(new Event("input", { bubbles: true }));
       }
+    };
+    const knownOf = (...ids: string[]) => ids.map((id) => at(`${id}State`).textContent);
+
+    test("leaves a text in its field as the part comes alive, and tells of it", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      await goLive();
+      typeEarly();
       await pastRetry();
       expect(shownOf("lateName", "lateAbout")).toEqual(["typed", "drawn and on"]);
       await chunkCame();
       expect(shownOf("lateName", "lateAbout")).toEqual(["typed", "drawn and on"]);
       await pastRetry();
+      expect(knownOf("lateName", "lateAbout")).toEqual(["typed", "drawn and on"]);
       at<HTMLInputElement>("lateName").value = "";
       expect(shownOf("lateName", "lateAbout")).toEqual(["", "drawn and on"]);
+    });
+
+    test("leaves a text in its field that is told between two draws of the part", async () => {
+      serve();
+      const chunkCame = holdChunk();
+      await goLive();
+      const retry = holdRetries();
+      let known: (string | null)[] = [];
+      globalThis.earlyInputBeforeRedraw = () => {
+        known = knownOf("lateName", "lateAbout");
+        retry();
+      };
+      typeEarly();
+      await chunkCame();
+      expect(known).toEqual(["", "drawn"]);
+      expect(shownOf("lateName", "lateAbout")).toEqual(["typed", "drawn and on"]);
+      expect(knownOf("lateName", "lateAbout")).toEqual(["typed", "drawn and on"]);
     });
 
     for (const when of ["before", "after"])
@@ -440,12 +478,13 @@ describe("RscEarlyInput", () => {
 
   test("counts a press once when the same control is pressed again before the first is replayed", async () => {
     serve();
+    const retry = holdRetries();
     const chunkCame = holdChunk();
     await goLive();
     await press("late");
     await chunkCame();
     await press("late");
-    await pastRetry();
+    await act(async () => retry());
     expect(log()).toEqual(["late"]);
   });
 
