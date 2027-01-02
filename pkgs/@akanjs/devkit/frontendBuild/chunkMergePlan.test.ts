@@ -11,7 +11,7 @@ describe("ChunkMergePlan", () => {
     imports?: string[];
     outside?: string[];
   }
-  const { pieceBytes, joinedBytes, requestBytes, unusedShare } = ChunkMergePlan;
+  const { pieceBytes, joinedBytes, requestBytes, tinyBytes, unusedShare } = ChunkMergePlan;
   const groupsOf = (chunks: Record<string, Chunk>): string[][] =>
     ChunkMergePlan.of(
       Object.entries(chunks).map(
@@ -31,7 +31,7 @@ describe("ChunkMergePlan", () => {
   const large = { bytes: pieceBytes + 1 };
   const everywhere = ["/a", "/b", "/c", "/d"];
 
-  test("joins the small chunks the same routes load, and none loaded only later or kept as a file of its own", () => {
+  test("joins the small chunks the same routes or the same opened parts load, and none kept as a file of its own", () => {
     expect(
       plan({
         a: {},
@@ -40,7 +40,43 @@ describe("ChunkMergePlan", () => {
         lazy2: { first: [], later: { part: ["/a"] } },
         c: { joins: false },
       }),
-    ).toEqual([["a", "b"]]);
+    ).toEqual([
+      ["a", "b"],
+      ["lazy", "lazy2"],
+    ]);
+  });
+
+  test("joins what nearly the same opened parts load, and not what no part loads both of", () => {
+    const pages = Array.from({ length: 10 }, (_, index) => `/p${index}`);
+    const icon = (...parts: string[]) => ({
+      bytes: 300,
+      first: [],
+      later: Object.fromEntries(parts.map((part) => [part, pages])),
+    });
+
+    expect(plan({ heart: icon("menu", "dialog", "sheet"), star: icon("menu", "dialog") })).toEqual([["heart", "star"]]);
+    expect(plan({ heart: icon("menu"), star: icon("dialog") })).toEqual([]);
+    expect(plan({ heart: icon("menu"), star: { bytes: 300, first: pages } })).toEqual([]);
+  });
+
+  test("gives icons a page does not draw a share of their own, which a larger piece does not use up", () => {
+    const routes = Array.from({ length: 12 }, (_, index) => `/r${String(index).padStart(2, "0")}`);
+    const page = { bytes: 40 * 1024, first: routes, joins: false };
+    const eachOnTwoThirds = (bytes: number) =>
+      Object.fromEntries(
+        routes.map((route, index) => [route, { bytes, first: routes.filter((_, at) => (index + at * 5) % 12 > 3) }]),
+      );
+    const icons = eachOnTwoThirds(tinyBytes);
+    const pieces = {
+      z1: { bytes: 2 * tinyBytes, first: routes },
+      z2: { bytes: 2 * tinyBytes, first: routes.slice(1) },
+    };
+    const light = { bytes: 4 * 1024, first: ["/light"], joins: false };
+
+    expect(plan({ page, ...icons })).toEqual([routes]);
+    expect(plan({ page, ...icons, ...pieces }).flat()).toEqual([...routes, "z1", "z2"]);
+    expect(plan({ page, ...eachOnTwoThirds(tinyBytes * 2) })).not.toEqual([routes]);
+    expect(plan({ page, ...icons, light, shared: { bytes: 200, first: [...routes, "/light"] } })).toEqual([routes]);
   });
 
   test("leaves a large chunk alone and opens another file before one grows past its limit", () => {
