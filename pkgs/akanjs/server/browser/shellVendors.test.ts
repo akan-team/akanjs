@@ -91,8 +91,13 @@ describe("the akanjs/client vendor", () => {
 });
 
 describe("a browser's bundle", () => {
-  const serverOnly = ["base/databaseModes.ts", "common/homeRedirects.ts"];
-  const entries = ["base/baseEnv.ts", "fetch/client/requestScope.ts"];
+  const serverOnly = [
+    "base/databaseModes.ts",
+    "common/homeRedirects.ts",
+    "common/requestOrigin.ts",
+    "common/TraceContext.ts",
+  ];
+  const entries = ["base/baseEnv.ts", "client/requestRoute.ts", "fetch/client/fetchCaller.ts"];
 
   test("carries none of what only a server runs, and a server's carries it", async () => {
     const [browser, server] = await Promise.all(
@@ -100,6 +105,31 @@ describe("a browser's bundle", () => {
     );
     expect(heldIn(browser ?? []).filter((file) => serverOnly.includes(file))).toEqual([]);
     expect(new Set(heldIn(server ?? []).filter((file) => serverOnly.includes(file)))).toEqual(new Set(serverOnly));
+  }, 60_000);
+
+  test("joins the heads a server made without the class that makes them", async () => {
+    const held = heldIn(await bundled(["server/browser/rscSegmentOutlet.tsx"], "browser"));
+    expect(held).toContain("client/route/headSnapshots.ts");
+    expect(held).not.toContain("client/route/RouteHead.ts");
+  }, 60_000);
+
+  test("of a page a server draws does not listen to the keyboard of an app shell", async () => {
+    const deviceIn = async (renderEnv: "ssr" | "csr") => {
+      const { outputs } = await Bun.build({
+        entrypoints: [path.join(akanjsRoot, "client/device.ts")],
+        target: "browser",
+        splitting: true,
+        minify: { syntax: true },
+        define: { "process.env.AKAN_PUBLIC_RENDER_ENV": JSON.stringify(renderEnv) },
+        external: ["akanjs/*", "@akanjs/*"],
+      });
+      const texts = await Promise.all(outputs.map((output) => output.text()));
+      return texts.find((text) => text.includes("listenKeyboardChanged")) ?? "";
+    };
+    expect(await deviceIn("csr")).toContain("willShow");
+    const drawn = await deviceIn("ssr");
+    expect(drawn).toContain("listenKeyboardChanged");
+    expect(drawn).not.toContain("willShow");
   }, 60_000);
 
   test("of a page a server draws does without the slide of the app shell's pages", async () => {

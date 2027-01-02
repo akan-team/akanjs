@@ -52,7 +52,7 @@ const setUp = async (dir = "") => {
   await writeText(files.other, importOf(["BiAlpha"], "other"));
   await writeText(files.lib, importOf(["BiBeta", "BiGamma"], "card"));
   const out = path.join(root, "out");
-  return { icons: new ReactIconImports(out, app, [path.join(root, "libs")]), out, ...files };
+  return { icons: new ReactIconImports(out, app), out, ...files };
 };
 
 const drawnBy = async (file: string | null) => {
@@ -61,34 +61,20 @@ const drawnBy = async (file: string | null) => {
 };
 
 describe("ReactIconImports", () => {
-  test("puts an icon one file names with that file, one app files share in the app's module, one a library names in the shared module", async () => {
+  test("gives each icon a module of its own, the same one for every file that names it", async () => {
     const { icons, page, other, lib } = await setUp();
     const alpha = await icons.moduleOf("react-icons/bi", "BiAlpha", page);
     const beta = await icons.moduleOf("react-icons/bi", "BiBeta", page);
-    const gamma = await icons.moduleOf("react-icons/bi", "BiGamma", lib);
     expect(await drawnBy(alpha)).toEqual(["alpha"]);
     expect(await drawnBy(beta)).toEqual(["beta"]);
-    expect(await drawnBy(gamma)).toEqual(["gamma"]);
     expect(await icons.moduleOf("react-icons/bi", "BiAlpha", other)).toBe(alpha);
     expect(await icons.moduleOf("react-icons/bi", "BiBeta", lib)).toBe(beta);
-    expect(new Set([alpha, beta, gamma]).size).toBe(3);
     const source = 'import { BiAlpha, BiBeta as Beta } from "react-icons/bi";\nexport const list = [BiAlpha, Beta];\n';
     expect(await icons.rewrite(source, page)).toBe(
       `import { BiAlpha } from ${JSON.stringify(alpha)}; import { BiBeta as Beta } from ${JSON.stringify(beta)};\nexport const list = [BiAlpha, Beta];\n`,
     );
     const cut = await import(alpha ?? "");
     expect(cut.BiAlpha({ size: 3 })).toEqual({ data: expect.objectContaining({ tag: "svg" }), props: { size: 3 } });
-  });
-
-  test("gives a file the census never read the module its icon already lives in, and an icon no file names one of its own", async () => {
-    const { icons, page } = await setUp();
-    const unread = path.join(path.dirname(page), "..", "elsewhere", "late.tsx");
-    expect(await icons.moduleOf("react-icons/bi", "BiAlpha", unread)).toBe(
-      await icons.moduleOf("react-icons/bi", "BiAlpha", page),
-    );
-    const delta = await icons.moduleOf("react-icons/bi", "BiDelta", unread);
-    expect(await drawnBy(delta)).toEqual(["delta"]);
-    expect(await icons.moduleOf("react-icons/bi", "BiDelta", page)).toBe(delta);
   });
 
   test("gives an icon's module the same name in whatever folder the workspace is", async () => {
@@ -205,7 +191,7 @@ const closureOf = (outdir, file, seen = new Set()) => {
   return [text, ...chunks.map((chunk) => closureOf(outdir, chunk, seen))].join("\\n");
 };
 const build = async (cut) => {
-  const icons = new ReactIconImports(path.join(root, "generated"), path.join(root, "app"), [path.join(root, "libs")]);
+  const icons = new ReactIconImports(path.join(root, "generated"), path.join(root, "app"));
   const outdir = path.join(root, cut ? "cut" : "whole");
   const rewrite = {
     name: "rewrite",

@@ -520,6 +520,7 @@ export declare class TimeZone {
     static of(name: string): TimeZone;
     private constructor();
     dayOf(at: Date | Dayjs): string;
+    at(day: Date | Dayjs | string, time: string): Dayjs;
     range(unit: "day" | "month" | "week" | "year", at: Date | Dayjs | string): {
         from: Dayjs;
         to: Dayjs;
@@ -529,7 +530,7 @@ export declare class TimeZone {
 export declare class TimeZoneError extends AkanError<TimeZoneErrorCode> {
 }
 
-export type TimeZoneErrorCode = "invalidDate" | "unknownTimeZone";
+export type TimeZoneErrorCode = "invalidDate" | "invalidTime" | "unknownTimeZone";
 
 export type UnCls<T> = T extends new (...args: infer _Args) => infer U ? U : never;
 

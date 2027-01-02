@@ -23,10 +23,7 @@ declare global {
 type NativeModule = typeof import("./native");
 type KeyboardRideClass = typeof import("./keyboardRide").KeyboardRide;
 type NativeControls = Pick<NativeModule, "haptics" | "keyboard"> & Partial<Pick<NativeModule, "appState">>;
-type ProcessEnvLike = { env?: Record<string, string | undefined> };
 type DebugPayload = Record<string, unknown>;
-
-const globalWithProcess = globalThis as typeof globalThis & { process?: ProcessEnvLike };
 
 /** @internal Whether the shell left the keyboard to the page; an older shell still pans to the field, so the page must not. */
 export const isPageKeyboardAvoidance = () => shellBoot()?.keyboardAvoidance === "page";
@@ -108,8 +105,6 @@ const webDeviceInfo: DeviceInfo = {
   webViewVersion: null,
 };
 
-const getRenderMode = () => globalWithProcess.process?.env?.AKAN_PUBLIC_RENDER_ENV ?? "csr";
-
 const getBrowserLanguage = () => globalThis.navigator?.language ?? "en";
 
 /** @internal */
@@ -170,7 +165,8 @@ export class Device {
     supportLanguages?: string[] | readonly string[];
   }) {
     if (Device.instance) return Device.instance;
-    if (getRenderMode() !== "csr" || !isNativeTarget()) {
+    //? Only an app shell's own page has a target; named first, as Bun then leaves the rest out of a server's page.
+    if (process.env.AKAN_PUBLIC_RENDER_ENV === "ssr" || !isNativeTarget()) {
       Device.instance = createWebDevice({ lang, supportLanguages });
       return Device.instance;
     }
@@ -239,7 +235,7 @@ export class Device {
   //? a page that just mounted has it.
   static #keyboardRide: KeyboardRideClass | null = null;
   listenKeyboardChanged(onKeyboardChanged: (height: number) => void) {
-    const keyboard = this.#native?.keyboard;
+    const keyboard = process.env.AKAN_PUBLIC_RENDER_ENV === "ssr" ? undefined : this.#native?.keyboard;
     if (!keyboard) return;
     if (isPageKeyboardAvoidance())
       void import("./keyboardRide").then(({ KeyboardRide }) => {

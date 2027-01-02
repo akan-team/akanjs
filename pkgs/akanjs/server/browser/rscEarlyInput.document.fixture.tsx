@@ -12,6 +12,7 @@ const log = (entry: string) => (globalThis.earlyInputLog ??= []).push(entry);
 const Late = () => {
   if (globalThis.earlyInputChunk) use(globalThis.earlyInputChunk);
   const [text, setText] = useState("");
+  const [note, setNote] = useState("drawn");
   const [, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
@@ -24,7 +25,64 @@ const Late = () => {
       </button>
       <input id="lateText" value={text} onChange={(event) => setText(event.target.value)} />
       <output id="lateState">{text}</output>
+      <textarea id="lateNote" value={note} onChange={(event) => setNote(event.target.value)} />
+      <output id="lateNoteState">{note}</output>
     </>
+  );
+};
+
+const Picture = () => {
+  if (globalThis.earlyInputChunk) use(globalThis.earlyInputChunk);
+  return null;
+};
+/** React draws its fields, and leaves them again for what comes after them. */
+const LateForm = () => {
+  const [name, setName] = useState("");
+  const [about, setAbout] = useState("drawn");
+  const [color, setColor] = useState("red");
+  const [isOn, setIsOn] = useState(false);
+  const [size, setSize] = useState("small");
+  const [, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return (
+    <form
+      id="lateForm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        log(`save ${isOn} ${color}`);
+      }}
+    >
+      <input
+        id="lateName"
+        value={name}
+        onChange={(event) => {
+          log(`name ${event.target.value}`);
+          setName(event.target.value);
+        }}
+      />
+      <output id="lateNameState">{name}</output>
+      <textarea id="lateAbout" value={about} onChange={(event) => setAbout(event.target.value)} />
+      <output id="lateAboutState">{about}</output>
+      {["red", "green", "blue"].map((id) => (
+        <input key={id} id={id} type="radio" name="color" checked={color === id} onChange={() => setColor(id)} />
+      ))}
+      <select id="lateSize" value={size} onChange={(event) => setSize(event.target.value)}>
+        <option>small</option>
+        <option>medium</option>
+        <option>large</option>
+      </select>
+      <output id="lateSizeState">{size}</output>
+      <input id="lateOn" type="checkbox" checked={isOn} onChange={() => setIsOn(!isOn)} />
+      <button id="lateTurn" type="button" onClick={() => setIsOn(!isOn)}>
+        turn
+      </button>
+      <button id="lateKeep" type="button" onClick={() => log(`keep ${isOn} ${color}`)}>
+        keep
+      </button>
+      <button id="lateSave">save</button>
+      <output id="lateFormState">{`${isOn} ${color}`}</output>
+      <Picture />
+    </form>
   );
 };
 
@@ -97,6 +155,20 @@ const Pick = () => {
   );
 };
 
+const Choice = () => {
+  const [isOn, setIsOn] = useState(false);
+  return (
+    <>
+      <button id="turn" type="button" role="switch" aria-checked={isOn} onClick={() => setIsOn(!isOn)}>
+        turn
+      </button>
+      <button id="keep" type="button" onClick={() => log(`keep ${isOn}`)}>
+        keep
+      </button>
+    </>
+  );
+};
+
 const Drag = () => {
   const until = globalThis.earlyInputDrags ? performance.now() + 8 : 0;
   while (performance.now() < until);
@@ -146,8 +218,12 @@ export const EarlyInputDocument = (): ReactNode => (
       <Fields />
       <Composer />
       <Pick />
+      <Choice />
       <Suspense fallback={null}>
         <Late />
+      </Suspense>
+      <Suspense fallback={null}>
+        <LateForm />
       </Suspense>
       <Suspense fallback={null}>
         <LateDraft />

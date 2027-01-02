@@ -23,12 +23,25 @@ describe.skipIf(!enabled)("what a person does before hydration, in a browser und
     expect(run.presses.log).toEqual(["other", "press"]);
     expect(run.pressedLive.log).toEqual(["other", "press", "press"]);
     expect(run.fields).toMatchObject({ state: "hello true large", text: "hello" });
+    expect(run.chosen.log).toEqual(["keep true"]);
     expect(run.submitted).toMatchObject({ log: ["submit sent false small"], text: "sent", documents: 1 });
     expect(run.typedLive).toBe("typed live");
     expect(run.beforeChunk.log).toEqual([]);
     expect(run.afterChunk.log).toEqual(["late"]);
     expect(run.typedLate).toEqual({ value: "typed early", state: "typed early" });
     expect(run.typedOn).toEqual({ value: "typed early and on", state: "typed early and on" });
+    expect(run.filledLate).toEqual({ value: "filled in", state: "filled in", told: 1 });
+    if (browserName === "chrome")
+      expect(run.composed).toEqual([
+        { value: "한글", state: "한글" },
+        { value: "drawn한글", state: "drawn한글" },
+        { value: "한글", state: "한글" },
+        { value: "drawn한글", state: "drawn한글" },
+      ]);
+    expect(run.leftAndTicked.name).toEqual({ value: "typed", state: "typed" });
+    expect(run.leftAndTicked.about.value).toMatch(/^(?:drawntyped|typeddrawn)$/);
+    expect(run.leftAndTicked.about.state).toBe(run.leftAndTicked.about.value);
+    expect(run.leftAndTicked).toMatchObject({ picked: "true green", log: ["name typed"] });
     expect(run.draft).toEqual({ value: "kept new", state: "kept new" });
     expect(run.deed).toMatchObject({ log: ["deed", "aside"], num: "1", documents: 1 });
     //? Firefox keeps what a field held through a reload and on the way back. Chrome gives the page itself on the way back,
@@ -40,5 +53,8 @@ describe.skipIf(!enabled)("what a person does before hydration, in a browser und
     expect(run.reloaded).toMatchObject({ shown: reloaded, state: reloaded, isNextOff: true });
     expect(run.filled).toMatchObject({ shown: kept, state: kept, isNextOff: false });
     expect(run.cameBack).toMatchObject({ shown: cameBack, state: cameBack });
+    expect(run.walks).toHaveLength(20);
+    for (const { seed, steps, got, meant } of run.walks)
+      expect({ seed, steps, left: got }).toEqual({ seed, steps, left: meant });
   }, 60_000);
 });

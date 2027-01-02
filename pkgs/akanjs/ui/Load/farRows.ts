@@ -1,5 +1,14 @@
 import { isAtEnd, type ListScroll, scrollerOf } from "../listScroll";
 
+const topOf = (scroller: Element) =>
+  scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+
+//* A heading pinned to the top, or one that is not drawn, says nothing of how far the rows beside it were scrolled.
+const isScrolled = (row: Element) => {
+  const { display, position } = getComputedStyle(row);
+  return !["none", "contents"].includes(display) && !["sticky", "fixed", "absolute"].includes(position);
+};
+
 interface FarRowsProps {
   scroll: ListScroll;
   /** The element whose children are the rows, maybe beside others. */
@@ -11,7 +20,7 @@ interface FarRowsProps {
   keep: (share: number) => void;
 }
 
-/** Lets the rows far above the person go, once they stand still at the end, where new ones come in, and some came. */
+/** Lets the rows far from the person go, once they stand still where new ones come in, and some came. */
 export class FarRows {
   static readonly #restMs = 500;
   //? A flung page glides on with no hand on it, by scroll events that follow one another this closely.
@@ -56,11 +65,15 @@ export class FarRows {
     if (this.#props.box()?.contains(target as Element)) this.#typed.add(target as Element);
   };
 
-  /** The box that scrolls, if it stands at its end. */
+  /** The box that scrolls, if it stands where new rows come in. */
   #standing() {
-    const row = this.#props.box()?.firstElementChild;
-    const scroller = row ? scrollerOf(row) : null;
-    if (!scroller) return null;
+    const box = this.#props.box();
+    const scroller = box?.firstElementChild ? scrollerOf(box.firstElementChild) : null;
+    if (!box || !scroller) return null;
+    if (!this.#props.scroll.reverse) {
+      const first = [...box.children].find(isScrolled);
+      return first && first.getBoundingClientRect().top >= topOf(scroller) - 1 ? scroller : null;
+    }
     const { scrollTop, scrollHeight, clientHeight } = scroller;
     //? Bouncing past its end, as a flung page does on iOS, it is not there yet.
     return isAtEnd(scroller) && scrollTop <= scrollHeight - clientHeight + 1 ? scroller : null;
@@ -79,6 +92,7 @@ export class FarRows {
     if (rows.length < held() || this.#isInUse(rows.filter((row) => !near.has(row)))) return;
     const below = scroller.scrollHeight - scroller.scrollTop;
     keep(near.size / rows.length);
+    if (!scroll.reverse) return;
     requestAnimationFrame(() => {
       scroller.scrollTop = scroller.scrollHeight - below;
     });
@@ -94,7 +108,7 @@ export class FarRows {
   /** Those of `rows` on screen, or within one more screen of it. */
   static #near(scroller: Element, rows: Element[]) {
     const height = scroller.clientHeight;
-    const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+    const top = topOf(scroller);
     const isNear = (row: Element) => {
       const at = row.getBoundingClientRect();
       return at.bottom > top - height && at.top < top + 2 * height;

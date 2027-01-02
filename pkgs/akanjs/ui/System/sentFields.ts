@@ -9,25 +9,34 @@ const plain = (text: string) =>
   /\p{L}/u.test(text) ? text.trim().toLowerCase() : text.replace(/\D/g, "") || text.trim();
 
 //? A date is sent as its moment, and its field holds the wall clock.
-const wallClockOf = (at: Date) => {
+const wallClockOf = (at: Date, timeZone?: string | null) => {
+  if (Number.isNaN(at.getTime())) return "";
+  try {
+    //? Swedish writes `2026-12-24 19:30:00`.
+    if (timeZone) return at.toLocaleString("sv", { timeZone }).replace(" ", "T");
+  } catch {
+    //? A zone the server knew and this browser does not: the field shows the visitor's clock.
+  }
   if (process.env.AKAN_PUBLIC_TIME_ZONE) at = new AppDate(at);
-  return Number.isNaN(at.getTime()) ? "" : new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString();
+  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString();
 };
 
-const leavesOf = (sent: unknown): string[] => {
+const leavesOf = (sent: unknown, timeZone?: string | null): string[] => {
   if (sent === null || sent === undefined || ArrayBuffer.isView(sent)) return [];
-  if (sent instanceof Date) return [wallClockOf(sent)];
-  return typeof sent === "object" ? Object.values(sent).flatMap(leavesOf) : [String(sent)];
+  if (sent instanceof Date) return [wallClockOf(sent, timeZone)];
+  return typeof sent === "object" ? Object.values(sent).flatMap((value) => leavesOf(value, timeZone)) : [String(sent)];
 };
 
 const isTick = ({ type }: Field) => type === "checkbox" || type === "radio";
 const isClock = ({ type }: Field) => !!type && /^(date|month|time)/.test(type);
 
 const sentOf = (fields: Field[], sent: unknown): Field[] => {
-  const texts = new Set(leavesOf(sent).map(plain));
+  const textsIn = (timeZone?: string | null) => leavesOf(sent, timeZone).map(plain);
+  const texts = new Set(textsIn());
   const isSent = (field: Field) =>
     texts.has(plain(textOf(field))) ||
-    (isClock(field) && [...texts].some((text) => text.includes(textOf(field).toLowerCase())));
+    (isClock(field) &&
+      textsIn(field.getAttribute("data-time-zone")).some((text) => text.includes(textOf(field).toLowerCase())));
   const found = fields.filter(isSent);
   //? A tick has no text to be known by, so it goes with the last text of its form.
   const isEnded = (form: Field["form"]) =>

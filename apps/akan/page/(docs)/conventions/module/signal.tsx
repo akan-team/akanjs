@@ -1111,6 +1111,28 @@ export class UserEndpoint extends endpoint(
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Say which rows differ by reader.</strong> After a write, a live list keeps the old value
+                      of a field that takes <code>.with(…)</code> until it has read its rows again, a few seconds later.{" "}
+                      <code>{"resolveField(String, { perReader: (line) => line.isMasked })"}</code> shows a change of
+                      every other row at once, as read with <code>null</code>; <code>perReader: false</code> does so for
+                      all.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>읽는 사람마다 다른 줄을 밝혀 주세요.</strong> 라이브 목록은 <code>.with(…)</code>를 받는
+                      필드의 옛 값을 두었다가 몇 초 뒤에 줄을 다시 읽어 바꿉니다.{" "}
+                      <code>{"resolveField(String, { perReader: (line) => line.isMasked })"}</code>를 쓰면 그 밖의 줄은{" "}
+                      <code>null</code>로 읽은 값을 바로 보여 주고, <code>perReader: false</code>는 모든 줄에 그렇게
+                      합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Schedules return nothing.</strong> Only <code>resolveField</code> and <code>process</code>{" "}
                       handlers return a value; the others return <code>void</code>.
                     </span>

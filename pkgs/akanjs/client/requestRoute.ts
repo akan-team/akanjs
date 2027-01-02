@@ -17,7 +17,7 @@ const getServerBasePath = (reqPathname: string, lang: string, headerBasePath: st
 
 /** The origin the browser asked, which a proxy forwards; none outside a request. */
 export const getRequestOrigin = () => {
-  const request = untrackedRequest();
+  const request = process.browser ? undefined : untrackedRequest();
   return request ? originFromRequest(request.headers, new URL(request.url)) : undefined;
 };
 
@@ -31,7 +31,7 @@ export const getRequestScope = (routerLang: string, routerPrefix: string) => {
 };
 
 export const getRequestRoutePath = (lang: string): string | undefined => {
-  const request = getEnv().side === "server" ? untrackedRequest() : undefined;
+  const request = !process.browser && getEnv().side === "server" ? untrackedRequest() : undefined;
   if (!request) return undefined;
   const { pathname, search } = new URL(request.url);
   const headers = untrackedHeaders();

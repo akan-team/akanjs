@@ -292,14 +292,14 @@ export const dictionary = modelDictionary(["en", "ko"])
               code={`
 import { type cnst, usePage } from "@apps/koyo/client"; // [!code collapse:4]
 import type { ModelProps } from "akanjs/client";
-import { Link } from "akanjs/ui";
+import { Link, Time } from "akanjs/ui";
 
 export const Card = ({ inventory, href }: ModelProps<"inventory", cnst.LightInventory>) => {
   const { l } = usePage();
   return (
     <Link href={href} className="w-full">
       <div>
-        {l("inventory.at")}: {inventory.at.format("YYYY-MM-DD")} // [!code highlight]
+        {l("inventory.at")}: <Time date={inventory.at} format="YYYY-MM-DD" /> // [!code highlight]
       </div>
     </Link>
   );
@@ -926,8 +926,8 @@ export const Refill = ({ className }: RefillProps) => {
               title="apps/koyo/lib/inventory/Inventory.View.tsx"
               code={`
 import { type cnst, usePage } from "@apps/koyo/client";
-import { dayjs } from "akanjs/base";
 import { cn } from "akanjs/client";
+import { Time } from "akanjs/ui";
 
 interface GeneralProps {
   className?: string;
@@ -938,7 +938,9 @@ export const General = ({ className, inventory }: GeneralProps) => {
   const { l } = usePage();
   return (
     <div className={cn("w-full space-y-2 rounded-xl border border-border bg-background p-4", className)}>
-      <div className="font-bold text-lg text-primary">{dayjs(inventory.at).format("YYYY-MM-DD")}</div>
+      <div className="font-bold text-lg text-primary">
+        <Time date={inventory.at} format="YYYY-MM-DD" />
+      </div>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {inventory.stocks.map((stock, index) => {
           const status = stock.getStatus();

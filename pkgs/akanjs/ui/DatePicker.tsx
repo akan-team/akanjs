@@ -23,6 +23,8 @@ export interface DatePickerProps extends ControlNameProps {
   max?: Dayjs | null;
   /** Rejected on selection rather than greyed out — a native field constrains only through `min` / `max`. */
   disabledDate?: (date: Dayjs) => boolean | null | undefined;
+  /** The zone it is shown and chosen in, by IANA name. Left out, it is the app's `i18n.timeZone`, or else the visitor's. */
+  timeZone?: string | null;
   /** Sent through `onChange` once, when the picker first has it and holds no date. */
   defaultValue?: Dayjs;
 }
@@ -35,6 +37,7 @@ const DefaultDatePicker = ({
   min,
   max,
   disabledDate,
+  timeZone,
   defaultValue,
   ...naming
 }: DatePickerProps) => {
@@ -56,6 +59,7 @@ const DefaultDatePicker = ({
       min={min}
       max={max}
       disabledDate={disabledDate}
+      timeZone={timeZone}
       onChange={onChange}
     />
   );
@@ -68,6 +72,8 @@ export interface RangePickerProps extends ControlNameProps {
   showTime?: boolean;
   /** Rejected on selection rather than greyed out — a native field constrains only through `min` / `max`. */
   disabledDate?: (date: Dayjs) => boolean | null | undefined;
+  /** The zone it is shown and chosen in, by IANA name. Left out, it is the app's `i18n.timeZone`, or else the visitor's. */
+  timeZone?: string | null;
 }
 
 const DefaultRangePicker = ({
@@ -76,6 +82,7 @@ const DefaultRangePicker = ({
   onChange,
   showTime,
   disabledDate,
+  timeZone,
   "aria-required": required,
   ...naming
 }: RangePickerProps) => {
@@ -105,6 +112,7 @@ const DefaultRangePicker = ({
             value={value[0]}
             max={value[1]}
             disabledDate={disabledDate}
+            timeZone={timeZone}
             onChange={(start) => {
               onChange([start, chosenDate(value[1]) ?? (start && dayjs())]);
             }}
@@ -119,6 +127,7 @@ const DefaultRangePicker = ({
             value={value[1]}
             min={value[0]}
             disabledDate={disabledDate}
+            timeZone={timeZone}
             onChange={(end) => {
               onChange([chosenDate(value[0]) ?? (end && dayjs()), end]);
             }}
@@ -136,9 +145,19 @@ export interface TimePickerProps extends ControlNameProps {
   disabled?: boolean;
   /** Rejected on selection rather than greyed out — a native field constrains only through `min` / `max`. */
   disabledDate?: (date: Dayjs) => boolean | null | undefined;
+  /** The zone it is shown and chosen in, by IANA name. Left out, it is the app's `i18n.timeZone`, or else the visitor's. */
+  timeZone?: string | null;
 }
 
-const DefaultTimePicker = ({ className, value, onChange, disabled, disabledDate, ...naming }: TimePickerProps) => {
+const DefaultTimePicker = ({
+  className,
+  value,
+  onChange,
+  disabled,
+  disabledDate,
+  timeZone,
+  ...naming
+}: TimePickerProps) => {
   return (
     <NativeDateInput
       {...naming}
@@ -147,6 +166,7 @@ const DefaultTimePicker = ({ className, value, onChange, disabled, disabledDate,
       value={value}
       disabled={disabled}
       disabledDate={disabledDate}
+      timeZone={timeZone}
       onChange={(time) => {
         if (time) onChange(time);
       }}
