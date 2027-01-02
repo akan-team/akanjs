@@ -2273,6 +2273,25 @@ export class StoryModel extends into(
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A text is sorted by character code.</strong> “Zoe” comes before “adam”, and “Ärzte” after
+                      both, in every database mode. For names in the order of a language, sort on a field of your own
+                      that holds the text in small letters without accents, or sort a list that is loaded whole with{" "}
+                      <code>Intl.Collator</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>문자열은 문자 코드 순으로 정렬됩니다.</strong> 어느 데이터베이스 모드에서나 “Zoe”가
+                      “adam”보다 앞이고 “Ärzte”는 둘보다 뒤입니다. 언어의 순서대로 보이려면 악센트를 뗀 소문자 문구를
+                      담은 필드를 따로 두어 정렬하거나, 통째로 읽은 목록을 <code>Intl.Collator</code>로 정렬합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Named sorts are indexed for you.</strong> Each order in the filter's <code>sort</code>{" "}
                       already has an index, and one that mixes directions gets it in those directions. Declare your own
                       only for a lookup you run often, in the directions of its sort.
