@@ -86,36 +86,32 @@ describe("an index that does not lead with removedAt (sqlite)", () => {
     expect(await looked.store.count({ note: "seen" })).toBe(live("small").length);
   });
 
-  test("leaves a filter to SQLite that another index narrows further, or leads to the live rows of", async () => {
-    const others: [string, DocumentSchema, DocumentQuery][] = [
-      ["live", schemaOf().index({ removedAt: 1, room: 1 }, { name: "other" }), { room: "r1" }],
-      [
-        "live by another",
-        schemaOf().index({ removedAt: 1, phase: 1 }, { name: "other" }),
-        { room: "r1", phase: "open" },
-      ],
-      [
-        "further",
-        schemaOf().index({ room: 1, phase: 1 }, { name: "other", where: { removedAt: null } }),
-        { room: "r1", phase: "open" },
-      ],
-      [
-        "by its condition",
-        schemaOf().index({ createdAt: 1 }, { name: "other", where: { phase: "done", removedAt: null } }),
-        { room: "r1", phase: "done" },
-      ],
-      ["a time", schemaOf(), { room: "r1", createdAt: q.gte(new Date(11_000)) }],
-      ["several of its values", schemaOf(), { room: q.oneOf(["r1", "r2"]) }],
-      ["empty", schemaOf().index({ gone: 1, id: 1 }, { name: "other" }), { gone: null }],
-    ];
-    for (const [name, schema, query] of others) {
+  const others: [string, DocumentSchema, DocumentQuery][] = [
+    ["live", schemaOf().index({ removedAt: 1, room: 1 }, { name: "other" }), { room: "r1" }],
+    ["live by another", schemaOf().index({ removedAt: 1, phase: 1 }, { name: "other" }), { room: "r1", phase: "open" }],
+    [
+      "further",
+      schemaOf().index({ room: 1, phase: 1 }, { name: "other", where: { removedAt: null } }),
+      { room: "r1", phase: "open" },
+    ],
+    [
+      "by its condition",
+      schemaOf().index({ createdAt: 1 }, { name: "other", where: { phase: "done", removedAt: null } }),
+      { room: "r1", phase: "done" },
+    ],
+    ["a time", schemaOf(), { room: "r1", createdAt: q.gte(new Date(11_000)) }],
+    ["several of its values", schemaOf(), { room: q.oneOf(["r1", "r2"]) }],
+    ["empty", schemaOf().index({ gone: 1, id: 1 }, { name: "other" }), { gone: null }],
+  ];
+  test.each(others)(
+    "leaves a filter to SQLite that another index narrows further, or leads to the live rows of (%s)",
+    async (_name, schema, query) => {
       const looked = await open(schema);
       const { answer, sent } = await looked.watch(() => looked.store.count(query));
-      expect([name, sent.filter(({ sql }) => sql.includes(`+"removedAt"`))]).toEqual([name, []]);
+      expect(sent.filter(({ sql }) => sql.includes(`+"removedAt"`))).toEqual([]);
       expect(answer).toBe((await looked.plainly(() => looked.store.count(query))).answer);
-      await looked.close();
-    }
-  });
+    },
+  );
 
   test("leaves the filter to SQLite beside an index whose condition leaves removed rows out", async () => {
     const closed = (idx: number) => idx % 100 < 20;
@@ -176,12 +172,18 @@ describe("an index that does not lead with removedAt (sqlite)", () => {
     }
   });
 
-  test("is read for a page of such a value in its order", async () => {
+  test("is read for a page of such a value in its order, where each of its rows is one of the page", async () => {
     const looked = await open(schemaOf(), unevenOf(2));
-    const { sent } = await looked.watch(() =>
-      looked.store.findIds({ room: "big" }, { limit: 20, sort: { score: 1, id: 1 } }),
-    );
-    expect((await plansOf(looked, sent)).join()).toContain("INDEX by_room (<expr>=?");
+    for (const [query, isRead] of [
+      [{ room: "big" }, true],
+      [{ room: "big", note: "none" }, false],
+      [{ room: "small", note: "none" }, true],
+    ] as const) {
+      const page = () => looked.store.findIds(query, { limit: 20, sort: { score: 1, id: 1 } });
+      const { sent } = await looked.watch(page);
+      expect([query, sent.map(({ sql }) => sql.includes(`+"removedAt"`))]).toEqual([query, [isRead]]);
+      if (isRead) expect((await plansOf(looked, sent)).join()).toContain("INDEX by_room (<expr>=?");
+    }
   });
 
   test("is left to SQLite for a value that most rows have beside another condition", async () => {

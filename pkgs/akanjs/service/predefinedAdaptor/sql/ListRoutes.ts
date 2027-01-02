@@ -70,7 +70,7 @@ export class ListRoutes {
   //? Any other key ties many rows, one most of them leave empty above all, and an index without the id sorts them all.
   static readonly #untied = new Set(["createdAt", "updatedAt", "id"]);
   //? Measured on SQLite 3.51 and 3.54: a row an index leads to is a lookup of its own, four to eight times the price of a
-  //? live one read in the order they were written. One that leads to more is the longer way.
+  //? live one read in the order they were written, where the documents are small.
   static readonly #fewShare = 1 / 8;
   static readonly #fewOfLive = 1 / 4;
   //? SQLite takes an index of part of the rows by itself for up to 2.1 times the rows a page is told to cost.
@@ -147,7 +147,7 @@ export class ListRoutes {
   //? of which the live rows are read with, and on whether the index gives its rows in the order they were written in.
   /**
    * Whether an index of every row narrows a filter by all that any does, and leads to few rows or along the order of a
-   * page, so that the index of the live rows is the longer way.
+   * page that each of its rows fills, so that the index of the live rows is the longer way.
    */
   isLiveLonger(query: DocumentQuery | undefined, { sort, isPage, liveShare }: UnscopedRead): boolean {
     const leads = this.#unscoped.map(({ fields }) => Object.keys(fields)[0]);
@@ -170,19 +170,18 @@ export class ListRoutes {
     });
     if (others.some(({ isTaken }) => isTaken)) return false;
     const few = Math.min(ListRoutes.#fewShare, ListRoutes.#fewOfLive * liveShare);
-    const shares = new Map<string, number>();
+    const shares = new Map<string, number | null>();
     return this.#unscoped.some((index) => {
       const columns = sort
         ? ListRoutes.#walkedBy(index, sort, held)
         : ListRoutes.#narrowed(Object.keys(index.fields), held);
       const reached = new Set(columns);
       if (!columns?.length || !others.every(({ paths }) => paths.isSubsetOf(reached))) return false;
-      //? A stretch may be the whole table. Only a page that every row of it fills is sure to end before that.
-      if (isPage) return !held.get(columns[0])?.hold.startsWith("stretch") || asked.isSubsetOf(reached);
-      const share = shares.get(columns[0]) ?? this.#shareOf(index, held);
-      if (share === null) return false;
-      shares.set(columns[0], share);
-      return share <= few && this.#isFollowed(index, columns, held);
+      //? Where another condition is left, a page may find too few rows and go on to the last one the index leads to.
+      if (isPage && asked.isSubsetOf(reached)) return true;
+      const [lead] = columns;
+      if (!shares.has(lead)) shares.set(lead, this.#shareOf(index, held));
+      return (shares.get(lead) ?? 1) <= few && this.#isFollowed(index, columns, held);
     });
   }
 
