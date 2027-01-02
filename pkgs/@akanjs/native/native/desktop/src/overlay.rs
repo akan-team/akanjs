@@ -43,7 +43,7 @@ pub fn set_level(window: &tao::window::Window, level: Level) {
 pub use mac::{build_nonactivating, show_over_full_screen};
 
 #[cfg(target_os = "macos")]
-mod mac {
+pub(crate) mod mac {
   use objc2::{
     msg_send,
     rc::Retained,

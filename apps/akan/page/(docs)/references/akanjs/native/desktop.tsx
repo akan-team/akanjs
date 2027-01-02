@@ -108,7 +108,10 @@ export default page()
             { key: "show()", desc: l.trans({ en: "Shows a hidden window.", ko: "숨은 창을 보입니다." }) },
             {
               key: "hide()",
-              desc: l.trans({ en: "Hides it; the page goes on.", ko: "창을 숨깁니다. 페이지는 계속 돕니다." }),
+              desc: l.trans({
+                en: "Hides it; the page goes on. On macOS a full-screen window leaves full screen first.",
+                ko: "창을 숨깁니다. 페이지는 계속 돕니다. macOS의 전체 화면 창은 전체 화면을 끝낸 뒤 숨깁니다.",
+              }),
             },
             { key: "focus()", desc: l.trans({ en: "Brings it to the front.", ko: "앞으로 가져옵니다." }) },
             {

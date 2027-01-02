@@ -835,6 +835,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 호스트: dispatcher가 `(플러그인.이벤트) → 구독한 창 집합`을 센다. 이벤트 소스는 모든 창에 하나다(기존 플러그인이 그대로 동작). `emit(data, target)`: 생략하면 구독한 모든 창, `{ window }`면 그 창만(창 이벤트), `"focused"`면 구독한 창 중 가장 최근 포커스 창 하나(딥링크, secondInstance). 한 창의 `pageLoad started`·`destroyed`는 그 창의 구독만 지운다. 메서드 호출은 창별 문맥(`ctx.window`)을 받고, 그 문맥의 `ctx.shell`은 `window`가 없으면 호출한 창에 적용된다.
 - 종료 흐름: 창의 닫기 요청 → 그 창 페이지의 close veto → 다른 창이 있으면 `window.destroy`, 마지막 창이면 종료 요청(`lastWindowClosed`) 또는 숨김. 창 1도 다른 창과 같다(Tauri·Electron·Electrobun). beforeQuit은 듣는 모든 창에 묻고 모두 허락해야 종료한다. page veto는 페이지별 "받음"과 답을 창 id로 구분한다.
 - 창을 없앨 때: WRY가 WKWebView를 drop 뒤에도 살려 두고 페이지가 계속 돌기 때문에(확인) 창을 숨기고 `about:blank`를 로드한 뒤 로드가 끝나면(최대 1초) drop한다.
+- 전체 화면 창을 숨길 때(macOS): 전체 화면 창은 자기 Space를 가지고, 그 창만 `orderOut`하면 Space가 검은 화면으로 남는다(확인). 그래서 `full_screen.rs`가 먼저 전체 화면을 끝내고 `NSWindowDidExitFullScreenNotification` 뒤에 숨긴다(약 0.6초). 그사이 `window.show`가 오면 숨기지 않는다. 테스트는 화면을 통째로 쓰므로 `AKAN_TEST_FULL_SCREEN=1 cargo test --test full_screen`으로만 돈다.
 - 창 인자 없는 op(Dock 다시 열기, single-instance, 플러그인 setup)는 가장 최근 포커스 창, 포커스 기록이 없으면 창 1에 간다.
 
 ### macOS 알림·카메라 권한 (Q-P6 (b1), Q9)

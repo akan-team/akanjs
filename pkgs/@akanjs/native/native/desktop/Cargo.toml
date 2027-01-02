@@ -16,6 +16,10 @@ harness = false
 name = "snapshot"
 harness = false
 
+[[test]]
+name = "full_screen"
+harness = false
+
 [dependencies]
 # macOS: wry's default features (os-webview, x11) only enable Linux dependencies.
 # devtools: allow Web Inspector in release builds too (isInspectable).
