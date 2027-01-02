@@ -3,7 +3,7 @@ import { cn, router, type usePage } from "akanjs/client";
 import { lowerlize, modelNames, type TextData } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import { type CreateOption, type ErrorReportOption, st } from "akanjs/store";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { AiOutlinePlus, AiOutlineSave } from "react-icons/ai";
 
 import { heldBackOf } from "../../store/heldBack";
@@ -11,8 +11,7 @@ import { agentAttrs } from "../agentAttrs";
 import { Button } from "../Button";
 import { modelStateNow, namedStore, useModelState } from "../namedStore";
 
-interface SubmitButtonOptions<Full extends { id: string }> {
-  slice: SliceMeta;
+interface SubmitButtonProps<Full extends { id: string }> {
   l: ReturnType<typeof usePage>["l"];
   type: "modal" | "form" | "empty";
   disabled?: boolean;
@@ -25,27 +24,26 @@ interface SubmitButtonOptions<Full extends { id: string }> {
   /** Given for the form a page brings, which a reset brings again instead of closing it. */
   bringSaved?: (saved: Full, typed: object) => void;
 }
+interface SubmitButtonOptions<Full extends { id: string }> extends SubmitButtonProps<Full> {
+  slice: SliceMeta;
+}
 
-export const useSubmitButton = <Full extends { id: string }>({ slice, ...options }: SubmitButtonOptions<Full>) => {
-  const { type, disabled, modelFormId, renderSubmit } = options;
+export const useSubmitButton = <Full extends { id: string }>({ slice, ...given }: SubmitButtonOptions<Full>) => {
+  const { type, disabled, modelFormId, renderSubmit } = given;
   const { refName, sliceName } = slice;
   const names = useMemo(() => modelNames(lowerlize(refName)), []);
   //? The button stays one component, which keeps its focus, while its text or its language changes around it.
-  const given = useRef(options);
-  given.current = options;
   const drawnBy = renderSubmit === false ? "nobody" : typeof renderSubmit === "function" ? "app" : "form";
-  return useMemo<() => ReactNode>(
+  const SubmitButton = useMemo<(props: SubmitButtonProps<Full>) => ReactNode>(
     () =>
       drawnBy === "nobody"
         ? () => <></>
         : drawnBy === "app"
-          ? () => {
+          ? ({ renderSubmit }) => {
               const form = namedStore.use[names.modelForm]() as Full;
-              const { renderSubmit } = given.current;
               return typeof renderSubmit === "function" ? renderSubmit(form) : null;
             }
-          : () => {
-              const { l, submitText, submitClassName, submitOption, onSubmit, bringSaved } = given.current;
+          : ({ l, submitText, submitClassName, submitOption, onSubmit, bringSaved }) => {
               const bringAgain = onSubmit === "reset" ? bringSaved : undefined;
               const modelSubmit = useModelState(names, "modelSubmit");
               const isUploading = Object.keys(useModelState(names, "modelFormUploading", { agent: false })).length > 0;
@@ -111,4 +109,5 @@ export const useSubmitButton = <Full extends { id: string }>({ slice, ...options
             },
     [disabled, modelFormId, type, drawnBy],
   );
+  return <SubmitButton {...given} />;
 };

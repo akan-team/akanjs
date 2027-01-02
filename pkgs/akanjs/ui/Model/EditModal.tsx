@@ -197,7 +197,7 @@ export default function EditModal<Full extends { id: string }>({
           : renderTitle(modelForm)
         : null;
   };
-  const Submit = useSubmitButton<Full>({
+  const submit = useSubmitButton<Full>({
     slice,
     l,
     type,
@@ -223,7 +223,7 @@ export default function EditModal<Full extends { id: string }>({
         placement={placement}
         aria-label={renderTitle ? undefined : dictLabel(l._, `${refName}.modelName`, refName)}
         title={<Title />}
-        action={<Submit />}
+        action={submit}
       >
         {isModalOpen ? (
           <EditModel key={fieldsKey} {...editProps} cancelEdit={handleCancel}>
@@ -237,7 +237,7 @@ export default function EditModal<Full extends { id: string }>({
       <EditModel key={fieldsKey} {...editProps}>
         <Title />
         <Fragment key={turn}>{children}</Fragment>
-        {type === "form" ? <Submit /> : null}
+        {type === "form" ? submit : null}
       </EditModel>
     );
 }

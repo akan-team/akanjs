@@ -1,7 +1,7 @@
 import "../../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { interpolateTranslation, type TextData } from "akanjs/common";
-import { act, type ReactNode, useState } from "react";
+import { act, type ReactNode, startTransition, use, useState } from "react";
 import { AgenticSurface, AgentProvider } from "use-agentic";
 import { allByRole, byRole, itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
 
@@ -59,9 +59,16 @@ const show = async <Props extends object>(first: Props, draw: (props: Props) => 
     </AgentProvider>,
   ));
   await waitFor(() => !!buttonOf());
-  return (props: Props) => act(async () => give(props));
+  return (props: Props, start = (run: () => void) => run()) => act(async () => start(() => give(props)));
 };
 const buttonOf = () => allByRole("button").at(-1);
+/** And waits until the button takes the form as it is then. */
+const typeTitle = async (title: string) => {
+  act(() => {
+    (st.do as unknown as { setTitleOnButtonItem: (title: string) => void }).setTitleOnButtonItem(title);
+  });
+  await waitFor(() => !buttonOf()?.hasAttribute("disabled"));
+};
 const seed = { title: "given" } as never;
 const form = (props: object) => (
   <EditModal slice={slice} type="form" edit={seed} draft={false} {...props}>
@@ -90,13 +97,43 @@ describe("the save button of a form that stays open", () => {
     const told: string[] = [];
     const turn = await show({ onSubmit: () => void told.push("first") }, form);
     await turn({ onSubmit: () => void told.push("last") });
-    act(() => {
-      (st.do as unknown as { setTitleOnButtonItem: (title: string) => void }).setTitleOnButtonItem("typed");
-    });
-    await waitFor(() => !buttonOf()?.hasAttribute("disabled"));
+    await typeTitle("typed");
     await act(async () => buttonOf()?.click());
     await waitFor(() => told.length > 0);
     expect(told).toEqual(["last"]);
+  });
+
+  test("keeps to what its page asked for at the press while the answer is on its way", async () => {
+    const told: string[] = [];
+    const turn = await show({ onSubmit: () => void told.push("at the press") }, form);
+    const answer = Promise.withResolvers<object>();
+    create.mockImplementationOnce(() => answer.promise);
+    await typeTitle("typed");
+    await act(async () => buttonOf()?.click());
+    await turn({ onSubmit: () => void told.push("since") });
+    await act(async () => answer.resolve({ id: "6ad7bb63f23a4492fe89855b" }));
+    await waitFor(() => told.length > 0);
+    expect(told).toEqual(["at the press"]);
+  });
+
+  test("stays with the page on screen while the next one is still being loaded", async () => {
+    const told: string[] = [];
+    const late = Promise.withResolvers<string>();
+    const Loaded = ({ of }: { of: string }) => <p>{of === "next" ? use(late.promise) : of}</p>;
+    const turn = await show({ of: "this" }, ({ of }) => (
+      <>
+        {form({ submitText: of, onSubmit: () => void told.push(of) })}
+        <Loaded of={of} />
+      </>
+    ));
+    await turn({ of: "next" }, startTransition);
+    await typeTitle("typed");
+    expect(buttonOf()?.textContent).toBe("this");
+    await act(async () => buttonOf()?.click());
+    await waitFor(() => told.length > 0);
+    expect(told).toEqual(["this"]);
+    await act(async () => late.resolve("next"));
+    expect(document.querySelector("p")?.textContent).toBe("next");
   });
 
   test("closes the form as its page asks for by then", async () => {
