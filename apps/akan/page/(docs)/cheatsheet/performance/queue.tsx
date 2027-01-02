@@ -768,6 +768,23 @@ bun main.js ops jobs drop generateReport <id>`}
                 {l.trans({
                   en: (
                     <span>
+                      <strong>The log tells both.</strong> A job that failed for good is an <code>error</code> with its
+                      stack. A run that failed and is tried again is a <code>warn</code>, once a minute for each
+                      process.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>로그에는 둘 다 남습니다.</strong> 완전히 실패한 job은 stack과 함께 <code>error</code>로,
+                      실패했지만 다시 시도할 실행은 <code>warn</code>으로 process마다 1분에 한 번 남습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Without a name</strong> <code>list</code> counts the jobs of every process. With one it
                       shows the 50 that failed last: id, time, runs and error.
                     </span>

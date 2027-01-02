@@ -1,7 +1,9 @@
 import { AkanError } from "akanjs/base";
 import { type Logger, toError } from "akanjs/common";
+import { errorMessageOf } from "../../common/errorMessageOf";
 import type { AkanJob } from "../ipcTypes";
 import { DatabaseAway } from "./databaseAway";
+import { OnceAMinute } from "./onceAMinute";
 
 export class JobRuns {
   /** The answer of a run whose job a stop took back: its handler still runs, and nothing it does counts. */
@@ -9,6 +11,7 @@ export class JobRuns {
   static readonly #takeBackMs = 1_000;
   readonly #running = new Map<(takenBack: typeof JobRuns.takenBack) => void, AkanJob>();
   readonly #stopping = new AbortController();
+  readonly #retries = new OnceAMinute();
   #workersEnd: Promise<unknown> | null = null;
   #endsAt = Number.POSITIVE_INFINITY;
 
@@ -33,6 +36,12 @@ export class JobRuns {
     } finally {
       this.#running.delete(resolve);
     }
+  }
+
+  tellRetry({ name, id, opts }: AkanJob, run: number, error: unknown, logger: Pick<Logger, "warn">) {
+    if (!this.#retries.allows(name)) return;
+    const message = errorMessageOf(error);
+    logger.warn(`Job ${name}/${id} failed in run ${run} of ${opts?.attempts} and runs again: ${message}`);
   }
 
   /** Called again as a stop learns more: the workers are ended once, and the least time any call gave counts. */
