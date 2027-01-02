@@ -623,6 +623,26 @@ describe("rscClient scroll restoration", () => {
     expect(window.scrollY).toBe(700);
   });
 
+  test("the page a Back still loads is where it was left, in the language chosen meanwhile", async () => {
+    const inPlace = { replace: true, scrollToTop: false, staysInPlace: true };
+    await navigate("/en/shelf");
+    window.scrollTo(0, 500);
+    await navigate("/en/shelf/book");
+    window.scrollTo(0, 2_000);
+    globalThis.__AKAN_RSC_CLEAR_CACHE__?.();
+    const { promise: never } = Promise.withResolvers<Response>();
+    served.set("/en/shelf", () => never);
+    served.set("/ko/shelf", () => never);
+    await act(async () => window.history.back());
+    await waitFor(() => window.location.pathname === "/en/shelf");
+
+    void globalThis.__AKAN_RSC_NAVIGATE__?.("/ko/shelf", inPlace);
+    await navigate("/ja/shelf", inPlace);
+    expect([shown(), window.scrollY]).toEqual(["/ja/shelf", 500]);
+    served.delete("/en/shelf");
+    served.delete("/ko/shelf");
+  });
+
   test("a shallow entry restores its offset without rendering the page again", async () => {
     await navigate("/shop");
     window.scrollTo(0, 250);

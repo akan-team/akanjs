@@ -92,9 +92,10 @@ export class RscMove {
     const shownHref = RscMoveLine.shownHref(entries.renderedHref);
     this.#pending = beginMove(target, shownHref, options, () => navigation.keepPage());
     this.#line = new RscMoveLine(this.#pending, { scroll, retry, isCurrent: () => this.#isCurrent() });
-    const scrollY = options.scrollY ?? ((options.scrollToTop ?? true) ? 0 : undefined);
-    const hash = options.scrollY === undefined ? new URL(target).hash : "";
-    if (options.staysInPlace)
+    const leftAt = options.scrollY ?? (options.staysInPlace ? entries.offsetAhead : undefined);
+    const scrollY = leftAt ?? ((options.scrollToTop ?? true) ? 0 : undefined);
+    const hash = leftAt === undefined ? new URL(target).hash : "";
+    if (options.staysInPlace && leftAt === undefined)
       this.#requestScroll = (streamed) =>
         root.setScrollRequest({ scrollY: window.scrollY, staysInPlace: true, streamed });
     else if (scrollY !== undefined) this.#requestScroll = () => root.setScrollRequest({ scrollY, hash });
