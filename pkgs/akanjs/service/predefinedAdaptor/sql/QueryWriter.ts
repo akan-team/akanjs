@@ -165,6 +165,19 @@ export class QueryWriter {
         .run(...lock.params);
   }
 
+  /** Locks the row each filter names by id, so that two writes that go through the same rows in turn wait in line. */
+  async lockNamed(queries: DocumentQuery[]) {
+    if (!this.#dialect.lockRows || queries.length < 2) return;
+    const named = queries.map((query) => IdLooks.listedIn(query)?.ids ?? []);
+    const ids = new Set(named.flatMap((listed) => (listed.length === 1 ? listed : [])));
+    if (ids.size < 2) return;
+    const { sql, params } = this.#dialect.lockRows(this.#store.table, [...ids]);
+    await this.#owner
+      .getConnection()
+      .prepare(sql)
+      .run(...params);
+  }
+
   async updateMany(
     query: DocumentQuery,
     update: DocumentUpdateInput,

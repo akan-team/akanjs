@@ -754,7 +754,10 @@ export default page()
             <strong>
               <code>bulkWrite</code> runs its operations one by one,
             </strong>{" "}
-            each as its own statement, and adds up the counts.
+            each as its own statement, and adds up the counts. Name each row by <code>id</code>: on Postgres, two calls
+            that share rows then wait for each other. With another filter, such as a <code>sku</code>, give the
+            operations in the same order everywhere, or Postgres can undo one call with 503{" "}
+            <code>databaseConflict</code>.
           </>
         ),
         ko: (
@@ -762,7 +765,10 @@ export default page()
             <strong>
               <code>bulkWrite</code>는 작업을 하나씩 실행합니다.
             </strong>{" "}
-            작업마다 SQL 문이 따로 실행되고, 결과의 개수는 합산됩니다.
+            작업마다 SQL 문이 따로 실행되고, 결과의 개수는 합산됩니다. 행은 <code>id</code>로 지정합니다. 그러면
+            Postgres에서 같은 행을 쓰는 두 호출이 서로 순서를 기다립니다. <code>sku</code> 같은 다른 필터로 쓸 때는
+            어디서나 같은 순서로 작업을 넘깁니다. 순서가 다르면 Postgres가 한쪽을 503 <code>databaseConflict</code>로
+            되돌릴 수 있습니다.
           </>
         ),
       }),

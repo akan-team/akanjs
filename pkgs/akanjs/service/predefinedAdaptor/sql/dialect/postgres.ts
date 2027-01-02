@@ -362,4 +362,11 @@ export class PostgresDialect implements SqlDialect {
   lockInTransaction(key: string): SqlFrag {
     return { sql: `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ?))`, params: [key] };
   }
+  lockRows(table: string, ids: string[]): SqlFrag {
+    //? By one collation in every database, and with the lock an UPDATE takes, as `QueryWriter` locks what it updates.
+    return {
+      sql: `SELECT 1 FROM ${quoteIdent(table)} WHERE "id" = ANY(?::text[]) ORDER BY "id" COLLATE "C" FOR NO KEY UPDATE`,
+      params: [arrayLiteral(ids)],
+    };
+  }
 }

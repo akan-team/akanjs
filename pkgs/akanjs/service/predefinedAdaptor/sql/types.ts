@@ -543,6 +543,8 @@ export interface SqlDialect {
   affectedRows(result: unknown): number;
   /** Waits for `key` and holds it until the transaction ends; absent where a transaction keeps every other writer out. */
   lockInTransaction?(key: string): SqlFrag;
+  /** Takes the rows of these ids in the order of their ids until the transaction ends; absent where that one is. */
+  lockRows?(table: string, ids: string[]): SqlFrag;
 }
 
 export type QueryLeafOps = Pick<
