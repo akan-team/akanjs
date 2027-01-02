@@ -79,14 +79,17 @@ const pick = (id: string, value: string) =>
     `(() => { const field = document.getElementById("${id}"); if (field.value === "${value}") return; field.value = "${value}"; for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true })); })()`,
   );
 const pickLarge = () => pick("size", "large");
-const open = async (address = "/", drawn = "late") => {
+let opened = 0;
+const open = async (address = "/?", drawn = "late") => {
   hold("/client.js");
   hold("/late-chunk");
   documents.length = 0;
-  await view.navigate("about:blank");
-  //? Not `navigate`, which waits for the load event the held client module keeps back.
-  await view.evaluate(`void setTimeout(() => location.assign("http://127.0.0.1:${server.port}${address}"), 5)`);
-  await until(`!!document.getElementById("${drawn}")`);
+  opened += 1;
+  //? Not `navigate`, which waits for the load event the held client module keeps back. And from page to page: WebKit's
+  //? driver now and then never answers what it is asked while `about:blank` is being left.
+  const url = `http://127.0.0.1:${server.port}${address}&${opened}`;
+  await view.evaluate(`void ((window.isLeft = true), setTimeout(() => location.assign("${url}"), 5))`);
+  await until(`!window.isLeft && !!document.getElementById("${drawn}")`);
 };
 const goLive = async () => {
   release("/client.js");
@@ -126,7 +129,7 @@ const walkOnce = async (seed: number) => {
   for (const act of answeredOf(steps)) await doAct(act);
   const meant = await walked();
 
-  await open("/walk", "c");
+  await open("/walk?", "c");
   for (const [index, step] of steps.entries()) {
     if (!("come" in step)) await doAct(step);
     else if (step.come === "page") {
@@ -148,6 +151,7 @@ const walkOnce = async (seed: number) => {
 };
 
 try {
+  await view.navigate(`http://127.0.0.1:${server.port}/elsewhere`);
   await open();
   await press("icon");
   await press("other");
