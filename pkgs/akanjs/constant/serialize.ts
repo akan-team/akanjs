@@ -102,6 +102,14 @@ export const serializeCarried = (inputRef: ConstantCls, value: Record<string, un
     "input",
   );
 
+/** @internal `serialize` for an answer that carries only these of its model's fields. */
+export const serializeKeys = (modelRef: ConstantCls, value: Record<string, unknown>, keys: readonly string[]) =>
+  serializeFields(
+    FieldPlan.of(modelRef).entries.filter(({ key }) => keys.includes(key)),
+    value,
+    "object",
+  );
+
 const getRelationId = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map((item) => getRelationId(item));
   if (value && typeof value === "object" && "id" in value) return (value as { id: unknown }).id;

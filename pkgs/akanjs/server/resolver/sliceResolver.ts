@@ -4,6 +4,7 @@ import { type ConstantField, MAX_PAGE_SIZE, resolvePageLimit, resolvePageSkip } 
 import { baseDocumentColumns, documentQueryHelper, getFilterSortByKey } from "akanjs/document";
 import { type EndpointCls, sliceEndpoint } from "../../signal/endpoint";
 import type { EndpointInfo } from "../../signal/endpointInfo";
+import { OwnFieldsAnswer } from "../../signal/ownFieldsAnswer";
 import { RowAnswer } from "../../signal/rowAnswer";
 import type { SliceCls } from "../../signal/slice";
 import type { SliceInfo } from "../../signal/sliceInfo";
@@ -73,6 +74,19 @@ export class SliceResolver {
             });
           },
         );
+        if (sliceInfo.liveOption)
+          OwnFieldsAnswer.mark(
+            endpointObj[listKey],
+            (ids) =>
+              async function (this: any, ...requestArgs: any) {
+                const { query, option } = await listOf(this, requestArgs);
+                const queries = [query ?? {}, { id: documentQueryHelper.oneOf(ids) }];
+                return await this[serviceName].__list(
+                  { kind: "all", queries },
+                  { ...option, skip: 0, limit: ids.length },
+                );
+              },
+          );
 
         // The live exec returns the query itself: the router tests each write against it for room membership.
         if (sliceInfo.liveOption) {
