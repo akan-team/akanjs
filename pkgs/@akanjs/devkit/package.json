@@ -58,7 +58,7 @@
   },
   "dependencies": {
     "@akanjs/language": "4.0.11",
-    "@inquirer/prompts": "^10.0.1",
+    "@inquirer/prompts": "^10.0.3",
     "@tailwindcss/node": "^4.3.5",
     "akanjs": "4.0.11",
     "chalk": "^6.0.1",
