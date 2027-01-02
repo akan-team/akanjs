@@ -63,7 +63,7 @@ export const DefaultPopconfirm = ({
   const panelRef = useRef<HTMLDivElement>(null);
   const overlayLayerProps = useOverlayLayerProps(true);
   const position = useOverlayPosition({
-    opened: isConfirming,
+    opened: isConfirming && !!portal,
     triggerRef,
     panelRef,
     align: "end",

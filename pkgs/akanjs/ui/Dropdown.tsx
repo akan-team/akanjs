@@ -71,7 +71,7 @@ export const DefaultDropdown = ({
   const scope = useOverlayScope(useId());
   const overlayLayerProps = useOverlayLayerProps();
   const recipe = useUiRecipe("button") ?? buttonRecipe;
-  const position = useOverlayPosition({ opened, triggerRef: ref, panelRef: menuRef, align });
+  const position = useOverlayPosition({ opened: opened && !!portal, triggerRef: ref, panelRef: menuRef, align });
   const suffix = namespace ? capitalize(namespace) : "";
   st.expose(namespace ? `dropdownIn${suffix}` : null, Boolean)
     .desc("Whether this dropdown menu is showing.")
