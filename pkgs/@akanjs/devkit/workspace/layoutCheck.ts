@@ -48,6 +48,8 @@ export interface LayoutViolation {
 }
 
 const uiFilePattern = /^([A-Z][A-Za-z0-9]+)\.([A-Z][A-Za-z0-9]*)\.tsx$/;
+//? `toMatchSnapshot()` in a module's test has Bun write it beside the test, and it is committed with it.
+const snapshotDir = "__snapshots__";
 const roleFilePattern = /^([a-z][a-zA-Z0-9]*)\.([a-z][a-z0-9]*)\.ts$/;
 
 export class LayoutCheck {
@@ -131,7 +133,7 @@ export class LayoutCheck {
   ) {
     const roles: readonly ModuleRole[] = moduleRolesOf[kind];
     const uiRoles: readonly ModuleUiRole[] = moduleUiRolesOf[kind];
-    for (const dirname of dirs)
+    for (const dirname of dirs.filter((dirname) => dirname !== snapshotDir))
       add(`lib/${folder}/${dirname}`, "akan.layout.module-folder", "unsupported module folder");
     for (const filename of files) {
       if (filename === "index.ts" || filename === "index.tsx" || filename === moduleAbstractFileOf(name)) continue;

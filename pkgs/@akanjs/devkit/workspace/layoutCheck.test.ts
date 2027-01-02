@@ -87,6 +87,12 @@ describe("LayoutCheck", () => {
     expect(report[4]).toContain("shadows the generated ui/index.ts");
   });
 
+  test("leaves alone the folder in which `bun test` keeps the snapshots of a module's test", async () => {
+    const snapshots = "__snapshots__/post.signal.test.ts.snap";
+    expect(await reportOf("app", ["lib/post/post.signal.test.ts", `lib/post/${snapshots}`])).toEqual([]);
+    expect(await reportOf("lib", ["lib/_mail/mail.signal.test.ts", `lib/_mail/${snapshots}`])).toEqual([]);
+  });
+
   test("holds a module folder to the files of its kind", async () => {
     expect(
       await reportOf("app", [

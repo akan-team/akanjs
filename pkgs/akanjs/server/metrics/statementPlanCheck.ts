@@ -31,9 +31,11 @@ const LOCK_ROWS = /^\s*(?:->\s+)?LockRows$/;
 //? such a walk was full within before, `MemberReads` those the index of a list found, `QueryWriter` those it locks.
 const FOUND_ROWS =
   / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT )| UNION ALL SELECT \* FROM | FROM \((?:\(SELECT 1|SELECT "id" AS "lockedId") FROM | AS "walk" WHERE /;
+const BY_ID = / WHERE \(+(?:\+?"removedAt" IS NULL\) AND \(+)?"id" (?:= |IN \()/;
+//? A read with no `LIMIT` takes every row it found, and one by id has them named: no index would spare either the sort.
 const sortsFoundRows = (sql: string) => {
   const at = sql.search(FOUND_ROWS);
-  return at >= 0 && sql.includes(" ORDER BY ", at);
+  return (at >= 0 && sql.includes(" ORDER BY ", at)) || BY_ID.test(sql) || !sql.includes(" LIMIT ");
 };
 //? What `ListRace` asks before the page itself, or reads as the page: an index would end both.
 const LOOK_AHEAD = /\) AS "walk" WHERE /;
