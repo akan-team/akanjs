@@ -20,6 +20,7 @@ import { isNativeApp, openExternalUrl } from "akanjs/client/native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { LaidUnder } from "../client/laidUnder";
+import type { LangTurnOptions } from "../client/langTurn";
 import { mergedStyle } from "../client/mergedStyle";
 import { VisitorMove } from "../client/visitorMove";
 import { BrowserEntry } from "./browserEntry";
@@ -271,7 +272,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         if (waiting) dropWaiting(refs);
         CsrPendingNavigation.end();
         if (cancelled) NativeNavigation.turnedBack();
-        if (!pageContentRef.current) return;
+        const { staysInPlace }: LangTurnOptions = options ?? {};
+        if (!pageContentRef.current || staysInPlace) return;
         if (location.hash) FragmentLanding.start(location, () => pageContentRef.current);
         else pageContentRef.current.scrollTop = getScrollTop(location) ?? 0;
         return;
