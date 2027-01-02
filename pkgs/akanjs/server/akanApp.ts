@@ -280,6 +280,7 @@ export class AkanApp {
   async #drain() {
     const server = this.#server;
     if (!server) return;
+    await this.#proxy.letGoOfPages();
     const budgetMs = ListenerDrain.budgetOf(ServerConfig.defaultShutdownTimeoutMs());
     const cut = await ListenerDrain.run(server, {
       budgetMs,
