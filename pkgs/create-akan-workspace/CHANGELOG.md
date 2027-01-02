@@ -1,5 +1,9 @@
 # create-akan-workspace
 
+## 4.0.11
+
+No changes in this release.
+
 ## 4.0.10
 
 No changes in this release.

@@ -239,7 +239,7 @@ export class SignalResolver {
         SignalResolver.logger.warn(
           `The light ${refName} ${id} ${why}, so the lists that show it are read again instead.`,
         );
-        tell(() => ({ op: "invalidate", id, ...crowd }));
+        tell(({ invalidate }) => ({ op: "invalidate", id: invalidate ? "" : id, ...crowd }));
       };
       const tellRow = (light: unknown) => {
         const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
@@ -248,7 +248,7 @@ export class SignalResolver {
         const told = { light: lightData, ...(own?.length ? { own } : {}) };
         tell((target) =>
           target.invalidate
-            ? { op: "invalidate", id, ...crowd }
+            ? { op: "invalidate", id: "", ...crowd }
             : { op: target.op, id, ...(showsRow(target) ? told : { light: null }), ...crowd },
         );
       };
