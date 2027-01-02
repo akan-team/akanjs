@@ -1,6 +1,6 @@
 "use client";
 import { csrLocation, setCookie } from "akanjs/client";
-import { Logger } from "akanjs/common";
+import { LocaleTag, Logger } from "akanjs/common";
 import { st } from "akanjs/store";
 import type { McpAppBridge, McpHostContext } from "./McpAppBridge";
 import { McpAppDownloads } from "./McpAppDownloads";
@@ -41,8 +41,7 @@ export class McpAppView {
 
   /** The host's language when the app speaks it. */
   static languageOf(locale: string | undefined, locales: readonly string[]) {
-    const lang = locale?.split("-")[0]?.toLowerCase();
-    return lang && locales.includes(lang) ? lang : undefined;
+    return locale ? LocaleTag.match(locale, locales) : undefined;
   }
 
   mount() {
