@@ -1,4 +1,4 @@
-import type { Logger } from "akanjs/common";
+import { hasErrKey, type Logger } from "akanjs/common";
 import type { ReactNode } from "react";
 import { SignalFailure } from "../../signal/SignalFailure";
 import { reportedTraceOf } from "../../signal/trace";
@@ -97,7 +97,7 @@ export class RscFlightRenderer {
       this.#logger.debug(`[rsc] render aborted${scope}: ${description}`);
       return digest;
     }
-    if (RouteElementComposer.streamed(error) && SignalFailure.statusOf(error) < 500) {
+    if (RouteElementComposer.streamed(error) && RscFlightRenderer.#isRefusal(error)) {
       this.#logger.warn(`[rsc] read refused${scope}: ${description}`);
       return digest;
     }
@@ -114,6 +114,14 @@ export class RscFlightRenderer {
     }
     const { traceId } = reportedTraceOf();
     this.#send({ type: "render-error", error: ForwardedError.serialize(error), digest, routeId, traceId });
+  }
+
+  //? A read that ran out of time is a 408 of this side's own, and a proxy's page in place of an answer has its status.
+  static #isRefusal(error: unknown): boolean {
+    return (
+      SignalFailure.statusOf(error) < 500 &&
+      !hasErrKey(error, ["base.error.gatewayTimeout", "base.error.unexpectedResponse"])
+    );
   }
 
   static #isExpectedRequestAbort(error: unknown): boolean {
