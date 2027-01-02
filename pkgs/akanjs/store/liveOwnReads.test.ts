@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import { DataList, type Dayjs, Int, resetEnvCache } from "akanjs/base";
+import { AbortSignals } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
 import type { LiveEventPayload, SerializedSignal } from "akanjs/signal";
 import { ownFieldsKey, ownRowsKey } from "../common/ownFieldsAsk";
+import type { OwnReadPolicy } from "../fetch/client/liveReads";
 import { store } from "./store";
 import { setTestEnv, stubSignal } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
@@ -79,8 +81,8 @@ const open = async (many: number, limit = 20) => {
   const reads: (string[] | "whole")[] = [];
   let tell: (event: LiveEventPayload) => void = () => undefined;
   const signal = stubSignal("ownNote", constant, serializedSignal) as ClientSignal<"ownNote">;
-  const list = mock(async (_group: string, skip: number, take: number, _sort: string, option?: { beside?: string }) => {
-    const asked = new URLSearchParams(option?.beside);
+  const list = mock(async (_group: string, skip: number, take: number, _sort: string, option: OwnReadPolicy = {}) => {
+    const asked = new URLSearchParams(option.beside);
     const ids = asked.get(ownRowsKey)?.split(",");
     reads.push(ids ?? "whole");
     if (ids && server.isAway) throw new Error("away");
@@ -95,7 +97,7 @@ const open = async (many: number, limit = 20) => {
             .toSorted((a, b) => a.place - b.place)
             .slice(skip, skip + take)
             .map((note) => new NoteLight({ ...note, likes, seenAt } as never));
-    await server.hold;
+    await AbortSignals.race(Promise.resolve(server.hold), option.signal);
     return answer;
   });
   const count = mock(async () => new NoteInsight({ count: server.notes.length }));
@@ -274,6 +276,20 @@ describe("the viewer's own fields of the rows that a live room tells of", () => 
     resolve();
     await pass(2);
     expect(likes()).toEqual(["new 5"]);
+  });
+
+  test("are asked for anew where the list was read while an older question still waits for its server", async () => {
+    const { act, change, likes, reads, server } = await open(2);
+    server.hold = Promise.withResolvers<void>().promise;
+    change(1);
+    await pass(250);
+    Object.assign(server, { likes: 5, hold: null });
+    await act.refreshOwnNoteInGroup();
+    server.likes = 6;
+    change(2);
+    await pass(5_000);
+    expect(likes()).toEqual(["new 5", "new 6"]);
+    expect(reads).toEqual([[idOf(1)], "whole", [idOf(2)]]);
   });
 
   test("are not waited for where a hand is on the page, as no row moves, and wait for a hidden tab", async () => {

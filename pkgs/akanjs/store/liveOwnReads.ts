@@ -1,5 +1,5 @@
 import { DataList } from "akanjs/base";
-import { isQueryEqual } from "akanjs/common";
+import { AbortSignals, isQueryEqual } from "akanjs/common";
 import type { BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import { askingToken, personOf } from "../client/sessionIdentity";
@@ -50,6 +50,8 @@ export class LiveOwnReads {
   /** The reads of the list that had begun as one of these failed. */
   #failedAfter: number | null = null;
   #viewers = 1;
+  /** The question on its way, and the reads of the list that had begun before it. */
+  #asked: { left: AbortController; begun: number } | null = null;
 
   private constructor(again: LiveReread, target: OwnReadsTarget) {
     this.#again = again;
@@ -72,6 +74,8 @@ export class LiveOwnReads {
     //? What is loading may hold the row.
     if (!this.#rows.has(id) && !requests.isOpen) return;
     this.#viewers = viewers;
+    //? It may wait for a server that was away, and what it brings is dropped once the list has been read.
+    if (this.#asked && requests.rows.hasReadSince(this.#asked.begun)) this.#asked.left.abort();
     if (!this.#isAskedAlone) return this.#readWhole();
     this.#tell(id, { fields: own, begun });
   }
@@ -128,14 +132,20 @@ export class LiveOwnReads {
     const ids = told.map(([id]) => id);
     const fields = [...new Set(told.flatMap((row) => row[1].fields))];
     const asked = new URLSearchParams({ [ownFieldsKey]: fields.join(), [ownRowsKey]: ids.join() });
-    const policy: OwnReadPolicy = { untilAnswered: true, crystalize: false, signal: this.#wait.signal };
+    const left = new AbortController();
+    const { signal, dispose } = AbortSignals.join([this.#wait.signal, left.signal]);
+    const policy: OwnReadPolicy = { untilAnswered: true, crystalize: false, signal };
     const { sort } = list.windowsOf(self).shown;
+    this.#asked = { left, begun: list.requests.rows.begun };
     try {
       const rows = await list.fetchList(queryArgs, 0, ids.length, sort, { ...policy, beside: `&${asked}` });
       if (rows.every(({ id }) => ids.includes(id))) return rows as Row[];
       this.#unservedAt = performance.now();
     } catch {
-      this.#failedAfter = list.requests.rows.begun;
+      if (!left.signal.aborted) this.#failedAfter = list.requests.rows.begun;
+    } finally {
+      dispose();
+      this.#asked = null;
     }
     return null;
   }
