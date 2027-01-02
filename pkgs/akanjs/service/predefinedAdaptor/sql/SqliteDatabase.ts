@@ -301,7 +301,7 @@ export class SqliteDatabase
           const begin = () => this.#db.run("BEGIN IMMEDIATE");
           const begun = this.#line.run(begin, { owner: context, askedAt, mayGiveWay: true });
           if (begun) await begun;
-          StatementProbe.sent(SqliteDatabase.#begin, [], 0, performance.now() - askedAt, 0);
+          StatementProbe.sent(SqliteDatabase.#begin, [], 0, this.#line.reportedMs(performance.now() - askedAt), 0);
           try {
             const value = await OutlivingWork.whole(fn);
             if (context.failure) throw context.failure;
