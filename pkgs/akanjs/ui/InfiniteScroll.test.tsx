@@ -9,7 +9,13 @@ const effectCleanups: Array<() => void> = [];
 let latestObserver: FakeIntersectionObserver | undefined;
 const originalIntersectionObserver = globalThis.IntersectionObserver;
 
-const fakeElement = { nodeType: 1, nodeName: "DIV", parentElement: null } as unknown as Element;
+const getElementsByTagName = () => [];
+const fakeElement = {
+  nodeType: 1,
+  nodeName: "DIV",
+  parentElement: null,
+  getElementsByTagName,
+} as unknown as Element;
 
 interface FakeScroller {
   scrollHeight: number;
@@ -18,12 +24,13 @@ interface FakeScroller {
   overflowY: string;
   flexDirection: string;
   parentElement: FakeScroller | null;
+  getElementsByTagName: () => unknown[];
 }
 
 const originalDocument = (globalThis as { document?: unknown }).document;
 const originalGetComputedStyle = (globalThis as { getComputedStyle?: unknown }).getComputedStyle;
 
-// The walk reads only `parentElement`, the scroll/client heights and the computed `overflow-y`.
+// The walk reads only `parentElement`, the scroll/client heights, the computed `overflow-y` and what is drawn inside.
 const stubDom = (chain: FakeScroller[], scrollingElement: unknown = null) => {
   let parent: FakeScroller | null = null;
   for (const link of chain) {
@@ -48,6 +55,7 @@ const makeScroller = (over: Partial<FakeScroller> = {}): FakeScroller => ({
   overflowY: "auto",
   flexDirection: "column",
   parentElement: null,
+  getElementsByTagName,
   ...over,
 });
 

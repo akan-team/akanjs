@@ -49,6 +49,11 @@ const useReadsBack = (reverse: boolean, sentinel: RefObject<Element | null>) => 
   return readsBack;
 };
 
+const drawnAround = (sentinel: Element | null) => {
+  const drawn = sentinel?.parentElement?.getElementsByTagName("*").length ?? 0;
+  return drawn - (sentinel?.getElementsByTagName("*").length ?? 0);
+};
+
 export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading }: InfiniteScrollProps) => {
   const [isFetching, setIsFetching] = useState(false);
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
@@ -56,6 +61,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   const target = useRef<HTMLDivElement>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const watchedChildren = useRef(children);
+  const drawnBefore = useRef<number | null>(null);
   const latestLoadMore = useRef(onLoadMore);
   const around = useRef<Element | null>(null);
   const readsBack = useReadsBack(!!reverse, target);
@@ -93,7 +99,11 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   useEffect(() => {
     // An observer tells of a change only, so a sentinel the new rows did not push off screen has to be observed afresh.
     // Not after a load that brought no rows, which would ask again and again.
-    if (isFetching || watchedChildren.current === children) return;
+    if (isFetching) return;
+    //? `Load.Units` draws new rows by itself, and the children handed in here stay the same.
+    const hasGrown = drawnBefore.current !== null && drawnAround(target.current) > drawnBefore.current;
+    drawnBefore.current = null;
+    if (watchedChildren.current === children && !hasGrown) return;
     watchedChildren.current = children;
     if (!target.current || !hasMore) return;
     observerRef.current?.unobserve(target.current);
@@ -108,6 +118,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
     const prevScrollHeight = scroller?.scrollHeight ?? 0;
     const prevScrollTop = scroller?.scrollTop ?? 0;
 
+    drawnBefore.current = drawnAround(target.current);
     isFetchingRef.current = true;
     setIsFetching(true);
     setFailure(null);
