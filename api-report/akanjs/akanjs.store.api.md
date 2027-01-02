@@ -177,6 +177,7 @@ export interface DraftRecord {
     baseHash?: string;
     form: Record<string, unknown>;
     changed?: string[];
+    saveKey?: string;
 }
 
 export interface DraftState {
@@ -190,6 +191,7 @@ export interface DraftState {
         form: object;
         changed?: string[];
         baseUpdatedAt?: null | string;
+        saveKey?: string;
     };
     appliedAt: Date | null;
 }

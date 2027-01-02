@@ -22,11 +22,12 @@ export const setAside = (key: string, record: DraftRecord) => {
   keepAside(key, record);
 };
 
-export const offerOf = ({ savedAt, baseUpdatedAt, changed }: DraftRecord, form: object): Pending => ({
+export const offerOf = ({ savedAt, baseUpdatedAt, changed, saveKey }: DraftRecord, form: object): Pending => ({
   savedAt: new Date(savedAt),
   form,
   baseUpdatedAt,
   ...(changed ? { changed } : {}),
+  ...(saveKey ? { saveKey } : {}),
 });
 
 /** What a kept draft of this person has beside the form on screen: the fields typed then that are not there now. */
