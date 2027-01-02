@@ -3,7 +3,12 @@ import { isRecord, Logger, plainFieldsOf } from "akanjs/common";
 import { type ConstantCls, type ConstantField, ConstantRegistry, immerify } from "akanjs/constant";
 
 type Fields = Record<string, unknown>;
-const notes = new WeakMap<object, { given: Fields; was: Fields }>();
+type Notes = WeakMap<object, { given: Fields; was: Fields }>;
+
+// Interned: a route bundle inlines this file for `Load.Edit` and `Model.New`, apart from the `akanjs/store` vendor.
+const notesKey = Symbol.for("akanjs.store.newFormNotes");
+const notesHolder = globalThis as Record<symbol, Notes | undefined>;
+const notes: Notes = (notesHolder[notesKey] ??= new WeakMap());
 
 //? `undefined` stands for a value that counts whole, as one an app changed in place since does.
 const givenTo = (defaultModel: object, held = plainFieldsOf(defaultModel)): Fields | undefined => {
