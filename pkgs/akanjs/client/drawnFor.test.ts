@@ -86,6 +86,14 @@ class Origin {
     await this.mount();
     return this.draws;
   }
+  /** A page that finds nobody begins in another tab. */
+  async leaveElsewhere() {
+    await this.page.inAnotherTab(async () => {
+      this.redirect(null);
+      otherTab.initAuth();
+      otherTab.followTabAccount(() => undefined)();
+    });
+  }
   async mount() {
     this.#unfollow();
     this.#unfollow = followTabAccount(() => {
@@ -473,7 +481,7 @@ describe("a page and whom the server drew it for", () => {
     origin.redirect(null);
     resetAuth();
     await pass(1);
-    expect([keptBeside(localStorage), keptBeside(sessionStorage)]).toEqual([["1"], [""]]);
+    expect([keptBeside(localStorage), keptBeside(sessionStorage)]).toEqual([["1", "1"], [""]]);
     expect(document.cookie.split("; ").filter((pair) => !pair.endsWith("="))).toEqual(["akan.sign-outs.drawnFor=1"]);
   });
 
@@ -567,6 +575,19 @@ describe("a page and whom the server drew it for", () => {
       await origin.tells(ann);
       expect([await origin.tells(null), await origin.tells(null), await origin.tells(ann)]).toEqual([1, 0, 1]);
     });
+
+    test.each<[string, (origin: Origin) => Promise<void>]>([
+      ["a redirect had signed them out", (origin) => origin.leaveElsewhere()],
+      ["they had signed out on a page", (origin) => origin.signOut()],
+    ])(
+      "tells the others, once, of the same person where %s in another tab while this one was away",
+      async (_, leave) => {
+        using origin = new Origin();
+        await origin.tells(ann);
+        await leave(origin);
+        expect([await origin.tells(ann), await origin.tells(ann)]).toEqual([1, 0]);
+      },
+    );
 
     test("has a tab that follows its sign-in follow the sign-out after it, and no other tab", async () => {
       using origin = new Origin();

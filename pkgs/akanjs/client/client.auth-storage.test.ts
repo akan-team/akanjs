@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import { legacyAuthTokenKey } from "../common/authCookie";
 import { bearerTokenOf } from "../common/bearerTokenOf";
@@ -548,6 +548,27 @@ describe("cookies, headers, and auth", () => {
     resetAuth();
     expect(getSessionClaims()).toBeUndefined();
     expect(getAccount<Record<string, unknown>>()).toEqual({ appName: "test-app", environment: "debug" });
+  });
+
+  test("a token beside a session the server holds signs the page in where a sign-out just before took the claims", async () => {
+    envState.side = "client";
+    envState.renderMode = "ssr";
+    const jwt = makeJwt({ appName: "test-app", environment: "debug", userId: "u1" });
+    installBrowserGlobals(`${sessionCookie.SessionCookie.claimsKey()}=${sessionCookie.SessionCookie.claimsOf(jwt)}`);
+    //* A browser drops what a script writes over a cookie that is out of its reach.
+    using _jar = spyOn(documentCookies, "set").mockImplementation((name, value) =>
+      name === authTokenKey() ? documentCookies : Map.prototype.set.call(documentCookies, name, value),
+    );
+    const { getAccount, getAuthToken, resetAuth, setAuth } = await import("./cookie");
+
+    resetAuth();
+    expect(getAccount<{ userId?: string }>().userId).toBeUndefined();
+    setAuth({ jwt });
+    expect(fetchState.jwt).toBe(jwt);
+    expect(getAccount<{ userId?: string }>().userId).toBe("u1");
+    expect(getAuthToken()).toBe(jwt);
+    resetAuth();
+    expect(getAccount<{ userId?: string }>().userId).toBeUndefined();
   });
 
   test("an answer with no token beside a session the server holds leaves fetch tokenless and re-handshakes the socket", async () => {

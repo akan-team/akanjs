@@ -269,7 +269,12 @@ export const holdToken = ({ jwt }: SetAuthOption) => {
   if (!kept) {
     //? Security: a page that sends the cookie needs no copy in localStorage, which outlives the session and any sign-out.
     void secretStorage.removeItem(storedAuthTokenKey());
-    if (!serverHoldsSession()) setCookie(authTokenKey(), token);
+    if (!serverHoldsSession()) {
+      setCookie(authTokenKey(), token);
+      //? No script writes over a cookie the server keeps from it: a sign-out just before took the readable twin alone.
+      if (token && !cookieJar().has(authTokenKey()))
+        setCookie(SessionCookie.claimsKey(), SessionCookie.claimsOf(token));
+    }
   }
   // Jars written before the key was scoped or prefixed still hold it under an older name.
   for (const key of retiredAuthTokenKeys()) removeCookie(key);
@@ -384,6 +389,12 @@ const ringTabs = (key: string, tidings = "1") => {
 };
 //? Of a page that is the first of its tab, and so cannot say that nobody was signed in before.
 const unsureTidings = "unsure";
+const nobodyKey = () => `akan:nobody:${storedAuthTokenKey()}`;
+/** For a tab that hears no ring between two pages, as on its way over a sign-in page: whether another one shows nobody. */
+const noteNobody = (isNobody: boolean) => {
+  if (isNobody) localStorage.setItem(nobodyKey(), "1");
+  else localStorage.removeItem(nobodyKey());
+};
 const ownKey = () => `akan:acts-for:${storedAuthTokenKey()}`;
 /** Whom this tab last knew to be signed in: empty for nobody, `null` where it shows its first page. */
 const ownPeople = () => pageStorage("sessionStorage")?.getItem(ownKey()) ?? null;
@@ -420,8 +431,10 @@ export const tellTabs = async (stored: Promise<unknown> | null) => {
   globalThis.__AKAN_DRAWN_FOR__ = undefined;
   try {
     await stored;
-    keepOwn(peopleInJar());
+    const people = peopleInJar();
+    keepOwn(people);
     ringTabs(tabsKey());
+    if (!isCsrClient()) noteNobody(people === "");
   } catch {
     //? A page refused storage shares none with another tab.
   }
@@ -430,11 +443,12 @@ export const tellTabs = async (stored: Promise<unknown> | null) => {
 //? No tab is told of a move by redirect: the page it leads to finds whom, or that nobody, is signed in by now.
 const tellFound = () => {
   const [before, people] = [ownPeople(), isCsrClient() ? null : peopleInJar()];
-  if (people === null || people === before) return;
+  const isBack = !!people && people === before && !!pageStorage("localStorage")?.getItem(nobodyKey());
+  if (people === null || (people === before && !isBack)) return;
   keepOwn(people);
-  if (!people && before === null) return;
   try {
-    ringTabs(foundKey(), before === null ? unsureTidings : undefined);
+    if (!people || before !== null) noteNobody(!people);
+    if (people || before !== null) ringTabs(foundKey(), before === null ? unsureTidings : undefined);
   } catch {
     //? A page refused storage shares none with another tab.
   }

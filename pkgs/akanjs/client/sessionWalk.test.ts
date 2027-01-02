@@ -216,6 +216,39 @@ const found: [string, SessionWalk][] = [
       ],
     },
   ],
+  [
+    "a page that signs out before its sign-in is answered, and stands still until both are",
+    {
+      kind: "both",
+      renews: "page",
+      lifeMs: 60 * minute,
+      tabs: 1,
+      opensAs: "ann",
+      lags: [20, 1_500],
+      moves: [
+        { after: "rest", tab: 0, does: "signOut", by: "resetAuth" },
+        { after: "rest", tab: 0, does: "signIn", as: "ann" },
+        { after: 60, tab: 0, does: "signOut", by: "resetAuth" },
+        { after: 0, tab: 0, does: "sleep" },
+        { after: "rest", tab: 0, does: "renew" },
+      ],
+    },
+  ],
+  [
+    "a tab that is on its way over a sign-in as another one begins to show nobody",
+    {
+      kind: "page",
+      renews: "page",
+      lifeMs: 60 * minute,
+      tabs: 2,
+      opensAs: "ann",
+      lags: [20, 1_500, 20, 80],
+      moves: [
+        { after: "rest", tab: 0, does: "goSignOut", isCookieAlone: true },
+        { after: 400, tab: 2, does: "goSignIn", as: "ann" },
+      ],
+    },
+  ],
 ];
 
 const runs = Math.min(Number(process.env.CSR_MODEL_RUNS ?? 150), 5_000);
