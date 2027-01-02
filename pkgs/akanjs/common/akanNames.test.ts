@@ -95,6 +95,7 @@ export const gizmoPart = SignalRegistry.registerDatabase(
 );
 export const fetchSignals = [gizmoPart] as const;
 export type Fetch = FetchClientType<typeof fetchSignals>;
+export type FetchOfNoModule = FetchClientType<readonly []>;
 type SigModule = { fetch: Fetch; gizmoPart: typeof gizmoPart };
 type Proto = ReturnType<typeof FetchClient.build<SigModule>>;
 declare const sig: Proto["sig"];
@@ -143,16 +144,22 @@ const compileFixture = () => {
   const diagnostics = ts
     .getPreEmitDiagnostics(program, sourceFile)
     .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
-  const propertiesOf = (exportName: string, derived: (name: string) => boolean) => {
+  const typeOf = (exportName: string) => {
     const symbol = exported.find(({ name }) => name === exportName);
     if (!symbol) throw new Error(`the fixture exports no ${exportName}`);
-    return checker
-      .getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))
+    return checker.getDeclaredTypeOfSymbol(symbol);
+  };
+  const partsOf = (exportName: string) => {
+    const type = typeOf(exportName);
+    return type.isIntersection() ? type.types.length : 1;
+  };
+  const propertiesOf = (exportName: string, derived: (name: string) => boolean) =>
+    checker
+      .getPropertiesOfType(typeOf(exportName))
       .map(({ name }) => name)
       .filter(derived)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  };
-  return { diagnostics, propertiesOf };
+  return { diagnostics, partsOf, propertiesOf };
 };
 
 const fixture = compileFixture();
@@ -344,6 +351,10 @@ describe("akanNames against the mapped types", () => {
       expect(fixture.propertiesOf(type, probe.derived)).toEqual(expected);
     },
   );
+
+  test("a module adds one part to the fetch type, which an editor searches for every name of every other", () => {
+    expect(fixture.partsOf("Fetch") - fixture.partsOf("FetchOfNoModule")).toBe(1);
+  });
 
   test("the runtime registers names no mapped type declares", () => {
     for (const { type, names } of runtimeOnly) {
