@@ -7,3 +7,5 @@
 `bulkWrite` now takes the rows its operations name by `id` before the first of them, in the order of their ids. The operations still run in the order given, with the same results. It costs one short statement where there are two rows or more, and nothing on SQLite. A row it names waits its turn even where the rest of its filter does not match.
 
 Operations that find their row by another field still lock in the order given: sort them the same way everywhere.
+
+API-compatible: `SqlDialect` gains an optional member, `lockRows`; a dialect without it writes as before.
