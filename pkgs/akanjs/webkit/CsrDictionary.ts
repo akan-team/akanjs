@@ -7,6 +7,8 @@ import { CsrPendingNavigation } from "./csrPendingNavigation";
 
 const descriptions = "#desc";
 const everyModule = `*${descriptions}`;
+//? A request that never ends counts as one that failed: the page is drawn without its text, and again once it comes.
+const waitMs = 10_000;
 
 //* The dictionary file of each locale, in a bundle whose build left the texts out (`bootCsr`'s `dictionaries`). A
 //* locale's file is read before a page in it is drawn: at boot for the device's, at `router.setLang` for another. The
@@ -59,18 +61,28 @@ export class CsrDictionary {
   }
 
   static readonly #bring = async (groups: string): Promise<void> => {
-    for (const group of groups.split(",")) CsrDictionary.#shown.add(group);
-    await Promise.all([...CsrDictionary.#loads.keys()].map((lang) => CsrDictionary.pending(lang)));
+    const asked = new Set(groups.split(","));
+    for (const group of asked) CsrDictionary.#shown.add(group);
+    const langs = [...CsrDictionary.#loads.keys()];
+    const held = langs.filter(CsrDictionary.holds);
+    //? A locale still on its way asks for them itself as it comes: a page in the one on screen does not wait for it.
+    await Promise.all(
+      held.length ? held.map((lang) => CsrDictionary.#describing(lang, asked)) : langs.map(CsrDictionary.pending),
+    );
   };
 
-  static #describing(lang: string): Promise<boolean> | null {
-    const parts = Object.keys(TranslatorState.get().partsByLang.get(lang) ?? {});
-    const isEvery = CsrDictionary.#shown.has(everyModule);
-    const waits = parts
-      .filter((part) => part.endsWith(descriptions) && (isEvery || CsrDictionary.#shown.has(part)))
+  static #describing(lang: string, groups: ReadonlySet<string> = CsrDictionary.#shown): Promise<boolean> | null {
+    const waits = CsrDictionary.#partsOf(lang)
+      .filter((part) => groups.has(everyModule) || groups.has(part))
       .map((part) => DictionaryPart.ready(lang, part))
       .filter(({ status }) => status === "pending");
-    return waits.length ? Promise.all(waits).then(() => true) : null;
+    if (!waits.length) return null;
+    return Promise.race([Promise.all(waits), new Promise((resolve) => setTimeout(resolve, waitMs))]).then(() => true);
+  }
+
+  static #partsOf(lang: string): string[] {
+    const parts = TranslatorState.get().partsByLang.get(lang) ?? {};
+    return Object.keys(parts).filter((part) => part.endsWith(descriptions));
   }
 
   static #partOf(lang: string, key: string) {

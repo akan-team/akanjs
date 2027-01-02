@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -41,7 +41,10 @@ const appOf = async (lang: string, described: Record<string, string>) => {
   ]);
   return { page, parts };
 };
-const scope = globalThis as { __xReads?: string[]; __AKAN_LATE_TEXTS__?: (groups: string) => Promise<void> } & {
+const scope = globalThis as {
+  __xReads?: string[];
+  __xHeld?: Promise<void>;
+  __AKAN_LATE_TEXTS__?: (groups: string) => Promise<void>;
   __AKAN_START_TEXTS__?: string;
 };
 const textOf = (lang: string, key: string) => Translator.translateByLocale(lang, key);
@@ -56,6 +59,7 @@ afterEach(async () => {
   delete state.locales;
   delete state.groups;
   delete scope.__xReads;
+  delete scope.__xHeld;
   delete scope.__AKAN_LATE_TEXTS__;
   delete scope.__AKAN_START_TEXTS__;
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -132,6 +136,45 @@ describe("CsrDictionary", () => {
     expect(await TranslatorState.get().locales?.pending("xb")).toBe(true);
     expect(textOf("xb", "user.name.desc")).toBe("로그인하는 사람");
     expect(TranslatorState.get().locales?.pending("xa")).toBeNull();
+  });
+
+  test("opens a page in the language on screen while the file of another one is on its way", async () => {
+    const [en, ko] = [await appOf("xa", { user: "Who signs in" }), await appOf("xb", { user: "로그인하는 사람" })];
+    await writeFile(ko.page, `await globalThis.__xHeld;\n${await Bun.file(ko.page).text()}`);
+    const held = Promise.withResolvers<void>();
+    scope.__xHeld = held.promise;
+    CsrDictionary.install({ xa: en.page, xb: ko.page });
+    await CsrDictionary.pending("xa");
+    const turn = CsrDictionary.pending("xb");
+
+    await scope.__AKAN_LATE_TEXTS__?.("user#desc");
+    expect(textOf("xa", "user.name.desc")).toBe("Who signs in");
+    held.resolve();
+    expect(await turn).toBe(true);
+    expect(textOf("xb", "user.name.desc")).toBe("로그인하는 사람");
+  });
+
+  test("draws a page whose descriptions never come without them, and again once they do", async () => {
+    let redrawn = 0;
+    const { page, parts } = await appOf("xa", { user: "Who signs in", memo: "A note" });
+    const file = parts["user#desc"] ?? "";
+    await writeFile(file, `await globalThis.__xHeld;\n${await Bun.file(file).text()}`);
+    const held = Promise.withResolvers<void>();
+    scope.__xHeld = held.promise;
+    CsrDictionary.install({ xa: page }, () => redrawn++);
+    await CsrDictionary.pending("xa");
+    jest.useFakeTimers();
+    const opened = scope.__AKAN_LATE_TEXTS__?.("user#desc");
+    await scope.__AKAN_LATE_TEXTS__?.("memo#desc");
+    expect(textOf("xa", "memo.name.desc")).toBe("A note");
+    jest.advanceTimersByTime(10_000);
+    jest.useRealTimers();
+    await opened;
+
+    expect(textOf("xa", "user.name.desc")).toBe("");
+    held.resolve();
+    await until(() => redrawn > 0);
+    expect(textOf("xa", "user.name.desc")).toBe("Who signs in");
   });
 
   test("draws the page again, once, where a key that came as data names a description no page waited for", async () => {
