@@ -1,0 +1,115 @@
+import "../../test/registerDom";
+import { afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { interpolateTranslation, type TextData } from "akanjs/common";
+import { act, type ReactNode, useState } from "react";
+import { AgenticSurface, AgentProvider } from "use-agentic";
+import { allByRole, byRole, itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
+
+const refName = "buttonItem";
+const slice = { refName, sliceName: refName, argLength: 1 };
+const texts: Record<string, Record<string, string>> = {
+  en: { "base.createModel": "Create {model}", "buttonItem.modelName": "item" },
+  de: { "base.createModel": "{model} anlegen", "buttonItem.modelName": "Ding" },
+};
+const page = { lang: "en" };
+
+let EditModal: typeof import("./EditModal").default;
+let st: typeof import("akanjs/store").st;
+let makeStore: () => void;
+let unmount: (() => void) | null = null;
+const create = mock(async (data: object) => data);
+
+beforeAll(async () => {
+  setTestEnv("submitbuttontest");
+  const { Full, storeMaker } = await itemFixtureOf(refName);
+  const { registerClientRuntime } = await import("akanjs/client");
+  registerClientRuntime({
+    usePage: () => {
+      const { lang } = page;
+      const say = (key: string, data?: TextData) => interpolateTranslation(texts[lang]?.[key] ?? key, data, lang);
+      return { path: "/", lang, l: Object.assign(say, { ...l, _: say }) };
+    },
+    fetch: { sortKeyMap: new Map([[refName, ["latest"]]]) },
+  } as never);
+  create.mockImplementation(async (data) => new Full().set({ ...data, id: "6ad7bb63f23a4492fe89855b" } as never));
+  makeStore = storeMaker({ root: "submitButtonRoot", calls: { createButtonItem: create } });
+  ({ st } = await import("akanjs/store"));
+  ({ default: EditModal } = await import("./EditModal"));
+});
+
+beforeEach(() => {
+  page.lang = "en";
+  makeStore();
+});
+afterEach(() => {
+  unmount?.();
+  unmount = null;
+});
+
+const show = async <Props extends object>(first: Props, draw: (props: Props) => ReactNode) => {
+  let give: (props: Props) => void = () => undefined;
+  const Host = () => {
+    const [props, setProps] = useState(first);
+    give = setProps;
+    return draw(props);
+  };
+  ({ unmount } = await mountSuspense(
+    <AgentProvider surface={new AgenticSurface()}>
+      <Host />
+    </AgentProvider>,
+  ));
+  await waitFor(() => !!buttonOf());
+  return (props: Props) => act(async () => give(props));
+};
+const buttonOf = () => allByRole("button").at(-1);
+const seed = { title: "given" } as never;
+const form = (props: object) => (
+  <EditModal slice={slice} type="form" edit={seed} draft={false} {...props}>
+    <div>fields</div>
+  </EditModal>
+);
+
+describe("the save button of a form that stays open", () => {
+  test("is in the language the page turned to", async () => {
+    const turn = await show({}, form);
+    expect(buttonOf()?.textContent).toBe("Create item");
+    page.lang = "de";
+    await turn({});
+    expect(buttonOf()?.textContent).toBe("Ding anlegen");
+  });
+
+  test("shows the text it is given last, on the same button", async () => {
+    const turn = await show({ submitText: "Sign up" }, form);
+    const button = buttonOf();
+    await turn({ submitText: "Anmelden" });
+    expect(buttonOf()?.textContent).toBe("Anmelden");
+    expect(buttonOf()).toBe(button as HTMLElement);
+  });
+
+  test("does after a save what its page asks for by then", async () => {
+    const told: string[] = [];
+    const turn = await show({ onSubmit: () => void told.push("first") }, form);
+    await turn({ onSubmit: () => void told.push("last") });
+    act(() => {
+      (st.do as unknown as { setTitleOnButtonItem: (title: string) => void }).setTitleOnButtonItem("typed");
+    });
+    await waitFor(() => !buttonOf()?.hasAttribute("disabled"));
+    await act(async () => buttonOf()?.click());
+    await waitFor(() => told.length > 0);
+    expect(told).toEqual(["last"]);
+  });
+
+  test("closes the form as its page asks for by then", async () => {
+    const told: string[] = [];
+    const turn = await show({ type: "modal", onCancel: () => void told.push("first") }, form);
+    await turn({ type: "modal", onCancel: () => void told.push("last") });
+    act(() => byRole("button", "base.close").click());
+    expect(told).toEqual(["last"]);
+  });
+
+  test("is drawn by the function it is given last", async () => {
+    const turn = await show({ renderSubmit: () => <button type="button">one</button> }, form);
+    await turn({ renderSubmit: () => <button type="button">two</button> });
+    expect(buttonOf()?.textContent).toBe("two");
+  });
+});

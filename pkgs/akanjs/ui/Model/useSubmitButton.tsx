@@ -3,7 +3,7 @@ import { cn, router, type usePage } from "akanjs/client";
 import { lowerlize, modelNames, type TextData } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import { type CreateOption, type ErrorReportOption, st } from "akanjs/store";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { AiOutlinePlus, AiOutlineSave } from "react-icons/ai";
 
 import { heldBackOf } from "../../store/heldBack";
@@ -26,29 +26,26 @@ interface SubmitButtonOptions<Full extends { id: string }> {
   bringSaved?: (saved: Full, typed: object) => void;
 }
 
-export const useSubmitButton = <Full extends { id: string }>({
-  slice,
-  l,
-  type,
-  disabled,
-  modelFormId,
-  submitText,
-  submitClassName,
-  submitOption,
-  renderSubmit,
-  onSubmit,
-  bringSaved,
-}: SubmitButtonOptions<Full>) => {
+export const useSubmitButton = <Full extends { id: string }>({ slice, ...options }: SubmitButtonOptions<Full>) => {
+  const { type, disabled, modelFormId, renderSubmit } = options;
   const { refName, sliceName } = slice;
   const names = useMemo(() => modelNames(lowerlize(refName)), []);
-  const bringAgain = onSubmit === "reset" ? bringSaved : undefined;
+  //? The button stays one component, which keeps its focus, while its text or its language changes around it.
+  const given = useRef(options);
+  given.current = options;
   return useMemo<() => ReactNode>(
     () =>
       renderSubmit === false
         ? () => <></>
         : typeof renderSubmit === "function"
-          ? () => renderSubmit(namedStore.use[names.modelForm]() as Full)
+          ? () => {
+              const form = namedStore.use[names.modelForm]() as Full;
+              const { renderSubmit } = given.current;
+              return typeof renderSubmit === "function" ? renderSubmit(form) : null;
+            }
           : () => {
+              const { l, submitText, submitClassName, submitOption, onSubmit, bringSaved } = given.current;
+              const bringAgain = onSubmit === "reset" ? bringSaved : undefined;
               const modelSubmit = useModelState(names, "modelSubmit");
               const isUploading = Object.keys(useModelState(names, "modelFormUploading", { agent: false })).length > 0;
               const isBlocked = modelSubmit.disabled || isUploading || !!disabled;

@@ -4,16 +4,7 @@ import { capitalize, deepObjectify, type DynamicRecord, lowerlize, modelNames, s
 import type { ClientEdit, ServerEdit, SliceMeta } from "akanjs/fetch";
 import { type CreateOption, st } from "akanjs/store";
 import { useDebounce } from "akanjs/webkit";
-import {
-  Fragment,
-  type ReactNode,
-  type Usable,
-  use,
-  useCallback,
-  useEffect,
-  useMemo,
-  useSyncExternalStore,
-} from "react";
+import { Fragment, type ReactNode, type Usable, use, useEffect, useMemo, useSyncExternalStore } from "react";
 import { askedDateChanges, onAskedDates } from "../../store/askedDates";
 import { modelStateAt } from "../../store/modelState";
 import { broughtIn, isBroughtAs } from "../../store/openSeq";
@@ -183,7 +174,7 @@ export default function EditModal<Full extends { id: string }>({
   const { turn, bringSaved, bringLeft } = useFormAnew({ slice, modelEdit, modal, draft, path, editor: seedRef });
   const fieldsKey = useEmptiedForm(slice, kind === "dialog" && isModalOpen, bringLeft);
 
-  const handleCancel = useCallback(() => {
+  const handleCancel = () => {
     const modelForm = namedStore.get()[names.modelForm] as Full;
     const form = deepObjectify(modelForm);
     void namedStore.do[setModelModal](null);
@@ -191,7 +182,7 @@ export default function EditModal<Full extends { id: string }>({
     else if (onCancel === "back") router.back();
     else if (onCancel === "reset") void namedStore.do[names.resetModel]();
     else if (typeof onCancel === "string") router.replace(onCancel);
-  }, []);
+  };
 
   const Title: () => ReactNode = () => {
     const modelFormLoading = useModelState(names, "modelFormLoading");
