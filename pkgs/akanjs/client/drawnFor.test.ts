@@ -628,6 +628,15 @@ describe("a page and whom the server drew it for", () => {
       expect(store.mock.calls).toEqual([["akan:found:jwt:drawnFor", "1"]]);
     });
 
+    test("begins, and follows the others, where the browser's storage throws as it is read", async () => {
+      using origin = new Origin();
+      using _damaged = spyOn(localStorage, "getItem").mockImplementation(() => {
+        throw new Error("the store is damaged");
+      });
+      expect(await origin.load(ann)).toBe(0);
+      expect(await origin.hearFound(bob)).toBe(1);
+    });
+
     test("tells nobody where it is its tab's first and nobody is signed in", async () => {
       using origin = new Origin();
       expect(await origin.tells(null)).toBe(0);

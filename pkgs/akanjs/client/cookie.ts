@@ -395,6 +395,14 @@ const noteNobody = (isNobody: boolean) => {
   if (isNobody) localStorage.setItem(nobodyKey(), "1");
   else localStorage.removeItem(nobodyKey());
 };
+const isNobodyNoted = () => {
+  try {
+    return !!localStorage.getItem(nobodyKey());
+  } catch {
+    //? A damaged store throws as it is read, where `localStorage` itself did not.
+    return false;
+  }
+};
 const ownKey = () => `akan:acts-for:${storedAuthTokenKey()}`;
 /** Whom this tab last knew to be signed in: empty for nobody, `null` where it shows its first page. */
 const ownPeople = () => pageStorage("sessionStorage")?.getItem(ownKey()) ?? null;
@@ -443,7 +451,7 @@ export const tellTabs = async (stored: Promise<unknown> | null) => {
 //? No tab is told of a move by redirect: the page it leads to finds whom, or that nobody, is signed in by now.
 const tellFound = () => {
   const [before, people] = [ownPeople(), isCsrClient() ? null : peopleInJar()];
-  const isNobodyShown = !!pageStorage("localStorage")?.getItem(nobodyKey());
+  const isNobodyShown = isNobodyNoted();
   if (people === null || (people === before && !(people && isNobodyShown))) return;
   keepOwn(people);
   try {
