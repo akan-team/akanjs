@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createDocumentQueryHelper, type DocumentQuery, DocumentSchema } from "akanjs/document";
 import { sqliteSince } from "../../../test/sqliteSince";
 import { Scheduler } from "../schedule.adaptor";
+import { LargeValues } from "./LargeValues";
 import { queryPlanOf, type SentQuery } from "./sentStatements.fixture";
 import { SqliteStatistics } from "./SqliteStatistics";
 import { LookedStore, type StoredLook } from "./valueLook.fixture";
@@ -148,12 +149,16 @@ describe("an index that does not lead with removedAt (sqlite)", () => {
   const unevenOf = (others: number) =>
     rowsOf({ rooms: others }).map((row, idx) => (isBig(idx) ? { ...row, doc: { ...row.doc, room: "big" } } : row));
 
-  test("is passed over for a value that most rows have, and read for the others", async () => {
-    for (const others of [2, 300]) {
+  //? By the live rows, a count of it reads every document, and took up to ten times as long as by the index it has.
+  test("is left to SQLite for a value that most rows have, and read for the others", async () => {
+    for (const [others, big] of [
+      [2, "by_time (removedAt=?"],
+      [300, "by_room (<expr>=?"],
+    ] as const) {
       const stored = unevenOf(others);
       const looked = await open(schemaOf(), stored);
       for (const [room, index] of [
-        ["big", "by_time (removedAt=?"],
+        ["big", big],
         ["r1", "by_room (<expr>=?"],
       ]) {
         const whole = {
@@ -189,6 +194,21 @@ describe("an index that does not lead with removedAt (sqlite)", () => {
       const { answer, sent } = await looked.watch(() => looked.store.count(query));
       expect([query, sent.filter(({ sql }) => sql.includes("+json") || sql.includes('+"rem'))]).toEqual([query, []]);
       expect(answer).toBe((await looked.plainly(() => looked.store.count(query))).answer);
+    }
+  });
+
+  test("has each value of a list looked up once, however many indexes lead with its field", async () => {
+    const schema = ["phase", "parent", "gone", "note", "createdAt"].reduce(
+      (each, second) => each.index({ room: 1, [second]: 1 }),
+      schemaOf(),
+    );
+    const looked = await open(schema);
+    const asked = spyOn(LargeValues.prototype, "shareOf");
+    try {
+      await looked.store.count({ room: q.oneOf(Array.from({ length: 500 }, (_, idx) => `r${idx}`)) });
+      expect(asked).toHaveBeenCalledTimes(500);
+    } finally {
+      asked.mockRestore();
     }
   });
 

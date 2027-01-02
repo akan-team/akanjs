@@ -64,9 +64,6 @@ export interface UnscopedRead {
   liveShare: number;
 }
 
-/** The index of the live rows, or those on some fields, where SQLite may take them for the shorter way and is wrong. */
-export type LongerWay = "live" | ReadonlySet<string>;
-
 /** The declared indexes a sorted list can be read through, where the number of matches decides which is the shorter. */
 export class ListRoutes {
   static readonly #stretches = new Set(["gt", "gte", "lt", "lte", "between"]);
@@ -146,46 +143,47 @@ export class ListRoutes {
     return { narrow: this.#narrowOf(conjuncts, held, [{ paths }]), walks: this.#walksOf(conjuncts, held, sort) };
   }
 
+  //? One that leads to more is left to SQLite: which way is the shorter then depends on the width of the documents, all
+  //? of which the live rows are read with, and on whether the index gives its rows in the order they were written in.
   /**
-   * That of the live rows where an index of every row narrows a filter by all that any does, and leads to few rows or
-   * along the order of a page; and those of the filtered fields where all they lead to is more. Null if neither is known.
+   * Whether an index of every row narrows a filter by all that any does, and leads to few rows or along the order of a
+   * page, so that the index of the live rows is the longer way.
    */
-  longerOf(query: DocumentQuery | undefined, { sort, isPage, liveShare }: UnscopedRead): LongerWay | null {
+  isLiveLonger(query: DocumentQuery | undefined, { sort, isPage, liveShare }: UnscopedRead): boolean {
     const leads = this.#unscoped.map(({ fields }) => Object.keys(fields)[0]);
-    if (!query || !leads.length) return null;
+    if (!query || !leads.length) return false;
     const conjuncts = FilterParts.of(query);
     const asked = new Set(conjuncts.map((part) => ("path" in part ? part.path : null)));
-    if (asked.has(null) || asked.has("removedAt") || !leads.some((lead) => asked.has(lead))) return null;
+    if (asked.has(null) || asked.has("removedAt") || !leads.some((lead) => asked.has(lead))) return false;
     const isScoped = ({ fields: { removedAt, ...fields } }: DocumentIndexDescriptor) =>
       removedAt !== undefined && Object.keys(fields).some((path) => asked.has(path));
-    if (this.#indexes.some(isScoped)) return null;
+    if (this.#indexes.some(isScoped)) return false;
     const held = this.#withOtherValues(this.#heldOf(conjuncts), conjuncts);
-    if (!held?.size) return null;
-    const few = Math.min(ListRoutes.#fewShare, ListRoutes.#fewOfLive * liveShare);
-    const unscoped = this.#unscoped.flatMap((index) => {
-      const columns = sort
-        ? ListRoutes.#walkedBy(index, sort, held)
-        : ListRoutes.#narrowed(Object.keys(index.fields), held);
-      if (!columns?.length) return [];
-      const paths = new Set(columns);
-      //? A stretch may be the whole table. Only a page that every row of it fills is sure to end before that.
-      const isStretch = held.get(columns[0])?.hold.startsWith("stretch");
-      const leadsToFew = () => (this.#shareOf(index, held) ?? 1) <= few && this.#isFollowed(index, columns, held);
-      return (isPage ? !isStretch || asked.isSubsetOf(paths) : leadsToFew()) ? [paths] : [];
-    });
+    if (!held?.size) return false;
     const others = this.#indexes.flatMap((index) => {
       const columns = ListRoutes.#narrowed(Object.keys(index.fields), held);
       const left = index.where ? this.#leftBy(index.where, columns, conjuncts) : [];
       const paths = new Set([...columns, ...(left ?? [])].filter((path) => path !== "removedAt"));
       if (!left || !paths.size) return [];
       const isTaken = ListRoutes.#isOfLive(index) && this.#isTaken(this.#matchesOf(index, columns, held));
-      return [{ index, paths, isTaken }];
+      return [{ paths, isTaken }];
     });
-    if (others.some(({ isTaken }) => isTaken)) return null;
-    if (unscoped.some((each) => others.every(({ paths }) => paths.isSubsetOf(each)))) return "live";
-    if (sort || !others.length || this.#built?.holdsOthers()) return null;
-    const isLarge = others.every(({ index, paths }) => paths.size === 1 && (this.#shareOf(index, held) ?? 0) > few);
-    return isLarge ? new Set(others.flatMap(({ paths }) => [...paths])) : null;
+    if (others.some(({ isTaken }) => isTaken)) return false;
+    const few = Math.min(ListRoutes.#fewShare, ListRoutes.#fewOfLive * liveShare);
+    const shares = new Map<string, number>();
+    return this.#unscoped.some((index) => {
+      const columns = sort
+        ? ListRoutes.#walkedBy(index, sort, held)
+        : ListRoutes.#narrowed(Object.keys(index.fields), held);
+      const reached = new Set(columns);
+      if (!columns?.length || !others.every(({ paths }) => paths.isSubsetOf(reached))) return false;
+      //? A stretch may be the whole table. Only a page that every row of it fills is sure to end before that.
+      if (isPage) return !held.get(columns[0])?.hold.startsWith("stretch") || asked.isSubsetOf(reached);
+      const share = shares.get(columns[0]) ?? this.#shareOf(index, held);
+      if (share === null) return false;
+      shares.set(columns[0], share);
+      return share <= few && this.#isFollowed(index, columns, held);
+    });
   }
 
   /** The part of the table an index of every row leads to for the values asked of its first field; null if not known. */
