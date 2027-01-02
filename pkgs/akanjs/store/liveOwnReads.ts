@@ -45,7 +45,6 @@ export class LiveOwnReads {
   readonly #told = new Map<string, ToldRow>();
   readonly #order = new ReadOrder();
   readonly #wait: LiveReread;
-  #reader: string;
   /** When a server older than this was asked last, which answers with a page of its list. */
   #unservedAt = Number.NEGATIVE_INFINITY;
   /** The reads of the list that had begun as one of these failed. */
@@ -55,7 +54,6 @@ export class LiveOwnReads {
   private constructor(again: LiveReread, target: OwnReadsTarget) {
     this.#again = again;
     this.#target = target;
-    this.#reader = readerOf(again.askedAs);
     this.#wait = new LiveReread({
       ...LiveOwnReads.#pace,
       read: () => this.#read(),
@@ -119,11 +117,10 @@ export class LiveOwnReads {
     if (!answer || this.#hasChangedHands() || !this.#take(told, answer, shown)) this.#readWhole();
   }
 
-  /** Every own field on screen is a former account's then, and not only those told of. */
+  /** Every own field on screen is another account's then, and not only those told of. */
   #hasChangedHands() {
-    const before = this.#reader;
-    this.#reader = readerOf(askingToken());
-    return this.#reader !== before;
+    const { list, self } = this.#target;
+    return readerOf(list.askerIn(self, this.#again.askedAs)) !== readerOf(askingToken());
   }
 
   async #answerOf(told: [string, ToldRow][], queryArgs: object[]) {

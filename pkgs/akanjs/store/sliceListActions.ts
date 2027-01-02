@@ -93,7 +93,12 @@ const shownListOf = ({ state: names }: SliceEntry["keys"], roomArgsOf: (queryArg
   const askedAs = (self: SetGet, asker: string | undefined) => void askers.set(firstRowsIn(self), asker);
   /** Whether the rows on screen were read for somebody whom another person has taken the place of. */
   const isFormersIn = (self: SetGet) => isOfFormerPerson(askers.get(firstRowsIn(self)));
-  return { queryArgsIn, signatureIn, shownIn, askedAs, isFormersIn };
+  /** With whose token the rows on screen were read, or `given` where they came with the page. */
+  const askerIn = (self: SetGet, given: string | undefined) => {
+    const rows = firstRowsIn(self);
+    return askers.has(rows) ? askers.get(rows) : given;
+  };
+  return { queryArgsIn, signatureIn, shownIn, askedAs, askerIn, isFormersIn };
 };
 
 const windowOf = (state: { [key: string]: any }, { state: names }: SliceEntry["keys"]): SliceWindow => ({
@@ -138,7 +143,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const insightOf = (modelObjInsight: (Insight & BaseInsight) | null, modelDataList: Light[]) =>
     modelObjInsight ??
     (new ctx.cnst.insight().set({ count: modelDataList.length }) as unknown as Insight & BaseInsight);
-  const { queryArgsIn, signatureIn, shownIn, askedAs, isFormersIn } = shownListOf(keys, roomArgsOf);
+  const { queryArgsIn, signatureIn, shownIn, askedAs, askerIn, isFormersIn } = shownListOf(keys, roomArgsOf);
   // What the store shows, and what was last asked for: an action moves on from the second, as if it had landed.
   const windowsOf = (self: SetGet) => {
     const state = self.get() as { [key: string]: any };
@@ -265,6 +270,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     queryArgsIn,
     signatureIn,
     shownIn,
+    askerIn,
     windowsOf,
     loadWindow,
   };

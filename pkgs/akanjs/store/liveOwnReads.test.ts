@@ -382,6 +382,25 @@ describe("the viewer's own fields of the rows that a live room tells of", () => 
     expect(reads).toEqual([[idOf(1)]]);
   });
 
+  test("come with the whole list where it was read for another account that has left again", async () => {
+    const { act, change, likes, reads, server } = await open(2);
+    const signIn = (id: string, count: number) => {
+      page.jwt = tokenOf(id);
+      setAuth({});
+      server.likes = count;
+    };
+    signIn("ben", 7);
+    await act.refreshOwnNoteInGroup();
+    expect(likes()).toEqual(["old 7", "old 7"]);
+    signIn("ann", 1);
+    change(1);
+    await pass(10_000);
+    expect(likes()).toEqual(["new 1", "old 1"]);
+    change(1);
+    await pass(10_000);
+    expect(reads).toEqual(["whole", "whole", [idOf(1)]]);
+  });
+
   test("are left where nobody watches the list any more", async () => {
     const { act, change, likes, list, server } = await open(1);
     const { promise, resolve } = Promise.withResolvers<void>();
