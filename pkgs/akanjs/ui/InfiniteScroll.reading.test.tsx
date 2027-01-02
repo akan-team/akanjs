@@ -411,6 +411,92 @@ describe("the text of a reader while earlier rows are loaded above it", () => {
     expect(at("m8")).toBe(before - 40);
   });
 
+  /** Draws the fourteen rows around what is in sight, as a list does that holds many of them. */
+  const Few = ({ rows, isById, isHolding }: { rows: Row[]; isById: boolean; isHolding: boolean }) => {
+    const [seen, setSeen] = useState({ top: 0, first: rows[0].id });
+    const top = seen.top + (isHolding ? (seen.first - rows[0].id) * 50 : 0);
+    useLayoutEffect(() => {
+      const box = document.getElementById("box") as HTMLElement;
+      const look = () => setSeen({ top: box.scrollTop, first: rows[0].id });
+      if (isHolding && top !== seen.top) box.scrollTop = top;
+      box.addEventListener("scroll", look);
+      return () => box.removeEventListener("scroll", look);
+    }, [rows]);
+    const from = Math.max(0, Math.floor(top / 50) - 2);
+    const shown = rows.slice(from, from + 14);
+    return (
+      <div>
+        <div data-high={from * 50} />
+        {shown.map(({ id }, idx) => (
+          <div key={isById ? id : idx}>
+            <b data-high={10}>ann</b>
+            <p data-high={40}>m{id}</p>
+          </div>
+        ))}
+        <div data-high={(rows.length - from - shown.length) * 50} />
+      </div>
+    );
+  };
+  test.each([
+    { isById: true, isHolding: false },
+    { isById: false, isHolding: false },
+    { isById: true, isHolding: true },
+  ])(
+    "stays in a list that draws only the rows in sight, by their id: $isById, and holds its reader itself: $isHolding",
+    async ({ isById, isHolding }) => {
+      for (const top of [0, 300]) {
+        const { scroller } = await open({
+          first: rowsFrom(0, 59),
+          draw: (rows) => <Few {...{ rows, isById, isHolding }} />,
+        });
+        const scrolled = () => act(async () => void scroller().dispatchEvent(new Event("scroll")));
+        await load();
+        scroller().scrollTop = top;
+        await scrolled();
+        await frame();
+        const before = at("m7");
+        await come(older(30));
+        await frame();
+        await scrolled();
+        expect(at("m7")).toBe(before);
+        await end();
+        expect(at("m7")).toBe(before);
+        await act(async () => root?.unmount());
+        document.body.replaceChildren();
+      }
+    },
+  );
+
+  test("does not run on through a list that draws only the rows in sight, as somebody drags its scroll bar", async () => {
+    const { scroller } = await open({
+      first: rowsFrom(0, 199),
+      draw: (rows) => <Few rows={rows} isById isHolding={false} />,
+    });
+    await load();
+    scroller().scrollTop = 3_000;
+    for (let turn = 0; turn < 4; turn += 1) {
+      await frame();
+      await act(async () => void scroller().dispatchEvent(new Event("scroll")));
+    }
+    expect(scroller().scrollTop).toBe(3_000);
+    await end();
+  });
+
+  test("does not move the page behind a panel that is pinned over it and has room for all the rows", async () => {
+    const { scroller } = await open({
+      style: null,
+      draw: (rows) => [...(drawRows(rows.slice(0, 5)) as []), <p key="page" data-high={3_000} />],
+    });
+    const panel = document.getElementById("box") as HTMLElement;
+    panel.style.position = "fixed";
+    scroller().scrollTop = 60;
+    await load();
+    expect(scroller().scrollTop).toBe(60);
+    await come(older(2));
+    await end();
+    expect(scroller().scrollTop).toBe(60);
+  });
+
   test("is not taken for moved by a dialog that grows as it opens", async () => {
     const { box, scroller } = await open();
     box().dataset.scale = "0.9";

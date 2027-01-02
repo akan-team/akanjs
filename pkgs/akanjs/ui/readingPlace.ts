@@ -39,6 +39,7 @@ const placesIn = (scroller: Element, scrollTop = scroller.scrollTop) => {
 
 /** Keeps the text under a reader's eyes where it is while earlier rows are loaded above it, wherever they scroll then. */
 export class ReadingPlace {
+  static readonly #watched = { childList: true, characterData: true, attributeFilter: ["style"], subtree: true };
   readonly #sentinel: Element;
   //? As React is done with a change: what scrolled before it counted without the new rows, and what scrolls after, with.
   readonly #changes = new MutationObserver(() => this.#follow(true));
@@ -66,8 +67,8 @@ export class ReadingPlace {
 
   resume() {
     if (this.#isOver) return;
-    if (this.#sentinel.parentElement)
-      this.#changes.observe(this.#sentinel.parentElement, { childList: true, subtree: true });
+    if (this.#sentinel.parentElement) this.#changes.observe(this.#sentinel.parentElement, ReadingPlace.#watched);
+    document.addEventListener("scroll", this.#onScroll, { capture: true, passive: true });
     this.#follow(true);
     this.#frame = requestAnimationFrame(this.#onFrame);
   }
@@ -77,9 +78,13 @@ export class ReadingPlace {
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
     this.#changes.disconnect();
+    document.removeEventListener("scroll", this.#onScroll, { capture: true });
     this.#giveBack?.();
     this.#giveBack = null;
   }
+
+  //? Before the app hears of it, so that what the person scrolled is told from what the app scrolls in answer.
+  readonly #onScroll = () => this.#follow();
 
   readonly #onFrame = () => {
     this.#follow();
@@ -126,34 +131,63 @@ export class ReadingPlace {
     const places = placesIn(scroller);
     const isLonger = size > last.size;
     const growth = isSame && !last.isAhead ? scrollHeight - last.scrollHeight : 0;
-    const shift = last.rows.length ? this.#shiftOf(last.rows, (el) => places.of(el) - moved, isLonger) : growth;
+    const placeOf = (el: Element) => places.of(el) - moved;
+    const isBlank = last.rows.every(({ text }) => !text);
+    const shift = isBlank
+      ? this.#shiftOfBlank(last.rows, placeOf, growth)
+      : (this.#shiftOf(last.rows, placeOf, isLonger) ?? growth);
     const spinner = sentinel - last.sentinel;
     //? At the very top the spinner has to be seen, and so has what says that the load failed.
-    if (Math.abs(shift) < 1 || (Math.abs(shift - spinner) < 1 && scrollTop <= 0)) return 0;
+    if (Math.abs(shift) < 1 || (Math.abs(shift - spinner) < 1 && scrollTop <= 0) || this.#isPinnedIn(scroller))
+      return 0;
     //? As what it holds becomes shorter, the browser itself takes back a box that stood at its end.
     const isCut = isSame && last.scrollTop > scrollTop && scrollTop >= scrollHeight - clientHeight - 1;
-    //? An app may put its reader back by itself as the rows come.
+    //? An app may put its reader back by itself as the rows come, and a list that draws only those in sight does so to
+    //? the pixel, as it measures one.
     const above = shift - spinner;
-    const isHeld = isLonger && Math.abs(scrollTop - before - above) < Math.min(100, above / 4);
+    const isHeld = !isCut && Math.abs(scrollTop - before - above) < (isLonger ? Math.min(100, Math.abs(above) / 4) : 2);
     return (isHeld ? spinner : shift) + (isCut ? last.scrollTop - scrollTop : 0);
   }
 
+  /** Whether the list is in a panel pinned over what scrolls, which has room for all the rows and stays where it is. */
+  #isPinnedIn(scroller: Element) {
+    for (let el = this.#sentinel.parentElement; el && el !== scroller; el = el.parentElement)
+      if (pinned.has(getComputedStyle(el).position)) return true;
+    return false;
+  }
+
+  /** An empty box may be the room that a list leaves for rows it does not draw, which moves as it draws them. */
+  #shiftOfBlank(rows: RowInSight[], placeOf: (el: Element) => number, growth: number) {
+    const drawn = rows.find(({ el }) => isDrawn(el));
+    const shift = drawn ? placeOf(drawn.el) - drawn.at : growth;
+    return Math.abs(shift) < Math.abs(growth) ? shift : growth;
+  }
+
+  /** `null` where too few rows are known again, as in a list that draws only those in sight. */
   #shiftOf(rows: RowInSight[], placeOf: (el: Element) => number, isLonger: boolean) {
+    const drawn = rows.find(({ el }) => isDrawn(el));
+    const same = new Set(rows.filter(({ el, text }) => isDrawn(el) && textOf(el) === text));
+    if (drawn && !isLonger && same.size === rows.length) return placeOf(drawn.el) - drawn.at;
+    //? The name or the time beside one message is beside others as well, and tells none of them.
+    const times = new Map<string, number>();
+    for (const { text } of rows) times.set(text, (times.get(text) ?? 0) + 1);
+    const telling = rows.filter(({ text }) => !!text && times.get(text) === 1);
+    const gone = telling.filter((row) => !same.has(row));
+    const isLost = !drawn || (gone.length > 1 && gone.length * 2 >= telling.length);
+    if (!isLonger && !isLost) return placeOf(drawn.el) - drawn.at;
     const votes = new Map<number, number[]>();
     const vote = (shift: number) => {
-      const same = votes.get(Math.round(shift));
-      if (same) same.push(shift);
+      const agreed = votes.get(Math.round(shift));
+      if (agreed) agreed.push(shift);
       else votes.set(Math.round(shift), [shift]);
     };
-    const drawn = rows.filter(({ el }) => isDrawn(el));
-    const same = isLonger ? drawn.filter(({ el, text }) => textOf(el) === text) : [];
-    for (const { el, at } of same) vote(placeOf(el) - at);
-    const isOther = isLonger && same.length < rows.length;
-    const leaves = isOther ? this.#leaves().map((el) => ({ el, text: textOf(el), at: placeOf(el) })) : [];
-    for (const row of rows)
-      for (const { el, text, at } of leaves) if (text && text === row.text && el !== row.el) vote(at - row.at);
-    const [most] = [...votes.values()].toSorted((a, b) => b.length - a.length);
-    return most?.[0] ?? (drawn.length ? placeOf(drawn[0].el) - drawn[0].at : 0);
+    for (const row of isLost ? telling : rows) if (same.has(row)) vote(placeOf(row.el) - row.at);
+    const placed = new Map(gone.map(({ text }) => [text, [] as number[]]));
+    if (gone.length) for (const el of this.#leaves()) placed.get(textOf(el))?.push(placeOf(el));
+    for (const { text, at } of gone) for (const place of placed.get(text) ?? []) vote(place - at);
+    const [most = []] = [...votes.values()].toSorted((a, b) => b.length - a.length);
+    if (isLost) return most.length * 2 > telling.length ? most[0] : null;
+    return most.length ? most[0] : placeOf(drawn.el) - drawn.at;
   }
 
   #leaves() {
@@ -179,7 +213,8 @@ export class ReadingPlace {
     };
     for (const row of this.#rows) look(row);
     const first = rows.length ? null : this.#rows.find(isDrawn);
-    return { rows, isAhead: !!first && first.getBoundingClientRect().top >= top };
+    const telling = rows.filter(({ text }) => !!text);
+    return { rows: telling.length ? telling : rows, isAhead: !!first && first.getBoundingClientRect().top >= top };
   }
 
   //? Of a browser that anchors by itself, whether and by what it did is not known; it gives way until the load has ended.
