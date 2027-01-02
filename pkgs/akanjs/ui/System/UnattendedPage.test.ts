@@ -1,8 +1,10 @@
 import "../../test/registerDom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { registerClientRuntime } from "akanjs/client";
+import type { SerializedSignal } from "akanjs/signal";
 import { csrLocation } from "../../client/csrLocation";
 import type { PageNotices } from "../../client/pageNotices";
+import { FetchClient } from "../../fetch/client/fetchClient";
 import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import { typedFields } from "./typedFields";
 
@@ -218,6 +220,26 @@ describe("a page somebody uses", () => {
     end();
     await minutes(5);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps it for an upload of files, and goes after it", async () => {
+    let request: XMLHttpRequest | undefined;
+    const sent = spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
+      request = this;
+    });
+    const addFiles = { type: "mutation", fileUpload: true, args: [], returns: { refName: "Any" } };
+    const signal = { refName: "file", slice: {}, endpoint: { addFiles } } as unknown as SerializedSignal;
+    const files = new FetchClient("https://app.example.com", {}, { file: signal }).handler;
+    open();
+    const upload = files.uploadFiles?.([new File(["a"], "a.txt")], "file") as Promise<unknown>;
+    upload.catch(() => undefined);
+    comeBack();
+    await minutes(8);
+    expect(reload).not.toHaveBeenCalled();
+    request?.onerror?.(new ProgressEvent("error"));
+    await minutes(4);
+    expect(reload).toHaveBeenCalledTimes(1);
+    sent.mockRestore();
   });
 
   test("keeps it for five minutes after the last touch, and for the first five of its life", async () => {

@@ -1,5 +1,6 @@
 import { type FetchPolicy, fileUploadContract, resolveFileUploadCapability } from "akanjs/common";
 import type { SerializedEndpoint, SerializedSignal } from "akanjs/signal";
+import type {} from "../../client/pageNotices";
 import { FetchClientError } from "./fetchClientError";
 import type { FetchHandler } from "./fetchClientTypes";
 
@@ -39,7 +40,12 @@ export const uploadCallOf = (host: UploadHost) => {
     formData.append(fields.metas, JSON.stringify(buildMetas(fileList)));
     formData.append(fields.type, type);
     if (parentId) formData.append(fields.parentId, parentId);
-    return await host.post(cap, endpoint, formData, option);
+    const ended = globalThis.__AKAN_WRITE_SENT__?.(new Map());
+    try {
+      return await host.post(cap, endpoint, formData, option);
+    } finally {
+      ended?.(false);
+    }
   };
   return (name: string, fileList: FileList | File[], type: string, parentId?: string, option?: FetchPolicy) => {
     host.refuse(name, option);
