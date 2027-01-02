@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Logger, type LogRecord } from "akanjs/common";
+import type { SqliteDatabase } from "../../service/predefinedAdaptor/sql/SqliteDatabase";
 import { runTraced, SignalTrace } from "../../signal/trace";
 import { SlowStatementLog } from "./slowStatementLog";
 import { statementMetrics } from "./statementMetrics";
@@ -63,6 +64,17 @@ describe("slow statement log", () => {
     });
     expect(record.message).toContain(`SELECT count(*) as count FROM "statMemo"`);
     expect(JSON.stringify(record)).not.toContain(secret);
+  });
+
+  test("names a transaction that waited for others, but no table's that waited for the next as a server starts", async () => {
+    const database = model.driver.database as SqliteDatabase;
+    statementMetrics.slowLog.thresholdMs = 20;
+    const inTurn = async () => {
+      await Promise.all(Array.from({ length: 3 }, () => database.transaction(async () => await Bun.sleep(25))));
+      return records.filter(({ message }) => message.includes("BEGIN IMMEDIATE")).length;
+    };
+    expect(await database.preparing(inTurn)).toBe(0);
+    expect(await inTurn()).toBe(1);
   });
 
   test("names the option for a long write of more rows than one batch, and for nothing else", async () => {

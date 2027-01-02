@@ -160,6 +160,11 @@ export class SqliteWriteLine {
     }
   }
 
+  /** What to report of a wait: none while the tables are prepared, which wait for one another in this line. */
+  reportedMs(waitedMs: number): number {
+    return this.#preparing ? 0 : waitedMs;
+  }
+
   async #retry<T>(attempt: () => T, { askedAt, patienceMs, mayGiveWay }: SqliteWait): Promise<T> {
     const isPatient = mayGiveWay && patienceMs === undefined && !!this.#patient.getStore();
     const giveWayAt = isPatient ? performance.now() + SqliteWriteLine.#giveWayMs : Number.POSITIVE_INFINITY;

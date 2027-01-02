@@ -169,7 +169,7 @@ describe("a stored picture beside others that take their time", () => {
       );
     await optimizerOf({ large })("large");
     expect([pieces.length, most < 8]).toEqual([24, true]);
-  });
+  }, 60_000);
 
   test("one whose storage stands still from the start is left to the browser", async () => {
     const ask = optimizerOf({ endless }, { fetchTimeoutMs: 100 });

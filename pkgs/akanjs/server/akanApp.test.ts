@@ -907,6 +907,39 @@ describe("AkanApp", () => {
     await expect(fetch(`http://127.0.0.1:${port}/ok`)).rejects.toThrow();
   }, 20_000);
 
+  test("under akan start a page that is not ready as the server stops is answered by the one that asks again", async () => {
+    const { serverPath, runtimeDir } = await makeRoot("akan-app-owed-");
+    await writeOkChild(serverPath, "page");
+    await Bun.write(
+      serverPath,
+      (await Bun.file(serverPath).text()).replace(
+        'fetch() { return new Response("page"); }',
+        "fetch() { return new Promise(() => undefined); }",
+      ),
+    );
+    const saved = process.env.AKAN_COMMAND_TYPE;
+    process.env.AKAN_COMMAND_TYPE = "start";
+    const app = new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 });
+    const running = app.start();
+    const port = await portOf(app);
+    await waitForReady(port);
+
+    const ask = (accept: string) =>
+      fetch(`http://127.0.0.1:${port}/`, { headers: { accept } }).then(
+        async (res) => `${res.status} ${await res.text()}`,
+        () => "cut",
+      );
+    const [page, call] = [ask("text/html,*/*"), ask("application/json")];
+    await wait(100);
+    await app.stop();
+    await running;
+    if (saved === undefined) delete process.env.AKAN_COMMAND_TYPE;
+    else process.env.AKAN_COMMAND_TYPE = saved;
+
+    expect(await page).toMatch(/^502 <!doctype html>[^]*fetch\(location\.href/);
+    expect(await call).toBe("cut");
+  }, 20_000);
+
   test("restarts a ready child when its unix upstream stops accepting connections", async () => {
     const { root, serverPath, runtimeDir } = await makeRoot("akan-app-upstream-");
     const counterPath = path.join(root, "counter.txt");

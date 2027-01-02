@@ -1174,6 +1174,10 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
 
 type FetchPolicyOf<E> = (<T>() => T extends EndpInfoReturnRef<E> ? 1 : 2) extends <T>() => T extends typeof ByteStream ? 1 : 2 ? StreamFetchPolicy : FetchPolicy;
 
+type Flat<Type> = {
+    [Key in keyof Type]: Type[Key];
+};
+
 type GetSliceMetaObjFromSignal<Signal> = Signal extends {
     _SliceMetaObj: infer SliceMetaObj extends Record<string, SliceMeta>;
 } ? SliceMetaObj : Signal extends DatabaseSignal ? {
@@ -1218,7 +1222,7 @@ type MergeDirectFetchTypes<Signals extends readonly FetchSignalInput[], Acc = Re
     ...infer Rest extends readonly FetchSignalInput[]
 ] ? First extends {
     _FetchType: unknown;
-} ? MergeDirectFetchTypes<Rest, Acc> : MergeDirectFetchTypes<Rest, Acc & FetchTypeOfSignal<First>> : Acc;
+} ? MergeDirectFetchTypes<Rest, Acc> : MergeDirectFetchTypes<Rest, Acc & Flat<FetchTypeOfSignal<First>>> : Acc;
 
 type MergeProxyFetchTypes<Signals extends readonly FetchSignalInput[]> = [
     FetchKeysOfProxySignals<Signals>

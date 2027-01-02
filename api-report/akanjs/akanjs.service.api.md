@@ -3656,6 +3656,7 @@ declare class SqliteWriteLine {
     patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
     outwaitRead<T>(attempt: () => T, askedAt?: number): Promise<T>;
     preparing<T>(run: () => Promise<T>): Promise<T>;
+    reportedMs(waitedMs: number): number;
 }
 
 interface SqliteWriteLineOptions {
