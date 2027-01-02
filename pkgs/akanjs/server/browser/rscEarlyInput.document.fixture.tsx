@@ -12,6 +12,7 @@ const log = (entry: string) => (globalThis.earlyInputLog ??= []).push(entry);
 const Late = () => {
   if (globalThis.earlyInputChunk) use(globalThis.earlyInputChunk);
   const [text, setText] = useState("");
+  const [note, setNote] = useState("drawn");
   const [, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
@@ -24,6 +25,8 @@ const Late = () => {
       </button>
       <input id="lateText" value={text} onChange={(event) => setText(event.target.value)} />
       <output id="lateState">{text}</output>
+      <textarea id="lateNote" value={note} onChange={(event) => setNote(event.target.value)} />
+      <output id="lateNoteState">{note}</output>
     </>
   );
 };

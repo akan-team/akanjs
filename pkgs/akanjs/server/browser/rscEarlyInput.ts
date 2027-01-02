@@ -1,5 +1,6 @@
 import { reachesReact } from "../../webkit/reachesReact";
 import { type EarlyInputState, pressedControls } from "../shared/earlyInput";
+import { KeptText } from "./keptText";
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -9,6 +10,9 @@ const RETRY_MS = 100;
 const LIFE_MS = 30_000;
 
 const isField = (target: Element): target is Field => /^(?:INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
+
+const isText = (field: Field): field is HTMLInputElement | HTMLTextAreaElement =>
+  !/^(?:select-one|select-multiple|checkbox|radio|file)$/.test(field.type);
 
 const setValue = (field: HTMLInputElement | HTMLTextAreaElement, value: string) =>
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, value);
@@ -115,6 +119,7 @@ export class RscEarlyInput {
     if (event.type !== "input" || !(target instanceof Element) || !isField(target)) return;
     this.#changes.set(event, changeOf(target));
     this.#restored.add(target);
+    if (isText(target)) KeptText.hold(target);
   }
 
   async #replay(): Promise<void> {
@@ -132,6 +137,7 @@ export class RscEarlyInput {
     const isDue = target.isConnected && performance.now() - Math.max(event.timeStamp, this.#startedAt) < LIFE_MS;
     if (isDue && !reachesReact(target)) return;
     this.#early.held.delete(by);
+    if (event.type === "input") KeptText.release(target as HTMLInputElement);
     if (!isDue) return;
     if (event.type === "input") return this.#changes.get(event)?.();
     this.#forgetPresses(event);

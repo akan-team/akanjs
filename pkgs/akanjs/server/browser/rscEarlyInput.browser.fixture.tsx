@@ -1,6 +1,6 @@
 import path from "node:path";
 import { renderToReadableStream } from "react-dom/server.edge";
-import { openBrowser } from "../../test/browserView.fixture";
+import { browserName, openBrowser } from "../../test/browserView.fixture";
 import { ScriptPolicy } from "../scriptPolicy";
 import { SsrInlineScripts } from "../shared/ssrInlineScripts";
 import { EarlyInputDocument } from "./rscEarlyInput.document.fixture";
@@ -187,6 +187,31 @@ try {
   await Bun.sleep(300);
   const filledLate = { ...(await lateField()), told: await view.evaluate("window.told") };
 
+  const compose = async (text: string, committed = "") => {
+    const key = { key: "Process", windowsVirtualKeyCode: 229 };
+    await view.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+    if (committed) await view.cdp("Input.insertText", { text: committed });
+    await view.cdp("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    await view.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  };
+  const composedIn = async (id: string) => {
+    await open();
+    await goLive();
+    await press(id);
+    await compose("ㅎ");
+    release("/late-chunk");
+    await until("document.documentElement.dataset.late === '1'");
+    await Bun.sleep(30);
+    for (const text of ["하", "한"]) await compose(text);
+    await compose("ㄱ", "한");
+    for (const text of ["그", "글"]) await compose(text);
+    await view.cdp("Input.insertText", { text: "글" });
+    await Bun.sleep(300);
+    return await lateField(id, `${id === "lateText" ? "late" : id}State`);
+  };
+  //? No other browser lets a test play the input method.
+  const composed = browserName === "chrome" ? [await composedIn("lateText"), await composedIn("lateNote")] : null;
+
   await open();
   await goLive();
   await press("lateDraft");
@@ -264,6 +289,7 @@ try {
       typedLate,
       typedOn,
       filledLate,
+      composed,
       draft,
       deed,
       reloaded,

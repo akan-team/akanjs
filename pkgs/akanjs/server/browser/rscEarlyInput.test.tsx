@@ -238,6 +238,22 @@ describe("RscEarlyInput", () => {
     return told;
   };
 
+  test("leaves a text in its field while the part that came alive draws itself again", async () => {
+    serve();
+    const chunkCame = holdChunk();
+    await goLive();
+    fillLate("typed");
+    at<HTMLTextAreaElement>("lateNote").value = "drawn and on";
+    at("lateNote").dispatchEvent(new Event("input", { bubbles: true }));
+    const shown = () => ["lateText", "lateNote"].map((id) => at<HTMLInputElement>(id).value);
+    await chunkCame();
+    expect(shown()).toEqual(["typed", "drawn and on"]);
+    await pastRetry();
+    expect(shown()).toEqual(["typed", "drawn and on"]);
+    at<HTMLInputElement>("lateText").value = "";
+    expect(shown()).toEqual(["", "drawn and on"]);
+  });
+
   test("tells a part that comes later of what a script filled in", async () => {
     serve();
     const chunkCame = holdChunk();

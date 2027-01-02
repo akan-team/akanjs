@@ -31,6 +31,11 @@ describe.skipIf(!enabled)("what a person does before hydration, in a browser und
     expect(run.typedLate).toEqual({ value: "typed early", state: "typed early" });
     expect(run.typedOn).toEqual({ value: "typed early and on", state: "typed early and on" });
     expect(run.filledLate).toEqual({ value: "filled in", state: "filled in", told: 1 });
+    if (browserName === "chrome")
+      expect(run.composed).toEqual([
+        { value: "한글", state: "한글" },
+        { value: "drawn한글", state: "drawn한글" },
+      ]);
     expect(run.draft).toEqual({ value: "kept new", state: "kept new" });
     expect(run.deed).toMatchObject({ log: ["deed", "aside"], num: "1", documents: 1 });
     //? Firefox keeps what a field held through a reload and on the way back. Chrome gives the page itself on the way back,
