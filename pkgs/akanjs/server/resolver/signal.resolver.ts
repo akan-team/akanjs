@@ -209,7 +209,7 @@ export class SignalResolver {
     const select = Object.fromEntries(Object.keys(sliceCls.srv.db?.doc[FIELD_META] ?? {}).map((key) => [key, true]));
     const read = async (id: string) => await store.findOne({ id }, { withRemoved: true, select });
     const writes = new LiveOrder({ hub: live.syncHub, refName, read });
-    let own: string[] | null = null;
+    let ownFields: ReturnType<typeof ReturnResolver.ownFieldsOf> | null = null;
     const send = async (
       row: Record<string, unknown>,
       targets: LiveRoomTarget[],
@@ -243,7 +243,8 @@ export class SignalResolver {
       };
       const tellRow = (light: unknown) => {
         const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
-        own ??= needsLight ? ReturnResolver.ownFieldsOf(cnst.light, live) : null;
+        if (needsLight) ownFields ??= ReturnResolver.ownFieldsOf(cnst.light, live);
+        const own = ownFields?.filter(({ isIn }) => isIn(row)).map(({ key }) => key);
         const told = { light: lightData, ...(own?.length ? { own } : {}) };
         tell((target) =>
           target.invalidate

@@ -3001,6 +3001,34 @@ describe("SignalContext return resolution", () => {
     ]);
   });
 
+  test("names the fields that are the reader's own, in the rows where they are", () => {
+    class WhoAsks {
+      getArg = () => "ann";
+    }
+    const Shelf = via((f) => ({ name: f(String), item: f(SignalTestFull as never) }));
+    ConstantRegistry.buildScalar("signalTestShelf", Shelf, { Shelf });
+    const ownIn = (title: string, perReader?: boolean | ((parent: { title: string }) => boolean)) => {
+      const live = getDefaultLiveRegistry();
+      class LabelInternal extends internal(signalTestServiceModel, (builder) => ({
+        resolvedLabel: builder
+          .resolveField(String, { perReader: perReader as never })
+          .with(WhoAsks)
+          .exec((parent, name) => `${(parent as { title: string }).title} for ${name}`),
+      })) {}
+      live.internal.set("signalTestItemInternal", new LabelInternal() as unknown as Internal);
+      return [SignalTestFull, Shelf].map((modelRef) =>
+        ReturnResolver.ownFieldsOf(modelRef as never, live)
+          .filter(({ isIn }) => isIn({ title }))
+          .map(({ key }) => key),
+      );
+    };
+    const isMine = ({ title }: { title: string }) => title === "mine";
+    expect(ownIn("mine")).toEqual([["resolvedLabel"], ["item"]]);
+    expect(ownIn("mine", isMine)).toEqual([["resolvedLabel"], ["item"]]);
+    expect(ownIn("ours", isMine)).toEqual([[], ["item"]]);
+    expect(ownIn("mine", false)).toEqual([[], []]);
+  });
+
   test("resolves a return that loads nothing: drops masked fields, copies scalars, keeps null rows", async () => {
     const SyncPoint = via((f) => ({ x: f(Int), note: f.hidden(String) }));
     ConstantRegistry.buildScalar("signalTestSyncPoint", SyncPoint, { SyncPoint });

@@ -45,6 +45,8 @@ class ParlorObject extends via(ParlorInput, () => ({})) {}
 class LightParlor extends via(ParlorObject, ["title", "lastText"] as const, (resolve) => ({
   unread: resolve(Int),
   size: resolve(Int),
+  notice: resolve(String),
+  heard: resolve(String),
 })) {}
 class Parlor extends via(ParlorObject, LightParlor, () => ({})) {}
 class ParlorInsight extends via(Parlor, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) })) {}
@@ -77,6 +79,12 @@ class ParlorInternal extends internal(service, ({ resolveField }) => ({
       return unread.get(`${title}/${name ?? ""}`) ?? 0;
     }),
   size: resolveField(Int).exec(({ lastText }) => lastText.length),
+  notice: resolveField(String, { perReader: ({ title }) => title.startsWith("own ") })
+    .with(Caller, { nullable: true })
+    .exec(({ title, lastText }, name) => (title.startsWith("own ") && name ? `${lastText} for ${name}` : lastText)),
+  heard: resolveField(String, { perReader: false })
+    .with(Caller, { nullable: true })
+    .exec(({ lastText }) => lastText),
 })) {}
 class ParlorEndpoint extends endpoint(service, () => ({})) {}
 class ParlorSlice extends slice(service, { guards: { root: Public, get: Public, cru: Public } }, (init) => ({
@@ -102,6 +110,8 @@ interface ParlorRow {
   lastText: string;
   unread: number;
   size: number;
+  notice: string;
+  heard: string;
 }
 type Parlors = DatabaseService & {
   createParlor: (data: { title: string; lastText?: string }) => Promise<ParlorRow>;
@@ -145,7 +155,9 @@ describe("a field of a live row that is another for each viewer", () => {
     await server.stop();
   });
 
-  const openAs = async (name: string) => {
+  const asCounted = ({ title, lastText, unread, size }: ParlorRow) => `${title} ${unread} "${lastText}" ${size}`;
+  const asNoticed = ({ notice, heard }: ParlorRow) => `"${notice}" "${heard}"`;
+  const openAs = async (name: string, shown = asCounted) => {
     FetchClient.resetSharedClient();
     const { sig, fetch } = FetchClient.build(
       { parlor: constant },
@@ -167,9 +179,7 @@ describe("a field of a live row that is another for each viewer", () => {
     /** What the list has shown of the parlor, each state once. */
     const seen: string[] = [];
     const look = () => {
-      const now = rows()
-        .map(({ title, lastText, unread, size }) => `${title} ${unread} "${lastText}" ${size}`)
-        .join(", ");
+      const now = rows().map(shown).filter(Boolean).join(", ");
       if (seen.at(-1) !== now) seen.push(now);
     };
     look();
@@ -207,5 +217,20 @@ describe("a field of a live row that is another for each viewer", () => {
     await parlors.updateParlor(club.id, { title: "club", lastText: "hello" });
     await until(() => ann.length > 1);
     expect(ann[1]).toBe('club 3 "hello" 5');
+  });
+
+  test("shows a change at once in a row that its field calls everybody's, and the reader's own in one it does not", async () => {
+    const [shared, own] = [
+      await parlors.createParlor({ title: "club", lastText: "hi" }),
+      await parlors.createParlor({ title: "own club", lastText: "hey" }),
+    ];
+    const ofTitle = (title: string) => (row: ParlorRow) => (row.title === title ? asNoticed(row) : "");
+    const ann = await openAs("ann", ofTitle("club"));
+    const ben = await openAs("ben", ofTitle("own club"));
+    await parlors.updateParlor(shared.id, { title: "club", lastText: "hello" });
+    await parlors.updateParlor(own.id, { title: "own club", lastText: "hello" });
+    await until(() => ben.length > 2);
+    expect(ann).toEqual(['"hi" "hi"', '"hello" "hello"']);
+    expect(ben).toEqual(['"hey for ben" "hey"', '"hey for ben" "hello"', '"hello for ben" "hello"']);
   });
 });
