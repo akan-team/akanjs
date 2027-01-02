@@ -1,6 +1,7 @@
 "use client";
 import { DataList } from "akanjs/base";
 import { lowerlize } from "akanjs/common";
+import { MAX_PAGE_SIZE } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { usePageActivity } from "akanjs/webkit";
@@ -19,7 +20,7 @@ interface GrowingWindowProps {
 }
 
 /** Keeps the oldest row where the person reads back: dropped for each new one, it would move the text under their eyes.
- *  Once they are back at the end, where new rows come in, those far above go, if any came since the list began to grow. */
+ *  Once they are back where new rows come in, those far from there go, if any came since the list began to grow. */
 export const GrowingWindow = ({ slice, isShown, box, isSorted }: GrowingWindowProps) => {
   const { namesOfSlice } = sliceNamesOf(lowerlize(slice.refName), slice.sliceName);
   const scroll = useContext(listScrollContext);
@@ -31,12 +32,16 @@ export const GrowingWindow = ({ slice, isShown, box, isSorted }: GrowingWindowPr
   const isCurrent = usePageActivity() === "current";
   const isFirstPage = limit > 0 && page === 1;
   const isSliding = !isCumulative && isFirstPage;
-  //? A list that loads downward keeps what was loaded: its person goes on down from the top, by what they have seen.
-  const isGrown = !!scroll?.reverse && !isSorted && isCumulative && isFirstPage && isCurrent;
+  const isGrown = !!scroll && !isSorted && isCumulative && isFirstPage && isCurrent;
   const oldestKept = useRef<string | null>(null);
   const known = useRef(new Set<string>());
   const far = useRef<FarRows | null>(null);
   const rowsNow = () => modelStateNow(namesOfSlice, "modelList").values as { id: string }[];
+  /** How many rows were loaded: those known, whether or not they left since, and those loaded below them. */
+  const loadedIn = (rows: { id: string }[]) => {
+    const last = rows.findLastIndex(({ id }) => known.current.has(id));
+    return Math.min(rows.length, known.current.size + (last < 0 ? 0 : rows.length - 1 - last));
+  };
   useEffect(() => {
     if (!isShown()) return;
     const oldest = rowsNow().at(-1)?.id ?? null;
@@ -49,6 +54,8 @@ export const GrowingWindow = ({ slice, isShown, box, isSorted }: GrowingWindowPr
     }
   }, [readsBack, isSliding]);
   useEffect(() => {
+    //? It runs again as a page left for another comes back, and what came in until then was not loaded.
+    if (isCumulative && known.current.size && !scroll?.reverse) return;
     known.current = new Set(isCumulative ? rowsNow().map(({ id }) => id) : []);
   }, [isCumulative]);
   useEffect(() => {
@@ -57,13 +64,18 @@ export const GrowingWindow = ({ slice, isShown, box, isSorted }: GrowingWindowPr
       scroll,
       box: () => box.current ?? scroll.around.current,
       hasNews: () => {
-        const newest = rowsNow().at(0);
-        return !!newest && isShown() && !known.current.has(newest.id);
+        const held = rowsNow();
+        const newest = held.at(0);
+        if (!newest || !isShown()) return false;
+        if (scroll.reverse) return !known.current.has(newest.id);
+        return held.length - loadedIn(held) > MAX_PAGE_SIZE;
       },
       held: () => rowsNow().length,
       keep: (share) => {
         const held = rowsNow();
-        const size = Math.max(limit, Math.ceil(held.length * share));
+        //? A list that loads downward keeps as many as were loaded: its person goes on down from the top, by what they
+        //? have seen, and only past so many new ones that they would not.
+        const size = Math.max(limit, Math.ceil(held.length * share), scroll.reverse ? 0 : loadedIn(held));
         if (size >= held.length) return;
         const kept = held.slice(0, size);
         known.current = new Set(kept.map(({ id }) => id));
