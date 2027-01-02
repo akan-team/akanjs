@@ -130,7 +130,7 @@ export interface EndpointNode {
   prefix?: false | string;
   globalPrefix?: false;
   guards?: string[];
-  fileUpload?: boolean;
+  fileUpload?: boolean | "each";
   cache?: number;
   timeout?: number;
 }

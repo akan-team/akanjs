@@ -256,6 +256,20 @@ describe("a default the app gave", () => {
     expect(visits.shown()).toEqual([asked.at, "kept", 9]);
   });
 
+  test("by a page or a button, which carry a copy of their own of this file, is that and no more", async () => {
+    const routeCopy = (await import(`${import.meta.dir}/newFormOf.ts?routeCopy`)) as typeof import("./newFormOf");
+    expect(routeCopy.noteGiven).not.toBe(noteGiven);
+    const visits = makeVisits();
+    const named = { title: "seeded" };
+    const seeded = routeCopy.noteGiven(new VisitFull().set(named as never), named);
+    await visits.do.newBlankVisit(seeded, { setDefault: true });
+    const first = visits.shown();
+    await visits.do.resetBlankVisit();
+    expect(visits.form().title).toBe("seeded");
+    expect(visits.shown().filter((value, idx) => value === first[idx])).toEqual([]);
+    expect(visits.shown()).toEqual(lastAsked());
+  });
+
   test("by setting `default<Model>` itself stays whole", async () => {
     const visits = makeVisits();
     visits.set({ defaultBlankVisit: new VisitFull({ token: "set" } as never) });

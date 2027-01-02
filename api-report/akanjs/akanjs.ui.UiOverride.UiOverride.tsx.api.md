@@ -134,6 +134,7 @@ interface DatePickerProps extends ControlNameProps {
     min?: Dayjs | null;
     max?: Dayjs | null;
     disabledDate?: (date: Dayjs) => boolean | null | undefined;
+    timeZone?: null | string;
     defaultValue?: Dayjs;
 }
 
@@ -282,7 +283,7 @@ type NumberProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "typ
     parser?: (value: string) => string;
 };
 
-type Options<T> = EnumInstance<string, T> | LabelOption<T>[] | T[];
+type Options<T> = EnumInstance<string, NonNullable<T>> | EnumInstance<string, T> | LabelOption<T>[] | T[];
 
 interface PaginationProps {
     currentPage: number;
@@ -356,6 +357,7 @@ interface RangePickerProps extends ControlNameProps {
     ]) => void;
     showTime?: boolean;
     disabledDate?: (date: Dayjs) => boolean | null | undefined;
+    timeZone?: null | string;
 }
 
 interface SelectProps<T extends boolean | null | number | string | undefined, Multiple extends boolean = false, Searchable extends boolean = false, Option extends Options<T> = Options<T>> extends ControlNameProps {
@@ -434,6 +436,7 @@ interface TimePickerProps extends ControlNameProps {
     onChange: (value: Dayjs) => void;
     disabled?: boolean;
     disabledDate?: (date: Dayjs) => boolean | null | undefined;
+    timeZone?: null | string;
 }
 
 interface ToggleSelectProps<I extends boolean | null | number | string> extends ControlNameProps {

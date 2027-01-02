@@ -81,11 +81,21 @@ export class RscHistory {
     this.#isTraversalCut = true;
   }
 
+  /** Whether the address is that of a page a cut Back or Forward was loading, with another one on screen. */
+  get #isAhead(): boolean {
+    const rendered = RscHistory.renderedOf(window.history.state);
+    return this.#isTraversalCut && withoutHash(rendered) !== withoutHash(this.renderedHref);
+  }
+
+  /** Where the page a cut Back or Forward was loading had been left; none where the address is the page on screen's. */
+  get offsetAhead(): number | undefined {
+    return this.#isAhead ? (this.#scroll.offsetOf(window.history.state) ?? 0) : undefined;
+  }
+
   /** Goes on with the Back or Forward that a move given up since had cut; `false` where there is none. */
   openAddress(unanswered: () => void): boolean {
     const { state } = window.history;
-    if (!this.#isTraversalCut || this.#scroll.isReturning) return false;
-    if (withoutHash(RscHistory.renderedOf(state)) === withoutHash(this.renderedHref)) return false;
+    if (!this.#isAhead || this.#scroll.isReturning) return false;
     this.#traverse(state, this.#scroll.offsetOf(state), unanswered);
     return true;
   }

@@ -145,7 +145,11 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
    * call, not on who the browser belongs to or where it calls from. Other endpoint types ignore it.
    */
   crossSite?: true;
-  fileUpload?: boolean;
+  /**
+   * Marks the `mutation` a form's file fields upload to. It gets a pick of files in one call; with `"each"` every file
+   * comes in a call of its own, three at a time, and what arrived stays in the form when the line drops.
+   */
+  fileUpload?: boolean | "each";
   /**
    * `false` keeps it out of the MCP catalogue (default `true`), and `"agent"` keeps it off `/mcp` while the in-process
    * agent (`AgentToolsRole`, `agentService.loop`) still lists it; curation, not authorization — HTTP still serves it.
@@ -183,7 +187,7 @@ interface SerializedSignalOption {
   globalPrefix?: false;
   guards?: string[];
   method?: HttpMutationMethod;
-  fileUpload?: boolean;
+  fileUpload?: boolean | "each";
   /** Only ever `false` or `"agent"`, when declared. Resolved here because the API explorer holds guard names, not classes. */
   mcp?: false | "agent";
   /** Only ever `false`, when a guard declares `static agents = false` (a person-only act). */
@@ -300,7 +304,7 @@ export interface LiveEventPayload {
   op: "enter" | "update" | "leave" | "invalidate";
   id: string;
   light?: object | null;
-  /** The fields of `light` that each viewer reads another value of: here they hold what a stranger reads. */
+  /** The fields of `light` that each viewer may read another value of: here they hold what a stranger reads. */
   own?: string[];
   /** How many browsers were told at once, given from a hundred on: a list read again for it waits longer for each. */
   viewers?: number;

@@ -241,6 +241,42 @@ export default page()
       },
     ];
 
+    const clockRows: IntroItem[] = [
+      {
+        name: l.trans({ en: "One country", ko: "한 나라" }),
+        desc: l.trans({
+          en: "Name its zone once in `akan.config.ts`. The server, every page and every date field keep that clock.",
+          ko: "`akan.config.ts`에 시간대를 한 번 정합니다. 서버와 모든 페이지, 모든 날짜 필드가 그 시계를 따릅니다.",
+        }),
+        example: 'i18n: { timeZone: "Asia/Seoul" }',
+      },
+      {
+        name: l.trans({ en: "Each visitor's own", ko: "방문자마다 자기 시간대" }),
+        desc: l.trans({
+          en: "Show it with `Time`. A `.format()` text starts in the server's zone, and React reports an error where the two differ.",
+          ko: "`Time`으로 보여 줍니다. `.format()`으로 만든 글자는 먼저 서버의 시간대로 그려지고, 방문자의 시간대가 다르면 React가 에러를 냅니다.",
+        }),
+        example: "<Time date={order.createdAt} />",
+      },
+      {
+        name: l.trans({ en: "Places with their own", ko: "장소마다 다른 시간대" }),
+        desc: l.trans({
+          en: "Keep the zone's name on the place, such as a branch. Show and pick times in it; `TimeZone` finds its days and hours.",
+          ko: "지점이나 공연장 같은 장소에 시간대 이름을 저장합니다. 시각은 그 시간대로 보여 주고 고르며, 그곳의 날짜와 시각은 `TimeZone`으로 구합니다.",
+        }),
+        example:
+          '<Time date={booking.startAt} timeZone={branch.timeZone} />\nTimeZone.of(branch.timeZone).at("2027-03-29", "09:00");',
+      },
+      {
+        name: l.trans({ en: "A day without a time", ko: "시각이 없는 날짜" }),
+        desc: l.trans({
+          en: "A holiday or the day in a URL is a `String`. A `Date` is midnight where it was picked, and the day before further west.",
+          ko: "휴일이나 URL에 적는 날짜는 `String`입니다. `Date`로 두면 고른 곳의 자정이 되어, 더 서쪽에서는 전날로 보입니다.",
+        }),
+        example: 'day: field(String), // "2027-03-29"',
+      },
+    ];
+
     const readNextItems: LinkGridItem[] = [
       {
         href: "/conventions/module/constant",
@@ -248,6 +284,14 @@ export default page()
         desc: l.trans({
           en: "Every field type, option and rule of the constant file.",
           ko: "constant 파일의 필드 타입, 옵션, 규칙을 모두 다룹니다.",
+        }),
+      },
+      {
+        href: "/references/akanjs/base#TimeZone",
+        title: "TimeZone",
+        desc: l.trans({
+          en: "The days, weeks and months of a place, and totals for each day there.",
+          ko: "한 장소의 하루, 한 주, 한 달과 그곳의 날짜별 합계입니다.",
         }),
       },
       {
@@ -817,6 +861,35 @@ export class PostInsight extends via(Post, (field) => ({})) {}`}
               </li>
             </ul>
           </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="dates" title={l.trans({ en: "Dates And Time Zones", ko: "날짜와 시간대" })}>
+          <Docs.Title>{l.trans({ en: "Dates And Time Zones", ko: "날짜와 시간대" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A `Date` field holds a moment, the same one for everybody. Its day and hour depend on the place, so settle whose clock counts before you add the field:",
+                ko: "`Date` 필드는 누구에게나 같은 한 순간을 담습니다. 그 순간이 며칠 몇 시인지는 장소에 따라 다르므로, 필드를 추가하기 전에 누구의 시계를 따를지 정하세요:",
+              })}
+            </div>
+            <Docs.IntroTable type={l.trans({ en: "Whose clock", ko: "누구의 시계" })} items={clockRows} />
+            <div>
+              {l.trans({
+                en: "`Field.Date` and `DatePicker` read and write the visitor's clock, or the app's `i18n.timeZone`; for a place, give them its `timeZone` as you give it to `Time`. For a day kept as a `String`, turn it into a date for the field and back:",
+                ko: "`Field.Date`와 `DatePicker`는 방문자의 시계를, `i18n.timeZone`이 있으면 그 시계를 따릅니다. 장소의 시각을 받을 때는 `Time`처럼 그 장소의 `timeZone`을 줍니다. `String`으로 저장한 날짜는 필드에 넣을 때 날짜로, 받을 때 다시 글자로 바꿉니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/holiday/Holiday.Template.tsx"
+            code={`<Field.Date
+  label={l("holiday.day")}
+  value={holidayForm.day ? dayjs(holidayForm.day) : null}
+  onChange={(day) => st.do.setDayOnHoliday(day.format("YYYY-MM-DD"))}
+/>`}
+          />
         </Scroll.Slide>
         <Divider />
 

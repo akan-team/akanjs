@@ -1,17 +1,9 @@
 import { dayjs } from "akanjs/base";
 import { ZoneClock } from "../base/zoneClock";
 import { localizedText } from "./localizedText";
+import { warnUnknownZone } from "./unknownZone";
 
 const clocks = new Map<string, ZoneClock>();
-const unknownZones = new Set<string>();
-
-const warnUnknownZone = (timeZone: string) => {
-  if (process.env.NODE_ENV === "production" || unknownZones.has(timeZone)) return;
-  unknownZones.add(timeZone);
-  console.warn(
-    `<Time> shows the visitor's own time: this ${typeof window === "undefined" ? "server" : "browser"} knows no time zone "${timeZone}". Name it as IANA does, such as Asia/Seoul.`,
-  );
-};
 
 const clockOf = (timeZone: string) => {
   const known = clocks.get(timeZone);

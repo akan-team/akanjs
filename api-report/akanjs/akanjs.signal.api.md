@@ -238,7 +238,7 @@ export type BuildEndpoint<SrvModule extends ServiceModel = ServiceModel> = {
 };
 
 export type BuildInternal<SrvModule extends ServiceModel, ParentDoc = DbDoc<SrvModule>> = {
-    resolveField: <Returns extends ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: Pick<SignalOption<Returns, Nullable>, "nullable">) => InternalInfo<"resolveField", SrvMap<SrvModule>, [
+    resolveField: <Returns extends ConstantFieldTypeInput, Nullable extends boolean = false>(returnRef: Returns, signalOption?: ResolveFieldOption<Nullable, ParentDoc>) => InternalInfo<"resolveField", SrvMap<SrvModule>, [
     ], [
     ], [
         ParentDoc
@@ -757,6 +757,7 @@ export declare class InternalInfo<ReqType extends InternalType = InternalType, S
     readonly defaultArgs: string[];
     readonly returns: ReturnInfo<Returns, Nullable>;
     readonly signalOption: SignalOption<Returns, Nullable>;
+    readonly perReader: NonNullable<ResolveFieldOption["perReader"]>;
     execFn: ((...args: [
         ...Args,
         ...DefaultArgs,
@@ -764,7 +765,7 @@ export declare class InternalInfo<ReqType extends InternalType = InternalType, S
     ]) => ServerReturns) | null;
     static enabledOf(info: InternalInfo): boolean;
     static wakeFor(info: InternalInfo, internal: object): CronWake | undefined;
-    constructor(type: ReqType, returnRef: Returns, signalOption?: SignalOption<Returns, Nullable>);
+    constructor(type: ReqType, returnRef: Returns, { perReader, ...signalOption }?: SignalOption<Returns, Nullable> & ResolveFieldOption<Nullable>);
     msg<ExplicitType, Arg extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, Nullable extends boolean = false, _FieldToValue = FieldToValue<Arg>>(name: string, arg: Arg, option?: InternalArgProps<Nullable>): InternalInfo<ReqType, Srvs, [
         ...Args,
         arg: (Nullable extends true ? undefined : never) | _FieldToValue
@@ -1452,6 +1453,11 @@ export declare class ResolveFieldContext {
     exec(): Promise<any>;
 }
 
+export interface ResolveFieldOption<Nullable extends boolean = false, ParentDoc = any> {
+    nullable?: Nullable;
+    perReader?: ((parent: ParentDoc) => boolean) | boolean;
+}
+
 export interface ResolvedLiveSliceOption {
     sort: string[];
     fallback: "invalidate" | null;
@@ -1491,7 +1497,7 @@ export declare class ReturnResolver {
         path?: string;
         heldBy?: null | string;
     }): Promise<unknown>;
-    static ownFieldsOf(modelRef: ConstantCls, live: LiveRegistry, within?: readonly ConstantCls[]): string[];
+    static ownFieldsOf(modelRef: ConstantCls, live: LiveRegistry, within?: readonly ConstantCls[]): OwnField[];
     static loadNested(value: unknown, service: DatabaseService, { arrDepth }: {
         arrDepth: number;
     }): Promise<unknown>;
@@ -1718,7 +1724,7 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
     globalPrefix?: false;
     method?: HttpMutationMethod;
     crossSite?: true;
-    fileUpload?: boolean;
+    fileUpload?: "each" | boolean;
     mcp?: McpShelf;
     destructive?: boolean;
     errors?: EndpointErrors;
@@ -3016,6 +3022,11 @@ type OpenApiOperation = Record<string, unknown>;
 
 type OpenApiPathItem = Record<string, OpenApiOperation>;
 
+interface OwnField {
+    key: string;
+    isIn: (row: RuntimeRecord) => boolean;
+}
+
 type ResolveCache = Map<ConstantFieldTypeInput, Map<string, Promise<unknown>>>;
 
 type ResolvedBudget = Required<RateLimitBudget>;
@@ -3063,6 +3074,10 @@ type RootSliceQueryKey<Filter extends FilterInstance> = Extract<keyof Filter["qu
 
 type RunTurn = (onDelta: (delta: string) => void, signal: AbortSignal) => Promise<StreamedTurn>;
 
+// signal/httpExecutionContext
+type RuntimeRecord = Record<string, unknown>;
+
+// signal/returnResolver
 type RuntimeRecord = Record<string, unknown>;
 
 interface SerializedSignalOption {
@@ -3072,7 +3087,7 @@ interface SerializedSignalOption {
     globalPrefix?: false;
     guards?: string[];
     method?: HttpMutationMethod;
-    fileUpload?: boolean;
+    fileUpload?: "each" | boolean;
     mcp?: "agent" | false;
     agents?: false;
 }

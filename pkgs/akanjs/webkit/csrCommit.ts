@@ -40,17 +40,19 @@ export interface EntryWrite {
   under: string[];
   scrollTop: number;
   scrollToTop?: boolean;
+  /** Opens where the page it replaces was scrolled to. */
+  staysInPlace?: boolean;
 }
 
 export const writeEntry = (
   { getLocation, history, setHistoryForward, setHistoryUnder }: CsrLocationState,
-  { kind, href, toLocation, under, scrollTop, scrollToTop }: EntryWrite,
+  { kind, href, toLocation, under, scrollTop, scrollToTop, staysInPlace }: EntryWrite,
 ) => {
   //? The browser's own back moves its entry before the page has slid away: an address written now is another page's.
   const browserIdx = BrowserEntry.idxIn(history.current);
   if (browserIdx >= 0 && browserIdx !== history.current.idx) return;
   const laid = under.map((page) => getLocation(page));
-  setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop });
+  setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop, staysInPlace });
   if (laid.length) setHistoryUnder(laid);
   for (const location of laid) {
     CsrLaidPages.lay(location);

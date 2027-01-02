@@ -419,6 +419,14 @@ export default page()
         }),
         example: 'zone.dayOf(dayjs()); // "2026-03-08"',
       },
+      {
+        name: "at(day, time)",
+        desc: l.trans({
+          en: "The moment the clocks there show `time`. `day` is a text, or any moment of that day.",
+          ko: "그곳의 시계가 `time`을 가리키는 순간입니다. `day`는 글자나 그날의 아무 순간으로 넘깁니다.",
+        }),
+        example: 'zone.at("2026-03-08", "09:00");',
+      },
     ];
 
     const dataListRows = [
@@ -1717,6 +1725,12 @@ export class ExpenseModel extends into(Expense, ExpenseFilter, cnst.expense, () 
               })}
             </div>
             <Docs.IntroTable type={l.trans({ en: "Member", ko: "멤버" })} items={timeZoneRows} />
+            <div>
+              {l.trans({
+                en: "On the days the clocks move, `at` answers as JavaScript's `Date` and Temporal's `\"compatible\"` do. A time they skip moves on by the gap, so 02:30 becomes 03:30. Of a time they show twice, it is the first.",
+                ko: '시계가 바뀌는 날에 `at`은 JavaScript의 `Date`, Temporal의 `"compatible"`과 같은 답을 냅니다. 건너뛴 시각은 그만큼 뒤로 밀려 02:30이 03:30이 되고, 두 번 오는 시각은 첫 번째입니다.',
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

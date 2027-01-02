@@ -152,10 +152,12 @@ interface ArgQueryProps {
   label?: string;
   value: any;
   onChange: (value: any) => void;
+  /** What a person reads for one of the values to pick from; each is listed as it is sent without it. */
+  labelOf?: (option: string) => string;
   /** Replaces the scalar input this arg would otherwise get, once per element for an array arg. */
   renderScalar?: (value: any, onChange: (value: any) => void) => ReactNode;
 }
-const ArgQuery = ({ endpointKey, arg, label, value, onChange, renderScalar }: ArgQueryProps) => {
+const ArgQuery = ({ endpointKey, arg, label, value, onChange, labelOf, renderScalar }: ArgQueryProps) => {
   const { l } = usePage();
   const rowLabel = label ?? arg.name;
   const argRef = ConstantRegistry.getModelRef(arg.refName, arg.modelType);
@@ -177,7 +179,7 @@ const ArgQuery = ({ endpointKey, arg, label, value, onChange, renderScalar }: Ar
     <ArgRow label={rowLabel}>
       {options.length ? (
         <Select<string | number, boolean>
-          options={options.map((option) => ({ label: option, value: option }))}
+          options={options.map((option) => ({ label: labelOf?.(String(option)) ?? option, value: option }))}
           multiple={multiple}
           nullable={arg.nullable}
           value={multiple ? ((value as (string | number)[] | null) ?? []) : (value as string | number)}

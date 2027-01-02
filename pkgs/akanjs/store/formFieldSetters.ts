@@ -21,6 +21,7 @@ import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import { type OpenedFormsHolder, openedFormsKey } from "./openedForm";
 import { ownPostSetHook } from "./postSetHook";
 import type { SetGet } from "./types";
+import { sendPick } from "./uploadPick";
 import { pollUploadedFiles, releasedUpload, type Uploading, type UploadPoll } from "./uploadPoll";
 
 type Light = BaseObject;
@@ -31,7 +32,7 @@ type FieldNames = ReturnType<typeof formSetterNames>;
 export const formSetterContextOf = (refName: string, fetch: FetchProxy<any>) => {
   const className = capitalize(refName);
   const modelRef = ConstantRegistry.getDatabase(refName).full;
-  const fileUploadRefName = resolveFileUploadCapability(fetch.serializedSignal)?.refName;
+  const { refName: fileUploadRefName, sendsEach = false } = resolveFileUploadCapability(fetch.serializedSignal) ?? {};
   const names = modelNames(refName);
   let uploadSeq = 0;
   const nextUploadTicket = () => `${++uploadSeq}`;
@@ -44,7 +45,7 @@ export const formSetterContextOf = (refName: string, fetch: FetchProxy<any>) => 
     // `set` reads a form patch without the upload slot as a whole-form replace and drops every upload in flight.
     [names.modelFormUploading]: uploading,
   });
-  return { refName, className, modelRef, fileUploadRefName, names, fetch, nextUploadTicket, formPatchOf };
+  return { refName, className, modelRef, fileUploadRefName, sendsEach, names, fetch, nextUploadTicket, formPatchOf };
 };
 
 type FormSetterContext = ReturnType<typeof formSetterContextOf>;
@@ -137,7 +138,7 @@ const uploadSetterOf = (
   field: ConstantField,
   fileUploadRefName: string,
 ) => {
-  const { refName, names, fetch, formPatchOf, nextUploadTicket } = ctx;
+  const { refName, names, fetch, formPatchOf, nextUploadTicket, sendsEach } = ctx;
   const upload = (fileList: FileList | File[], parentId?: string) =>
     fetch.instance.handler[fileUploadContract.handlerKey]("uploadFiles", fileList, refName, parentId) as Promise<
       ProtoFile[]
@@ -158,19 +159,19 @@ const uploadSetterOf = (
       });
       const releasedIn = (state: StateRecord) =>
         releasedUpload(state[names.modelFormUploading] as Uploading, namesOfField.field, ticket);
-      let files: ProtoFile[];
-      try {
-        files = await upload(fileList, formId);
-      } catch (error) {
-        this.set({ [names.modelFormUploading]: releasedIn(this.get() as StateRecord) });
-        throw error;
-      }
+      const isWanted = () => {
+        const state = this.get() as StateRecord;
+        return (
+          !!(state[names.modelFormUploading] as Uploading)[namesOfField.field]?.includes(ticket) &&
+          (state[names.modelForm] as { id?: string }).id === formId
+        );
+      };
+      const calls = sendsEach && field.isArray ? Array.from(fileList, (file) => [file]) : [fileList];
+      const { files, failure } = await sendPick(calls, { send: (sent) => upload(sent, formId), isWanted });
       const state = this.get() as StateRecord;
-      const isWritten =
-        !!(state[names.modelFormUploading] as Uploading)[namesOfField.field]?.includes(ticket) &&
-        (state[names.modelForm] as { id?: string }).id === formId;
-      if (!isWritten) {
+      if (!isWanted() || (failure && !files.length)) {
         this.set({ [names.modelFormUploading]: releasedIn(state) });
+        if (failure) throw failure;
         return;
       }
       // One update, so no subscriber sees the field idle before the file it waited for is in the form.
@@ -219,6 +220,7 @@ const uploadSetterOf = (
           );
         },
       });
+      if (failure) throw failure;
     },
   };
 };

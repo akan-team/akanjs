@@ -1,4 +1,4 @@
-import { CookieJar, LangChoice, LocalePath, parseAkanI18nEnv } from "akanjs/common";
+import { CookieJar, LangChoice, LocalePath, LocaleTag, parseAkanI18nEnv } from "akanjs/common";
 
 export class VisitorLocale {
   static of(request: Request): string {
@@ -21,7 +21,6 @@ export class VisitorLocale {
   }
 
   static #matched(acceptLanguage: string, locales: string[], defaultLocale: string): string {
-    const localeByLower = new Map(locales.map((locale) => [locale.toLowerCase(), locale]));
     const acceptedLanguages = acceptLanguage
       .split(",")
       .map((part, index) => {
@@ -31,18 +30,17 @@ export class VisitorLocale {
           .find((param) => param.startsWith("q="))
           ?.slice(2);
         const q = quality === undefined ? 1 : Number(quality);
-        return { tag: tag.trim().toLowerCase(), q: Number.isFinite(q) ? q : 0, index };
+        return { tag: tag.trim(), q: Number.isFinite(q) ? q : 0, index };
       })
       .filter(({ tag, q }) => tag.length > 0 && q > 0)
-      .sort((a, b) => b.q - a.q || a.index - b.index);
+      .sort((a, b) => b.q - a.q || a.index - b.index)
+      //? More than a browser sends: each one is read, and a header may hold thousands.
+      .slice(0, 20);
 
     for (const { tag } of acceptedLanguages) {
       if (tag === "*") return defaultLocale;
-      const exact = localeByLower.get(tag);
-      if (exact) return exact;
-      const [language] = tag.split("-");
-      const baseMatch = locales.find((locale) => locale.toLowerCase().split("-")[0] === language);
-      if (baseMatch) return baseMatch;
+      const matched = LocaleTag.match(tag, locales);
+      if (matched) return matched;
     }
     return defaultLocale;
   }
