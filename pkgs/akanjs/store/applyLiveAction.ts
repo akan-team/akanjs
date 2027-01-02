@@ -109,7 +109,9 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
       // that is about to be cumulative: the next rows were asked for from behind its last one.
       const listWith = (row: Light, index: number, rows: DataList<Light> = modelList) => {
         const inserted = [...rows.slice(0, index), row, ...rows.slice(index)];
-        const kept = isCumulative || !limit || requests.isLoadingMore ? inserted : inserted.slice(0, limit);
+        const isLong = !isCumulative && !!limit && inserted.length > limit;
+        const kept = isLong && !requests.isLoadingMore ? inserted.slice(0, limit) : inserted;
+        requests.isOverfull = isLong && requests.isLoadingMore;
         return { [namesOfSlice.modelList]: new DataList(kept as Light[]), ...moreIf(kept.length < inserted.length) };
       };
       const windowFor = (row: Light): LivePlacementProps => ({

@@ -223,6 +223,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         if (slice.live) {
           requests.rows.landed(begun);
           requests.isCountBehind = !isCounted;
+          requests.isOverfull = false;
           if (counting) requests.counters.landed(counting);
           if (isCounted) told.counted(begun);
           told.loaded(shownIn(self));
@@ -371,6 +372,14 @@ const mostRounds = 4;
 export const slicePageActionsOf = (list: SliceListContext) => {
   const { slice, requests, told, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
   const rounds = slice.live ? mostRounds : 2;
+  /** Lets go what the first page kept for the next rows, which do not come. */
+  const endPage = (self: SetGet) => {
+    if (!requests.isOverfull) return;
+    requests.isOverfull = false;
+    const state = self.get() as { [key: string]: any };
+    const { values } = state[namesOfSlice.modelList] as DataList<Light>;
+    self.set({ [namesOfSlice.modelList]: new DataList(values.slice(0, state[namesOfSlice.limitOfModel])) });
+  };
   return {
     [namesOfSlice.selectModel]: function (
       this: SetGet,
@@ -417,6 +426,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
           signal,
         })
           .catch((error: unknown) => {
+            if (requests.isCurrent(ticket)) endPage(this);
             if (endsQuietly()) return null;
             throw error;
           })
@@ -438,6 +448,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
           [namesOfSlice.isCumulativeOfModel]: true,
           [namesOfSlice.hasMoreOfModel]: hasMore,
         });
+        requests.isOverfull = false;
         requests.isCountBehind = true;
         told.loaded(list.shownIn(this));
         return;

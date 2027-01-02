@@ -66,6 +66,7 @@ const arrange = async (sort: keyof typeof sorts, limit: number) => {
   const reads: [skip: number, take: number][] = [];
   let held: (() => void)[] | null = null;
   let asRead: Row[] | null = null;
+  let isLost = false;
   const calls: { [key: string]: unknown } = {
     sortValueMap: new Map([["moreTask", sorts]]),
     moreTaskListInGroup: async (_group: string, skip: number, take: number, by: keyof typeof sorts) => {
@@ -74,7 +75,10 @@ const arrange = async (sort: keyof typeof sorts, limit: number) => {
         inOrder(by)
           .slice(skip, skip + take)
           .map((row) => new TaskLight(row as never));
-      return held ? await new Promise((resolve) => held?.push(() => resolve(read()))) : read();
+      if (!held) return read();
+      return await new Promise((resolve, reject) =>
+        held?.push(() => (isLost ? reject(new Error("lost")) : resolve(read()))),
+      );
     },
     moreTaskInsightInGroup: async () => new TaskInsight({ count: rows.length }),
     createMoreTask: async ({ place }: Row) => {
@@ -124,6 +128,9 @@ const arrange = async (sort: keyof typeof sorts, limit: number) => {
     /** Has the server read the next answer between two changes. */
     read: () => {
       asRead = rows;
+    },
+    lose: () => {
+      isLost = true;
     },
     /** Loads more while the list changes; the server read each answer before its change, or after it. */
     more: async (read: "before" | "after", ...changes: (() => unknown)[]) => {
@@ -258,6 +265,17 @@ describe("rows loaded further as the list changes", () => {
     await list.more("before", tellAsStranger, tellAsStranger);
     expect(list.reads).toHaveLength(2);
     expect(list.names()).toEqual(["task 10", "task 20", "task 30", "task 40"]);
+  });
+
+  test("leave the first page as long as it was where they do not come", async () => {
+    const list = await arrange("latest", 2);
+    const loading = list.more("before", () => {
+      for (const place of [90, 100, 110]) list.write(place, rowOf(place));
+      list.lose();
+    });
+    await loading.catch(() => undefined);
+    expect(list.names()).toEqual(["task 110", "task 100"]);
+    expect(list.state().hasMoreOfMoreTaskInGroup).toBe(true);
   });
 
   test.each([15, 35, 45])("hold the person's own new one at %p, before and after its event", async (place) => {

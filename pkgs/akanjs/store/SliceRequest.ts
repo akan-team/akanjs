@@ -27,6 +27,8 @@ export class SliceRequest {
   readonly passed = new Map<string, LiveEventPayload>();
   /** The rows that were not where a read would bring them since then, if only for a while. */
   readonly away = new Set<string>();
+  /** Whether a first page holds rows past its limit, kept for the next ones that are on their way. */
+  isOverfull = false;
   #countOwedAfter = -1;
   #open = 0;
 
