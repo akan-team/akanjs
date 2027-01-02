@@ -145,7 +145,8 @@ export class WsHeartbeat {
     const ws = this.#ping();
     if (!ws || this.#answerTimer) return;
     const askedAt = this.#pingedAt;
-    this.#silentFrom ||= askedAt;
+    //? A clock set back meanwhile would have the next look wait as much longer.
+    this.#silentFrom = Math.min(this.#silentFrom || askedAt, askedAt);
     const waitMs = this.#waitAfter(askedAt - this.#silentFrom);
     this.#answerTimer = setTimeout(() => void this.#miss(ws, askedAt, waitMs), waitMs);
     this.#answerTimer.unref?.();

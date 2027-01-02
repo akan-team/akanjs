@@ -152,6 +152,16 @@ describe("a socket that says nothing", () => {
     expect(gaveUpAt).toBeLessThanOrEqual(160);
   });
 
+  test("is replaced as soon where the clock was set back while the line was silent", async () => {
+    isReached = false;
+    await pass(75);
+    jest.setSystemTime(new Date(Date.now() - 3_600 * second));
+    await pass(60);
+    isReached = true;
+    await pass(30);
+    expect(gaveUpAt).toBe(22.5 + 45 * 3 - 3_600);
+  });
+
   test("is asked half as often while the page is hidden", async () => {
     const answered = async (seconds: number) => {
       pings = [];
@@ -294,6 +304,16 @@ describe("a socket that says nothing", () => {
       expect(StandInSocket.asked.length).toBeGreaterThanOrEqual(2);
       await pass(6);
       expect(gaveUpAt).toBe(10 + 45);
+    });
+
+    test("is replaced as soon where the clock was set back while the line was silent", async () => {
+      isReached = StandInSocket.isOpened = false;
+      await pass(30);
+      jest.setSystemTime(new Date(Date.now() - 3_600 * second));
+      await pass(15);
+      isReached = StandInSocket.isOpened = true;
+      await pass(45);
+      expect(gaveUpAt).not.toBeNull();
     });
 
     test("asks a server that is not there no more often than before", async () => {
