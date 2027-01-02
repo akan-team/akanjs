@@ -259,6 +259,19 @@ describe("RscEarlyInput", () => {
     expect(told).toEqual(["typed"]);
   });
 
+  test("hands over what was done in a part before a press that came ahead of the replay", async () => {
+    serve();
+    const chunkCame = holdChunk();
+    await goLive();
+    fillLate("typed");
+    at("lateText").addEventListener("input", () => globalThis.earlyInputLog?.push("told"));
+    await press("late");
+    await chunkCame();
+    await press("other");
+    await pastRetry();
+    expect([...new Set(log())]).toEqual(["told", "late", "other"]);
+  });
+
   test("counts a press once when the same control is pressed again before the first is replayed", async () => {
     serve();
     const chunkCame = holdChunk();

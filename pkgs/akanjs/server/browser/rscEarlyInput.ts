@@ -168,7 +168,9 @@ export class RscEarlyInput {
       if (!event.isTrusted && event.type !== "input") return;
       if (event.type !== "submit" && !event.cancelBubble) {
         if (event.type === "input") this.#restored.add(event.target as Field);
-        if (this.#isPress(event)) this.#forgetPresses(event);
+        if (!this.#isPress(event)) return;
+        for (const [by, kept] of [...this.#early.held]) if (!by.contains(event.target)) this.#deliver(by, kept);
+        this.#forgetPresses(event);
         return;
       }
       if (reachesReact(event.target)) return;
