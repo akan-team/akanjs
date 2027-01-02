@@ -33,7 +33,8 @@ const countOf = (state: { [key: string]: any }, names: SliceListContext["namesOf
     ? Number.POSITIVE_INFINITY
     : (state[names.modelInsight] as Insight).count;
 
-const windowIn = (
+/** What decides where a row stands in the list on screen. */
+export const windowIn = (
   state: { [key: string]: any },
   { namesOfSlice, slice, fetch, refName }: SliceListContext,
 ): Omit<LivePlacementProps, "row"> => ({
@@ -52,10 +53,18 @@ const isWholeList = ({ list, page, limit, cumulative, hasMore }: Omit<LivePlacem
   page === 1 && !hasMore && (!limit || cumulative || list.length < limit);
 
 /** The row as told, but for the viewer's own fields: of those the event has what a stranger reads. */
-const withOwn = (light: Light, { own }: LiveEventPayload, held: Light | undefined) => {
-  if (own && held) Object.assign(light, Object.fromEntries(own.map((key) => [key, held[key as keyof Light]])));
-  return light;
+export const rowToldBy = ({ light, own }: LiveEventPayload, { cnst }: SliceListContext, held: Light | undefined) => {
+  if (!light) return null;
+  const row = new cnst.light().set(light) as unknown as Light;
+  if (own && held) Object.assign(row, Object.fromEntries(own.map((key) => [key, held[key as keyof Light]])));
+  return row;
 };
+
+/** What decides where this row stands in the list on screen. */
+export const windowFor = (row: Light, state: { [key: string]: any }, list: SliceListContext): LivePlacementProps => ({
+  ...windowIn(state, list),
+  row: row as unknown as LiveSortableRow,
+});
 
 export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot) => {
   const { cnst, requests, told, namesOfSlice, lastPageFrom } = list;
@@ -101,22 +110,21 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
         return;
       }
       const held = modelList.get(event.id);
-      const light = event.light ? withOwn(new cnst.light().set(event.light) as unknown as Light, event, held) : null;
+      const light = rowToldBy(event, list, held);
       if (event.own && (held || event.op === "enter")) readAgain();
       const moreIf = (isLeftOut: boolean) => (isLeftOut ? { [namesOfSlice.hasMoreOfModel]: true } : {});
-      // A paged window pushes its last row to the next page; a cumulative or `limit: 0` list keeps every row.
+      // A paged window pushes its last row to the next page; a cumulative or `limit: 0` list keeps every row, as does one
+      // that is about to be cumulative: the next rows were asked for from behind its last one.
       const listWith = (row: Light, index: number, rows: DataList<Light> = modelList) => {
         const inserted = [...rows.slice(0, index), row, ...rows.slice(index)];
-        const kept = isCumulative || !limit ? inserted : inserted.slice(0, limit);
+        const isLong = !isCumulative && !!limit && inserted.length > limit;
+        const kept = isLong && !requests.isLoadingMore ? inserted.slice(0, limit) : inserted;
+        requests.isOverfull = isLong && requests.isLoadingMore;
         return { [namesOfSlice.modelList]: new DataList(kept as Light[]), ...moreIf(kept.length < inserted.length) };
       };
-      const windowFor = (row: Light): LivePlacementProps => ({
-        ...windowIn(currentState, list),
-        row: row as unknown as LiveSortableRow,
-      });
       // What the app set ahead of the server is on screen in the old place, so a place is found among the rows as placed.
       const placed = modelList.values.map((row) => told.placed(row.id) ?? row) as unknown[] as LiveSortableRow[];
-      const placesFor = (row: Light) => ({ ...windowFor(row), list: placed });
+      const placesFor = (row: Light) => ({ ...windowFor(row, currentState, list), list: placed });
       const sure = told.sureOf(modelList.values).length;
       const cameTo = (index: number) => told.stands(event.id, index < sure || sure === modelList.length);
       if (event.op === "update") {
@@ -128,7 +136,7 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
           const lifted = liveLiftIndex(placesFor(light));
           // Not in this window: another page reads the new value when it is fetched.
           if (lifted === null) {
-            if (mayLiveRowMove(windowFor(light))) readAgain();
+            if (mayLiveRowMove(windowFor(light, currentState, list))) readAgain();
             return;
           }
           this.set({ ...listWith(light, lifted), ...staleAt });
@@ -152,7 +160,7 @@ export const applyLiveActionOf = (list: SliceListContext, reread: LiveRereadSlot
       }
       // A row already in the window is an echo of an applied insert, so the count must not rise twice.
       const isNew = !modelList.has(event.id);
-      if (reread.open && isNew && !(light && isLiveOrderKnown(windowFor(light)))) {
+      if (reread.open && isNew && !(light && isLiveOrderKnown(windowFor(light, currentState, list)))) {
         if (isNews) told.uncounted(event.id);
         readAgain();
         return;
