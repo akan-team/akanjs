@@ -1,20 +1,14 @@
 "use client";
 import { needsBrowser } from "akanjs/webkit";
-import { type ComponentType, Suspense, useSyncExternalStore } from "react";
+import { type ComponentType, Suspense } from "react";
 import type { LazyPreload } from "../../webkit/lazy";
+import { useIsHydrated } from "../useIsHydrated";
 import ChatOrOverride, { type ChatProps } from "./Chat";
 import { chatCode } from "./chatCode";
 
-const unchanging = () => () => undefined;
-
 //? The page's own HTML never holds a chat: which launcher it draws, and whether it is open, only the browser knows.
 const BrowserChat = (props: ChatProps) => {
-  const isHydrated = useSyncExternalStore(
-    unchanging,
-    () => true,
-    () => false,
-  );
-  if (!isHydrated) {
+  if (!useIsHydrated()) {
     needsBrowser();
     return null;
   }

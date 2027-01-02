@@ -6,6 +6,7 @@ import { isUnsetDate } from "../base/isUnsetDate";
 import { askDate } from "../store/askedDates";
 import { type ControlNameProps, useControlName, useFieldNaming } from "./controlName";
 import { clockOf, readBy } from "./namedClock";
+import { useIsHydrated } from "./useIsHydrated";
 import { useTypedText } from "./useTypedText";
 
 type NativeDateType = "date" | "datetime-local" | "time";
@@ -78,6 +79,7 @@ export const NativeDateInput = ({
 }: NativeDateInputProps) => {
   const naming = useControlName(own);
   const { l } = usePage();
+  const isHydrated = useIsHydrated();
   const { required } = useFieldNaming();
   // A field marked optional asks for nothing, whatever the constant says.
   const isAsked = isUnsetDate(value) && required !== false && !disabled;
@@ -149,8 +151,9 @@ export const NativeDateInput = ({
           ? undefined
           : l(isAsked || required ? "base.selectDateError" : "base.noSelection")
       }
-      min={low}
-      max={high}
+      //? React writes the value of a field it hydrates, and leaves the other attributes as the server's zone had them.
+      min={isHydrated ? low : undefined}
+      max={isHydrated ? high : lastValue[type]}
       disabled={disabled}
       onChange={handleChange}
       onKeyDown={handleKeyDown}
