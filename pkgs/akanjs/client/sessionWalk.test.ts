@@ -322,6 +322,18 @@ describe("who is signed in, over the tabs, sockets and requests of a browser", (
     },
   );
 
+  test("a tab that goes on reading for the former person once it was told of the next one is at fault", async () => {
+    const walk: SessionWalk = {
+      ...{ kind: "page", renews: "page", lifeMs: 60 * minute, tabs: 2, opensAs: "ann", lags: [20] },
+      moves: [
+        { after: "rest", tab: 0, does: "signIn", as: "bob" },
+        { after: 500, tab: 1, does: "read" },
+      ],
+    };
+    expect(await walker.faultOf(walk)).toBeNull();
+    expect(await walker.faultOf(walk, { heedsAfterMs: 3_000 })).toBe("a read asked by bob was answered for ann");
+  });
+
   test.each([
     [runs, "", {}],
     [runs, " whose account moves come at any moment", { anyMoment: true }],

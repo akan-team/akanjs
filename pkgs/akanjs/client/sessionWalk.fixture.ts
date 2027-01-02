@@ -200,7 +200,9 @@ class WalkTab {
   async read() {
     const { browser } = this.walker;
     const as = this.account();
-    const people = new Set([as, this.toldOf, browser.sessionPerson()]);
+    //? A sign-out by a redirect is told, but not that it was one: the tab goes on with its token.
+    const isTold = browser.leftBy !== "redirect" && this.browserTab.toldAt >= browser.movedAt;
+    const people = new Set([as, browser.sessionPerson(), ...(isTold ? [] : [this.toldOf])]);
     const stop = browser.watch((person) => people.add(person));
     const answered = (await this.#fetch.mine()) as string | null;
     stop();
@@ -639,9 +641,10 @@ export class SessionWalker {
     return new SessionWalker(await buildTab());
   }
 
-  async faultOf(walk: SessionWalk, { isFormer = false } = {}): Promise<string | null> {
+  async faultOf(walk: SessionWalk, { isFormer = false, heedsAfterMs = 0 } = {}): Promise<string | null> {
     this.#rejections.length = 0;
     const running = new RunningWalk(walk, this.load, isFormer);
+    running.browser.heedsAfterMs = heedsAfterMs;
     const fault = await running.run();
     const { tabs, server } = running;
     const sum = (of: (tab: WalkTab) => number) => tabs.reduce((all, tab) => all + of(tab), 0);
