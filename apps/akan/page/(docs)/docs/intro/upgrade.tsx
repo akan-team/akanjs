@@ -1637,6 +1637,43 @@ export default page()
         }),
       },
     ];
+    const strictArgumentRows = [
+      {
+        name: l.trans({ en: "A number another program sends", ko: "다른 프로그램이 보낸 숫자" }),
+        desc: l.trans({
+          en: '`""`, `[]` and `true` are a 400 for an `Int` or a `Float`. They were stored as `0` and `1`.',
+          ko: '`Int`와 `Float`에 온 `""`, `[]`, `true`는 400입니다. 전에는 `0`과 `1`로 저장됐습니다.',
+        }),
+      },
+      {
+        name: l.trans({ en: "A text or a list it sends", ko: "보낸 글자와 배열" }),
+        desc: l.trans({
+          en: "A list or an object is a 400 for a `String`. So is an empty place in a list, as in `[1, null]`.",
+          ko: "`String`에 온 배열과 객체는 400입니다. `[1, null]`처럼 배열에 빈자리가 있어도 400입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Who still sends them", ko: "아직 보내는 곳" }),
+        desc: l.trans({
+          en: "Search the log for `invalidArgument`, and for an agent `Invalid argument`. The line names endpoint and argument.",
+          ko: "로그에서 `invalidArgument`를, 에이전트라면 `Invalid argument`를 찾으세요. endpoint와 인자가 적혀 있습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A sender you cannot change", ko: "고칠 수 없는 발신자" }),
+        desc: l.trans({
+          en: 'Declare the argument a `String`: it takes `""`, and `5` as `"5"`. `Any` takes the `[]` of PHP as well.',
+          ko: '인자를 `String`으로 선언하면 `""`도, `5`도 `"5"`로 받습니다. PHP가 보내는 `[]`는 `Any`가 받습니다.',
+        }),
+      },
+      {
+        name: l.trans({ en: "A box left empty", ko: "비워 둔 입력란" }),
+        desc: l.trans({
+          en: "`?minPrice=` reaches `exec` as `null`, where a number was `0`. So it is in a form with a file.",
+          ko: "`?minPrice=`는 `exec`에 `null`로 옵니다. 전에는 숫자면 `0`이었습니다. 파일이 든 폼도 같습니다.",
+        }),
+      },
+    ];
     const keptPlaceRows = [
       {
         name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
@@ -2796,6 +2833,33 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
               items={keptPlaceRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-11" title={l.trans({ en: "From 4.0.11 To 4.0.12", ko: "4.0.11에서 4.0.12로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.11 To 4.0.12", ko: "4.0.11에서 4.0.12로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.12"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "An app that only its own pages call has nothing to change: they never sent these values. Look at it where other programs or agents call your endpoints.",
+                ko: "앱의 페이지만 호출한다면 고칠 것이 없습니다. 페이지는 이런 값을 보낸 적이 없습니다. 다른 프로그램이나 에이전트가 endpoint를 호출한다면 살펴보세요.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What to look at", ko: "살펴볼 점" })}
+              items={strictArgumentRows}
             />
           </Docs.Description>
         </Scroll.Slide>

@@ -270,16 +270,16 @@ export default page()
       {
         name: ".search(name, Type)",
         desc: l.trans({
-          en: "A query-string value. Always optional, so `exec` may receive `undefined`.",
-          ko: "query string 값입니다. 항상 선택 인자라서 `exec`가 `undefined`를 받을 수 있습니다.",
+          en: "A query-string value. Always optional: left out, `exec` gets `null`, and a default parameter does not step in.",
+          ko: "query string 값입니다. 항상 선택 인자이고, 보내지 않으면 `exec`는 `null`을 받습니다. 기본 매개변수는 적용되지 않습니다.",
         }),
         example: '.search("title", String)',
       },
       {
         name: ".body(name, Type, options?)",
         desc: l.trans({
-          en: "A request-body value of a mutation. A query is sent without a body, so give it `.search()` instead. `{ nullable: true }` makes it optional.",
-          ko: "mutation의 요청 body 값입니다. query는 body 없이 보내므로 query에는 `.search()`를 씁니다. `{ nullable: true }`면 선택 인자가 됩니다.",
+          en: "A request-body value of a mutation. A query is sent without a body, so give it `.search()` instead. `{ nullable: true }` makes it optional: left out, it is `null`.",
+          ko: "mutation의 요청 body 값입니다. query는 body 없이 보내므로 query에는 `.search()`를 씁니다. `{ nullable: true }`면 선택 인자가 되고, 보내지 않으면 `null`입니다.",
         }),
         example: '.body("data", cnst.StoryInput)',
       },
@@ -492,8 +492,8 @@ export default page()
         type: "string",
         default: l.trans({ en: "the endpoint key", ko: "endpoint 키" }),
         desc: l.trans({
-          en: "A fixed route instead of the key. A trailing `*` matches the rest of the path.",
-          ko: "키 대신 쓰는 고정 경로입니다. 끝의 `*`는 나머지 경로 전체와 맞습니다.",
+          en: "A fixed route instead of the key. Write each `.param()` into it, as `v1/items/:itemId`. A trailing `*` matches the rest.",
+          ko: "키 대신 쓰는 고정 경로입니다. `.param()`은 `v1/items/:itemId`처럼 직접 적습니다. 끝의 `*`는 나머지 전체와 맞습니다.",
         }),
       },
       {
@@ -1314,6 +1314,24 @@ export class UserEndpoint extends endpoint(
                   <span>
                     선택 인자는 맨 뒤에 둡니다. 필수인 <code>.param</code>, <code>.msg</code>, <code>.room</code>은{" "}
                     <code>.search</code>나 nullable 인자 뒤에 올 수 없습니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>A value of another type answers 400.</strong> Text that spells the value is read, as a path
+                    and a query carry nothing else: <code>{'"5"'}</code> for an <code>Int</code>. In a query or a form,
+                    an empty one for a number, a date or a choice counts as left out.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>타입이 다른 값에는 400으로 답합니다.</strong> 경로와 쿼리는 글자만 나르므로,{" "}
+                    <code>Int</code> 자리의 <code>{'"5"'}</code>처럼 값을 글자로 쓴 것은 읽습니다. 쿼리나 form에서 숫자,
+                    날짜, 선택지 자리가 빈 글자면 보내지 않은 것으로 봅니다.
                   </span>
                 ),
               })}

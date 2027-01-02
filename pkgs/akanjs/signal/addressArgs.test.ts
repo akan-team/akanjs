@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { Any, dayjs, getApiPrefix, ID, Int } from "akanjs/base";
+import { Any, dayjs, enumOf, Float, getApiPrefix, ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { Public } from "akanjs/signal";
 import { type WireClient, wireServerOf } from "./wireServer.fixture";
 
 class AddressRange extends via((f) => ({ from: f(Date), sizes: f([Int]) })) {}
 ConstantRegistry.buildScalar("addressRange", AddressRange, { AddressRange });
+
+class RoomSize extends enumOf("testAddressRoomSize", ["small", "large"] as const) {}
 
 let runs = 0;
 const rows = [100, 400, 700].map((ms) => dayjs(1_767_225_600_000 + ms));
@@ -44,6 +46,19 @@ const { server, open } = wireServerOf("testAddressArgs", {
       inRange: query(AddressRange, guards)
         .search("range", AddressRange)
         .exec((range) => range as never),
+      boxes: query(Any, guards)
+        .search("least", Int)
+        .search("ratio", Float)
+        .search("isOpen", Boolean)
+        .search("since", Date)
+        .search("size", RoomSize)
+        .search("range", AddressRange)
+        .search("filter", Any)
+        .search("beds", [Int])
+        .search("title", String)
+        .search("roomId", ID)
+        .search("tags", [String])
+        .exec((...args) => args as never),
       named: query(String, guards)
         .param("name", String)
         .exec((name) => name),
@@ -205,5 +220,31 @@ describe("a text in a path", () => {
   test("that only looks like one arrives", async () => {
     for (const name of ["...", ".a", "a/..", "%2e%2e", "a\\..", "a b", "가"])
       expect(await client.named?.(name)).toBe(name);
+  });
+});
+
+describe("an empty text in a query, which a form sends for a box left empty", () => {
+  const boxes = async (search: string) => {
+    const { status, body } = await byHand(`boxes?${search}`);
+    return [status, body] as [number, unknown[] & { error?: string }];
+  };
+
+  test("is no value to a type that has no empty text", async () => {
+    const [status, args] = await boxes("least=&ratio=&isOpen=&since=&size=&range=&filter=&beds=");
+    expect([status, args]).toEqual([200, [null, null, null, null, null, null, null, [], null, null, []]]);
+  });
+
+  test("stays a text where one may be empty", async () => {
+    expect((await boxes("title=&roomId=&tags="))[1].slice(8)).toEqual(["", "", [""]]);
+  });
+
+  test("is refused between the numbers of a list, where leaving it out would move the others", async () => {
+    const [status, { error }] = await boxes("beds=1&beds=&beds=3");
+    expect([status, error]).toEqual([400, "base.error.invalidArgument"]);
+  });
+
+  test("is not a blank one, nor the 0 that was typed", async () => {
+    expect((await boxes("least=%20"))[0]).toBe(400);
+    expect((await boxes("least=0&ratio=0"))[1].slice(0, 2)).toEqual([0, 0]);
   });
 });

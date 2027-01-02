@@ -411,9 +411,10 @@ describe("Notification Signal", () => {
       expect(heard).toEqual([]);
       const text = "가".repeat(4_000);
       expect(await post({ ticket, button: "reply", text })).toBe(200);
-      expect(await post({ ticket: await ticketOf(), button: ["reply"], text: { $ne: null } })).toBe(200);
-      expect(heard.map((answer) => answer.text)).toEqual([text, "[object Object]"]);
-      expect(heard.map((answer) => answer.button)).toEqual(["reply", "reply"]);
+      const other = await ticketOf();
+      expect(await post({ ticket: other, button: "reply", text: { $ne: null } })).toBe(400);
+      expect(await post({ ticket: other, button: ["reply"] })).toBe(400);
+      expect(heard.map(({ button, text }) => ({ button, text }))).toEqual([{ button: "reply", text }]);
     });
 
     it("gives a ticket only to a device that answers itself, for buttons somebody hears", async () => {

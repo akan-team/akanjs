@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Any, dayjs, enumOf, Float, Int } from "akanjs/base";
+import { Any, type Cls, type Dayjs, dayjs, enumOf, Float, ID, Int } from "akanjs/base";
 
 import { ConstantRegistry, InputParser, InvalidInputError, RequestValue, via } from ".";
 
@@ -144,6 +144,51 @@ describe("InputParser", () => {
       { x: 2, z: 5, label: "p" },
     ]);
     expect(InputParser.parse(Int, 0, "3", { key: "limit" })).toBe(3);
+  });
+
+  //? An agent wraps a text in an object, and a form sends an empty box: neither may be stored as a text or as 0.
+  test.each([
+    [Int, ["", " ", [], ["5"], true, { a: 1 }]],
+    [Float, ["", "\n", [5], false]],
+    [String, [{ text: "Acme" }, ["Acme"], []]],
+    [ID, [[], [targetId]]],
+    [Boolean, [[], ["true"], {}]],
+    [Date, [["2027-01-01"], true]],
+  ] as [Cls, unknown[]][])("refuses a primitive argument that is none of its type", (ref, values) => {
+    for (const value of values)
+      for (const nullable of [false, true])
+        expect(refusal(value, (given) => InputParser.parse(ref, 0, given, { key: "amount", nullable }))).toMatchObject({
+          path: "amount",
+        });
+  });
+
+  test("names the item of a list that is none of its type", () => {
+    const parseAmounts = (value: unknown) => InputParser.parse(Int, 1, value, { key: "amounts" });
+
+    expect(parseAmounts(["1", 2])).toEqual([1, 2]);
+    expect(refusal([1, ""], parseAmounts)).toEqual({ path: "amounts.1", expected: "Int" });
+  });
+
+  test("refuses an empty place in a list, which would be stored as 0 or as the text null", () => {
+    for (const ref of [Int, Float, String, ID, Boolean, Date] as Cls[])
+      expect(refusal([[null]], (value) => InputParser.parse(ref, 2, value, { key: "rows", nullable: true }))).toEqual({
+        path: "rows.0.0",
+        expected: null,
+      });
+  });
+
+  test("still reads a primitive argument from the text of a path, a query or a form", () => {
+    const read = (ref: Cls, value: unknown) => InputParser.parse(ref, 0, value, { key: "amount" });
+
+    expect([read(Int, "-3"), read(Float, "2.5"), read(Boolean, "true"), read(Boolean, 0)]).toEqual([
+      -3,
+      2.5,
+      true,
+      false,
+    ]);
+    expect([read(String, 5), read(String, true), read(String, ""), read(ID, "")]).toEqual(["5", "true", "", ""]);
+    expect((read(Date, 5) as Dayjs).valueOf()).toBe(5);
+    expect((read(Date, new Date(5)) as Dayjs).valueOf()).toBe(5);
   });
 
   test("refuses an absent primitive argument as missing, and takes null where it is nullable", () => {

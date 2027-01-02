@@ -1,4 +1,4 @@
-import { Any, Binary, type Cls, ID, PrimitiveRegistry, Upload } from "akanjs/base";
+import { Any, Binary, type Cls, Float, ID, Int, PrimitiveRegistry, Upload } from "akanjs/base";
 import { serialize } from "akanjs/constant";
 import { admitUpload, deserializeArg } from "./argDeserializer";
 import { CrossSiteGuard } from "./CrossSiteGuard";
@@ -22,8 +22,17 @@ export class HttpExecutionContext<Appended = unknown> {
     if (!this.#url) this.#url = new URL(this.req.url);
     return this.#url;
   }
+  static readonly #withoutEmptyText = new Set<unknown>([Int, Float, Boolean, Date]);
+  /** Whether an empty text is a value of this type. Where it is none, it is how a form sends a box left empty. */
+  static #holdsEmptyText({ argRef, enum: choice }: ArgInfo): boolean {
+    if (choice) return new Set<unknown>(choice.values).has("");
+    return PrimitiveRegistry.has(argRef as Cls) && !HttpExecutionContext.#withoutEmptyText.has(argRef);
+  }
   /** The read side of `HttpClient.makeUrl`: a value with a structure is JSON, and a list is one text an item. */
-  static #searchValue({ name, argRef, arrDepth }: ArgInfo, raw: string | string[] | null): unknown {
+  static #searchValue(arg: ArgInfo, raw: string | string[] | null): unknown {
+    const { name, argRef, arrDepth } = arg;
+    const isEmpty = raw === "" || (Array.isArray(raw) && raw.length === 1 && raw[0] === "");
+    if (isEmpty && (argRef === Any || !HttpExecutionContext.#holdsEmptyText(arg))) return arrDepth ? [] : null;
     if (raw === null || (argRef !== Any && arrDepth < 2 && PrimitiveRegistry.has(argRef as Cls))) return raw;
     if (!Array.isArray(raw)) return HttpExecutionContext.#parseJson(name, raw);
     const items = raw.map((text) => HttpExecutionContext.#parseJson(name, text));
@@ -100,6 +109,7 @@ export class HttpExecutionContext<Appended = unknown> {
   //? Date arrives as `"2026-…Z"` with its quotes. Parsed back unless the argument is a plain string, which a JSON parse
   //? could turn into a number; text that is not JSON (an enum value, an older client's) stays as it came.
   static #multipartValue(arg: ArgInfo, text: string): unknown {
+    if (text === "" && (arg.arrDepth || !HttpExecutionContext.#holdsEmptyText(arg))) return null;
     if (arg.arrDepth === 0 && (arg.argRef === String || arg.argRef === ID)) return text;
     try {
       return JSON.parse(text) as unknown;
