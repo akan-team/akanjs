@@ -134,6 +134,11 @@ describe("a field whose text a write has carried", () => {
     process.env.TZ = zone;
   });
 
+  test("is known by the day its date field shows, which the app keeps as a text", async () => {
+    typedIn("2026-12-26", "date");
+    expect(await answered(calls.rename?.("2026-12-26"))).toBe(false);
+  });
+
   test("is not known by a part of a text, by a name in the data, or by what a read asks for", async () => {
     const field = typedIn("Ada");
     expect(await answered(calls.save?.({ ada: "Ada Lovelace", none: null }))).toBe(true);

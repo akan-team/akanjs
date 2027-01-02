@@ -610,6 +610,15 @@ export default page()
         }),
       },
       {
+        key: "timeZone",
+        type: "string",
+        default: l.trans({ en: "the app's, or else the visitor's", ko: "앱의 시간대, 없으면 방문자의 시간대" }),
+        desc: l.trans({
+          en: 'The zone its days and dates are of, as `"Asia/Seoul"`.',
+          ko: '날짜를 나누고 찍는 시간대입니다. 예: `"Asia/Seoul"`.',
+        }),
+      },
+      {
         key: "className",
         type: "string",
         desc: l.trans({
@@ -1475,13 +1484,15 @@ export const Meta = ({ story }: ModelProps<"story", cnst.LightStory>) => {
                   en: (
                     <span>
                       <strong>It shows the visitor's time.</strong> A server's text is in the server's time zone until
-                      the page hydrates; from then on it is in the visitor's, and the label goes on counting.
+                      the page hydrates; from then on it is in the visitor's, and the label goes on counting. With{" "}
+                      <code>timeZone</code>, everybody sees the time of that place.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>방문자의 시간으로 보여 줍니다.</strong> 서버가 그린 문구는 hydration 전까지 서버의
-                      시간대이고, 그 뒤로는 방문자의 시간대로 바뀌며 상대 표기도 계속 갱신됩니다.
+                      시간대이고, 그 뒤로는 방문자의 시간대로 바뀌며 상대 표기도 계속 갱신됩니다. <code>timeZone</code>
+                      을 주면 모두가 그곳의 시간으로 봅니다.
                     </span>
                   ),
                 })}

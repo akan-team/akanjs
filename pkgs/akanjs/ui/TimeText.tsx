@@ -1,7 +1,7 @@
 "use client";
 import { dayjs } from "akanjs/base";
-import { useSyncExternalStore } from "react";
 import { localizedText } from "./localizedText";
+import { useIsHydrated } from "./useIsHydrated";
 
 export interface TimeTextProps {
   /** The moment, in milliseconds. */
@@ -13,15 +13,8 @@ export interface TimeTextProps {
   unknownZone?: string;
 }
 
-const follow = () => () => undefined;
-
 export const TimeText = ({ at, lang, format, className, unknownZone }: TimeTextProps) => {
-  //? False on the server, and while React hydrates what it drew there in its own time zone.
-  const isOwn = useSyncExternalStore(
-    follow,
-    () => true,
-    () => false,
-  );
+  const isOwn = useIsHydrated();
   return (
     //? Under `suppressHydrationWarning` React takes the server's text for its own, so only a new element is written anew.
     <time
