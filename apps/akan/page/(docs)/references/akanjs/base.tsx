@@ -714,6 +714,24 @@ export class AccessStat extends via((field) => ({
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Round before you write.</strong> A fraction that server code writes into an{" "}
+                      <code>Int</code> field is stored, and every request that returns the record then fails. Write{" "}
+                      <code>Math.round(price * 1.1)</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>쓰기 전에 반올림합니다.</strong> 서버 코드가 <code>Int</code> 필드에 쓴 소수는 그대로
+                      저장되고, 그 뒤로는 그 레코드를 돌려주는 요청이 모두 실패합니다.{" "}
+                      <code>Math.round(price * 1.1)</code>처럼 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>
