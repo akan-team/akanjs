@@ -244,6 +244,10 @@ player.onDestroyed(() => setPlaying(false));`}
               en: "Windows share the page's storage and can talk over a `BroadcastChannel`. Closing the last one quits the app.",
               ko: "창끼리는 페이지 저장소를 함께 쓰고 `BroadcastChannel`로 이야기합니다. 마지막 창을 닫으면 앱이 끝납니다.",
             }),
+            l.trans({
+              en: "On macOS a page draws as often as its screen does, 120 times a second on a 120 Hz one. A window opened with `auxiliary: true`, a companion that stays on the screen, draws 60 times to spare the battery.",
+              ko: "macOS에서 페이지는 화면의 주사율만큼 그립니다. 120Hz 화면이면 초당 120번입니다. `auxiliary: true`로 연, 화면에 늘 떠 있는 창은 배터리를 아끼려고 60번만 그립니다.",
+            }),
           ]}
         />
         <NativeFeature

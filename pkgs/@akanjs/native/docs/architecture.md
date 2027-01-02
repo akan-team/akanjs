@@ -122,6 +122,10 @@ env.runtime.json = { PUBLIC_...: "..." }                                        
 - 정적 파일은 Rust가 바로 응답해서 JS를 거치지 않는다.
 - **기본 메뉴**(App·Edit·Window)를 Rust에서 objc2-app-kit으로 만든다. 없으면 Cmd+C/V/A/Z/Q가 동작하지 않는다(plugins.md D1). 새 crate 없이 wry/tao가 쓰는 crate의 feature만 켠다.
 - app-state는 `desktop: "web"`이다. WKWebView의 `visibilitychange`·`focus`·`blur`가 네이티브 상태와 같은 시점에 바뀐다(검증).
+- **화면 주사율**(2026-12-30, `native/desktop/src/page_rate.rs`): WebKit은 120Hz 화면에서도 WKWebView의 페이지를 초당 60번 가까이만 그린다. 스크롤과 Core Animation은 화면 주사율로 가므로, 페이지가 스크립트로 움직이는 것만 뒤처져 버벅여 보인다. 셸은 WebView를 만든 직후 WebKit feature `PreferPageRenderingUpdatesNear60FPSEnabled`를 끈다(창과 external view 모두, 새로고침과 웹 프로세스 재시작 뒤에도 남는다). private API이므로 응답하는지 먼저 확인하고, 없으면 60으로 둔다. iOS 셸에는 넣지 않는다.
+  - 측정(M1 Max, 120Hz, macOS 26.5): `requestAnimationFrame` 60 → 120, 휠 스크롤 중 페이지의 scroll 이벤트 60 → 120(레이어는 원래 120).
+  - `auxiliary` 창은 60으로 둔다. 스크립트로 움직이는 160×120 창 하나가 앱 CPU를 한 코어의 11%에서 20%로 올린다. CSS transform 애니메이션은 WindowServer가 그려서 차이가 없다.
+  - 재 보고 바꾸지 않은 것: WebView를 불투명하게 해도 WindowServer 비용은 같다(페이지가 배경을 칠한다). `Cache-Control: immutable`을 붙여도 WebKit은 새로고침 때 커스텀 스킴의 파일을 다시 요청하고, 4MB(파일 40개)의 새로고침은 어느 쪽이든 첫 그림까지 70~80ms다. Worker가 1.7초 동안 막혀도 페이지는 120으로 그린다.
 
 패키지 구조
 ```

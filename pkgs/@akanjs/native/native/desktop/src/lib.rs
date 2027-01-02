@@ -51,6 +51,8 @@ mod kiosk;
 #[cfg(target_os = "macos")]
 mod page_cursor;
 #[cfg(target_os = "macos")]
+mod page_rate;
+#[cfg(target_os = "macos")]
 mod panels;
 #[cfg(target_os = "macos")]
 mod print;
@@ -1605,6 +1607,15 @@ fn watch_web_process(webview: &WebView, id: u32) {
   let _ = (webview, id);
 }
 
+#[cfg(target_os = "macos")]
+fn draw_at_screen_rate(webview: &WebView) {
+  use wry::WebViewExtMacOS;
+  static TOLD: AtomicBool = AtomicBool::new(false);
+  if !page_rate::switch_off(&webview.webview(), page_rate::NEAR_60) && dev_build() && !TOLD.swap(true, Ordering::AcqRel) {
+    log!("pages draw 60 frames a second on a faster screen too: this WebKit has no {}", page_rate::NEAR_60);
+  }
+}
+
 fn drop_pending(webview: u32) {
   PENDING.lock().unwrap().retain(|_, (w, _)| *w != webview);
 }
@@ -1860,6 +1871,11 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   let webview = webview.map_err(|e| format!("webview: {e}"))?;
   #[cfg(target_os = "linux")]
   linux::enable_media(&webview);
+  //? A companion that moves all day costs twice the drawing at 120 frames a second, for nothing a person came to look at.
+  #[cfg(target_os = "macos")]
+  if !opts.auxiliary {
+    draw_at_screen_rate(&webview);
+  }
   navigation::install(&webview, id);
   watch_web_process(&webview, id);
   if unattended() {
