@@ -41,6 +41,10 @@ export interface QueryScopeOptions {
 interface ReadScope extends DocumentScopeOptions {
   /** Whether every match is read, where a page stops once it is full. */
   isWhole?: boolean;
+  /** The order a list is read in; null for a read of every match, whatever the order. */
+  by?: Record<string, 1 | -1> | null;
+  /** Whether a list ends once a page is full. */
+  isPage?: boolean;
   /** Where the side tables of list fields found the matches. */
   found?: FoundMatches | null;
 }
@@ -90,7 +94,11 @@ export class QueryScope {
   }
 
   listQuery(query: DocumentQuery | undefined, options: FindManyOptions, operation = "find") {
-    const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, options);
+    const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, {
+      ...options,
+      by: options.sample ? null : QueryScope.#keysOf(options.sort),
+      isPage: !options.sample && Number(options.limit ?? 0) > 0,
+    });
     const limitValue = Number(options.limit ?? 0);
     const skipValue = Number(options.skip ?? 0);
     const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#pageOrder(query, options, joins)}`;
@@ -391,7 +399,7 @@ export class QueryScope {
   safeQuery(
     query: DocumentQuery | undefined,
     operation: string,
-    { withRemoved = false, isWhole = false, found }: ReadScope,
+    { withRemoved = false, isWhole = false, by = isWhole ? null : undefined, isPage = false, found }: ReadScope,
   ) {
     if (withRemoved) {
       const compiled = this.#compiler.compile(query ?? {});
@@ -406,7 +414,8 @@ export class QueryScope {
         "invalidQuery",
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
-    const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}));
+    const live = this.#live(query, { isWhole, by, isPage });
+    const compiled = this.#compiler.compile(documentQueryHelper.all(live, query ?? {}));
     if (compiled.joins.length)
       return { ...compiled, joins: compiled.joins.map((join) => this.#withinIndexes(query ?? {}, join)) };
     if (!found) return compiled;
@@ -424,11 +433,18 @@ export class QueryScope {
 
   //? SQLite is given no statistics, so it expects 10 rows from `"removedAt" IS NULL` on an index leading with it and
   //? reads every live row sooner than five ids by primary key. The `+` keeps that index out of a read by a list of ids.
-  #live(query: DocumentQuery | undefined, isWhole: boolean) {
+  //? With statistics it expects what a page costs of them, and that is fewer rows than each of a handful of tenants has.
+  #live(query: DocumentQuery | undefined, { isWhole, by, isPage }: ReadScope) {
     return (this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)) ||
-      (isWhole && this.#wholeRead?.isTableScan(query))
+      (isWhole && this.#wholeRead?.isTableScan(query)) ||
+      this.#isLiveLonger(query, { by, isPage })
       ? documentQueryHelper.raw(QueryScope.#liveUnindexed)
       : documentQueryHelper.empty("removedAt");
+  }
+
+  #isLiveLonger(query: DocumentQuery | undefined, { by, isPage = false }: ReadScope) {
+    if (by === undefined || !this.#wholeRead?.isMostlyLive()) return false;
+    return !!this.#listRoutes?.isLiveLonger(query, { sort: by, isPage, liveShare: this.#wholeRead.liveShare });
   }
 
   static #listsIds(query: DocumentQuery | undefined): boolean {

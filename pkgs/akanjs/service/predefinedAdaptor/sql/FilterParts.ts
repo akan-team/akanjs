@@ -87,7 +87,7 @@ export class FilterParts {
       if (!("path" in asked) || asked.path !== part.path) return false;
       const { op, value } = asked.node;
       if (isAnyValue && value !== null && FilterParts.#valued.has(op)) return true;
-      const isAsMany = FilterParts.#sizeOf(asked) === FilterParts.#sizeOf(part);
+      const isAsMany = FilterParts.sizeOf(asked) === FilterParts.sizeOf(part);
       return isAsMany && FilterParts.factOf(asked) === FilterParts.factOf(part);
     });
   }
@@ -101,7 +101,7 @@ export class FilterParts {
     );
   }
 
-  static #sizeOf({ node: { value } }: Condition) {
+  static sizeOf({ node: { value } }: Condition) {
     return Array.isArray(value) ? new Set(value).size : 1;
   }
 

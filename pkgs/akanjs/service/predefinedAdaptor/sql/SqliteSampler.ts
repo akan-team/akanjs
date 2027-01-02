@@ -1,5 +1,6 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { IndexRead } from "./IndexRead";
+import { LargeValues } from "./LargeValues";
 import { SqliteIndexKey } from "./SqliteIndexKey";
 import { SqliteRunLengths } from "./SqliteRunLengths";
 import { quoteIdent } from "./values";
@@ -28,11 +29,19 @@ export interface IndexFigures extends SqliteIndex {
   entries: number;
   /** How many entries share a value of the first column, of the first two, and so on; after `removedAt` where that leads. */
   matches: number[];
+  /** Of the first column of an index of every row, where the table was sampled. */
+  large?: LargeValues;
 }
 
 interface KeyedIndex {
   index: SqliteIndex;
   key: SqliteIndexKey;
+}
+
+interface Asked {
+  /** Conditions, of which the rows that meet them are counted. */
+  tests: string[];
+  columns: string[];
 }
 
 interface TableCount {
@@ -42,6 +51,8 @@ interface TableCount {
   held: Map<string, number>;
   /** Where in the table the probes found rows. */
   places: number[];
+  /** What the rows found there have in the first column of each index of every row. */
+  leads: Map<string, unknown[]>;
 }
 
 /**
@@ -50,7 +61,7 @@ interface TableCount {
  */
 export class SqliteSampler {
   /** A table of no more rows is counted whole. */
-  static readonly #countedRows = 20_000;
+  static readonly countedRows = 20_000;
   static readonly #probesAtLeast = 512;
   static readonly #probesAtMost = 4096;
   static readonly #hitsEnough = 256;
@@ -72,13 +83,19 @@ export class SqliteSampler {
 
   async figuresOf(table: string): Promise<TableFigures> {
     const { keyed, unread, isSoft } = await this.#read((db) => SqliteSampler.#shapeOf(db, table));
-    const count = await this.#countOf(table, isSoft, [
-      ...new Set(keyed.flatMap(({ key }) => (key.where ? [key.where] : []))),
-    ]);
+    const count = await this.#countOf(
+      table,
+      isSoft,
+      [...new Set(keyed.flatMap(({ key }) => (key.where ? [key.where] : [])))],
+      [...new Set(keyed.flatMap((each) => SqliteSampler.#leadOf(each) ?? []))],
+    );
     const indexes: IndexFigures[] = [];
     for (const { index, key } of count.rows ? keyed : [])
       try {
-        indexes.push(await this.#figuresOfIndex(index, key, count));
+        indexes.push({
+          ...(await this.#figuresOfIndex(index, key, count)),
+          large: SqliteSampler.#largeOf({ index, key }, count),
+        });
       } catch (error) {
         if (!IndexRead.isRefused(error)) throw error;
         unread.push(index);
@@ -90,24 +107,36 @@ export class SqliteSampler {
   async sharesOf(table: string, wheres: string[]): Promise<number[]> {
     const name = quoteIdent(table);
     const { first, last } = await this.#read((db) => SqliteSampler.#endsOf(db, name));
-    const { passed, places } = await this.#probe(name, wheres, first, last - first + 1, SqliteSampler.#glance);
+    const { passed, places } = await this.#probe(
+      name,
+      { tests: wheres, columns: [] },
+      first,
+      last - first + 1,
+      SqliteSampler.#glance,
+    );
     const isTold = places.length * 2 >= SqliteSampler.#glance.least;
     return passed.map((hits) => (isTold ? hits / places.length : 0));
   }
 
-  async #countOf(table: string, isSoft: boolean, wheres: string[]): Promise<TableCount> {
+  async #countOf(table: string, isSoft: boolean, wheres: string[], columns: string[]): Promise<TableCount> {
     const name = quoteIdent(table);
     const tests = [...(isSoft ? [`"removedAt" IS NULL`] : []), ...wheres];
     const { isLarge, first, last } = await this.#read((db) => ({
-      isLarge: !!SqliteSampler.#values(db, `SELECT 1 FROM ${name} LIMIT 1 OFFSET ${SqliteSampler.#countedRows}`).length,
+      isLarge: !!SqliteSampler.#values(db, `SELECT 1 FROM ${name} LIMIT 1 OFFSET ${SqliteSampler.countedRows}`).length,
       ...SqliteSampler.#endsOf(db, name),
     }));
-    const { rows, passed, places } = isLarge
-      ? await this.#sample(name, tests, first, last - first + 1)
-      : { ...(await this.#countWhole(name, tests)), places: [] };
+    const { rows, passed, places, values } = isLarge
+      ? await this.#sample(name, { tests, columns }, first, last - first + 1)
+      : { ...(await this.#countWhole(name, tests)), places: [], values: [] };
     const live = isSoft ? (passed[0] ?? 0) : null;
     const held = passed.slice(isSoft ? 1 : 0);
-    return { rows, live, held: new Map(wheres.map((where, idx) => [where, held[idx] ?? 0])), places };
+    return {
+      rows,
+      live,
+      held: new Map(wheres.map((where, idx) => [where, held[idx] ?? 0])),
+      places,
+      leads: new Map(values.map((sampled, idx) => [columns[idx] ?? "", sampled])),
+    };
   }
 
   async #countWhole(name: string, tests: string[]) {
@@ -122,11 +151,21 @@ export class SqliteSampler {
     return { rows, passed };
   }
 
-  async #sample(name: string, tests: string[], first: number, span: number) {
-    const { passed, places, probes } = await this.#probe(name, tests, first, span, SqliteSampler.#thorough);
-    const rows = Math.max(SqliteSampler.#countedRows, Math.round((places.length / probes) * span));
+  async #sample(name: string, asked: Asked, first: number, span: number) {
+    const { passed, places, probes, values } = await this.#probe(name, asked, first, span, SqliteSampler.#thorough);
+    const rows = Math.max(SqliteSampler.countedRows, Math.round((places.length / probes) * span));
     const share = rows / Math.max(1, places.length);
-    return { rows, passed: passed.map((hits) => Math.round(hits * share)), places };
+    return { rows, passed: passed.map((hits) => Math.round(hits * share)), places, values };
+  }
+
+  static #leadOf({ index, key }: KeyedIndex) {
+    const isOfEvery = !key.where && !SqliteIndexKey.leadsWithRemoval(index.table, index.definition);
+    return isOfEvery && index.definition ? key.columns[0] : undefined;
+  }
+
+  static #largeOf(each: KeyedIndex, { leads }: TableCount) {
+    const sampled = leads.get(SqliteSampler.#leadOf(each) ?? "");
+    return sampled && LargeValues.ofSample(sampled);
   }
 
   static #endsOf(db: Database, name: string) {
@@ -140,28 +179,31 @@ export class SqliteSampler {
   //? with no pattern the rows were written in. Rows deleted since leave gaps, which take more probes to find enough rows.
   async #probe(
     name: string,
-    tests: string[],
+    { tests, columns }: Asked,
     first: number,
     span: number,
     { least, most }: { least: number; most: number },
   ) {
-    const sql = `SELECT rowid${tests.map((test) => `, (${test}) IS TRUE`).join("")} FROM ${name} WHERE rowid IN (SELECT "value" FROM json_each(?))`;
+    const asked = [...tests.map((test) => `(${test}) IS TRUE`), ...columns];
+    const sql = `SELECT ${["rowid", ...asked].join(", ")} FROM ${name} WHERE rowid IN (SELECT "value" FROM json_each(?))`;
     const passed = tests.map(() => 0);
+    const values = columns.map((): unknown[] => []);
     const places: number[] = [];
     let probes = 0;
     while (probes < least || (places.length < Math.min(least, SqliteSampler.#hitsEnough) && probes < most)) {
-      const asked = Array.from(
+      const spread = Array.from(
         { length: SqliteSampler.#probesAtOnce },
         (_, idx) => first + Math.floor((((probes + idx) * 0.618_033_988_75) % 1) * span),
       );
-      const hits = await this.#read((db) => SqliteSampler.#values(db, sql, JSON.stringify(asked)));
+      const hits = await this.#read((db) => SqliteSampler.#values(db, sql, JSON.stringify(spread)));
       for (const [place, ...results] of hits) {
         places.push(Number(place));
-        for (const [idx, result] of results.entries()) if (result) passed[idx] = (passed[idx] ?? 0) + 1;
+        for (const idx of tests.keys()) if (results[idx]) passed[idx] = (passed[idx] ?? 0) + 1;
+        for (const [idx, sampled] of values.entries()) sampled.push(results[tests.length + idx]);
       }
-      probes += asked.length;
+      probes += spread.length;
     }
-    return { passed, places, probes };
+    return { passed, places, probes, values };
   }
 
   async #figuresOfIndex(index: SqliteIndex, key: SqliteIndexKey, count: TableCount): Promise<IndexFigures> {

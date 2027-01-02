@@ -112,6 +112,7 @@ export class SqlDocumentStore {
             compiler: this.compiler,
             declared: () => declared.built(),
             plans: () => this.owner.readPlans?.(),
+            told: () => this.owner.toldOf?.(this.table),
           })
         : null;
     const listRoutes = new ListRoutes(schema, this.compiler, built);

@@ -26,7 +26,7 @@ import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
 import { closeFile, isWal, mainFileOf } from "./sqliteMain";
 import { SqliteSearchFile } from "./SqliteSearchFile";
-import { SqliteStatistics } from "./SqliteStatistics";
+import { SqliteStatistics, type ToldIndex } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
 import { StatementProbe } from "./statementProbe";
 import { SteadyCounts } from "./SteadyCounts";
@@ -205,6 +205,10 @@ export class SqliteDatabase
 
   liveShareOf(table: string) {
     return this.#counting.liveShareOf(table);
+  }
+
+  toldOf(table: string): ReadonlyMap<string, ToldIndex> | undefined {
+    return this.#counting.toldOf(table);
   }
 
   crowdedOf(table: string): ReadonlySet<string> | undefined {
