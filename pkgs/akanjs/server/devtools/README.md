@@ -328,7 +328,7 @@ interface EndpointNode {
   prefix?: false | string;    // false = skip the per-model path segment
   globalPrefix?: false;       // false = skip "/api"
   guards?: string[];
-  fileUpload?: boolean;
+  fileUpload?: boolean | "each";
   cache?: number;             // declared on the endpoint; no runtime consumer today (see note)
   timeout?: number;           // milliseconds, enforced by the `Timeout` middleware (default 5000)
 }
