@@ -41,8 +41,8 @@ export default page()
         name: ["Int", "Float"],
         href: ["#Int", "#Float"],
         desc: l.trans({
-          en: "Whole numbers and decimals. JavaScript `Number` is not a field type.",
-          ko: "정수와 소수입니다. JavaScript `Number`는 필드 타입으로 쓸 수 없습니다.",
+          en: "Whole numbers and decimals. Money is an `Int`, in cents. JavaScript `Number` is not a field type.",
+          ko: "정수와 소수입니다. 금액은 센트 단위 `Int`입니다. JavaScript `Number`는 필드 타입으로 쓸 수 없습니다.",
         }),
       },
       {
@@ -657,8 +657,8 @@ export class FileMeta extends via((field) => ({
           <Docs.Description>
             <div>
               {l.trans({
-                en: "`Int` is a whole number: counters, quantities, page numbers, metric samples. A value that is not a safe integer is refused.",
-                ko: "`Int`는 정수입니다. 카운터, 수량, 페이지 번호, 측정 샘플에 씁니다. 안전한 정수(safe integer)가 아닌 값은 거절합니다.",
+                en: "`Int` is a whole number: counters, quantities, page numbers, money in cents. A value that is not a safe integer is refused.",
+                ko: "`Int`는 정수입니다. 카운터, 수량, 페이지 번호, 센트 단위 금액에 씁니다. 안전한 정수(safe integer)가 아닌 값은 거절합니다.",
               })}
             </div>
             <div>
@@ -722,6 +722,24 @@ export class AccessStat extends via((field) => ({
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Round before you write.</strong> A fraction that server code writes into an{" "}
+                      <code>Int</code> field is stored, and every request that returns the record then fails. Write{" "}
+                      <code>Math.round(price * 1.1)</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>쓰기 전에 반올림합니다.</strong> 서버 코드가 <code>Int</code> 필드에 쓴 소수는 그대로
+                      저장되고, 그 뒤로는 그 레코드를 돌려주는 요청이 모두 실패합니다.{" "}
+                      <code>Math.round(price * 1.1)</code>처럼 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>
@@ -732,8 +750,8 @@ export class AccessStat extends via((field) => ({
           <Docs.Description>
             <div>
               {l.trans({
-                en: "`Float` is any finite number: coordinates, rates, balances, resource metrics. Use it when a fraction is valid data; `NaN` and `Infinity` are refused.",
-                ko: "`Float`은 유한한 숫자입니다. 좌표, 비율, 잔액, 리소스 측정값처럼 소수가 의미 있는 값에 씁니다. `NaN`과 `Infinity`는 거절합니다.",
+                en: "`Float` is any finite number: coordinates, rates, resource metrics. Use it when a fraction is valid data; `NaN` and `Infinity` are refused.",
+                ko: "`Float`은 유한한 숫자입니다. 좌표, 비율, 리소스 측정값처럼 소수가 의미 있는 값에 씁니다. `NaN`과 `Infinity`는 거절합니다.",
               })}
             </div>
             <div>
@@ -788,6 +806,110 @@ export class Coordinate extends via((field) => ({
                     <span>
                       <strong>텍스트는 숫자로 바뀝니다.</strong> query string으로 온 <code>"1.5"</code>는{" "}
                       <code>1.5</code>로 들어옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="money" title={l.trans({ en: "Money", ko: "금액" })}>
+          <Docs.Title>{l.trans({ en: "Money", ko: "금액" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "Keep an amount in an `Int`, counted in the smallest unit of its currency: `1250` for $12.50, `12500` for ₩12,500. Whole numbers add up exactly. A `Float` does not: `0.1 + 0.2` is `0.30000000000000004`.",
+                ko: "금액은 통화의 가장 작은 단위로 세어 `Int`에 둡니다. $12.50은 `1250`, ₩12,500은 `12500`입니다. 정수는 더해도 정확합니다. `Float`은 그렇지 않아서 `0.1 + 0.2`가 `0.30000000000000004`입니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "The person still types and reads 12.50. Turn cents into dollars only in the form and where the price is drawn:",
+                ko: "사용자는 그대로 12.50을 입력하고 읽습니다. 센트와 달러는 폼과 가격을 그리는 곳에서만 바꿉니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/product/Product.Template.tsx"
+            language="tsx"
+            code={`"use client";
+import { st, usePage } from "@apps/myapp/client";
+import { Field } from "@libs/shared/ui";
+
+interface PriceProps {
+  className?: string;
+}
+export const Price = ({ className }: PriceProps) => {
+  const { l } = usePage();
+  const price = st.use.productForm().price;
+  return (
+    <Field.Number
+      className={className}
+      label={l("product.price")}
+      unit="USD"
+      min={0}
+      value={price / 100}
+      transform={(dollars) => Math.round(dollars * 100)}
+      onChange={st.do.setPriceOnProduct}
+    />
+  );
+};`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/product/Product.Unit.tsx"
+            language="tsx"
+            code={`import { type cnst, usePage } from "@apps/myapp/client";
+
+interface PriceProps {
+  className?: string;
+  product: cnst.LightProduct;
+}
+export const Price = ({ className, product }: PriceProps) => {
+  const { lang } = usePage();
+  const dollars = product.price / 100;
+  return <span className={className}>{dollars.toLocaleString(lang, { style: "currency", currency: "USD" })}</span>;
+};`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Won and yen have no smaller unit.</strong> Store the amount as it is shown, and leave out
+                      the 100.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>원과 엔에는 더 작은 단위가 없습니다.</strong> 보이는 금액을 그대로 저장하고, 100을
+                      곱하거나 나누지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>More than one currency?</strong> Keep the currency beside the amount, in a scalar such as{" "}
+                      <Link href="/conventions/scalar/document#helper-example" className="text-primary">
+                        Price
+                      </Link>
+                      .
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>통화가 여러 가지라면</strong>{" "}
+                      <Link href="/conventions/scalar/document#helper-example" className="text-primary">
+                        Price
+                      </Link>{" "}
+                      같은 스칼라에 금액과 통화를 함께 둡니다.
                     </span>
                   ),
                 })}
@@ -1157,6 +1279,34 @@ for await (const chunk of response.body ?? []) received += chunk.byteLength;`}
                       주지 않으면 <code>attachment</code>입니다. 업로드된 HTML은 앱의 origin에서 실행될 수 있으니{" "}
                       <code>inline</code>은 앱이 만든 파일에만 씁니다. 직접 반환한 <code>Response</code>는 자기 헤더를
                       그대로 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Only <code>Bun.file(...)</code> answers a part of itself.
+                      </strong>{" "}
+                      A{" "}
+                      <Link href="/cheatsheet/general/file#play" className="text-primary">
+                        film or a voice note
+                      </Link>{" "}
+                      on a page needs that.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        부분 요청에 답하는 것은 <code>Bun.file(...)</code>뿐입니다.
+                      </strong>{" "}
+                      페이지에서 재생하는{" "}
+                      <Link href="/cheatsheet/general/file#play" className="text-primary">
+                        영상과 음성
+                      </Link>
+                      에는 이것이 필요합니다.
                     </span>
                   ),
                 })}

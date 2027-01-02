@@ -580,6 +580,22 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>In an input of your own, name the picture types.</strong> With <code>image/*</code>, or no{" "}
+            <code>accept</code>, an iPhone may send HEIC, which Chrome does not show. With{" "}
+            <code>accept="image/jpeg, image/png, image/webp"</code> it sends JPEG.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>직접 만든 input에는 사진 형식을 적으세요.</strong> <code>image/*</code>이거나 <code>accept</code>가
+            없으면 iPhone이 Chrome에서 보이지 않는 HEIC를 보낼 수 있습니다.{" "}
+            <code>accept="image/jpeg, image/png, image/webp"</code>면 JPEG로 보냅니다.
+          </>
+        ),
+      }),
     ];
 
     const placeNote = l.trans({
@@ -1458,6 +1474,87 @@ export class UserInput extends via((field) => ({
                 ko: (
                   <>
                     <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> Android는 에뮬레이터에서만 확인했습니다.
+                  </>
+                ),
+              })}
+            </li>
+          </ul>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="play" title={l.trans({ en: "Play A Film Or A Voice Note", ko: "영상과 음성 재생" })}>
+          <Docs.Title>{l.trans({ en: "Play A Film Or A Voice Note", ko: "영상과 음성 재생" })}</Docs.Title>
+          <Docs.Description>
+            {l.trans({
+              en: (
+                <>
+                  A player asks for parts of its file, so a person can jump to any minute. The <code>url</code> of a
+                  stored file and a file in <code>public/</code> both answer them:{" "}
+                  <code>{"<video controls playsInline src={film.url} />"}</code>. A film that not everybody may see goes
+                  through a guarded <code>query(ByteStream)</code>:
+                </>
+              ),
+              ko: (
+                <>
+                  플레이어는 파일을 부분으로 나누어 요청하므로 원하는 시점으로 바로 이동할 수 있습니다. 저장된 파일의{" "}
+                  <code>url</code>과 <code>public/</code>의 파일은 모두 이 요청에 답합니다.{" "}
+                  <code>{"<video controls playsInline src={film.url} />"}</code>처럼 쓰세요. 일부만 볼 수 있는 영상은
+                  가드를 둔 <code>query(ByteStream)</code>로 보냅니다.
+                </>
+              ),
+            })}
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/lesson/lesson.service.ts"
+            code={`export class LessonService extends serve(db.lesson, ({ plug }) => ({
+  storage: plug(StorageAdaptorRole),
+})) {
+  async playFilm(lessonId: string) {
+    const { filmKey } = await this.getLesson(lessonId);
+    const path = this.storage.resolveLocalPath?.(filmKey, "private");
+    if (!path) throw new Err("lesson.error.filmMissing");
+    return ByteStream.of(Bun.file(path), { contentType: "video/mp4" }); // [!code highlight]
+  }
+}`}
+          />
+          <ul className={bulletList}>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>
+                      Return <code>Bun.file(path)</code>, not a stream.
+                    </strong>{" "}
+                    A <code>ReadableStream</code> has no parts to give: Safari plays nothing of it, and Chrome cannot
+                    jump.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>
+                      스트림이 아니라 <code>Bun.file(path)</code>를 반환하세요.
+                    </strong>{" "}
+                    <code>ReadableStream</code>은 부분 요청에 답하지 못해, Safari에서는 재생되지 않고 Chrome에서는
+                    시점을 옮길 수 없습니다.
+                  </>
+                ),
+              })}
+            </li>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>Object storage has no such path.</strong> Give the player a signed address there, such as
+                    the one <code>createDownloadUrl</code> of <code>libs/shared</code>'s <code>PrivFileService</code>{" "}
+                    makes.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>오브젝트 스토리지에는 이런 경로가 없습니다.</strong> 이때는 서명된 주소를 플레이어에
+                    넘기세요. <code>libs/shared</code>의 <code>PrivFileService</code>에 있는{" "}
+                    <code>createDownloadUrl</code>이 만들어 줍니다.
                   </>
                 ),
               })}
