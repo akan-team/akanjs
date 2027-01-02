@@ -43,6 +43,8 @@ interface ReadScope extends DocumentScopeOptions {
   isWhole?: boolean;
   /** The order a list is read in; null for a read of every match, whatever the order. */
   by?: Record<string, 1 | -1> | null;
+  /** Whether a list ends once a page is full. */
+  isPage?: boolean;
   /** Where the side tables of list fields found the matches. */
   found?: FoundMatches | null;
 }
@@ -95,6 +97,7 @@ export class QueryScope {
     const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, {
       ...options,
       by: options.sample ? null : QueryScope.#keysOf(options.sort),
+      isPage: !options.sample && Number(options.limit ?? 0) > 0,
     });
     const limitValue = Number(options.limit ?? 0);
     const skipValue = Number(options.skip ?? 0);
@@ -396,7 +399,7 @@ export class QueryScope {
   safeQuery(
     query: DocumentQuery | undefined,
     operation: string,
-    { withRemoved = false, isWhole = false, by = isWhole ? null : undefined, found }: ReadScope,
+    { withRemoved = false, isWhole = false, by = isWhole ? null : undefined, isPage = false, found }: ReadScope,
   ) {
     if (withRemoved) {
       const compiled = this.#compiler.compile(query ?? {});
@@ -411,7 +414,9 @@ export class QueryScope {
         "invalidQuery",
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
-    const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole, by), query ?? {}));
+    const compiled = this.#compiler.compile(
+      documentQueryHelper.all(this.#live(query, { isWhole, by, isPage }), query ?? {}),
+    );
     if (compiled.joins.length)
       return { ...compiled, joins: compiled.joins.map((join) => this.#withinIndexes(query ?? {}, join)) };
     if (!found) return compiled;
@@ -430,9 +435,9 @@ export class QueryScope {
   //? SQLite is given no statistics, so it expects 10 rows from `"removedAt" IS NULL` on an index leading with it and
   //? reads every live row sooner than five ids by primary key. The `+` keeps that index out of a read by a list of ids.
   //? With statistics it expects what a page costs of them, and that is fewer rows than each of a handful of tenants has.
-  #live(query: DocumentQuery | undefined, isWhole: boolean, by: ReadScope["by"]) {
+  #live(query: DocumentQuery | undefined, { isWhole, by, isPage = false }: ReadScope) {
     const isNarrowed = () =>
-      by !== undefined && this.#wholeRead?.isMostlyLive() && this.#listRoutes?.isNarrowedUnscoped(query, by);
+      by !== undefined && this.#wholeRead?.isMostlyLive() && this.#listRoutes?.isNarrowedUnscoped(query, by, isPage);
     return (this.#dialect.name === "sqlite" && QueryScope.#listsIds(query)) ||
       (isWhole && this.#wholeRead?.isTableScan(query)) ||
       isNarrowed()

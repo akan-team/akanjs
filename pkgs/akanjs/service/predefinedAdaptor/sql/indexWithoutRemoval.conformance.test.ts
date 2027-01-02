@@ -108,13 +108,38 @@ describe("an index that does not lead with removedAt (sqlite)", () => {
     }
   });
 
-  test("is read for the same filter beside an index of the live rows that narrows no further", async () => {
+  test("leaves the filter to SQLite beside an index whose condition leaves removed rows out", async () => {
+    const closed = (idx: number) => idx % 100 < 20;
+    const stored = rowsOf((idx) => closed(idx) && idx % 4000 !== 0).map((row, idx) => ({
+      ...row,
+      doc: { ...row.doc, room: closed(idx) ? "closed" : `r${idx % 300}` },
+    }));
     const looked = await open(
-      schemaOf().index({ room: 1, createdAt: 1 }, { name: "other", where: { removedAt: null } }),
+      schemaOf().index({ room: 1, createdAt: 1 }, { name: "by_live", where: { removedAt: null } }),
+      stored,
     );
-    const { answer, sent } = await looked.watch(() => looked.store.count({ room: "small" }));
-    expect(answer).toBe(live("small").length);
-    expect((await plansOf(looked, sent)).join()).toContain("INDEX by_room (<expr>=?");
+    const { answer, sent } = await looked.watch(() => looked.store.count({ room: "closed" }));
+    expect(answer).toBe(3);
+    expect((await plansOf(looked, sent)).join()).toContain("INDEX by_live (<expr>=?");
+  });
+
+  test("is read over a range only for a page that every row of the range fills", async () => {
+    const looked = await open(schemaOf().index({ score: 1, id: 1 }, { name: "by_score" }));
+    const query = { score: q.gte(0) };
+    const options = { limit: 20, sort: { score: 1, id: 1 } } as const;
+    const { sent: paged } = await looked.watch(() => looked.store.findIds(query, options));
+    expect((await plansOf(looked, paged)).join()).toContain("INDEX by_score (<expr>>?");
+    const others: Record<string, () => Promise<unknown>> = {
+      "a count": () => looked.store.count(query),
+      "a sum": () => looked.store.sum("score", query),
+      "a write": () => looked.store.updateManyByQuery(query, { note: "seen" }),
+      "every match": () => looked.store.findIds(query, { sort: options.sort }),
+      "a page few rows are for": () => looked.store.findIds({ ...query, note: "none" }, options),
+    };
+    for (const [name, read] of Object.entries(others)) {
+      const { sent } = await looked.watch(read);
+      expect([name, sent.filter(({ sql }) => sql.includes(`+"removedAt"`))]).toEqual([name, []]);
+    }
   });
 
   test("gives way to the live rows where few are", async () => {

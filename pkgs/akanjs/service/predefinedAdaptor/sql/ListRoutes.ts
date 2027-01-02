@@ -131,7 +131,7 @@ export class ListRoutes {
    * Whether an index of every row narrows a filter by all that any index does, and gives its rows in the order of `sort`
    * where there is one. An index of the live rows then leads to no fewer rows.
    */
-  isNarrowedUnscoped(query: DocumentQuery | undefined, sort: Record<string, 1 | -1> | null): boolean {
+  isNarrowedUnscoped(query: DocumentQuery | undefined, sort: Record<string, 1 | -1> | null, isPage: boolean): boolean {
     const leads = this.#unscoped.map(({ fields }) => Object.keys(fields)[0]);
     if (!query || !leads.length) return false;
     const conjuncts = FilterParts.of(query);
@@ -142,13 +142,28 @@ export class ListRoutes {
     if (this.#indexes.some(isScoped)) return false;
     const held = this.#withOtherValues(this.#heldOf(conjuncts), conjuncts);
     if (!held?.size) return false;
-    const routes = sort
-      ? this.#walksOf(conjuncts, held, sort, this.#unscoped)
-      : this.#unscoped.flatMap(
-          (index) => this.#routeOf(index, ListRoutes.#narrowed(Object.keys(index.fields), held), conjuncts, held) ?? [],
-        );
-    const others = [...this.#narrowOf(conjuncts, held, []), ...this.#byWhereOf(conjuncts, held, [])];
-    return routes.some(({ paths }) => paths.size > 0 && others.every((other) => other.paths.isSubsetOf(paths)));
+    const unscoped = this.#unscoped.flatMap((index) => {
+      const columns = sort
+        ? ListRoutes.#walkedBy(index, sort, held)
+        : ListRoutes.#narrowed(Object.keys(index.fields), held);
+      if (!columns?.length) return [];
+      const paths = new Set(columns);
+      //? A stretch may be the whole table, each row of it a lookup of its own. Only a page that every one of them fills
+      //? is sure to end before that.
+      const isStretch = held.get(columns[0])?.hold.startsWith("stretch");
+      return isStretch && !(isPage && asked.isSubsetOf(paths)) ? [] : [paths];
+    });
+    if (!unscoped.length) return false;
+    const others = this.#indexes.flatMap((index) => {
+      const columns = ListRoutes.#narrowed(Object.keys(index.fields), held);
+      const left = index.where ? this.#leftBy(index.where, columns, conjuncts) : [];
+      const paths = new Set([...columns, ...(left ?? [])].filter((path) => path !== "removedAt"));
+      return left && paths.size ? [{ paths, isOfLive: ListRoutes.#isOfLive(index) }] : [];
+    });
+    return (
+      !others.some(({ isOfLive }) => isOfLive) &&
+      unscoped.some((each) => others.every(({ paths }) => paths.isSubsetOf(each)))
+    );
   }
 
   /** What each index narrows a filter to, whatever its sort; the primary key alone for a filter that names ids. */
@@ -190,26 +205,27 @@ export class ListRoutes {
     };
   }
 
-  #walksOf(
-    conjuncts: Conjunct[],
-    held: Map<string, Held>,
-    sort: Record<string, 1 | -1>,
-    indexes = this.#indexes,
-  ): IndexRoute[] {
+  #walksOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute[] {
+    if (!Object.keys(sort).length) return [];
+    const walks = this.#indexes.flatMap((index) => {
+      const columns = ListRoutes.#walkedBy(index, sort, held);
+      return (columns && this.#routeOf(index, columns, conjuncts, held)) ?? [];
+    });
+    return ListRoutes.#widest(walks);
+  }
+
+  /** The columns an index is narrowed by that gives its rows in the order of `sort`; null for any other. */
+  static #walkedBy(index: DocumentIndexDescriptor, sort: Record<string, 1 | -1>, held: Map<string, Held>) {
     const keys = Object.keys(sort);
-    if (!keys.length) return [];
     const last = keys[keys.length - 1];
     const terms = Object.entries(sort);
     const ordered = ListRoutes.#untied.has(last) ? terms : [...terms, ["id", sort[last]] as const];
-    const walks = indexes.flatMap((index) => {
-      const at = IndexOrder.placeOf(index, ordered);
-      if (at < 0 || !IndexOrder.wayOf(index, ordered)) return [];
-      const lead = Object.keys(index.fields).slice(0, at);
-      if (!lead.every((column) => column === "removedAt" || held.get(column)?.hold === "one")) return [];
-      const isReached = held.has(keys[0]) && !held.get(keys[0])?.stretches;
-      return this.#routeOf(index, isReached ? [...lead, keys[0]] : lead, conjuncts, held) ?? [];
-    });
-    return ListRoutes.#widest(walks);
+    const at = IndexOrder.placeOf(index, ordered);
+    if (at < 0 || !IndexOrder.wayOf(index, ordered)) return null;
+    const lead = Object.keys(index.fields).slice(0, at);
+    if (!lead.every((column) => column === "removedAt" || held.get(column)?.hold === "one")) return null;
+    const isReached = held.has(keys[0]) && !held.get(keys[0])?.stretches;
+    return isReached ? [...lead, keys[0]] : lead;
   }
 
   #byWhereOf(conjuncts: Conjunct[], held: Map<string, Held>, others: IndexRoute[]): IndexRoute[] {
@@ -238,6 +254,12 @@ export class ListRoutes {
         ),
       )
       .sort((a, b) => b.paths.size - a.paths.size);
+  }
+
+  static #isOfLive({ where }: DocumentIndexDescriptor) {
+    return FilterParts.of(where ?? {}).some(
+      (part) => "path" in part && part.path === "removedAt" && FilterParts.isEmpty(part),
+    );
   }
 
   static #narrowed(columns: string[], held: Map<string, Held>): string[] {
