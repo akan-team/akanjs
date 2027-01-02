@@ -84,11 +84,11 @@ export class RscEarlyInput {
     if (isReturn) input.#keepRestored();
     hydrate();
     input.#keepMissed();
-    if (early.held.size) queueMicrotask(() => input.#replay());
+    if (early.held.size) queueMicrotask(() => void input.#replay());
     if (!isReturn) return;
     const onShown = () => {
       input.#keepRestored();
-      input.#replay();
+      void input.#replay();
     };
     addEventListener("pageshow", onShown, { once: true });
   }
@@ -116,9 +116,13 @@ export class RscEarlyInput {
       this.#changes.set(event, changeOf(target));
   }
 
-  #replay(): void {
+  async #replay(): Promise<void> {
     this.#waiting = false;
-    for (const [by, event] of [...this.#early.held]) this.#deliver(by, event);
+    for (const [by, event] of [...this.#early.held]) {
+      this.#deliver(by, event);
+      //? React draws what a press changed in a microtask after it: without one, a save would send the form from before.
+      await null;
+    }
     this.#retry();
   }
 
@@ -150,7 +154,7 @@ export class RscEarlyInput {
   #retry(): void {
     if (this.#waiting || !this.#early.held.size) return;
     this.#waiting = true;
-    setTimeout(() => this.#replay(), RETRY_MS);
+    setTimeout(() => void this.#replay(), RETRY_MS);
   }
 
   //? React drops a press on a boundary whose client chunk is still loading, and lets the browser submit its form. It has
@@ -158,7 +162,9 @@ export class RscEarlyInput {
   //? `onChange` puts the old value back into a field being typed in.
   #keepMissed(): void {
     const keep = (event: Event) => {
-      if (!(event.target instanceof Element) || !event.isTrusted) return;
+      if (!(event.target instanceof Element)) return;
+      //? A password manager fills a field in by script.
+      if (!event.isTrusted && event.type !== "input") return;
       if (event.type !== "submit" && !event.cancelBubble) {
         if (this.#isPress(event)) this.#forgetPresses(event);
         return;
@@ -172,9 +178,10 @@ export class RscEarlyInput {
       const event = target instanceof Element ? this.#early.held.get(target) : undefined;
       if (event?.type === "input") this.#deliver(event.target as Element, event);
     };
+    //? WebKit drops a letter whose field is written to in its `beforeinput`; a pasted text has no `keydown` before it.
     const listeners = [
       ...["click", "input", "submit"].map((type) => [type, keep] as const),
-      ["beforeinput", beforeNextLetter] as const,
+      ...["keydown", "beforeinput"].map((type) => [type, beforeNextLetter] as const),
     ];
     for (const [type, listener] of listeners) document.addEventListener(type, listener, true);
     setTimeout(() => {
