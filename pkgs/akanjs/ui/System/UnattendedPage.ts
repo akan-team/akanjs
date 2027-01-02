@@ -58,6 +58,7 @@ export class UnattendedPage {
   //? The page's own opening counts as a touch, so it loads itself anew once in five minutes at most.
   #touchedAt = 0;
   #isAway = false;
+  #isCounting = false;
   #round = 0;
   readonly #isKept: () => boolean;
 
@@ -84,7 +85,8 @@ export class UnattendedPage {
   #back = () => {
     if (!this.#isAway || !ownBuiltAt()) return;
     this.#isAway = false;
-    void this.#look(++this.#round);
+    //? Some proxies end every socket within a minute, and a count begun anew each time would never get to three.
+    if (!this.#isCounting) void this.#look(++this.#round);
   };
 
   //? A reload would end a full screen that a button of the page began, and no page may begin one by itself.
@@ -109,7 +111,9 @@ export class UnattendedPage {
       steady = builtAt === seen ? steady + 1 : 1;
       seen = builtAt;
       const isOther = !!builtAt && builtAt !== ownBuiltAt();
-      if (isOther && steady >= steadyLooks && !this.#isUsed()) return csrLocation.reload();
+      const isDue = isOther && steady >= steadyLooks && !this.#isUsed();
+      this.#isCounting = isOther && !isDue;
+      if (isDue) return csrLocation.reload();
       if (!isOther && sameMs > longestWaitMs) return;
       waitMs = isOther ? minuteMs : sameMs;
       if (!isOther) sameMs *= 2;

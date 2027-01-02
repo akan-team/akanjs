@@ -134,6 +134,21 @@ describe("a page nobody uses", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  test("counts on while its socket drops again and again", async () => {
+    open();
+    comeBack();
+    for (let drop = 0; drop < 3; drop++) {
+      await minutes(1);
+      comeBack();
+    }
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(looks).toHaveLength(3);
+    reload.mockClear();
+    comeBack();
+    await minutes(3);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   test("looks again where an answer never came", async () => {
     const unanswered = (_: URL, { signal }: RequestInit) =>
       new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason as Error)));
