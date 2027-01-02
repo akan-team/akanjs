@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import { type BackendEnv, dayjs, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
@@ -8,10 +8,13 @@ import type { SignalContext } from "akanjs/signal";
 import { bearerTokenOf } from "../common/bearerTokenOf";
 import { ownFieldsKey, ownRowsKey } from "../common/ownFieldsAsk";
 import { endpoint } from "../signal/endpoint";
+import { EndpointRateLimit } from "../signal/endpointRateLimit";
 import { guard } from "../signal/guard";
 import { Public } from "../signal/guards";
 import { internal } from "../signal/internal";
 import type { InternalArg } from "../signal/internalArg";
+import { middleware } from "../signal/middleware";
+import { OwnFieldsAnswer } from "../signal/ownFieldsAnswer";
 import { serverSignal } from "../signal/serverSignal";
 import { DatabaseSignal } from "../signal/signalRegistry";
 import { slice } from "../signal/slice";
@@ -30,6 +33,15 @@ const made: string[] = [];
 class Caller implements InternalArg<string | null> {
   getArg(context: SignalContext) {
     return bearerTokenOf(context.getHttpContext().req.headers.get("authorization")) ?? null;
+  }
+}
+class Session extends middleware("session") {
+  override async use() {
+    return async (context: SignalContext, next: () => Promise<unknown>) => {
+      const { req } = context.getHttpContext<{ account?: object }>();
+      req.account = { name: bearerTokenOf(req.headers.get("authorization")) };
+      return await next();
+    };
   }
 }
 class Member extends guard("member") {
@@ -112,6 +124,12 @@ class BoothSlice extends slice(service, { guards: { root: Public, get: Public, c
     .exec(function (group) {
       return this.boothService.queryInGroup(group);
     }),
+  inSession: init({ guards: [Public], middlewares: [Session] })
+    .param("group", String)
+    .live()
+    .exec(function (group) {
+      return this.boothService.queryInGroup(group);
+    }),
   inStill: init({ guards: [Public] })
     .param("group", String)
     .exec(function (group) {
@@ -158,10 +176,13 @@ describe("the own fields of some rows of a live list", () => {
   });
   beforeEach(() => void made.splice(0));
 
-  const ask = async (ids: string[], { fields = "unread,seenAt", group = "a", list = "boothListInGroup" } = {}) => {
+  const ask = async (
+    ids: string[],
+    { fields = "unread,seenAt", group = "a", list = "boothListInGroup", name = "ann" } = {},
+  ) => {
     const params = new URLSearchParams({ skip: "0", limit: "20", [ownFieldsKey]: fields, [ownRowsKey]: ids.join() });
     const answer = await fetch(`${origin}/booth/${list}/${group}?${params}`, {
-      headers: { authorization: "Bearer ann" },
+      headers: { authorization: `Bearer ${name}` },
     });
     return { status: answer.status, body: (await answer.json()) as unknown };
   };
@@ -235,6 +256,77 @@ describe("the own fields of some rows of a live list", () => {
     });
     expect(await answer.json()).toMatchObject({
       result: { isError: true, content: [{ text: `Unknown argument "${ownFieldsKey}".` }] },
+    });
+  });
+
+  describe("under a rateLimit", () => {
+    const calls = 3;
+    //? One window for the whole test, whenever it runs.
+    const budget = { calls, windowMs: 100 * 365 * 86_400_000 };
+    const limit = (list: string, by: "ip" | "account" = "ip") => {
+      EndpointRateLimit.reset();
+      //? The counts are kept beside the data, where the next test finds those of the last one.
+      budget.windowMs += 1;
+      const endpoints = { [list]: { ...budget, by } };
+      const accountKey = (account: unknown) => (account as { name?: string } | undefined)?.name;
+      EndpointRateLimit.configure({ enabled: true, endpoints, accountKey });
+    };
+    afterEach(() => EndpointRateLimit.reset());
+    /** How many of more calls than are allowed were answered. */
+    const passed = async (ids: string[], asked?: Parameters<typeof ask>[1]) => {
+      const answers = await Promise.all(Array.from({ length: calls + 2 }, () => ask(ids, asked)));
+      return answers.filter(({ status }) => status !== 429).length;
+    };
+
+    test.each(["ip", "account"] as const)("have a budget of their own, as large as the list's, by %s", async (by) => {
+      const list = "boothListInSession";
+      const id = await boothIn(`by ${by}`);
+      const own = { list, group: `by ${by}` };
+      limit(list, by);
+      expect(await passed([id], own)).toBe(calls);
+      expect(await passed([], own)).toBe(calls);
+      expect((await ask([id], own)).body).toMatchObject({
+        error: "base.error.tooManyRequests",
+        data: { seconds: expect.any(Number) },
+      });
+      expect(await passed([id], { ...own, name: "ben" })).toBe(by === "account" ? calls : 0);
+    });
+
+    test("are counted as the list where nothing of the reader's own is answered", async () => {
+      const id = await boothIn("counted");
+      const many = Array.from({ length: 51 }, () => createDocumentId());
+      for (const { ids, fields, group = "counted", list = "boothListInGroup" } of [
+        { ids: [id], fields: "title,size,nothing" },
+        { ids: many },
+        { ids: ["tent"] },
+        { ids: [id], group: "still", list: "boothListInStill" },
+      ]) {
+        limit(list);
+        const own = { fields, group, list };
+        expect(await passed(ids, own)).toBe(calls);
+        expect(await passed([], own)).toBe(0);
+      }
+    });
+
+    test("are counted as the list by an older server that shares the count", async () => {
+      const id = await boothIn("older");
+      const own = { group: "older" };
+      limit("boothListInGroup");
+      const older = [
+        spyOn(OwnFieldsAnswer, "isAskedIn").mockReturnValue(false),
+        spyOn(OwnFieldsAnswer, "execOf").mockReturnValue(null),
+      ];
+      expect((await ask([id], own)).body).toEqual([expect.objectContaining({ title: "tent" })]);
+      for (const spy of older) spy.mockRestore();
+      expect(await passed([id], own)).toBe(calls);
+      expect(await passed([], own)).toBe(calls - 1);
+    });
+
+    test("have none where the list has none", async () => {
+      const id = await boothIn("free");
+      EndpointRateLimit.reset();
+      EndpointRateLimit.configure({ enabled: true, budget, endpoints: { boothListInGroup: false } });
+      expect(await passed([id], { group: "free" })).toBe(calls + 2);
     });
   });
 });

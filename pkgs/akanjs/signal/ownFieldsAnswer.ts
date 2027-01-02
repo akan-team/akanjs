@@ -11,6 +11,11 @@ import type { SignalContext } from "./signalContext";
 
 type ExecFn = NonNullable<EndpointInfo["execFn"]>;
 
+interface OwnAsk {
+  fields: string[];
+  ids: string[];
+}
+
 /**
  * A live list asked for its reader's own fields of some rows alone, as an event of a row tells what nobody in particular
  * reads in them. It is the list's own endpoint, so whom it refuses and which rows it holds are the list's.
@@ -18,7 +23,7 @@ type ExecFn = NonNullable<EndpointInfo["execFn"]>;
 export class OwnFieldsAnswer {
   //? By the handler, as in `RowAnswer`: one put in its place knows nothing of this and answers with its page.
   static readonly #byExec = new WeakMap<ExecFn, (ids: string[]) => ExecFn>();
-  static readonly #asked = new WeakMap<SignalContext, string[]>();
+  static readonly #answered = new WeakMap<SignalContext, OwnAsk>();
 
   /** `execOf` gives the handler that finds the rows of `ids` which are in the list. */
   static mark<Info extends EndpointInfo>(endpointInfo: Info, execOf: (ids: string[]) => ExecFn): Info {
@@ -27,20 +32,43 @@ export class OwnFieldsAnswer {
   }
 
   static execOf(context: SignalContext): ExecFn | null {
-    const execOf = context.endpointInfo.execFn && OwnFieldsAnswer.#byExec.get(context.endpointInfo.execFn);
-    if (!execOf || context.origin !== "http") return null;
-    const { searchParams } = context.getHttpContext().url;
-    const [fields, rows] = [searchParams.get(ownFieldsKey), searchParams.get(ownRowsKey)];
-    if (!fields || !rows) return null;
-    const ids = [...new Set(rows.split(",", mostOwnRows + 1))];
-    if (ids.length > mostOwnRows || !ids.every(isDocumentId))
+    const ask = OwnFieldsAnswer.#askIn(context);
+    if (!ask) return null;
+    if (!OwnFieldsAnswer.#isServed(ask))
       throw new Exception.BadRequest(`${ownRowsKey} takes the ids of ${mostOwnRows} rows at most`);
-    OwnFieldsAnswer.#asked.set(context, fields.split(","));
-    return execOf(ids);
+    OwnFieldsAnswer.#answered.set(context, ask);
+    return OwnFieldsAnswer.#execsOf(context)?.(ask.ids) ?? null;
   }
 
   static isOf(context: SignalContext) {
-    return OwnFieldsAnswer.#asked.has(context);
+    return OwnFieldsAnswer.#answered.has(context);
+  }
+
+  /** Whether the call is answered with a field of its caller's own; one that is refused, or names none, is not. */
+  static isAskedIn(context: SignalContext, live: LiveRegistry) {
+    const ask = OwnFieldsAnswer.#askIn(context);
+    return !!ask && OwnFieldsAnswer.#isServed(ask) && OwnFieldsAnswer.#ownOf(context, ask, live).length > 0;
+  }
+
+  static #execsOf({ endpointInfo, origin }: SignalContext) {
+    return origin === "http" && endpointInfo.execFn ? OwnFieldsAnswer.#byExec.get(endpointInfo.execFn) : undefined;
+  }
+
+  static #askIn(context: SignalContext): OwnAsk | null {
+    if (!OwnFieldsAnswer.#execsOf(context)) return null;
+    const { searchParams } = context.getHttpContext().url;
+    const [fields, rows] = [searchParams.get(ownFieldsKey), searchParams.get(ownRowsKey)];
+    if (!fields || !rows) return null;
+    return { fields: fields.split(","), ids: [...new Set(rows.split(",", mostOwnRows + 1))] };
+  }
+
+  static #isServed({ ids }: OwnAsk) {
+    return ids.length <= mostOwnRows && ids.every(isDocumentId);
+  }
+
+  static #ownOf({ endpointInfo }: SignalContext, { fields }: OwnAsk, live: LiveRegistry) {
+    const own = ReturnResolver.ownFieldsOf(endpointInfo.returns.returnRef as ConstantCls, live);
+    return own.flatMap(({ key }) => (fields.includes(key) ? [key] : []));
   }
 
   /** A field that is everybody's is left out, as is one this server does not know. */
@@ -50,9 +78,8 @@ export class OwnFieldsAnswer {
     { registry, live }: { registry: InjectRegistry; live: LiveRegistry },
   ) {
     const returnRef = signalContext.endpointInfo.returns.returnRef as ConstantCls;
-    const asked = OwnFieldsAnswer.#asked.get(signalContext) ?? [];
-    const own = ReturnResolver.ownFieldsOf(returnRef, live).flatMap(({ key }) => (asked.includes(key) ? [key] : []));
-    const keys = ["id", ...own];
+    const ask = OwnFieldsAnswer.#answered.get(signalContext);
+    const keys = ["id", ...(ask ? OwnFieldsAnswer.#ownOf(signalContext, ask, live) : [])];
     const resolved = await ReturnResolver.resolveReturn(rows, {
       ...{ signalContext, returnRef, arrDepth: 1, registry, live },
       keys,

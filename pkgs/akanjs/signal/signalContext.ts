@@ -149,10 +149,13 @@ export class SignalContext<
       else CrossSiteGuard.assertOrigin(httpCtx.req, httpCtx.url, this.key);
     }
     // Leaving a room is never refused: a client held there could not get out.
-    const admitting = this.#isLeavingRoom() ? undefined : EndpointRateLimit.admit(this, "ip");
+    const admitting = this.#isLeavingRoom() ? undefined : this.#admit("ip");
     if (admitting) await admitting;
     await this.#signalArgs.read();
     return this;
+  }
+  #admit(phase: "ip" | "account") {
+    return EndpointRateLimit.admit(this, phase, () => OwnFieldsAnswer.isAskedIn(this, this.#live));
   }
   get bodyReadTime(): { ms: number; pending: Promise<void> | null } {
     return this.#signalArgs.bodyRead;
@@ -308,7 +311,7 @@ export class SignalContext<
   async #answer(handler: { hasBegun: boolean }) {
     if (this.endpointInfo.lacksExec) throw new Exception.Error("Exec function is not set");
     const coreExec = async (passesAnswer: boolean) => {
-      const admitting = EndpointRateLimit.admit(this, "account");
+      const admitting = this.#admit("account");
       if (admitting) await admitting;
       if (this.#spanned) await traceSpan("guards", () => this.#checkGuards("account"));
       else await this.#checkGuards("account");
