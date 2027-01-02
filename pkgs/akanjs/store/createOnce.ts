@@ -38,18 +38,18 @@ export const resumeSave = (form: object, idempotencyKey: string) => {
 
 /**
  * A form saved again as it was is the save whose answer was lost, so the server makes one record of them. `base` is
- * where that server's API begins.
+ * where that server's API begins, and `begun` the key under which another tab has begun to save this very form.
  */
 export const createOnce = async <T>(
   form: object,
   send: Send<T>,
-  { base, onBegin }: { base: string; onBegin?: (idempotencyKey: string) => void },
+  { base, begun, onBegin }: { base: string; begun?: () => string | undefined; onBegin?: (key: string) => void },
 ): Promise<T> => {
   const asker = askingToken();
   //? No server keeps the answer of a signed-out call: its repeat would be refused, with no record to go on to.
   if (!asker || !PageCall.takesAnyHeader(base)) return await send();
   const kept = saves.get(form);
-  const save = kept && !isOfFormerPerson(kept.asker) ? kept : { idempotencyKey: randomUuid(), asker };
+  const save = kept && !isOfFormerPerson(kept.asker) ? kept : { idempotencyKey: begun?.() ?? randomUuid(), asker };
   saves.set(form, save);
   if (!save.running) onBegin?.(save.idempotencyKey);
   save.running ??= answerOf(save, send).finally(() => {

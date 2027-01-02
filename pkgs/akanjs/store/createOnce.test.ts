@@ -33,7 +33,7 @@ let calls: unknown[][] = [];
 let roots = 0;
 /** A page whose `createParcel` is the generated one, or one the app declares in its place. */
 const openStore = (endpoint: object = {}) => {
-  const serialized = { prefix: "parcel", endpoint, slice: {} } as unknown as SerializedSignal;
+  const serialized = { prefix: "parcel", endpoint, slice: { "": { args: [] } } } as unknown as SerializedSignal;
   const signal = stubSignal("parcel", parcelConstant, serialized);
   Object.assign(signal.fetch, {
     serializedSignal: { parcel: serialized },
@@ -108,6 +108,24 @@ describe("the key a new form is saved under", () => {
     expect(first).toBeString();
     expect(again).toBe(first);
     expect(other).not.toBe(first);
+  });
+
+  test("is the same in two tabs that had the draft open before either saved it", async () => {
+    const draft = { draftScope: "new:parcel" };
+    const typed = openStore();
+    await typed.do.newParcel({}, draft);
+    await typed.do.setTitleOnParcel("Books");
+    (typed as unknown as StoreInstance).flushDrafts();
+    const tabs = [openStore(), openStore()];
+    for (const tab of tabs) {
+      await tab.do.newParcel({}, draft);
+      await until(() => tab.get().parcelForm.title === "Books");
+    }
+    line.isLost = true;
+    for (const tab of tabs) await tab.do.submitParcel().catch(() => undefined);
+    const [first, second] = keysSent();
+    expect(first).toBeString();
+    expect(second).toBe(first);
   });
 
   test.each(["discardParcelFormDraft", "resetParcel"])(

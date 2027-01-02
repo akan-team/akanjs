@@ -4,7 +4,7 @@ import { type FetchProxy, restoreRemoteError } from "akanjs/fetch";
 import type { SerializedSlice } from "akanjs/signal";
 import type { ErrorReportOption } from "./actionOption";
 import { createOnce } from "./createOnce";
-import { makeFormDrafts, nameSave } from "./formDrafts";
+import { begunSaveKey, makeFormDrafts, nameSave } from "./formDrafts";
 import { makeModelListPatches } from "./modelListPatch";
 import { modelStateAt } from "./modelState";
 import { makeModelWriteGuard } from "./modelWriteGuard";
@@ -69,6 +69,7 @@ export const modelActionContextOf = (
     if (isOwn) return create(input);
     return createOnce(form, (...named) => create(input, ...named), {
       base: fetch.instance?.http?.baseUrl ?? "",
+      begun: () => begunSaveKey(refName, draft, form),
       onBegin: (saveKey) => nameSave(refName, draft, form, saveKey),
     });
   };

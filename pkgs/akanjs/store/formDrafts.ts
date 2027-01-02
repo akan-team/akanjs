@@ -96,13 +96,22 @@ const keepTyped = async (refName: string, draft: DraftState, form: object, opene
   await DraftStore.write(draft.key, draftRecordOf(refName, draft, form, opened));
 };
 
+const recordHolding = (refName: string, draft: DraftState | null, form: object) => {
+  const record = draft && draftRecordAt(draft.key);
+  return record && holdsForm(refName, record, form) ? record : null;
+};
+
+/** The key that a save of this very form has in the draft, where another tab began it. */
+export const begunSaveKey = (refName: string, draft: DraftState | null, form: object) =>
+  recordHolding(refName, draft, form)?.saveKey;
+
 /**
  * Puts the key of a save that begins into the draft of the form it sends, for the page that opens it next: at once, as
  * an app may discard the draft in the very step that saves.
  */
 export const nameSave = (refName: string, draft: DraftState | null, form: object, saveKey: string) => {
-  const record = draft && draftRecordAt(draft.key);
-  if (record && holdsForm(refName, record, form)) void DraftStore.write(draft.key, { ...record, saveKey });
+  const record = recordHolding(refName, draft, form);
+  if (draft && record) void DraftStore.write(draft.key, { ...record, saveKey });
 };
 
 // A form nobody opened through the store, or that the app set to another record since, is saved whole.
