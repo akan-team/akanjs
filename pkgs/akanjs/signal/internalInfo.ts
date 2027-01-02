@@ -21,6 +21,16 @@ interface InternalArgProps<Nullable extends boolean = false> {
   nullable?: Nullable;
 }
 
+/** What a `resolveField` takes beside its type. */
+export interface ResolveFieldOption<Nullable extends boolean = false, ParentDoc = any> {
+  nullable?: Nullable;
+  /**
+   * In which rows the value depends on who reads, for a handler that takes a `.with(…)` argument. Left out: in all.
+   * A live list shows a change of any other row at once, with the value nobody in particular reads.
+   */
+  perReader?: boolean | ((parent: ParentDoc) => boolean);
+}
+
 export class InternalInfo<
   ReqType extends InternalType = InternalType,
   Srvs extends { [key: string]: any } = { [key: string]: any },
@@ -37,6 +47,7 @@ export class InternalInfo<
   readonly defaultArgs: string[] = [];
   readonly returns: ReturnInfo<Returns, Nullable>;
   readonly signalOption: SignalOption<Returns, Nullable>;
+  readonly perReader: NonNullable<ResolveFieldOption["perReader"]>;
 
   execFn: ((...args: [...Args, ...DefaultArgs, ...InternalArgs]) => ServerReturns) | null = null;
 
@@ -50,11 +61,16 @@ export class InternalInfo<
     return typeof wake === "function" ? () => wake.call(internal) : wake;
   }
 
-  constructor(type: ReqType, returnRef: Returns, signalOption: SignalOption<Returns, Nullable> = {}) {
+  constructor(
+    type: ReqType,
+    returnRef: Returns,
+    { perReader = true, ...signalOption }: SignalOption<Returns, Nullable> & ResolveFieldOption<Nullable> = {},
+  ) {
     ByteStreamAnswer.assertDeclared(type, returnRef, signalOption);
     this.type = type;
     this.returns = EndpointInfo.getReturnInfo(returnRef, signalOption);
     this.signalOption = signalOption;
+    this.perReader = perReader;
     if (type === "resolveField") this.defaultArgs.push("Parent");
     else if (type === "process") {
       this.defaultArgs.push("Job");
@@ -182,7 +198,7 @@ export type InternalInfoNullable<I> = InternalInfoParts<I>["nullable"];
 export type BuildInternal<SrvModule extends ServiceModel, ParentDoc = DbDoc<SrvModule>> = {
   resolveField: <Returns extends ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
-    signalOption?: Pick<SignalOption<Returns, Nullable>, "nullable">,
+    signalOption?: ResolveFieldOption<Nullable, ParentDoc>,
   ) => InternalInfo<"resolveField", SrvMap<SrvModule>, [], [], [ParentDoc], Returns, never, Nullable>;
   interval: <Nullable extends boolean = false>(
     scheduleTime: number,
@@ -236,7 +252,7 @@ export type InternalBuilder<
 export const buildInternal = {
   resolveField: <Returns extends ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
-    signalOption?: Pick<SignalOption<Returns, Nullable>, "nullable">,
+    signalOption?: ResolveFieldOption<Nullable>,
   ) => new InternalInfo("resolveField", returnRef, signalOption),
   interval: (scheduleTime: number, signalOption?: SignalOption) =>
     new InternalInfo("interval", Any, {

@@ -19,6 +19,11 @@ import { SignalContractError } from "./signalContractError";
 type RuntimeRecord = Record<string, unknown>;
 /** Request-scoped: the outermost `resolveReturn` starts one and every recursion threads it down. */
 type ResolveCache = Map<ConstantFieldTypeInput, Map<string, Promise<unknown>>>;
+/** A field whose value may depend on who asks, and in which rows it does. */
+interface OwnField {
+  key: string;
+  isIn: (row: RuntimeRecord) => boolean;
+}
 interface ResolveMapOption {
   signalContext: SignalContext | null;
   registry: InjectRegistry;
@@ -158,19 +163,21 @@ export class ReturnResolver {
     if (pending.length) await Promise.all(pending);
     return resolvedValue;
   }
-  /** The fields of `modelRef` that depend on who asks, one with such a field somewhere inside it among them. */
-  static ownFieldsOf(modelRef: ConstantCls, live: LiveRegistry, within: readonly ConstantCls[] = []): string[] {
+  /** The fields of `modelRef` that may depend on who asks, one with such a field somewhere inside it among them. */
+  static ownFieldsOf(modelRef: ConstantCls, live: LiveRegistry, within: readonly ConstantCls[] = []): OwnField[] {
     const plan = FieldPlan.of(modelRef);
     if (!plan.resolvesAsync || within.includes(modelRef)) return [];
-    const isOwn = (ref: unknown) =>
+    const holdsOwn = (ref: unknown) =>
       !PrimitiveRegistry.has(ref as Cls) &&
       ReturnResolver.ownFieldsOf(ref as ConstantCls, live, [...within, modelRef]).length > 0;
-    return plan.entries.flatMap(({ key, field, kind }) => {
+    return plan.entries.flatMap(({ key, field, kind }): OwnField[] => {
       if (kind === "masked" || kind === "value") return [];
-      if (kind === "map") return isOwn(FieldPlan.mapValueOf(field).valueRef) ? [key] : [];
-      const asksWho =
-        kind === "computed" && ReturnResolver.#computedBy(modelRef, key, live).info.internalArgs.length > 0;
-      return asksWho || isOwn(field.modelRef) ? [key] : [];
+      if (holdsOwn(kind === "map" ? FieldPlan.mapValueOf(field).valueRef : field.modelRef))
+        return [{ key, isIn: () => true }];
+      if (kind !== "computed") return [];
+      const { internalArgs, perReader } = ReturnResolver.#computedBy(modelRef, key, live).info;
+      if (!internalArgs.length || !perReader) return [];
+      return [{ key, isIn: typeof perReader === "function" ? perReader : () => true }];
     });
   }
   static #computedBy(modelRef: ConstantFieldTypeInput, key: string, live: LiveRegistry) {
