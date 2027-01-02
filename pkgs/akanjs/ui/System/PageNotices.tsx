@@ -1,18 +1,39 @@
 "use client";
 import { msg, ShellState, type usePage } from "akanjs/client";
 import { csrLocation } from "../../client/csrLocation";
+import { waitOrLineBack } from "../../client/goneChunk";
 import type { AwaitedPart, GonePartError, PageNotices, ReloadWords } from "../../client/pageNotices";
 import { Button } from "../Button";
 import { LoadFailed } from "../Load/LoadFailed";
 import type { ToastMessage } from "../Toast";
 import { tellLineLost, watchPart } from "./overdueParts";
 import { carriedBy, type Field, textOf } from "./sentFields";
+import type { UnattendedPage } from "./UnattendedPage";
 
 let typed = new WeakSet<EventTarget>();
 //? A sent message leaves its field empty. A picked file is sent as it is picked, and its field goes on naming it.
 const isFilled = (field: Field) => typed.has(field) && field.type !== "file" && !!textOf(field);
 const filled = () => [...document.querySelectorAll<Field>("*")].filter(isFilled);
 const wouldLose = () => !!filled().length || !!globalThis.__AKAN_SHELL_MIRROR__?.hasChangedForm();
+let writes = 0;
+let unattended: UnattendedPage | undefined;
+let unattendedTurn = 0;
+const takeNewBuilds = async (isWanted = false) => {
+  const turn = ++unattendedTurn;
+  unattended?.leave();
+  unattended = undefined;
+  if (!isWanted) return;
+  for (let tries = 0; ; tries++) {
+    const part = await import("./UnattendedPage").catch(() => null);
+    if (turn !== unattendedTurn) return;
+    if (part) {
+      unattended = new part.UnattendedPage(() => !!writes || wouldLose(), tries > 0);
+      return;
+    }
+    await waitOrLineBack(Math.min(1000 * 1.5 ** tries, 60_000));
+    if (turn !== unattendedTurn) return;
+  }
+};
 
 let asked: { reload: () => void; words: ReloadWords } | undefined;
 //? A page that loads itself anew for a part that is gone has left by then.
@@ -73,12 +94,15 @@ export const giveNotices = (typedSoFar: WeakSet<EventTarget>, notices: PageNotic
   typed = typedSoFar;
   globalThis.__AKAN_WRITE_SENT__ = (sent) => {
     const taken = carriedBy(filled(), [...sent.values()]);
-    return () => {
-      for (const field of taken()) typed.delete(field);
+    writes++;
+    return (isTaken) => {
+      writes--;
+      if (isTaken) for (const field of taken()) typed.delete(field);
     };
   };
   serveParts(notices);
   askBeforeReload(notices.newVersion);
+  void takeNewBuilds(notices.unattended);
 };
 
 /** What a toast shows: its text, and where the person is asked what a reload costs and the button for it. */

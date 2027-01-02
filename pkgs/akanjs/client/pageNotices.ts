@@ -9,6 +9,11 @@ export interface PageNotices {
   newVersion?: "whenTyped" | "always" | "never";
   /** Whether a page says that a part of it is still waiting for the line; on by default. */
   lineLost?: boolean;
+  /**
+   * For a wall or a kiosk, which nobody reloads: once its socket has come back to a server of another build, the page
+   * loads itself anew while nobody uses it. Off by default.
+   */
+  unattended?: boolean;
 }
 
 /** @internal */
@@ -46,8 +51,8 @@ declare global {
     | ((reload: (() => void) | null, isUnsure: boolean, words: ReloadWords) => boolean)
     | undefined;
   var __AKAN_PART_NOTICES__: PartNotices | undefined;
-  /** Told what a write is about to carry; what it returns is called once the server has taken it. */
-  var __AKAN_WRITE_SENT__: ((sent: Map<string, unknown>) => () => void) | undefined;
+  /** Told what a write is about to carry; what it returns is called at its end, with whether the server has taken it. */
+  var __AKAN_WRITE_SENT__: ((sent: Map<string, unknown>) => (isTaken: boolean) => void) | undefined;
 }
 
 /**

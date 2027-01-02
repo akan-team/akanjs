@@ -367,12 +367,14 @@ export class CsrE2eHarness {
 
   //? `Bun.WebView.type` inserts into the focused element as a paste does: `input` fires, `keydown` does not.
   async type(selector: string, text: string) {
-    const focused = await this.evaluate((target: string) => {
-      const element = document.querySelector<HTMLElement>(target);
-      element?.focus();
-      return element !== null && document.activeElement === element;
-    }, selector);
-    if (!focused) throw new Error(`[csr-e2e] type: ${selector} is not a focusable element on the page`);
+    await this.waitFor(
+      (target: string) => {
+        const element = document.querySelector<HTMLElement>(target);
+        element?.focus();
+        return element !== null && document.activeElement === element;
+      },
+      { args: [selector] },
+    );
     await this.#view.type(text);
   }
 

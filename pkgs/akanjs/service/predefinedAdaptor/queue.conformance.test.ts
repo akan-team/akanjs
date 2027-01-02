@@ -610,7 +610,7 @@ for (const kind of kinds) {
       expect(kept?.error).toContain("undefined");
     });
 
-    test("a job that fails for good is logged with its stack, one that is tried again is not", async () => {
+    test("a run that fails is told in a line while the job runs again, and with its stack once it fails for good", async () => {
       const { queue, lines } = await openHeard(await backend());
       let runs = 0;
       const sendMail = async () => {
@@ -619,10 +619,28 @@ for (const kind of kinds) {
       };
       queue.registerProcessWorker("mail", sendMail);
       const { id } = await queue.registerProcessQueue("mail", [], { attempts: 2 });
-      await until(() => lines.length > 0);
+      await until(() => lines.length > 1);
       await Bun.sleep(50);
       expect(lines).toEqual([
+        `warn Job mail/${id} failed in run 1 of 2 and runs again: refused 1`,
         expect.stringMatching(new RegExp(`^error .*mail/${id}: TypeError: refused 2\\n.*sendMail`)),
+      ]);
+    });
+
+    test("many runs that fail at once are told once a minute for each process", async () => {
+      const { queue, lines } = await openHeard(await backend());
+      const ended: string[] = [];
+      for (const name of ["mail", "charge"])
+        queue.registerProcessWorker(name, async ({ id, attemptsMade }: AkanJob) => {
+          if (attemptsMade === 1) throw new Error("the provider is down");
+          ended.push(`${name}/${id}`);
+        });
+      for (const name of ["mail", "charge", "mail", "charge", "mail"])
+        await queue.registerProcessQueue(name, [], { attempts: 2 });
+      await until(() => ended.length === 5);
+      expect(lines.map((line) => line.replace(/\/\S+/, "")).sort()).toEqual([
+        "warn Job charge failed in run 1 of 2 and runs again: the provider is down",
+        "warn Job mail failed in run 1 of 2 and runs again: the provider is down",
       ]);
     });
 

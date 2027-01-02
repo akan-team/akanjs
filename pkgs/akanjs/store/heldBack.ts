@@ -1,5 +1,4 @@
-import { ConstantRegistry } from "akanjs/constant";
-import { unfitFieldsOf } from "../constant/purify";
+import { ConstantRegistry, unfitFieldsOf } from "akanjs/constant";
 import { UnchosenDates } from "./UnchosenDates";
 
 /** What an agent is told where a person finds the submit button disabled. */

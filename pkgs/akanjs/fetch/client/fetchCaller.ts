@@ -31,7 +31,7 @@ export class FetchCaller {
   }
 
   #forwardedVisitor(option?: FetchPolicy): Record<string, string> {
-    if (!this.#forwardsVisitor(option)) return {};
+    if (process.browser || !this.#forwardsVisitor(option)) return {};
     try {
       return getEnv().side === "server" ? forwardedVisitorHeaders(requestHeaders()) : {};
     } catch {
@@ -49,7 +49,7 @@ export class FetchCaller {
   #makeAuthHeaders(option?: FetchPolicy): Record<string, string> {
     if (option?.token) return { Authorization: `Bearer ${option.token}` };
     try {
-      if (getEnv().side === "server" && this.#forwardsVisitor(option)) {
+      if (!process.browser && getEnv().side === "server" && this.#forwardsVisitor(option)) {
         const authorization = requestHeaders().get("authorization");
         if (authorization) return { Authorization: authorization };
         const session = readSessionToken(requestCookieJar());

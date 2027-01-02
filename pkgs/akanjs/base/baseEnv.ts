@@ -178,6 +178,8 @@ const missingPublicEnv = (key: string) =>
 //? Only a CSR page outside a host's mount calls a server of its own choosing: an SSR page calls the server that
 //? rendered it, and a mounted app the host that serves it.
 const movedOrigin = (home: ClientEnv): string | null => {
+  //? Named as the bundle defines them, both are folded, and a server's page holds none of what follows.
+  if (process.env.NODE_ENV === "production" && process.env.AKAN_PUBLIC_RENDER_ENV === "ssr") return null;
   if (home.side !== "client" || home.renderMode !== "csr" || getMountPath()) return null;
   if (ServerOrigin.active === undefined) {
     const stored = ServerOrigin.stored(home.appName);

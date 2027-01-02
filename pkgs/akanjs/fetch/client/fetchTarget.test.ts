@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { AbortSignals } from "akanjs/common";
 import { FetchClient } from "./fetchClient";
+import { FetchTarget } from "./fetchTarget";
 import { HttpClient } from "./httpClient";
 import { WsClient } from "./wsClient";
 
@@ -139,6 +140,39 @@ describe("WsClient.retarget", () => {
     expect(FakeSocket.opened).toHaveLength(1);
     lazy.emit("typing", ["first use"]);
     expect(FakeSocket.opened.at(-1)?.url).toBe("wss://acme.hub.example/api/ws");
+  });
+});
+
+describe("FetchTarget.configureWs", () => {
+  test("sets how often every server is asked, on open sockets and on those opened later", () => {
+    const scope = globalThis as { document?: unknown };
+    const { document } = scope;
+    useFakeSockets();
+    jest.useFakeTimers();
+    scope.document = { visibilityState: "visible", addEventListener: () => undefined };
+    const target = new FetchTarget("https://app.example");
+    const pings = () => FakeSocket.opened.map(({ sent }) => sent.filter(({ key }) => key === "__ping").length);
+    try {
+      target.ws.connect();
+      FakeSocket.opened[0].open();
+      target.configureWs({ heartbeat: { everyMs: 10_000, silenceMs: 15_000 } });
+      target.wsOf("https://hub.example");
+      FakeSocket.opened[1].open();
+      jest.advanceTimersByTime(10_000);
+      expect(pings()).toEqual([1, 1]);
+      target.configureWs({ outboxLimit: 5 });
+      jest.advanceTimersByTime(10_000);
+      expect(pings()).toEqual([2, 2]);
+      target.ws.configure({ heartbeat: undefined });
+      jest.advanceTimersByTime(4_000);
+      const asked = pings();
+      jest.advanceTimersByTime(10_000);
+      expect(pings()).toEqual([asked[0], asked[1] + 1]);
+    } finally {
+      target.disconnect();
+      jest.useRealTimers();
+      scope.document = document;
+    }
   });
 });
 

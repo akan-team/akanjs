@@ -76,16 +76,20 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         filling = setTimeout(() => fill(this));
       }
       if (!slice.live) return;
-      if (requests.isOpen) requests.passed.add(event.id);
+      if (requests.isOpen) requests.passed.set(event.id, event);
       const { begun } = requests.rows;
       told.follow(shownIn(this), begun, isOwn ? event.id : undefined);
       const isMove = event.op === "enter" || event.op === "leave";
       const isNews = !isMove || !reread.open || told.tell(event.id, event.op === "enter", { begun, isOwn });
+      const showTold = () => {
+        told.show(shownIn(this), event.id);
+        if (requests.isOpen && !told.isSure(event.id)) requests.away.add(event.id);
+      };
       // One's own removal has dropped the row by now, and only the event of it is still to come.
-      if (isOwn && event.op === "leave") return told.show(shownIn(this), event.id);
+      if (isOwn && event.op === "leave") return showTold();
       const hadRows = shownIn(this).rows.length > 0;
       applyRow.call(this, event, { isOwn, isNews });
-      told.show(shownIn(this), event.id);
+      showTold();
       if (event.op === "leave" && hadRows && isEmptied(this)) reread.open?.ask({ viewers: event.viewers });
       // After the rows, whose own read may have begun by now and brings the counters too.
       if (isOwn || isNews || event.op !== "enter") reread.counters?.ask({ viewers: event.viewers, isOwn });

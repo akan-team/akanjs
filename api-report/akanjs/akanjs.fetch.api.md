@@ -472,6 +472,7 @@ export interface WsClientOptions {
     /** @internal */
     onHandshake?: () => void;
     outboxLimit?: number;
+    heartbeat?: WsHeartbeatOptions;
 }
 
 export interface WsClientReconnectOptions extends BackoffPolicy {
@@ -479,6 +480,11 @@ export interface WsClientReconnectOptions extends BackoffPolicy {
 }
 
 export type WsClientState = "closed" | "connecting" | "gaveUp" | "open";
+
+export interface WsHeartbeatOptions {
+    everyMs: number;
+    silenceMs: number;
+}
 
 /** @internal */
 export declare function addRequestScriptHashes(hashes: string[]): void;

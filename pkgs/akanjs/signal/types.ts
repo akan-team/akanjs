@@ -304,7 +304,7 @@ export interface LiveEventPayload {
   op: "enter" | "update" | "leave" | "invalidate";
   id: string;
   light?: object | null;
-  /** The fields of `light` that each viewer reads another value of: here they hold what a stranger reads. */
+  /** The fields of `light` that each viewer may read another value of: here they hold what a stranger reads. */
   own?: string[];
   /** How many browsers were told at once, given from a hundred on: a list read again for it waits longer for each. */
   viewers?: number;

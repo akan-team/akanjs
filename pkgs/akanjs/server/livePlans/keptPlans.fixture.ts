@@ -108,6 +108,22 @@ export const keptPlans: Record<string, LivePlan> = {
     pages: [tab(list({ sort: "byScore" }), { tardy: 60 }), other],
     steps: [asked(0, { do: "more", slice: "inSpace" }, 25), by(1, { do: "remove", row: "r2" })],
   }),
+  "a row comes between those being loaded with more": plan({
+    rows: stored(9, 8, 6, 4, 2),
+    pages: [tab(list({ sort: "byScore" }), { tardy: 60 }), other],
+    steps: [
+      asked(0, { do: "more", slice: "inSpace" }, 25),
+      by(1, { do: "create", row: "r5", data: row(5), slice: "inSpace" }),
+    ],
+  }),
+  "new rows go on coming above as older ones are loaded": plan({
+    pages: [tab(list(), { tardy: 60 }), other],
+    steps: [
+      asked(0, { do: "more", slice: "inSpace" }, 25),
+      by(1, { do: "create", row: "r4", data: row(1), slice: "inSpace" }, { after: 50 }),
+      by(1, { do: "create", row: "r5", data: row(1), slice: "inSpace" }),
+    ],
+  }),
   "a row comes to the list left for another filter": plan({
     pages: [tab(list({ slice: "onShelf", arg: "todo" }), { commit: 60 }), other],
     steps: [

@@ -161,18 +161,23 @@ export class HttpCall {
     const whole = HttpClient.makeBody(this.#args.bodyArgs, this.#args.uploadArgs, argMap);
     const body = changed && !(whole instanceof FormData) ? changed.named(whole) : whole;
     const headers = host.caller.headersOf(option);
-    const taken = globalThis.__AKAN_WRITE_SENT__?.(argMap);
-    const response = await host.target.http.send(endpoint.method ?? "POST", url, body, {
-      headers,
-      baseUrl: host.target.baseUrlOf(endpoint, option?.origin),
-      timeout: option?.timeout ?? endpoint.timeout,
-      declaredTimeout: endpoint.timeout,
-      retry: host.caller.isNamedBy(headers, option) ? option?.retry : false,
-      idempotencyKey: option?.idempotencyKey,
-      keepalive: option?.keepalive,
-    });
-    taken?.();
-    return response;
+    const ended = globalThis.__AKAN_WRITE_SENT__?.(argMap);
+    let isTaken = false;
+    try {
+      const response = await host.target.http.send(endpoint.method ?? "POST", url, body, {
+        headers,
+        baseUrl: host.target.baseUrlOf(endpoint, option?.origin),
+        timeout: option?.timeout ?? endpoint.timeout,
+        declaredTimeout: endpoint.timeout,
+        retry: host.caller.isNamedBy(headers, option) ? option?.retry : false,
+        idempotencyKey: option?.idempotencyKey,
+        keepalive: option?.keepalive,
+      });
+      isTaken = true;
+      return response;
+    } finally {
+      ended?.(isTaken);
+    }
   }
 
   #viaBridge(bridge: FetchBridge, call: BridgedCall) {

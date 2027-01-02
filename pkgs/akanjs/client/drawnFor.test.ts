@@ -86,6 +86,14 @@ class Origin {
     await this.mount();
     return this.draws;
   }
+  /** A page that finds nobody begins in another tab. */
+  async leaveElsewhere() {
+    await this.page.inAnotherTab(async () => {
+      this.redirect(null);
+      otherTab.initAuth();
+      otherTab.followTabAccount(() => undefined)();
+    });
+  }
   async mount() {
     this.#unfollow();
     this.#unfollow = followTabAccount(() => {
@@ -473,7 +481,7 @@ describe("a page and whom the server drew it for", () => {
     origin.redirect(null);
     resetAuth();
     await pass(1);
-    expect([keptBeside(localStorage), keptBeside(sessionStorage)]).toEqual([["1"], [""]]);
+    expect([keptBeside(localStorage), keptBeside(sessionStorage)]).toEqual([["1", "1"], [""]]);
     expect(document.cookie.split("; ").filter((pair) => !pair.endsWith("="))).toEqual(["akan.sign-outs.drawnFor=1"]);
   });
 
@@ -568,6 +576,19 @@ describe("a page and whom the server drew it for", () => {
       expect([await origin.tells(null), await origin.tells(null), await origin.tells(ann)]).toEqual([1, 0, 1]);
     });
 
+    test.each<[string, (origin: Origin) => Promise<void>]>([
+      ["a redirect had signed them out", (origin) => origin.leaveElsewhere()],
+      ["they had signed out on a page", (origin) => origin.signOut()],
+    ])(
+      "tells the others, once, of the same person where %s in another tab while this one was away",
+      async (_, leave) => {
+        using origin = new Origin();
+        await origin.tells(ann);
+        await leave(origin);
+        expect([await origin.tells(ann), await origin.tells(ann)]).toEqual([1, 0]);
+      },
+    );
+
     test("has a tab that follows its sign-in follow the sign-out after it, and no other tab", async () => {
       using origin = new Origin();
       origin.redirect(null);
@@ -596,6 +617,24 @@ describe("a page and whom the server drew it for", () => {
       origin.page.hearAnotherTab();
       await pass(5);
       expect(await origin.hearFound(bob, tidings)).toBe(1);
+    });
+
+    test("tells the others for certain where it is its tab's first and another one shows nobody", async () => {
+      using origin = new Origin();
+      await origin.leaveElsewhere();
+      origin.redirect(ann);
+      using store = spyOn(localStorage, "setItem");
+      await origin.load(ann);
+      expect(store.mock.calls).toEqual([["akan:found:jwt:drawnFor", "1"]]);
+    });
+
+    test("begins, and follows the others, where the browser's storage throws as it is read", async () => {
+      using origin = new Origin();
+      using _damaged = spyOn(localStorage, "getItem").mockImplementation(() => {
+        throw new Error("the store is damaged");
+      });
+      expect(await origin.load(ann)).toBe(0);
+      expect(await origin.hearFound(bob)).toBe(1);
     });
 
     test("tells nobody where it is its tab's first and nobody is signed in", async () => {

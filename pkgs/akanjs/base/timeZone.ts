@@ -35,6 +35,18 @@ export class TimeZone {
   }
 
   /**
+   * The moment the clocks there show `time` (`"09:00"`, `"09:00:30"`) on the day a text names or a moment falls on. A
+   * time they skip, as 02:30 when summer time begins, moves on by the gap; of one they show twice it is the first.
+   */
+  at(day: Dayjs | Date | string, time: string): Dayjs {
+    const midnight = typeof day === "string" ? TimeZone.#written("day", day).getTime() : Date.parse(this.dayOf(day));
+    const [, hour, minute, second = 0] = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(time) ?? [];
+    if (!hour) throw new TimeZoneError("invalidTime", `"${time}" is no time of a day: write one as "09:00"`);
+    const seconds = (Number(hour) * 60 + Number(minute)) * 60 + Number(second);
+    return dayjs(this.#clock.momentOf(midnight + seconds * 1000));
+  }
+
+  /**
    * The day, week, month or year there that holds a moment, or that a text names (`"2026"`, `"2026-03"`,
    * `"2026-03-08"`). `to` is the first moment after it; a week starts on Monday.
    */

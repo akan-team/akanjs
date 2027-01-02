@@ -71,6 +71,10 @@ export class ToldRows {
     else this.#unsure.add(id);
   }
 
+  isSure(id: string) {
+    return this.#placed.has(id) && !this.#unsure.has(id);
+  }
+
   /** Those at the front, which stand where a read would bring them. */
   sureOf<Row extends BaseObject>(rows: Row[]) {
     return rows.filter(({ id }) => !this.#unsure.has(id));
