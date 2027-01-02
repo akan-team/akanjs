@@ -194,7 +194,7 @@ export class GatewayConfig {
 
   static #parseUpstreamWaitMs() {
     const configured = Number(process.env.AKAN_UPSTREAM_WAIT_MS);
-    if (Number.isFinite(configured) && configured >= 0) return configured;
+    if (Number.isFinite(configured) && configured >= 0) return timerMs(configured);
     return isDevHosted() ? 15_000 : 5_000;
   }
 

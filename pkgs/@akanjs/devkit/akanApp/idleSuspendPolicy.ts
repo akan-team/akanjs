@@ -3,6 +3,9 @@ const DEV_IDLE_SUSPEND_MS = 300_000;
 // A wake that immediately suspends again would flap around whatever woke it.
 const DEV_IDLE_MIN_UPTIME_MS = 30_000;
 
+//? `setTimeout` fires at once past it.
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 export type IdleSuspendDecision =
   | "disabled"
   | "already-suspended"
@@ -48,5 +51,5 @@ export const resolveIdleSuspendMs = (raw: string | undefined): number | null => 
   if (raw === undefined || raw === "") return DEV_IDLE_SUSPEND_MS;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
-  return Math.round(parsed);
+  return Math.min(Math.round(parsed), MAX_TIMER_MS);
 };

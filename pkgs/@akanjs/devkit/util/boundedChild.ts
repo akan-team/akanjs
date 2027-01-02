@@ -21,6 +21,8 @@ export class BoundedChild {
   static readonly limitVariable = "AKAN_CHECK_LIMIT_MINUTES";
   static readonly #defaultLimitMinutes = 15;
   static readonly #drainMs = 2_000;
+  //? `setTimeout` fires at once past it, which would stop the command as it starts.
+  static readonly #maxTimerMs = 2 ** 31 - 1;
 
   static async run(
     command: string[],
@@ -56,7 +58,7 @@ export class BoundedChild {
 
   static #limitMs() {
     const minutes = Number(process.env[BoundedChild.limitVariable]);
-    return (minutes > 0 ? minutes : BoundedChild.#defaultLimitMinutes) * 60_000;
+    return Math.min((minutes > 0 ? minutes : BoundedChild.#defaultLimitMinutes) * 60_000, BoundedChild.#maxTimerMs);
   }
 
   static #collect(stream: ReadableStream<Uint8Array>) {
