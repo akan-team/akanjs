@@ -1307,15 +1307,15 @@ export class UserEndpoint extends endpoint(
                 en: (
                   <span>
                     <strong>A value of another type answers 400.</strong> Text that spells the value is read, as a path
-                    and a query carry nothing else: <code>{'"5"'}</code> for an <code>Int</code>. An empty text is no
-                    number, and a list or an object is no <code>String</code>.
+                    and a query carry nothing else: <code>{'"5"'}</code> for an <code>Int</code>. In a query or a form,
+                    an empty one for a number, a date or a choice counts as left out.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>타입이 다른 값에는 400으로 답합니다.</strong> 경로와 쿼리는 글자만 나르므로,{" "}
-                    <code>Int</code> 자리의 <code>{'"5"'}</code>처럼 값을 글자로 쓴 것은 읽습니다. 빈 글자는 숫자가
-                    아니고, 목록이나 객체는 <code>String</code>이 아닙니다.
+                    <code>Int</code> 자리의 <code>{'"5"'}</code>처럼 값을 글자로 쓴 것은 읽습니다. 쿼리나 form에서 숫자,
+                    날짜, 선택지 자리가 빈 글자면 보내지 않은 것으로 봅니다.
                   </span>
                 ),
               })}
