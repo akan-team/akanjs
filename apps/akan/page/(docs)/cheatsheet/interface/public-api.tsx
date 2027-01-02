@@ -241,8 +241,8 @@ export default page()
       {
         lead: l.trans({ en: "`note` decides when to try again.", ko: "`note`는 언제 다시 보낼지 정합니다." }),
         body: l.trans({
-          en: "A status of 200 to 299 is `sent`. Otherwise set `nextAt` with `Backoff.delay(tries, { min: 10_000, max: 7_200_000 })`, and after a day give up, pause the hook and write to the customer.",
-          ko: "200~299면 `sent`입니다. 아니면 `Backoff.delay(tries, { min: 10_000, max: 7_200_000 })`로 `nextAt`을 정합니다. 하루가 지나면 그만두고, hook을 멈추고, 고객에게 알리세요.",
+          en: "A status of 200 to 299 is `sent`. Otherwise set `nextAt` twice as far away as the last time, from ten seconds up to two hours, and after a day give up, pause the hook and write to the customer.",
+          ko: "200~299면 `sent`입니다. 아니면 `nextAt`을 지난번보다 두 배 먼 시각으로 정합니다. 10초에서 시작해 두 시간까지 늘립니다. 하루가 지나면 그만두고, hook을 멈추고, 고객에게 알리세요.",
         }),
       },
       {
