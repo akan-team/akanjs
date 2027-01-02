@@ -2,11 +2,13 @@ import type { Dayjs, GetStateObject } from "akanjs/base";
 import { type DynamicRecord, plainFieldsOf } from "akanjs/common";
 import type { BaseObject } from "akanjs/constant";
 import type { CreateOption } from "./actionOption";
+import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import type { ModelActionContext, ReportingFetchPolicy } from "./modelActionContext";
 import { modelStateAt } from "./modelState";
 import { newFormOf } from "./newFormOf";
 import { OpenedForm } from "./openedForm";
 import type { OpenSeq } from "./openSeq";
+import { keepTypedDuringSave } from "./typedDuringSave";
 import type { SetGet } from "./types";
 
 type Input = BaseObject;
@@ -20,13 +22,20 @@ interface FormSaveOption extends CreateOption<Full> {
 export const formSaveActionsOf = (ctx: ModelActionContext) => {
   const { modelRef, names, isUploadingIn, defaultModelOf, purified, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, createdModelPatchOf, openModelPatchOf } = ctx;
-  const { clearDraft, savingDraft, namingChanges, createFormOnce } = ctx;
+  const { refName, updatedAtOf, openedForm, clearDraft, savingDraft, namingChanges, createFormOnce } = ctx;
   const { createdListPatchOf, applyLiveCreate, answeredListPatchOf } = ctx;
   /** What has been typed in the form since its save began, `null` once another one is open. */
-  const typedSince = (ctx: SetGet, openSeq: OpenSeq, saved: Full) => {
-    if (isOvertaken(ctx, openSeq) || !isSavedFormOpen(ctx, openSeq, saved)) return null;
-    const form = plainFieldsOf(modelStateAt(ctx.get(), names, "modelForm"));
-    return Object.fromEntries(new OpenedForm(saved, modelRef).changedIn(form).map((field) => [field, form[field]]));
+  const typedSince = (ctx: SetGet, openSeq: OpenSeq, saved: Full, opened: OpenedForm | undefined) => {
+    if (!isSavedFormOpen(ctx, openSeq, saved)) return null;
+    const form = modelStateAt(ctx.get(), names, "modelForm");
+    const present = openedForm(ctx);
+    //? A discard puts back the very form that was opened, and nobody typed that.
+    if (form === present?.form) return {};
+    //? Opened anew by a read under way it has the values from before the save, and a new one those its model made for it.
+    const typed = present === opened && saved.id ? null : present?.changedIn(form);
+    const changed = new OpenedForm(saved, modelRef).changedIn(form).filter((field) => typed?.includes(field) ?? true);
+    const fields = plainFieldsOf(form);
+    return Object.fromEntries(changed.map((field) => [field, fields[field]]));
   };
   return {
     [names.createModelInForm]: async function (
@@ -41,12 +50,13 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       if (!modelInput || isUploadingIn(currentState)) return;
       const openSeq = openSeqOf(this);
       const draft = modelStateAt(currentState, names, "modelDraft");
+      const opened = openedForm(this);
       const model = await withFlag(this, {
         flag: { key: names.modelLoading, value: true },
         onError,
-        request: () => savingDraft(this, draft, modelForm, () => createFormOnce(modelForm, modelInput)),
+        request: () => savingDraft(this, draft, modelForm, () => createFormOnce(modelForm, modelInput, draft)),
         land: (model, ownsFlag) => {
-          const typed = typedSince(this, openSeq, modelForm);
+          const typed = isOvertaken(this, openSeq) ? null : typedSince(this, openSeq, modelForm, opened);
           this.set({
             ...(isSavedFormOpen(this, openSeq, modelForm)
               ? { [names.modelForm]: newFormOf(modelRef, defaultModel), [names.modelDraft]: clearDraft(this, draft) }
@@ -76,6 +86,8 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       if (!modelInput || isUploadingIn(currentState)) return;
       const openSeq = openSeqOf(this);
       const draft = modelStateAt(currentState, names, "modelDraft");
+      const opened = openedForm(this);
+      const named = opened?.changedIn(modelForm) ?? [];
       const updatedModel = await withFlag(this, {
         flag: model?.id === modelForm.id ? { key: names.modelLoading, value: modelForm.id } : null,
         onError,
@@ -87,20 +99,33 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
           ),
         land: (updatedModel, ownsFlag) => {
           const latest = this.get();
-          const typed = typedSince(this, openSeq, modelForm);
+          const typed = typedSince(this, openSeq, modelForm, opened);
+          const isLast = !isOvertaken(this, openSeq);
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag, { [names.modelViewAt]: new Date() }),
-            ...(isSavedFormOpen(this, openSeq, modelForm)
+            ...(typed
               ? { [names.modelForm]: newFormOf(modelRef, defaultModel), [names.modelDraft]: clearDraft(this, draft) }
               : {}),
-            ...(isOvertaken(this, openSeq)
-              ? {}
-              : { [names.modelModal]: updatedModel === undefined ? null : (modal ?? null) }),
+            ...(isLast ? { [names.modelModal]: updatedModel === undefined ? null : (modal ?? null) } : {}),
             ...staleAtOfSlices(),
             ...(updatedModel !== undefined && typeof path === "string" && path ? { [path]: updatedModel } : {}),
             ...(updatedModel !== undefined ? answeredListPatchOf(latest, updatedModel) : {}),
           });
-          if (typed && updatedModel !== undefined) onFormSaved?.(updatedModel, typed);
+          if (updatedModel === undefined) return;
+          if (typed && isLast) onFormSaved?.(updatedModel, typed);
+          //? A form that is brought again holds what was typed.
+          if (typed && openSeqOf(this).form !== openSeq.form) return;
+          //? Of a form that was left, what was typed last may still wait to be written.
+          if (!typed) (this as SetGet & Partial<DraftFlushing>)[flushDraftsKey]?.();
+          keepTypedDuringSave(refName, {
+            draft,
+            opened,
+            sent: modelForm,
+            named,
+            typed,
+            answered: updatedModel,
+            updatedAt: updatedAtOf(updatedModel),
+          });
         },
       });
       await onSuccess?.(updatedModel);
