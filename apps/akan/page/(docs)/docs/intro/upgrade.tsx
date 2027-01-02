@@ -1715,6 +1715,20 @@ export default page()
           ko: "맨 위에 있는 동안 새 행이 500개 들어오면 불러온 만큼만 남깁니다. `st.use.<model>List()`에서도 빠집니다.",
         }),
       },
+      {
+        name: l.trans({ en: "A resolveField with .with(…) in a live list", ko: "실시간 목록의 .with(…) resolveField" }),
+        desc: l.trans({
+          en: "Since 4.0.10 an edit of it shows seconds later. `perReader` names the rows that differ by reader; others show at once.",
+          ko: "4.0.10부터 고친 값이 몇 초 늦게 보입니다. 읽는 사람마다 다른 행을 `perReader`로 밝히면 나머지는 바로 보입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "setErrorReporter", ko: "setErrorReporter" }),
+        desc: l.trans({
+          en: "It hears no more of a record that is gone where `Load.*` shows the notice. The log has one `warn` line.",
+          ko: "`Load.*`가 안내를 보여 주는 없는 레코드는 더는 전달되지 않습니다. 로그에 `warn` 한 줄이 남습니다.",
+        }),
+      },
     ];
     const readRows = [
       {
