@@ -287,4 +287,13 @@ describe.each<[string, PageConfig]>([
       expect(at()).toEqual(["/en/list", 400]);
     },
   );
+
+  test("stays where it is as the language it is in is chosen again", async () => {
+    await openHome({ segment: "list", config, draw: () => <List waiting={20} /> });
+    await pressLink("/list");
+    await drawnWithin(lateMs + 500);
+    box().scrollTop = 900;
+    await turnTo("en");
+    expect(at()).toEqual(["/en/list", 900]);
+  });
 });
