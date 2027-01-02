@@ -53,5 +53,8 @@ describe.skipIf(!enabled)("what a person does before hydration, in a browser und
     expect(run.reloaded).toMatchObject({ shown: reloaded, state: reloaded, isNextOff: true });
     expect(run.filled).toMatchObject({ shown: kept, state: kept, isNextOff: false });
     expect(run.cameBack).toMatchObject({ shown: cameBack, state: cameBack });
+    expect(run.walks).toHaveLength(20);
+    for (const { seed, steps, got, meant } of run.walks)
+      expect({ seed, steps, left: got }).toEqual({ seed, steps, left: meant });
   }, 60_000);
 });

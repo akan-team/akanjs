@@ -4,6 +4,8 @@ import { browserName, openBrowser } from "../../test/browserView.fixture";
 import { ScriptPolicy } from "../scriptPolicy";
 import { SsrInlineScripts } from "../shared/ssrInlineScripts";
 import { EarlyInputDocument } from "./rscEarlyInput.document.fixture";
+import { EarlyWalkDocument } from "./rscEarlyInput.walk.document.fixture";
+import { answeredOf, type WalkAct, walkOf } from "./rscEarlyInput.walk.fixture";
 
 const built = await Bun.build({
   entrypoints: [path.join(import.meta.dir, "rscEarlyInput.page.fixture.tsx")],
@@ -18,8 +20,8 @@ const holds = new Map<string, PromiseWithResolvers<void>>();
 const hold = (pathname: string) => holds.set(pathname, Promise.withResolvers<void>());
 const release = (pathname: string) => holds.get(pathname)?.resolve();
 
-const documentOf = async () => {
-  const html = await renderToReadableStream(<EarlyInputDocument />);
+const documentOf = async (pathname: string) => {
+  const html = await renderToReadableStream(pathname === "/walk" ? <EarlyWalkDocument /> : <EarlyInputDocument />);
   await html.allReady;
   const withHead = SsrInlineScripts.injectIntoHead(html, {
     bootstrap: { token, modules: ["/client.js"] },
@@ -34,14 +36,14 @@ const server = Bun.serve({
   port: 0,
   async fetch(request) {
     const { pathname, search } = new URL(request.url);
-    if (pathname === "/") {
+    if (pathname === "/" || pathname === "/walk") {
       documents.push(search);
       const policy = ScriptPolicy.headersOf(
         { hashes: SsrInlineScripts.policyHashes() },
         { directives: null, own: true },
         { NODE_ENV: "production" },
       );
-      return new Response(await documentOf(), { headers: { "content-type": "text/html", ...policy } });
+      return new Response(await documentOf(pathname), { headers: { "content-type": "text/html", ...policy } });
     }
     if (pathname === "/elsewhere") return new Response("elsewhere", { headers: { "content-type": "text/html" } });
     await holds.get(pathname)?.promise;
@@ -72,18 +74,19 @@ const press = async (id: string) => {
   await view.click(x, y);
 };
 const type = (text: string) => view.type(text);
-const pickLarge = () =>
+const pick = (id: string, value: string) =>
   view.evaluate(
-    "(() => { const size = document.getElementById('size'); size.value = 'large'; for (const type of ['input', 'change']) size.dispatchEvent(new Event(type, { bubbles: true })); })()",
+    `(() => { const field = document.getElementById("${id}"); if (field.value === "${value}") return; field.value = "${value}"; for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true })); })()`,
   );
-const open = async () => {
+const pickLarge = () => pick("size", "large");
+const open = async (address = "/", drawn = "late") => {
   hold("/client.js");
   hold("/late-chunk");
   documents.length = 0;
   await view.navigate("about:blank");
   //? Not `navigate`, which waits for the load event the held client module keeps back.
-  await view.evaluate(`void setTimeout(() => location.assign("http://127.0.0.1:${server.port}/"), 50)`);
-  await until("!!document.getElementById('late')");
+  await view.evaluate(`void setTimeout(() => location.assign("http://127.0.0.1:${server.port}${address}"), 5)`);
+  await until(`!!document.getElementById("${drawn}")`);
 };
 const goLive = async () => {
   release("/client.js");
@@ -96,6 +99,53 @@ const result = async () => ({
   text: await view.evaluate("document.getElementById('text').value"),
   documents: documents.length,
 });
+
+const walked = () =>
+  view.evaluate<string>(
+    `JSON.stringify({ log: globalThis.earlyWalkLog ?? [], parts: ["a", "b", "c"].map((id) => {
+      const at = (name) => document.getElementById(id + "-" + name);
+      const [flip, tick] = ["flip", "tick"].map((name) => at(name).checked);
+      const color = ["red", "green", "blue"].filter((name) => at(name).checked).join();
+      const shown = JSON.stringify({ text: at("text").value, note: at("note").value, flip, tick, color, size: at("size").value });
+      return shown === at("state").textContent ? shown : { shown, state: at("state").textContent };
+    }) })`,
+  );
+const doAct = async ({ part, id, text }: WalkAct) => {
+  if (id === "size") return void (await pick(`${part}-size`, text));
+  await press(`${part}-${id}`);
+  for (const letter of text) await type(letter);
+};
+/** What a walk over a page that comes alive in pieces leaves behind, and the same acts on one that is alive. */
+const walkOnce = async (seed: number) => {
+  const steps = walkOf(seed);
+  const alive = (...ids: string[]) =>
+    until(`${JSON.stringify(ids)}.every((id) => document.documentElement.dataset[id] === "1")`);
+  await open("/walk?alive", "c");
+  release("/client.js");
+  await alive("a", "b", "c");
+  for (const act of answeredOf(steps)) await doAct(act);
+  const meant = await walked();
+
+  await open("/walk", "c");
+  for (const [index, step] of steps.entries()) {
+    if (!("come" in step)) await doAct(step);
+    else if (step.come === "page") {
+      release("/client.js");
+      await alive("a");
+    } else {
+      await view.evaluate(`void earlyWalkChunks.${step.come}.resolve()`);
+      await alive(step.come);
+      //? A press hands over what is due. Without one, what comes next is told together with it, or after it.
+      const next = steps[index + 1];
+      if (next && ("come" in next || next.id === "size"))
+        await until(`![...__AKAN_EARLY_INPUT__.held.keys()].some((by) => by.closest("#${step.come}"))`);
+    }
+  }
+  await until("__AKAN_EARLY_INPUT__.held.size === 0");
+  await Bun.sleep(20);
+  const got = await walked();
+  return { seed, steps, got, meant };
+};
 
 try {
   await open();
@@ -295,6 +345,9 @@ try {
   await goLive();
   const cameBack = { ...(await shown()), isWhole: await view.evaluate<boolean>("!!window.isWhole") };
 
+  const walks: Awaited<ReturnType<typeof walkOnce>>[] = [];
+  for (let seed = 1; seed <= 20; seed += 1) walks.push(await walkOnce(seed));
+
   process.stdout.write(
     JSON.stringify({
       before,
@@ -316,6 +369,7 @@ try {
       reloaded,
       filled,
       cameBack,
+      walks,
       errors,
     }),
   );
