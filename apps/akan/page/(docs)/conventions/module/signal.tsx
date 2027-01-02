@@ -1749,13 +1749,15 @@ export class UserEndpoint extends endpoint(
                   en: (
                     <span>
                       <strong>Where it applies.</strong> Everywhere but a <code>local</code> environment, tests
-                      included. Servers that share a cache share one count.
+                      included. Servers that share a cache share one count. What the open pages of a live list ask of
+                      their reader's own fields alone is counted apart, in a budget of the same size.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>어디서 적용되는가.</strong> 테스트를 포함해 <code>local</code>이 아닌 모든 환경입니다.
-                      캐시를 함께 쓰는 서버들은 횟수도 함께 셉니다.
+                      캐시를 함께 쓰는 서버들은 횟수도 함께 셉니다. 열린 페이지가 실시간 목록에서 보는 사람 자신의
+                      필드만 다시 묻는 요청은 같은 크기의 budget으로 따로 셉니다.
                     </span>
                   ),
                 })}
