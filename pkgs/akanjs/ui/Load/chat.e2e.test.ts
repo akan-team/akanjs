@@ -19,6 +19,9 @@ describe.skipIf(!enabled)("a chat in a browser", () => {
 
     expect(stderr).toBe("");
     expect(places).toHaveLength(1);
-    expect(run).toEqual({ readBack: 130, rows: 30, all: 160, isInOrder: true, errors: [] });
-  }, 60_000);
+    const still = { came: 30, off: 0 };
+    const meanwhile = { down: still, downAnchored: still, atEnd: still, atTop: still };
+    const loaded = { home: 60, filled: 9 };
+    expect(run).toEqual({ readBack: 130, rows: 30, all: 160, isInOrder: true, meanwhile, ...loaded, errors: [] });
+  }, 180_000);
 });

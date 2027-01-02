@@ -1,7 +1,4 @@
-import { isAtEnd, type ListScroll, scrollerOf } from "../listScroll";
-
-const topOf = (scroller: Element) =>
-  scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+import { isAtEnd, type ListScroll, scrollerOf, topOf } from "../listScroll";
 
 //* A heading pinned to the top, or one that is not drawn, says nothing of how far the rows beside it were scrolled.
 const isScrolled = (row: Element) => {

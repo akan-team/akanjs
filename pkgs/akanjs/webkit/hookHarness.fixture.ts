@@ -17,7 +17,7 @@ export const hooks = {
 export const sameDeps = (a: unknown[] | undefined, b: unknown[] | undefined) =>
   !!a && !!b && a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
 
-export const fakeReact = (overrides: { useEffect: unknown; lazy: unknown }) => ({
+export const fakeReact = (overrides: { useEffect: unknown; useLayoutEffect?: unknown; lazy: unknown }) => ({
   Fragment: ({ children }: { children: unknown }) => children,
   useCallback: <T>(fn: T, deps?: unknown[]) => {
     const index = hooks.index++;

@@ -1,10 +1,11 @@
 "use client";
 import { cn } from "akanjs/client";
 import { LineReturn } from "akanjs/common";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BiLoaderAlt } from "react-icons/bi";
-import { isAtEnd, listScrollContext, scrollerOf } from "./listScroll";
+import { drawnAround, isAtEnd, listScrollContext, scrollerOf } from "./listScroll";
 import { LoadFailed } from "./Load/LoadFailed";
+import { ReadingPlace } from "./readingPlace";
 
 export interface InfiniteScrollProps {
   hasMore: boolean;
@@ -56,8 +57,10 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   const target = useRef<HTMLDivElement>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const watchedChildren = useRef(children);
+  const drawnBefore = useRef<number | null>(null);
   const latestLoadMore = useRef(onLoadMore);
   const around = useRef<Element | null>(null);
+  const place = useRef<ReadingPlace | null>(null);
   const readsBack = useReadsBack(!!reverse, target);
   const scroll = useMemo(
     () => ({ readsBack, reverse: !!reverse, isFetching: isFetchingRef, around }),
@@ -67,6 +70,11 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   useEffect(() => {
     latestLoadMore.current = onLoadMore;
   }, [onLoadMore]);
+
+  useLayoutEffect(() => {
+    place.current?.resume();
+    return () => place.current?.pause();
+  }, []);
 
   useEffect(() => {
     const sentinel = hasMore ? target.current : null;
@@ -93,7 +101,12 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   useEffect(() => {
     // An observer tells of a change only, so a sentinel the new rows did not push off screen has to be observed afresh.
     // Not after a load that brought no rows, which would ask again and again.
-    if (isFetching || watchedChildren.current === children) return;
+    if (isFetching) return;
+    const before = drawnBefore.current;
+    drawnBefore.current = null;
+    //? `Load.Units` draws new rows by itself, and the children handed in here stay the same.
+    const hasGrown = () => before !== null && drawnAround(target.current) > before;
+    if (watchedChildren.current === children && !hasGrown()) return;
     watchedChildren.current = children;
     if (!target.current || !hasMore) return;
     observerRef.current?.unobserve(target.current);
@@ -103,34 +116,27 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
   const fetchMoreItems = async () => {
     if (isFetchingRef.current) return;
 
-    // A prepend pushes everything down, so the offset from the bottom is what has to survive the load.
-    const scroller = reverse ? scrollerOf(target.current) : null;
-    const prevScrollHeight = scroller?.scrollHeight ?? 0;
-    const prevScrollTop = scroller?.scrollTop ?? 0;
-
     isFetchingRef.current = true;
+    drawnBefore.current = drawnAround(target.current);
+    place.current = reverse && target.current ? new ReadingPlace(target.current) : null;
     setIsFetching(true);
     setFailure(null);
+    const end = async (failed: { error: unknown } | null) => {
+      const show = () => {
+        setIsFetching(false);
+        setFailure(failed);
+      };
+      if (place.current) await place.current.end(show);
+      else show();
+      place.current = null;
+      isFetchingRef.current = false;
+    };
     try {
       await latestLoadMore.current();
-
-      const restoreScroll = () => {
-        if (scroller) {
-          scroller.scrollTop = prevScrollTop + (scroller.scrollHeight - prevScrollHeight);
-        }
-        isFetchingRef.current = false;
-        setIsFetching(false);
-      };
-
-      if (typeof requestAnimationFrame === "function") {
-        requestAnimationFrame(restoreScroll);
-      } else {
-        restoreScroll();
-      }
+      if (place.current || typeof requestAnimationFrame !== "function") void end(null);
+      else requestAnimationFrame(() => void end(null));
     } catch (error) {
-      isFetchingRef.current = false;
-      setIsFetching(false);
-      setFailure({ error });
+      void end({ error });
       throw error;
     }
   };

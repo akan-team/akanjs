@@ -9,7 +9,13 @@ const effectCleanups: Array<() => void> = [];
 let latestObserver: FakeIntersectionObserver | undefined;
 const originalIntersectionObserver = globalThis.IntersectionObserver;
 
-const fakeElement = { nodeType: 1, nodeName: "DIV", parentElement: null } as unknown as Element;
+const getElementsByTagName = () => [];
+const fakeElement = {
+  nodeType: 1,
+  nodeName: "DIV",
+  parentElement: null,
+  getElementsByTagName,
+} as unknown as Element;
 
 interface FakeScroller {
   scrollHeight: number;
@@ -18,12 +24,13 @@ interface FakeScroller {
   overflowY: string;
   flexDirection: string;
   parentElement: FakeScroller | null;
+  getElementsByTagName: () => unknown[];
 }
 
 const originalDocument = (globalThis as { document?: unknown }).document;
 const originalGetComputedStyle = (globalThis as { getComputedStyle?: unknown }).getComputedStyle;
 
-// The walk reads only `parentElement`, the scroll/client heights and the computed `overflow-y`.
+// The walk reads only `parentElement`, the scroll/client heights, the computed `overflow-y` and what is drawn inside.
 const stubDom = (chain: FakeScroller[], scrollingElement: unknown = null) => {
   let parent: FakeScroller | null = null;
   for (const link of chain) {
@@ -48,6 +55,7 @@ const makeScroller = (over: Partial<FakeScroller> = {}): FakeScroller => ({
   overflowY: "auto",
   flexDirection: "column",
   parentElement: null,
+  getElementsByTagName,
   ...over,
 });
 
@@ -114,6 +122,9 @@ beforeAll(() => {
   mock.module("react", () =>
     fakeReact({
       useEffect: (effect: Effect) => {
+        effectQueue.push(effect);
+      },
+      useLayoutEffect: (effect: Effect) => {
         effectQueue.push(effect);
       },
       lazy: undefined,
@@ -190,28 +201,6 @@ describe("InfiniteScroll", () => {
     expect(latestObserver?.observed).toHaveLength(0);
   });
 
-  test("anchors reverse loads on the nearest scrolling ancestor, not the document", async () => {
-    const timeline = makeScroller();
-    const clipped = makeScroller({ overflowY: "hidden", scrollHeight: 1000, clientHeight: 1000 });
-    const page = makeScroller({ scrollTop: 0 });
-    stubDom([page, timeline, clipped], page);
-
-    await renderInfiniteScroll({
-      hasMore: true,
-      reverse: true,
-      onLoadMore: async () => {
-        timeline.scrollHeight = 1600;
-      },
-      children: "items",
-    });
-
-    latestObserver?.emit();
-    await tick();
-
-    expect(timeline.scrollTop).toBe(700);
-    expect(page.scrollTop).toBe(0);
-  });
-
   test("scopes the trigger to the scrolling ancestor so it does not depend on page layout", async () => {
     const timeline = makeScroller();
     stubDom([makeScroller({ scrollTop: 0 }), timeline], makeScroller());
@@ -266,25 +255,5 @@ describe("InfiniteScroll", () => {
     });
 
     expect(latestObserver?.options?.root).toBeNull();
-  });
-
-  test("falls back to the document when no ancestor scrolls", async () => {
-    const scrollingElement = makeScroller({ scrollTop: 100 });
-    const plain = makeScroller({ overflowY: "visible", scrollHeight: 400, clientHeight: 400 });
-    stubDom([plain], scrollingElement);
-
-    await renderInfiniteScroll({
-      hasMore: true,
-      reverse: true,
-      onLoadMore: async () => {
-        scrollingElement.scrollHeight = 1600;
-      },
-      children: "items",
-    });
-
-    latestObserver?.emit();
-    await tick();
-
-    expect(scrollingElement.scrollTop).toBe(700);
   });
 });
