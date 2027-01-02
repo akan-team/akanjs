@@ -541,6 +541,26 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>
+              <code>{'fileUpload: "each"'}</code> sends a form's picked files one by one.
+            </strong>{" "}
+            The mutation gets one file a call, three calls at a time. What arrived stays in the form when the line
+            drops, and a refused file stops no other. A <code>rateLimit</code> counts every file.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>
+              <code>{'fileUpload: "each"'}</code>면 폼에서 고른 파일을 하나씩 보냅니다.
+            </strong>{" "}
+            mutation은 호출마다 파일 하나를 받고, 한 번에 세 호출까지 갑니다. 연결이 끊겨도 도착한 파일은 폼에 남고,
+            거절된 파일이 다른 파일을 막지 않습니다. <code>rateLimit</code>은 파일마다 셉니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>Put it in the File module's own signal.</strong> The store action appears only on fields typed as
             the model whose signal holds the flag.
           </>

@@ -5,7 +5,7 @@ import { capitalize } from "akanjs/common";
 import type { BaseObject, ConstantCls } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
-import { type ReactNode, useRef } from "react";
+import { Fragment, type ReactNode, useRef } from "react";
 import { AiOutlineDelete, AiOutlineEdit, AiOutlineEye, AiOutlineMore } from "react-icons/ai";
 import { badgeRecipe } from "../Badge";
 import { buttonRecipe } from "../Button";
@@ -16,23 +16,31 @@ import { Popconfirm } from "../Popconfirm";
 import { RecentTime } from "../RecentTime";
 import { announceRemoved } from "../removed";
 import { sliceNamesOf } from "../sliceNamesOf";
-import { dictLabel, formatCell } from "./dataText";
-
-// By the value, not the column name: a date field under any name is a Dayjs, which React refuses as a child.
-const renderCell = (value: unknown) =>
-  value instanceof Date || dayjs.isDayjs(value) ? <RecentTime date={value} /> : formatCell(value);
+import { dictLabel, enumLabel, formatCell } from "./dataText";
 
 interface EnumTextProps {
   model: unknown;
   field: string;
   value: string;
 }
+const enumNameOf = (model: unknown, field: string) =>
+  ((model as object | null | undefined)?.constructor as Partial<ConstantCls> | undefined)?.[FIELD_META]?.[field]?.enum
+    ?.refName;
 const EnumText = ({ model, field, value }: EnumTextProps) => {
   const { l } = usePage();
-  const cls = (model as object | null)?.constructor as Partial<ConstantCls> | undefined;
-  const enumName = cls?.[FIELD_META]?.[field]?.enum?.refName;
-  const text = enumName ? l._(`${enumName}.${value}`) : value;
-  return text === `${enumName}.${value}` ? value : text;
+  return enumLabel(l._, enumNameOf(model, field), value);
+};
+
+// By the value, not the column name: a date field under any name is a Dayjs, which React refuses as a child.
+const cellOf = (field: string) => (value: unknown, model?: unknown) => {
+  if (value instanceof Date || dayjs.isDayjs(value)) return <RecentTime date={value} />;
+  if (value === null || value === undefined || !enumNameOf(model, field)) return formatCell(value);
+  return [value].flat().map((each, idx) => (
+    <Fragment key={idx}>
+      {idx ? ", " : null}
+      <EnumText model={model} field={field} value={String(each)} />
+    </Fragment>
+  ));
 };
 
 export const convToAntdColumn = (column: DataColumn<any>) => {
@@ -42,7 +50,7 @@ export const convToAntdColumn = (column: DataColumn<any>) => {
       dataIndex: column.key as string,
       title: capitalize(column.key as string),
       responsive: column.responsive ? (["md", "lg", "xl", "2xl"] as const) : undefined,
-      render: column.render ?? renderCell,
+      render: column.render ?? cellOf(column.key as string),
     };
   else if (
     [
@@ -88,7 +96,7 @@ export const convToAntdColumn = (column: DataColumn<any>) => {
         <RoleTags role={role} renderRole={(value) => <EnumText model={model} field={column} value={value} />} />
       ),
     };
-  else return { key: column, dataIndex: column, title: capitalize(column), render: renderCell };
+  else return { key: column, dataIndex: column, title: capitalize(column), render: cellOf(column) };
 };
 
 interface ItemProps<_T extends string, _Full extends { id: string }, Light extends { id: string }> {

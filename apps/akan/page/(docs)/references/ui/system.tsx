@@ -275,8 +275,8 @@ export default page()
             name: "System.SelectLanguage",
             type: "{ className?, languages?: string[] }",
             desc: l.trans({
-              en: "A dropdown that swaps the `/:lang` segment of the current URL and keeps the rest.",
-              ko: "현재 URL에서 `/:lang` 구간만 바꾸고 나머지 경로와 쿼리는 그대로 두는 드롭다운입니다.",
+              en: "A dropdown of the app's languages, each by its own name. It swaps the `/:lang` segment and keeps the rest.",
+              ko: "앱의 언어를 각 언어의 이름으로 보여 주는 드롭다운입니다. URL의 `/:lang` 구간만 바꾸고 나머지는 그대로 둡니다.",
             }),
           },
           {

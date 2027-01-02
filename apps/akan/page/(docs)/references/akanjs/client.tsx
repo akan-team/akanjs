@@ -212,8 +212,8 @@ export default page()
       {
         name: "setLang(lang)",
         desc: l.trans({
-          en: "Switches the locale and stays on the same route. The app starts in it next time, unless the address names another. Browser only.",
-          ko: "같은 route에 머문 채 locale만 바꿉니다. 주소가 다른 locale을 가리키지 않으면 다음 실행에도 이 locale로 시작합니다. 브라우저에서만 됩니다.",
+          en: "Switches the locale, on the same route at the same scroll place. Kept for the next start, unless the address names another. Browser only.",
+          ko: "같은 route의 보던 자리에서 locale만 바꿉니다. 주소가 다른 locale을 가리키지 않으면 다음 실행에도 이 locale로 시작합니다. 브라우저에서만 됩니다.",
         }),
       },
       {

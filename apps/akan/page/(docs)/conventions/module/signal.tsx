@@ -516,12 +516,12 @@ export default page()
       },
       {
         key: "fileUpload",
-        type: "boolean",
+        type: 'boolean | "each"',
         default: "false",
         tags: ["mutation"],
         desc: l.trans({
-          en: "Marks the mutation the generated upload action calls. The shared `file` module already has one.",
-          ko: "생성된 업로드 action이 호출할 mutation임을 표시합니다. shared의 `file` 모듈에 이미 있습니다.",
+          en: 'The generated upload action calls this mutation; `"each"`: once per file. The shared `file` module has one.',
+          ko: '생성된 업로드 action이 호출할 mutation입니다. `"each"`면 파일마다 한 번씩 호출합니다. shared의 `file` 모듈에 이미 있습니다.',
         }),
       },
       {

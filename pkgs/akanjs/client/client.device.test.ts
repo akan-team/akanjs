@@ -27,7 +27,8 @@ const installNativeHost = (platform: "ios" | "android") => {
           },
           getLanguage: () => {
             deviceState.languageCalls += 1;
-            return { tag: `${deviceState.language}-KR`, code: deviceState.language };
+            const [code] = deviceState.language.split("-");
+            return { tag: code === deviceState.language ? `${code}-KR` : deviceState.language, code };
           },
         },
       },
@@ -150,6 +151,20 @@ describe("Device", () => {
     const { Device } = await import("./device");
 
     expect((await Device.load({ supportLanguages: ["en", "ko"] })).lang).toBe("ko");
+  });
+
+  test("native shell starts in the app's language of the device's region or script", async () => {
+    const { Device } = await import("./device");
+    const startsIn = async (language: string, supportLanguages: string[]) => {
+      deviceState.language = language;
+      Device.instance = null;
+      return (await Device.load({ supportLanguages })).lang;
+    };
+    installNativeHost("ios");
+    installWindow("/", { nativeTarget: true });
+    expect(await startsIn("pt-BR", ["en", "pt-BR"])).toBe("pt-BR");
+    expect(await startsIn("zh-Hant-TW", ["en", "zhChs", "zhCht"])).toBe("zhCht");
+    expect(await startsIn("fr-FR", ["en", "pt-BR"])).toBe("en");
   });
 
   test("native shell starts in the language setLang kept, unless the path names one or the app dropped it", async () => {

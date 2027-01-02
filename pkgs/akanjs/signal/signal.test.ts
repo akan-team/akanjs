@@ -13,7 +13,7 @@ import {
   SLICE_META,
   Upload,
 } from "akanjs/base";
-import { Err, Logger, type LoggerSinkEntry, type LogRecord } from "akanjs/common";
+import { Err, Logger, type LoggerSinkEntry, type LogRecord, resolveFileUploadCapability } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into, type ModelCls, NoDocumentError } from "akanjs/document";
 import {
@@ -731,6 +731,16 @@ describe("signal serialization and registry", () => {
 
     class QuietSlice extends slice(signalTestServiceModel, { guards: { root: Public }, mcp: false }, () => ({})) {}
     expect(QuietSlice.mcp).toEqual({ get: false, create: false, update: false, remove: false });
+  });
+
+  test("tells the browser whether an upload takes a pick of files whole or one by one", () => {
+    const sendsEachOf = (fileUpload: true | "each") => {
+      const uploading = endpoint(signalTestServiceModel, (builder) => ({
+        addFiles: builder.mutation(String, { guards: [Public], fileUpload }).exec(() => "ok"),
+      }));
+      return resolveFileUploadCapability({ file: FetchSerializer.serializeServiceSignal(uploading) })?.sendsEach;
+    };
+    expect([sendsEachOf(true), sendsEachOf("each")]).toEqual([false, true]);
   });
 
   test("ships an agent-only verb, root and endpoint as `agent`, and an explicit true as nothing", () => {

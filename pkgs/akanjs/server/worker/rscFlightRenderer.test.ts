@@ -1,5 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
+import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { StreamedRead } from "akanjs/fetch";
 import { OutsideRefusal } from "../../common/outsideRefusal";
 import { RequestTrace } from "../../signal/requestTrace";
 import { runTraced, SignalTrace } from "../../signal/trace";
@@ -36,7 +38,9 @@ const renderErrorsOf = async (...errors: unknown[]) => {
   thrown.splice(0, thrown.length, ...errors);
   const messages: { type: string }[] = [];
   const logger = new Logger("RscFlightRendererTest");
-  logger.error = () => undefined;
+  const logged: string[] = [];
+  logger.error = (message) => void logged.push(`error ${message}`);
+  logger.warn = (message) => void logged.push(`warn ${message}`);
   const renderer = new RscFlightRenderer(logger, (message) => void messages.push(message as { type: string }));
   const request = RequestTrace.fresh();
   const trace = SignalTrace.create("/:lang/orders/:orderId", "page", "page", request);
@@ -47,7 +51,8 @@ const renderErrorsOf = async (...errors: unknown[]) => {
       { requestId: "render-1", trace: { pathname: "/en/orders/7", routeId: "/:lang/orders/:orderId", cache: "miss" } },
     ),
   );
-  return { request, sent: messages.filter((message) => message.type === "render-error") as RenderErrorMessage[] };
+  const sent = messages.filter((message) => message.type === "render-error") as RenderErrorMessage[];
+  return { request, sent, logged };
 };
 
 describe("RscFlightRenderer render errors", () => {
@@ -72,6 +77,23 @@ describe("RscFlightRenderer render errors", () => {
   test("sends nothing for a render the request aborted", async () => {
     const aborted = Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
     expect((await renderErrorsOf(aborted)).sent).toEqual([]);
+  });
+
+  test("warns of a field the server refused under 500, which its Load.* shows, and sends the host nothing", async () => {
+    const missing = new AkanError("documentNotFound", "base.error.documentNotFound", { statusCode: 404 });
+    StreamedRead.mark(missing);
+    const { sent, logged } = await renderErrorsOf(missing);
+    expect(sent).toEqual([]);
+    expect(logged).toEqual([expect.stringContaining("warn [rsc] read refused path=/en/orders/7: ")]);
+  });
+
+  test("still sends a field's failure, and a refusal the page itself threw", async () => {
+    const broken = new Error("row 42 had no price");
+    StreamedRead.mark(broken);
+    const thrownByPage = new AkanError("documentNotFound", "base.error.documentNotFound", { statusCode: 404 });
+    const { sent, logged } = await renderErrorsOf(broken, thrownByPage);
+    expect(sent.map(({ error }) => error.message)).toEqual([broken.message, thrownByPage.message]);
+    expect(logged.map((line) => line.split(" ")[0])).toEqual(["error", "error"]);
   });
 });
 
