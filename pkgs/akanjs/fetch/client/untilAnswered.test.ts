@@ -192,6 +192,13 @@ describe("a read a page makes by itself, sent until it is answered", () => {
     expect(network).toHaveBeenCalledTimes(3);
   });
 
+  test.each([429, 503])("is sent once to a server that answers %d and names a month", async (status) => {
+    network.mockImplementation(
+      (async () => new Response(null, { status, headers: { "retry-after": "2592000" } })) as unknown as typeof fetch,
+    );
+    expect((await sentAt(3_600_000)).times).toEqual([0]);
+  });
+
   test("keeps the wait a limiting server named", async () => {
     network.mockImplementation((async () =>
       network.mock.calls.length > 1
