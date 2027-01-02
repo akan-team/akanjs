@@ -518,8 +518,8 @@ export default page()
         type: "boolean",
         default: "false",
         desc: l.trans({
-          en: "Refuses a second document with the same values in these fields.",
-          ko: "이 필드들의 값이 같은 document를 두 번 넣지 못하게 합니다.",
+          en: "Refuses a second document with the same values. Leave `removedAt` out: it is empty, and no empty value equals another.",
+          ko: "이 필드들의 값이 같은 document를 두 번 넣지 못하게 합니다. `removedAt`은 빼세요. 비어 있는 값끼리는 같다고 보지 않습니다.",
         }),
       },
       {
