@@ -22,7 +22,27 @@ declare global {
   /** Scrolls to `above` pixels before the end, and notes each frame from then on. */
   var goToEnd: (above: number) => Seen;
   var framesSeen: () => Seen;
+  /** Goes to the top, and on from there while earlier messages are on their way. */
+  var readOn: (going: Going) => Promise<Read>;
+  /** Presses Home as earlier messages come in, before they are painted, and waits for those before them. */
+  var goHome: () => Promise<number>;
 }
+
+interface Going {
+  /** How far down in each of ten frames. */
+  by?: number;
+  /** Or to this many pixels before the end at once. */
+  toEnd?: number;
+  /** How many messages somebody else writes meanwhile. */
+  heard?: number;
+}
+interface Read {
+  came: number;
+  /** How far a message in sight was painted from where the person had scrolled it, at most. */
+  off: number;
+}
+
+const options = new URLSearchParams(location.search);
 
 const Input = via((f) => ({ title: f(String) }));
 const Obj = via(Input, () => ({}));
@@ -31,14 +51,17 @@ const Full = via(Obj, Light, () => ({}));
 const Insight = via(Full, (f) => ({ count: f(Int, { default: 0 }) }));
 const cnst = ConstantRegistry.buildModel("note", Input, Obj, Full, Light, Insight, {});
 
-const limit = 30;
+const limit = options.has("few") ? 3 : 30;
 const messageOf = (nth: number) => ({ id: String(nth).padStart(24, "0"), title: `m${String(nth).padStart(4, "0")}` });
 const stored = Array.from({ length: 120 }, (_, idx) => messageOf(120 - idx));
 let tell: (event: object) => void = () => undefined;
 const calls: Record<string, unknown> = {
   sortValueMap: new Map([["note", { newest: { title: -1 } }]]),
-  noteList: async (skip: number, take: number) =>
-    stored.slice(skip, skip + take).map((row) => new Light().set(row as never)),
+  noteList: async (skip: number, take: number) => {
+    const rows = stored.slice(skip, skip + take).map((row) => new Light().set(row as never));
+    if (options.has("slow")) await new Promise((resolve) => setTimeout(resolve, Number(options.get("slow"))));
+    return rows;
+  },
   noteInsight: async () => new Insight().set({ count: stored.length } as never),
   subscribeNoteLive: (told: typeof tell) => {
     tell = told;
@@ -82,8 +105,9 @@ const init = {
 const Chat = () => {
   const hasMore = namedStore.use.hasMoreOfNote() as boolean;
   //? Without the browser's own anchoring, which not every one has, the place is kept by nobody but the list.
+  const overflowAnchor = options.has("anchors") ? "auto" : "none";
   return (
-    <div id="box" style={{ height: 500, overflowY: "auto", overflowAnchor: "none", paddingBottom: 12 }}>
+    <div id="box" style={{ height: 500, overflowY: "auto", overflowAnchor, paddingBottom: 12 }}>
       <InfiniteScroll reverse hasMore={hasMore} onLoadMore={async () => await namedStore.do.loadMoreOfNote()}>
         <Units
           noDiv
@@ -129,6 +153,66 @@ globalThis.goToEnd = (above) => {
   };
   requestAnimationFrame(note);
   return framesSeen();
+};
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+/** Once all that the next frame has to do is done, and right before its paint. */
+const painted = async () => {
+  await frame();
+  await new Promise<void>((resolve) => {
+    const seen = new ResizeObserver(() => {
+      seen.disconnect();
+      resolve();
+    });
+    seen.observe(document.body);
+  });
+};
+globalThis.readOn = async ({ by = 0, toEnd, heard = 0 }) => {
+  const box = document.getElementById("box");
+  if (!box) throw new Error("no chat on the page");
+  const held = messages().length;
+  box.scrollTop = 0;
+  while (!box.querySelector("svg")) await frame();
+  await painted();
+  if (toEnd !== undefined) box.scrollTop = box.scrollHeight - box.clientHeight - toEnd;
+  const { top, bottom } = box.getBoundingClientRect();
+  const placeOf = (message: HTMLElement) => message.getBoundingClientRect().top;
+  const inSight = messages().findLast((message) => placeOf(message) < bottom - 20 && placeOf(message) >= top);
+  if (!inSight) throw new Error("no message in sight");
+  let place = placeOf(inSight);
+  let off = 0;
+  for (let turn = 0, rest = 10; rest; turn += 1) {
+    if (turn < 10) {
+      const before = box.scrollTop;
+      box.scrollTop += by;
+      place -= box.scrollTop - before;
+    }
+    if (turn === 5) hear(heard);
+    await painted();
+    off = Math.max(off, Math.abs(placeOf(inSight) - place));
+    if (messages().length >= held + heard + limit && !box.querySelector("svg")) rest -= 1;
+  }
+  return { came: messages().length - held - heard, off: Math.round(off) };
+};
+globalThis.goHome = async () => {
+  const box = document.getElementById("box");
+  if (!box) throw new Error("no chat on the page");
+  const held = messages().length;
+  box.scrollTop = 0;
+  while (!box.querySelector("svg")) await frame();
+  await new Promise<void>((resolve) => {
+    const comes = new MutationObserver(() => {
+      if (messages().length === held) return;
+      comes.disconnect();
+      queueMicrotask(() => {
+        box.scrollTop = 0;
+        resolve();
+      });
+    });
+    comes.observe(box, { childList: true, subtree: true });
+  });
+  const until = performance.now() + 20_000;
+  while (messages().length < held + 2 * limit && performance.now() < until) await frame();
+  return messages().length - held;
 };
 
 createRoot(document.body.appendChild(document.createElement("div"))).render(<Chat />);

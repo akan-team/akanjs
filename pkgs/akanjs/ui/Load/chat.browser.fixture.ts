@@ -50,8 +50,8 @@ const view = openBrowser({
   },
 });
 const read = async <Value>(expression: string): Promise<Value> =>
-  JSON.parse(await view.evaluate(`JSON.stringify(${expression})`)) as Value;
-const isSo = (expression: string) => until(async () => await read<boolean>(expression), 10_000);
+  JSON.parse(await view.evaluate(`(async () => JSON.stringify(${expression}))()`)) as Value;
+const isSo = (expression: string) => until(async () => await read<boolean>(expression), 30_000);
 const scrollTo = (top: number) => view.evaluate(`void (document.getElementById("box").scrollTop = ${top})`);
 const countNow = () => read<number>("messagesNow().length");
 /** Reads up until `count` messages are there. */
@@ -79,7 +79,32 @@ try {
   await readUp(160);
   const all = await read<string[]>("messagesNow()");
   const isInOrder = all.every((title, idx) => title === `m${String(idx + 1).padStart(4, "0")}`);
-  process.stdout.write(`${JSON.stringify({ readBack, rows, places, all: all.length, isInOrder, errors })}\n`);
+  const openSlow = async (more = "") => {
+    await view.navigate(`http://127.0.0.1:${server.port}/?slow=300${more}`);
+    await isSo("globalThis.messagesNow?.().length > 0");
+    //? The load that begins as the page opens is over, and a whole window is to come.
+    await isSo('messagesNow().length === 60 && !document.querySelector("svg")');
+  };
+  const readOn = async (going: string, more = "") => {
+    await openSlow(more);
+    return await read<object>(`await readOn(${going})`);
+  };
+  const meanwhile = {
+    down: await readOn("{ by: 30 }"),
+    downAnchored: await readOn("{ by: 30, heard: 3 }", "&anchors"),
+    atEnd: await readOn("{ toEnd: 10, heard: 3 }"),
+    atTop: await readOn("{ heard: 3 }"),
+  };
+  await openSlow();
+  const home = await read<number>("await goHome()");
+  await view.navigate(`http://127.0.0.1:${server.port}/?few`);
+  await isSo("globalThis.messagesNow?.().length > 0");
+  await isSo('messagesNow().length >= 9 && !document.querySelector("svg")');
+  await Bun.sleep(300);
+  const filled = await countNow();
+  process.stdout.write(
+    `${JSON.stringify({ readBack, rows, places, all: all.length, isInOrder, meanwhile, home, filled, errors })}\n`,
+  );
 } finally {
   view.close();
   await server.stop(true);
