@@ -32,6 +32,8 @@ export interface DraftRecord {
   form: Record<string, unknown>;
   /** The fields a restore brings back: those that differ from the stored record, or a new form without its seed's dates. */
   changed?: string[];
+  /** The `Idempotency-Key` of a save of this very form whose answer has not come. */
+  saveKey?: string;
 }
 
 interface NewScopeInput {

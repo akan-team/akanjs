@@ -638,6 +638,26 @@ export class ProductObject extends via(ProductInput, (field) => ({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Japanese and Chinese are found from the start of a phrase.</strong> They put no spaces
+                      between words, so with <code>prefix</code> <code>東京</code> finds “東京の夜祭り” and{" "}
+                      <code>夜祭り</code> does not. The <code>trigram</code> tokenizer finds three letters or more
+                      anywhere in a text, none shorter, and tells <code>cafe</code> from <code>café</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>일본어와 중국어는 어구의 처음부터 찾습니다.</strong> 단어를 띄어 쓰지 않아,{" "}
+                      <code>prefix</code>를 켜면 <code>東京</code>으로 “東京の夜祭り”를 찾고 <code>夜祭り</code>로는
+                      찾지 못합니다. <code>trigram</code> 토크나이저는 세 글자부터 글 어디에서든 찾지만, 더 짧은 말은
+                      찾지 못하고 <code>cafe</code>와 <code>café</code>를 구분합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Blank input matches nothing.</strong> An empty search box never turns into a full listing.
                     </span>
                   ),

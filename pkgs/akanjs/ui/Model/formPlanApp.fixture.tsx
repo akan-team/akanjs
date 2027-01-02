@@ -20,7 +20,7 @@ import {
   type Row,
   rows,
 } from "./formPlan.fixture";
-import { blank, type Fields, FormJudge, isSame } from "./formPlanModel.fixture";
+import { blank, draftMs, type Fields, FormJudge, isSame } from "./formPlanModel.fixture";
 import {
   fieldsOf,
   firstFieldsOf,
@@ -41,7 +41,6 @@ const appName = "formplans";
 const slice = { refName: planModel, sliceName: planModel, argLength: 0 };
 /** From when a form, the submit button and the draft have all followed what was last typed. */
 const buttonMs = 150;
-const draftMs = 450;
 const filePollMs = 3_000;
 const dayMs = 24 * 60 * 60 * 1000;
 const daysSince = (at: string | number) => Math.round((Date.now() - new Date(at).getTime()) / dayMs);
@@ -429,7 +428,7 @@ export class FormApp {
     this.#server.save = null;
     const [request, ...more] = requests.slice(before);
     if (!save) return request ? `saved a form that is not ready: ${JSON.stringify(request)}` : null;
-    if (!request) return "the button was enabled and nothing was sent";
+    if (!request) return this.#judge.joins(save) ? null : "the button was enabled and nothing was sent";
     if (more.length) return `one press sent ${more.length + 1} requests`;
     const { row, base } = save.opening;
     if (request.row !== row) return `saved ${request.row}, not ${row}`;
