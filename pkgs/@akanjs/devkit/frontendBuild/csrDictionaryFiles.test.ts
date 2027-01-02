@@ -13,7 +13,10 @@ const i18n = { defaultLocale: "en", locales: ["en", "ko"] };
 const allDictionary = {
   en: {
     app: { title: { t: "Title" }, onlyEnglish: { t: "Only English" } },
-    post: { signal: { createPost: { t: "Create", desc: { t: "Creates a post" } } } },
+    post: {
+      title: { t: "Title", desc: { t: "Shown in lists" } },
+      signal: { createPost: { t: "Create", desc: { t: "Creates a post" } } },
+    },
   },
   ko: { app: { title: { t: "제목" } }, post: { signal: { createPost: { t: "만들기", desc: { t: "글을 만든다" } } } } },
 };
@@ -51,15 +54,19 @@ describe("CsrDictionaryFiles", () => {
     const ko = await read(csrDir, files?.urls.ko ?? "");
     expect(ko.lang).toBe("ko");
     expect(ko.default.app).toEqual({ title: { t: "제목" }, onlyEnglish: { t: "Only English" } });
-    expect(ko.default.post).toEqual({ signal: { createPost: { t: "만들기" } } });
+    expect(ko.default.post).toEqual({ title: { t: "Title" }, signal: { createPost: { t: "만들기" } } });
     const api = await read(csrDir, ko.parts?.api ?? "");
     expect(api.part).toBe("api");
     expect(api.default).toEqual({ post: { signal: { createPost: { desc: { t: "글을 만든다" } } } } });
-    expect(await readdir(path.join(csrDir, CsrChunks.dir))).toHaveLength(4);
+    expect(await readdir(path.join(csrDir, CsrChunks.dir))).toHaveLength(6);
   });
 
-  test("keeps a module's errors and descriptions in the locale's one file, which an app opened offline has", async () => {
-    const memo = { title: { t: "Title", desc: { t: "What it is called" } }, error: { gone: { t: "It is gone" } } };
+  test("keeps a module's errors in the locale's one file, and writes its descriptions to a part that file names", async () => {
+    const memo = {
+      title: { t: "Title", desc: { t: "What it is called" } },
+      error: { gone: { t: "It is gone" } },
+      modelDesc: { t: "A note" },
+    };
     const { app, csrDir } = await makeApp(
       `export const getAllDictionary = () => (${JSON.stringify({ en: { memo } })});`,
     );
@@ -67,8 +74,28 @@ describe("CsrDictionaryFiles", () => {
     await files?.write(csrDir);
 
     const module = await read(csrDir, files?.urls.en ?? "");
-    expect(module.default).toEqual({ memo });
-    expect(module).not.toHaveProperty("later");
+    expect(module.default).toEqual({
+      memo: { title: { t: "Title" }, error: { gone: { t: "It is gone" } }, modelDesc: { t: "A note" } },
+    });
+    expect(Object.keys(module.parts ?? {})).toEqual(["memo#desc"]);
+    expect((await read(csrDir, module.parts?.["memo#desc"] ?? "")).default).toEqual({
+      memo: { title: { desc: { t: "What it is called" } } },
+    });
+  });
+
+  test("fills a part with the descriptions of small modules, and gives a large one a part of its own", async () => {
+    const described = (bytes: number) => ({ title: { t: "Title", desc: { t: "x".repeat(bytes) } } });
+    const en = { a: described(40), b: described(20_000), c: described(60), d: described(80), e: { title: { t: "E" } } };
+    const { app, csrDir } = await makeApp(`export const getAllDictionary = () => (${JSON.stringify({ en })});`);
+    const files = await CsrDictionaryFiles.of(app, { defaultLocale: "en", locales: ["en"] });
+    await files?.write(csrDir);
+
+    const { parts = {} } = await read(csrDir, files?.urls.en ?? "");
+    const held = await Promise.all(
+      [...new Set(Object.values(parts))].map(async (url) => Object.keys((await read(csrDir, url)).default)),
+    );
+    expect(Object.keys(parts)).toEqual(["a#desc", "b#desc", "c#desc", "d#desc"]);
+    expect(held).toEqual([["a"], ["b"], ["c", "d"]]);
   });
 
   test("names a file by its texts, so a build that changed none writes the same URLs", async () => {
@@ -82,7 +109,7 @@ describe("CsrDictionaryFiles", () => {
     expect((await urlsOf(changed))?.ko).not.toBe((await urlsOf(first))?.ko);
   });
 
-  test("is reached from a document whose entry names the locales' files, each locale's part through its file", async () => {
+  test("is reached from a document whose entry names the locales' files, each locale's parts through its file", async () => {
     const { app, csrDir } = await makeApp(dictSource);
     const files = await CsrDictionaryFiles.of(app, i18n);
     await files?.write(csrDir);
@@ -92,7 +119,12 @@ describe("CsrDictionaryFiles", () => {
     );
     const html = `<script type="module" src="./${CsrChunks.dir}/entry0.js"></script>`;
 
-    expect(await CsrChunks.reachedFrom(csrDir, html)).toHaveLength(5);
+    const reached = await CsrChunks.reachedFrom(csrDir, html);
+    const { parts } = await read(csrDir, files?.urls.ko ?? "");
+
+    expect(Object.keys(parts ?? {})).toEqual(["api", "post#desc"]);
+    for (const url of Object.values(parts ?? {})) expect(reached).toContain(url.slice(1));
+    expect(reached).toHaveLength(7);
   });
 
   test("answers null for an app with no dictionary", async () => {
