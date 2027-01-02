@@ -2173,11 +2173,11 @@ export default layout()
                   en: (
                     <span>
                       <strong>
-                        A wall or a kiosk takes a new version by itself with <code>unattended: true</code>.
+                        A wall or a kiosk updates itself with <code>unattended: true</code>.
                       </strong>{" "}
-                      Once its websocket is back at another build, it reloads after five minutes untouched. Typed text,
+                      Once its websocket is back at another build, it reloads after five untouched minutes. Typed text,
                       a dialog, an upload, a film without <code>loop</code> and a full screen begun by a button hold it
-                      back. A touch inside an <code>{"<iframe>"}</code> does not. It needs a live list or{" "}
+                      back. Touches inside an <code>{"<iframe>"}</code> do not. It needs a live list or{" "}
                       <code>.wsConnect()</code>.
                     </span>
                   ),
