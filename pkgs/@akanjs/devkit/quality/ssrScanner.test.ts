@@ -207,6 +207,13 @@ describe("akan.ssr.client-mount-load", () => {
     expect(scanOne(UI, mount("subscribe();"))).not.toContain("akan.ssr.client-mount-load");
   });
 
+  test("a subscription, which no route can hold, is not a finding", () => {
+    const body = (call: string) =>
+      `"use client";\nexport const Thing = () => { useEffect(() => ${call}, []); return <div />; };\n`;
+    expect(scanOne(UI, body('fetch.subscribeSampled("all", setSample)'))).not.toContain("akan.ssr.client-mount-load");
+    expect(scanOne(UI, body("fetch.listenReadMessage(setRead)"))).not.toContain("akan.ssr.client-mount-load");
+  });
+
   test("a store action that is not a load is not a finding", () => {
     expect(scanOne(UI, mount("void st.do.openModal();"))).not.toContain("akan.ssr.client-mount-load");
   });
@@ -214,11 +221,11 @@ describe("akan.ssr.client-mount-load", () => {
   test("never sends a mutation to the route", () => {
     const signal = fileOf(
       "apps/demo/lib/task/task.signal.ts",
-      `export class TaskEndpoint extends endpoint(srv.task, ({ mutation }) => ({ markTaskSeen: mutation(Boolean, {}).exec(() => true) })) {}`,
+      `export class TaskEndpoint extends endpoint(srv.task, ({ mutation }) => ({ markTaskSeen: mutation(Boolean, {}).exec(() => true), subscribeLetter: mutation(Boolean, {}).exec(() => true) })) {}`,
     );
-    const [load, write] = new SsrScanner().scan([
+    const [load, write, named] = new SsrScanner().scan([
       signal,
-      fileOf(UI, mount("void fetch.viewTask(id); void fetch.markTaskSeen(id);")),
+      fileOf(UI, mount("void fetch.viewTask(id); void fetch.markTaskSeen(id); void fetch.subscribeLetter(id);")),
     ]).warnings;
     expect(load?.message).toContain("The route can fetch this");
     expect(load?.fix).toBeUndefined();
@@ -226,6 +233,7 @@ describe("akan.ssr.client-mount-load", () => {
     expect(write?.message).toContain("sends the mutation fetch.markTaskSeen()");
     expect(write?.fix).toContain("explicit user action");
     expect(write?.fix).not.toContain("init/view");
+    expect(named?.message).toContain("sends the mutation fetch.subscribeLetter()");
   });
 });
 
