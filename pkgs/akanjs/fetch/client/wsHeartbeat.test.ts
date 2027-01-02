@@ -145,6 +145,17 @@ describe("a socket that says nothing", () => {
     expect(gaveUpAt).not.toBeNull();
   });
 
+  test("has that time also where the answer to a question from before the message comes meanwhile", async () => {
+    const socket = open();
+    await pass(23);
+    heartbeat.send(socket, "x".repeat(4_000_000));
+    await pass(1);
+    heartbeat.heard();
+    heartbeat.answered();
+    await pass(110);
+    expect(gaveUpAt).toBeNull();
+  });
+
   test("is replaced after 135 seconds where no question over HTTP comes through", async () => {
     isReached = false;
     await pass(200);

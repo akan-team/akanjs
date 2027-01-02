@@ -33,6 +33,9 @@ export class WsHeartbeat {
   #isPatient = false;
   //? Counted here, as WebKit's `bufferedAmount` is 0 at once, whatever is still to go out.
   #sentSize = 0;
+  #arrivedSize = 0;
+  /** What was sent before each question that is not answered yet. */
+  #sentBefore: number[] = [];
   #own: WsHeartbeatOptions | undefined;
   #openedAt = 0;
   /** When the first question went out that nothing was heard after. */
@@ -48,7 +51,8 @@ export class WsHeartbeat {
   start(ws: WebSocket) {
     this.stop();
     this.#ws = ws;
-    this.#sentSize = 0;
+    this.#sentSize = this.#arrivedSize = 0;
+    this.#sentBefore = [];
     this.#openedAt = this.#heardAt = Date.now();
     this.#keepTime();
     if (typeof window === "undefined" || typeof document === "undefined") return;
@@ -108,7 +112,8 @@ export class WsHeartbeat {
   /** The socket answered a question, and not only sent what it had to say. */
   answered() {
     this.#isPatient = false;
-    this.#sentSize = 0;
+    //? On a slow line an answer may come after a long message has begun that the question did not wait behind.
+    this.#arrivedSize = this.#sentBefore.shift() ?? this.#sentSize;
     if (Date.now() - this.#openedAt > stoodMs) this.#losses = 0;
   }
 
@@ -137,6 +142,7 @@ export class WsHeartbeat {
       return null;
     }
     ws.send(JSON.stringify(websocketHeartbeatContract.makeRequest()));
+    this.#sentBefore.push(this.#sentSize);
     this.#pingedAt = Date.now();
     return ws;
   }
@@ -176,7 +182,7 @@ export class WsHeartbeat {
       ? isAppReached(ws.url, WsHeartbeat.wakeAnswerMs)
       : isServerReached(ws.url, WsHeartbeat.wakeAnswerMs, ws.url));
     if (this.#ws !== ws || this.#heardAt !== heardAt) return;
-    if (!isReached || this.#isPatient || this.#sentSize > longFrames * share) return this.#beat();
+    if (!isReached || this.#isPatient || this.#sentSize - this.#arrivedSize > longFrames * share) return this.#beat();
     this.#isPatient = true;
     if (share < 1) this.#losses += 1;
     this.#giveUp(ws);
