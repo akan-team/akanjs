@@ -1,6 +1,6 @@
 import { DataList } from "akanjs/base";
 import type { BaseObject } from "akanjs/constant";
-import { windowIn } from "./applyLiveAction";
+import { windowIn, withOwn } from "./applyLiveAction";
 import { isLiveOrderKnown, livePlacementIndex, type LiveSortableRow, mayLiveRowMove } from "./liveInsert";
 import { isLater } from "./rowChanges";
 import type { SliceListContext } from "./sliceListActions";
@@ -29,10 +29,12 @@ export const withNextRows = (
   const old = new Set<BaseObject>();
   let { values: rows } = joined;
   let isInDoubt = false;
-  for (const { id, op, light, own } of passed.values()) {
+  for (const event of passed.values()) {
+    const { id, op, light, own } = event;
     if (held.has(id)) continue;
     const answered = answer.get(id);
-    const row = op !== "leave" && light ? (new cnst.light().set(light) as unknown as BaseObject) : null;
+    const row =
+      op !== "leave" && light ? withOwn(new cnst.light().set(light) as unknown as BaseObject, event, answered) : null;
     if (answered && row && isLater(answered, row)) continue;
     const places = {
       ...window,

@@ -53,7 +53,7 @@ const isWholeList = ({ list, page, limit, cumulative, hasMore }: Omit<LivePlacem
   page === 1 && !hasMore && (!limit || cumulative || list.length < limit);
 
 /** The row as told, but for the viewer's own fields: of those the event has what a stranger reads. */
-const withOwn = (light: Light, { own }: LiveEventPayload, held: Light | undefined) => {
+export const withOwn = (light: Light, { own }: LiveEventPayload, held: Light | undefined) => {
   if (own && held) Object.assign(light, Object.fromEntries(own.map((key) => [key, held[key as keyof Light]])));
   return light;
 };

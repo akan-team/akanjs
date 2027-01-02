@@ -241,6 +241,17 @@ describe("rows loaded further as the list changes", () => {
     expect(list.reads).toHaveLength(2);
   });
 
+  test("keep what is the person's own, which an event tells as a stranger reads it", async () => {
+    const list = await arrange("placed", 2);
+    const tellAsStranger = () => {
+      const light = rowOf(30, "a stranger's");
+      list.tell({ op: "update", id: light.id, light, own: ["name"] });
+    };
+    await list.more("before", tellAsStranger, tellAsStranger);
+    expect(list.reads).toHaveLength(2);
+    expect(list.names()).toEqual(["task 10", "task 20", "task 30", "task 40"]);
+  });
+
   test.each([15, 35, 45])("hold the person's own new one at %p, before and after its event", async (place) => {
     const list = await arrange("placed", 2);
     await list.more("before", () => list.act.createMoreTask({ name: "own", place }, { sliceName: "moreTaskInGroup" }));
