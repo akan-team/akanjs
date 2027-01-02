@@ -6,7 +6,8 @@
   (`windowMs` 60 000 unless named). `by: "ip"` (the default) is checked in `SignalContext.init`, after the
   cross-site check and before the body is read, so a refused flood costs no parse at all. `by: "account"` is
   checked after the middlewares and before the guards, keyed by `accountKey(account)`; a caller it names nothing
-  for — an anonymous one — is counted by address. Leaving a pubsub room is never counted.
+  for — an anonymous one — is counted by address. Leaving a pubsub room is never counted, and what an open page asks
+  of its reader's own fields of a live list alone draws on a second budget of the same size.
 - **The answer is 429 `base.error.tooManyRequests` with `data: { seconds }`** and a `Retry-After` header; a WS
   call gets the same payload as its error frame, and the HTTP client restores a proxy's own 429 — a page, or JSON
   naming no error key of ours — under the same key (seconds from its `Retry-After`, `0` included, else 60). The first
