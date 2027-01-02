@@ -293,6 +293,19 @@ describe("RscEarlyInput", () => {
       expect(at("state").textContent).toBe(" true small");
     });
 
+    for (const when of ["before", "after"])
+      test(`does not repeat what a person did ${when} the page listened, once its last picture is there`, async () => {
+        arriveBy("reload");
+        serve();
+        if (when === "before") at("agreed").click();
+        await goLive();
+        if (when === "after") await act(async () => at("agreed").click());
+        let clicks = 0;
+        at("agreed").addEventListener("click", () => (clicks += 1));
+        await act(async () => window.dispatchEvent(new Event("pageshow")));
+        expect([at("state").textContent, clicks]).toEqual([" true small", 0]);
+      });
+
     test("leaves a control as the page drew it that Firefox would have switched on", async () => {
       arriveBy("reload");
       const { userAgent } = navigator;

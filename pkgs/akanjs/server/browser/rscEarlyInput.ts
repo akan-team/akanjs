@@ -112,8 +112,9 @@ export class RscEarlyInput {
 
   #noteChange(event: Event): void {
     const { target } = event;
-    if (event.type === "input" && target instanceof Element && isField(target))
-      this.#changes.set(event, changeOf(target));
+    if (event.type !== "input" || !(target instanceof Element) || !isField(target)) return;
+    this.#changes.set(event, changeOf(target));
+    this.#restored.add(target);
   }
 
   async #replay(): Promise<void> {
@@ -166,6 +167,7 @@ export class RscEarlyInput {
       //? A password manager fills a field in by script.
       if (!event.isTrusted && event.type !== "input") return;
       if (event.type !== "submit" && !event.cancelBubble) {
+        if (event.type === "input") this.#restored.add(event.target as Field);
         if (this.#isPress(event)) this.#forgetPresses(event);
         return;
       }
