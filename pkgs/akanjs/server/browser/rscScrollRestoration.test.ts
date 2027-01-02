@@ -126,6 +126,7 @@ describe("RscScrollRestoration over a long visit", () => {
 describe("RscScrollRestoration on a page turned to another language", () => {
   let resized: () => void = () => undefined;
   let height = 0;
+  let addressBar = 0;
   const page = document.documentElement;
   const drawnAs = (to: number) => {
     height = to;
@@ -138,7 +139,9 @@ describe("RscScrollRestoration on a page turned to another language", () => {
 
   beforeEach(() => {
     resized = none;
-    Object.defineProperty(page, "scrollHeight", { configurable: true, get: () => height + page.clientHeight });
+    addressBar = 0;
+    Object.defineProperty(page, "scrollHeight", { configurable: true, get: () => height + window.innerHeight });
+    Object.defineProperty(page, "clientHeight", { configurable: true, get: () => window.innerHeight - addressBar });
     globalThis.ResizeObserver = class {
       constructor(told: () => void) {
         resized = told;
@@ -153,6 +156,7 @@ describe("RscScrollRestoration on a page turned to another language", () => {
   afterEach(() => {
     globalThis.ResizeObserver = ownObserver;
     Reflect.deleteProperty(page, "scrollHeight");
+    Reflect.deleteProperty(page, "clientHeight");
   });
 
   test("leaves one that is long enough to the browser", () => {
@@ -178,6 +182,16 @@ describe("RscScrollRestoration on a page turned to another language", () => {
     expect(window.scrollY).toBe(2_000);
     window.dispatchEvent(new Event("wheel"));
     expect(isWatched()).toBe(false);
+  });
+
+  test("takes one back whose loading view is taller than the screen of a phone with its address bar away", () => {
+    addressBar = 56;
+    window.scrollTo(0, 2_000);
+    new RscScrollRestoration().stayAt(2_000);
+    drawnAs(1_000);
+    expect(window.scrollY).toBe(1_000);
+    drawnAs(5_000);
+    expect(window.scrollY).toBe(2_000);
   });
 
   test("waits for a page that loads for long, and a while past its end", async () => {

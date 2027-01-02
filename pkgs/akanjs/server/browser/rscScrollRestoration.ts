@@ -144,7 +144,9 @@ export class RscScrollRestoration {
     let isCutOff = false;
     const observer = new ResizeObserver(() => {
       if (isCutOff) return window.scrollTo(0, scrollY);
-      const end = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+      const { scrollHeight, clientHeight } = document.documentElement;
+      //? Chrome on Android leaves `clientHeight` as it is while its address bar is away, and the page then ends sooner.
+      const end = scrollHeight - Math.max(clientHeight, window.innerHeight);
       isCutOff = end < scrollY && window.scrollY >= end - 1;
       if (!isCutOff) cancel();
     });
