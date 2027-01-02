@@ -5,6 +5,7 @@ import type { SerializedSignal } from "akanjs/signal";
 import { csrLocation } from "../../client/csrLocation";
 import type { PageNotices } from "../../client/pageNotices";
 import { FetchClient } from "../../fetch/client/fetchClient";
+import { createSoftRedirectScript } from "../../server/shared/ssrInlineScripts";
 import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import { typedFields } from "./typedFields";
 
@@ -163,6 +164,13 @@ describe("a page nobody uses", () => {
     ["the same build", () => documentOf(own)],
     ["a build that does not start", () => new Response(documentOf(later).body, { status: 500 })],
     ["a sign-in", () => Object.defineProperty(documentOf(later), "redirected", { value: true })],
+    [
+      "a sign-in that the page names after its first bytes",
+      () => {
+        const redirect = { type: "redirect", location: "/login", method: "replace", status: 307 } as const;
+        return new Response(`{"builtAt":${later}}</script>${createSoftRedirectScript(redirect, "token")}`);
+      },
+    ],
     ["a document that names none", () => new Response("<html></html>")],
     [
       "no line",

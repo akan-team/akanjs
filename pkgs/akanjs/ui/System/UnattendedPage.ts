@@ -44,7 +44,10 @@ const builtAtThere = async () => {
   try {
     const answer = await fetch(address, { cache: "no-store", headers: { accept: "text/html" }, signal: limit.signal });
     if (!answer.ok || answer.redirected) return undefined;
-    const [, ssr, csr] = (await answer.text()).match(/"builtAt":(\d+)|data-akan-built-at="(\d+)"/) ?? [];
+    const html = await answer.text();
+    //? A page that is drawn in parts names its redirect after the head, in a script of the answer.
+    if (html.includes('>["redirect",')) return undefined;
+    const [, ssr, csr] = html.match(/"builtAt":(\d+)|data-akan-built-at="(\d+)"/) ?? [];
     return Number(ssr ?? csr) || undefined;
   } catch {
     return undefined;
