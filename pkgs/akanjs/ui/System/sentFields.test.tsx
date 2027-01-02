@@ -90,6 +90,17 @@ describe("a field whose text a write has carried", () => {
     expect(await answered(calls.signIn?.("ada@example.com", "wrong"))).toBe(false);
   });
 
+  test("is told of the end of a write, whether the server took it or not", async () => {
+    const ends: boolean[] = [];
+    globalThis.__AKAN_WRITE_SENT__ = () => (isTaken) => void ends.push(isTaken);
+    const write = calls.rename?.("Ada");
+    expect(ends).toEqual([]);
+    await answered(write, 500);
+    globalThis.__AKAN_WRITE_SENT__ = () => (isTaken) => void ends.push(isTaken);
+    await answered(calls.rename?.("Ada"));
+    expect(ends).toEqual([false, true]);
+  });
+
   test("still is one where it was typed into again while the answer was on its way", async () => {
     const name = typedIn("Ada");
     const write = calls.rename?.("Ada");

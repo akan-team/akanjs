@@ -691,6 +691,7 @@ export interface PageModule {
 export interface PageNotices {
     newVersion?: "always" | "never" | "whenTyped";
     lineLost?: boolean;
+    unattended?: boolean;
 }
 
 export type PageOverlayConfig = "bottom" | "top" | boolean;
