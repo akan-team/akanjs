@@ -28,6 +28,9 @@ const runAll = async (row: AdversarialRow) => {
 
 const expectAgreement = async (row: AdversarialRow, outcomes: Record<Transport, Outcome>) => {
   for (const outcome of Object.values(outcomes)) expectSafe(outcome);
+  if (row.isRefused)
+    for (const { transport, received, status } of Object.values(outcomes))
+      expect({ transport, received, status }).toEqual({ transport, received: null, status: 400 });
   const agreeing = transports.filter((transport) => transport !== row.byDesign?.transport);
   if (row.byDesign && "readAs" in row.byDesign) {
     const { transport, readAs } = row.byDesign;

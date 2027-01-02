@@ -57,13 +57,15 @@ type MergeProxyFetchTypes<Signals extends readonly FetchSignalInput[]> = [FetchK
       [Key in FetchKeysOfProxySignals<Signals>]: LastProxyFetchValue<Signals, Key>;
     };
 
+type Flat<Type> = { [Key in keyof Type]: Type[Key] };
+
 type MergeDirectFetchTypes<
   Signals extends readonly FetchSignalInput[],
   Acc = Record<never, never>,
 > = Signals extends readonly [infer First extends FetchSignalInput, ...infer Rest extends readonly FetchSignalInput[]]
   ? First extends { _FetchType: unknown }
     ? MergeDirectFetchTypes<Rest, Acc>
-    : MergeDirectFetchTypes<Rest, Acc & FetchTypeOfSignal<First>>
+    : MergeDirectFetchTypes<Rest, Acc & Flat<FetchTypeOfSignal<First>>>
   : Acc;
 
 export type MergeAllFetchTypes<Signals extends readonly FetchSignalInput[]> =

@@ -1,3 +1,4 @@
+import path from "node:path";
 import { runner, type Workspace } from "@akanjs/devkit/command";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
 import { collectRecipeSources, scanRecipes } from "@akanjs/devkit/context/recipeScanner";
@@ -38,7 +39,7 @@ const targetPaths: Record<PointerTarget, string> = {
 // Scaffolded by `akan create-workspace` to show the conventions; not product code, so the guide asks for removal.
 const SAMPLE_ARTIFACTS = [
   { probe: "lib/task/task.constant.ts", target: "lib/task", label: "sample database module" },
-  { probe: "lib/_noti/noti.service.ts", target: "lib/_noti", label: "sample service module" },
+  { probe: "lib/_noti/noti.store.ts", target: "lib/_noti", label: "sample service module" },
   {
     probe: "lib/__scalar/workHistory/workHistory.dictionary.ts",
     target: "lib/__scalar/workHistory",
@@ -46,25 +47,36 @@ const SAMPLE_ARTIFACTS = [
   },
   { probe: "page/task/_index.tsx", target: "page/task", label: "sample task pages" },
 ] as const;
-const DEFAULT_INDEX_MARKER = "Akan.js template";
+
+const unspaced = (content: string) => content.replace(/\s+/g, "");
+
+//? By its content: an app's own module may well be called `task`, and the guide asks for a sample's removal.
+const isAsScaffolded = async (workspace: Workspace, appName: string, probe: string) => {
+  const file = `apps/${appName}/${probe}`;
+  if (!(await workspace.exists(file))) return false;
+  const [sample] = await workspace.applyTemplate({
+    basePath: path.posix.dirname(file),
+    template: `appSample/${probe}`,
+    dict: { appName },
+    dryRun: true,
+  });
+  return !!sample && unspaced(sample.content) === unspaced(await workspace.readFile(file));
+};
 
 const renderSampleCleanup = async (workspace: Workspace, appNames: string[]) => {
   const items: string[] = [];
   for (const appName of appNames) {
     for (const artifact of SAMPLE_ARTIFACTS) {
-      if (await workspace.exists(`apps/${appName}/${artifact.probe}`)) {
+      if (await isAsScaffolded(workspace, appName, artifact.probe)) {
         items.push(
           `- \`apps/${appName}/${artifact.target}\` — ${artifact.label}; delete it once you no longer need the reference.`,
         );
       }
     }
-    const indexPath = `apps/${appName}/page/_index.tsx`;
-    if (await workspace.exists(indexPath)) {
-      const content = await workspace.readFile(indexPath).catch(() => "");
-      if (content.includes(DEFAULT_INDEX_MARKER)) {
-        items.push(`- \`${indexPath}\` — default Akan landing page; replace it with your own home page.`);
-      }
-    }
+    if (await isAsScaffolded(workspace, appName, "page/_index.tsx"))
+      items.push(
+        `- \`apps/${appName}/page/_index.tsx\` — default Akan landing page; replace it with your own home page.`,
+      );
   }
   if (items.length === 0) return "";
   return `## Start Clean (Remove Scaffolded Samples)

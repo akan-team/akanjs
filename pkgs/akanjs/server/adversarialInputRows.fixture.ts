@@ -26,6 +26,7 @@ export interface AdversarialRow {
   entries: WireEntry[];
   byDesign?: ByDesignRefusal | ByDesignReading;
   finding?: string;
+  isRefused?: boolean;
 }
 
 const baseArgs: Record<ProbeArgName, string> = {
@@ -57,6 +58,8 @@ const row = (
   return { title, why, entries: [...entries, ...extra] };
 };
 
+const refused = (...args: Parameters<typeof row>): AdversarialRow => ({ ...row(...args), isRefused: true });
+
 const mcpRefusesUndeclared: ByDesignRefusal = {
   transport: "mcp",
   code: "invalidArgument",
@@ -83,8 +86,8 @@ export const adversarialRows: AdversarialRow[] = [
   row("__proto__, constructor and prototype as map keys", "a Map field is rebuilt with Object.fromEntries", {
     payload: `{"label":"x","size":1,"labels":["y"],"meta":{"__proto__":"p","constructor":"c","prototype":"q"}}`,
   }),
-  row("an array where a String is declared", "String coercion would flatten it", { name: `["alpha"]` }),
-  row("an object where a String is declared", "String coercion would print [object Object]", { name: `{"a":1}` }),
+  refused("an array where a String is declared", "String coercion would flatten it", { name: `["alpha"]` }),
+  refused("an object where a String is declared", "String coercion would print [object Object]", { name: `{"a":1}` }),
   {
     ...row("a bare string where [String] is declared", "a handler typed for a list must never get a string", {
       tags: `"a"`,
@@ -95,8 +98,9 @@ export const adversarialRows: AdversarialRow[] = [
       reason: "MCP lifts a lone value into a one-item array, since models send a bare value for an array",
     },
   },
-  row("nested arrays where [String] is declared", "the element parser sees an array", { tags: `[["a"]]` }),
-  row("non-strings inside [String]", "each element is coerced or refused", { tags: `[1,{"x":1},null]` }),
+  refused("nested arrays where [String] is declared", "the element parser sees an array", { tags: `[["a"]]` }),
+  refused("non-strings inside [String]", "each element is coerced or refused", { tags: `[1,{"x":1},null]` }),
+  refused("an empty place inside [String]", "String(null) is the text null", { tags: `["a",null]` }),
   row("a numeric string for Int", "query strings carry numbers as text, JSON bodies should not need to", {
     count: `"3"`,
   }),
@@ -104,8 +108,11 @@ export const adversarialRows: AdversarialRow[] = [
   row("1e400 for Int", "JSON.parse turns it into Infinity", { count: "1e400" }),
   row("2^53 + 1 for Int", "JSON.parse rounds it to 2^53 silently", { count: "9007199254740993" }),
   row("a fraction for Int", "Int must refuse a non-integer", { count: "1.5" }),
-  row("an empty string for Int", "Number('') is 0", { count: `""` }),
-  row("a boolean for Int", "Number(true) is 1", { count: "true" }),
+  refused("an empty string for Int", "Number('') is 0", { count: `""` }),
+  refused("a boolean for Int", "Number(true) is 1", { count: "true" }),
+  refused("an empty list for Int", "Number([]) is 0", { count: "[]" }),
+  refused("blank text for Float", "Number(' ') is 0", { ratio: `" "` }),
+  refused("a list for a Date", "dayjs reads a list of one", { when: `["2024-01-02"]` }),
   row("NaN as text for Float", "Number('NaN') is NaN", { ratio: `"NaN"` }),
   row("Infinity as text for Float", "Number('Infinity') is Infinity", { ratio: `"Infinity"` }),
   row("the string false for Boolean", "a truthiness check would read it as true", { flag: `"false"` }),

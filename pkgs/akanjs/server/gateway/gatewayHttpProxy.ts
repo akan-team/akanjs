@@ -14,12 +14,13 @@ import { ServerLimits } from "../routing/serverLimits";
 import { resolveStaticPath } from "../staticPath";
 import { AnswerPlace } from "./answerPlace";
 import type { ChildSupervisor } from "./childSupervisor";
-import type { GatewayAnswers } from "./gatewayAnswers";
+import { GatewayAnswers } from "./gatewayAnswers";
 import type { ChildState, GatewayChildren } from "./gatewayChildren";
 import type { GatewayConfig } from "./gatewayConfig";
 import type { GatewayStatus } from "./gatewayStatus";
 import type { GatewayWsData } from "./gatewayWebSocketRelay";
 import type { OpenRequestCaller, OpenRequests } from "./openRequests";
+import { OwedPages } from "./owedPages";
 
 interface GatewayHttpProxyParts {
   config: GatewayConfig;
@@ -70,6 +71,7 @@ export class GatewayHttpProxy {
   readonly #open: OpenRequests;
   readonly #answers: GatewayAnswers;
   readonly #logger: Logger;
+  readonly #owedPages: OwedPages | null;
 
   constructor({ config, children, supervisor, status, limits, open, answers, logger }: GatewayHttpProxyParts) {
     this.#config = config;
@@ -80,6 +82,11 @@ export class GatewayHttpProxy {
     this.#open = open;
     this.#answers = answers;
     this.#logger = logger;
+    this.#owedPages = config.devHosted ? new OwedPages() : null;
+  }
+
+  async letGoOfPages() {
+    await this.#owedPages?.letGo();
   }
 
   async serveImmutableArtifact(req: Request, url: URL): Promise<Response | null> {
@@ -129,13 +136,19 @@ export class GatewayHttpProxy {
     if (typeof admission === "string")
       return this.#answers.busy(req, admission === "address" ? "address_limit" : "limit");
     try {
-      const response = this.#answers.orFailedBuild(req, await this.#relay(req, call));
+      const response = this.#answers.orFailedBuild(req, await this.#answerTo(req, call));
       return this.#untilSent(req, response, { trace, caller, release: admission });
     } catch (error) {
       admission();
       this.#logger.error(`${GatewayHttpProxy.#nameOf(req)} was not relayed: ${GatewayHttpProxy.#messageOf(error)}`);
       return this.#answers.relayFailed(req);
     }
+  }
+
+  #answerTo(req: Request, call: ProxiedCall): Promise<Response> {
+    const answer = this.#relay(req, call);
+    if (!this.#owedPages || !GatewayAnswers.isForPage(req)) return answer;
+    return this.#owedPages.answerOr(answer, () => this.#answers.replicaLost(req));
   }
 
   async #relay(req: Request, call: ProxiedCall): Promise<Response> {
@@ -165,7 +178,7 @@ export class GatewayHttpProxy {
           dials += 1;
           continue;
         }
-        if (req.signal.aborted) return this.#answers.callerLeft();
+        if (req.signal.aborted || this.#owedPages?.areLetGo) return this.#answers.callerLeft();
         if (!GatewayHttpProxy.#isUpstreamMidFlightClose(error)) throw error;
         this.#logger.warn(
           `Child ${child.idx}/${child.role} closed the connection mid-request (${GatewayHttpProxy.#nameOf(req)})`,

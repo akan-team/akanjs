@@ -108,7 +108,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
       });
     } finally {
       this.heldMs = ms;
-      StatementProbe.sent(this, params, ms, waited ? startedAt - askedAt : 0, rows);
+      StatementProbe.sent(this, params, ms, waited ? this.line.reportedMs(startedAt - askedAt) : 0, rows);
     }
   }
 

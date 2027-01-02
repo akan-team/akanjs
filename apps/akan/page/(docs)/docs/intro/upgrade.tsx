@@ -121,8 +121,8 @@ export default page()
       {
         name: "akan agent install",
         desc: l.trans({
-          en: "Rewrites the agent guide, which still names Biome in the older release's copy.",
-          ko: "이전 릴리스의 에이전트 가이드는 아직 Biome을 가리키므로 다시 씁니다.",
+          en: "Rewrites the agent guide, which still names Biome in the older release's copy. Commit it too.",
+          ko: "이전 릴리스의 에이전트 가이드는 아직 Biome을 가리키므로 다시 씁니다. 이것도 커밋합니다.",
         }),
       },
     ];
@@ -1637,6 +1637,43 @@ export default page()
         }),
       },
     ];
+    const strictArgumentRows = [
+      {
+        name: l.trans({ en: "A number another program sends", ko: "다른 프로그램이 보낸 숫자" }),
+        desc: l.trans({
+          en: '`""`, `[]` and `true` are a 400 for an `Int` or a `Float`. They were stored as `0` and `1`.',
+          ko: '`Int`와 `Float`에 온 `""`, `[]`, `true`는 400입니다. 전에는 `0`과 `1`로 저장됐습니다.',
+        }),
+      },
+      {
+        name: l.trans({ en: "A text or a list it sends", ko: "보낸 글자와 배열" }),
+        desc: l.trans({
+          en: "A list or an object is a 400 for a `String`. So is an empty place in a list, as in `[1, null]`.",
+          ko: "`String`에 온 배열과 객체는 400입니다. `[1, null]`처럼 배열에 빈자리가 있어도 400입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Who still sends them", ko: "아직 보내는 곳" }),
+        desc: l.trans({
+          en: "Search the log for `invalidArgument`, and for an agent `Invalid argument`. The line names endpoint and argument.",
+          ko: "로그에서 `invalidArgument`를, 에이전트라면 `Invalid argument`를 찾으세요. endpoint와 인자가 적혀 있습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A sender you cannot change", ko: "고칠 수 없는 발신자" }),
+        desc: l.trans({
+          en: 'Declare the argument a `String`: it takes `""`, and `5` as `"5"`. `Any` takes the `[]` of PHP as well.',
+          ko: '인자를 `String`으로 선언하면 `""`도, `5`도 `"5"`로 받습니다. PHP가 보내는 `[]`는 `Any`가 받습니다.',
+        }),
+      },
+      {
+        name: l.trans({ en: "A box left empty", ko: "비워 둔 입력란" }),
+        desc: l.trans({
+          en: "`?minPrice=` reaches `exec` as `null`, where a number was `0`. So it is in a form with a file.",
+          ko: "`?minPrice=`는 `exec`에 `null`로 옵니다. 전에는 숫자면 `0`이었습니다. 파일이 든 폼도 같습니다.",
+        }),
+      },
+    ];
     const keptPlaceRows = [
       {
         name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
@@ -1876,8 +1913,8 @@ export default page()
           <Docs.Description>
             <div>
               {l.trans({
-                en: "4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Coming from 3.5, follow this page from top to bottom; most of the work is two commands.",
-                ko: "4.0은 툴체인을 Bun 1.5로 옮깁니다. lint와 포맷을 Bun이 맡고 Biome은 빠집니다. 이전 릴리스에서 deprecated된 이름도 지워집니다. 3.5에서 올린다면 이 페이지를 위에서부터 따라가면 되고, 대부분은 명령 두 개로 끝납니다.",
+                en: "4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Coming from 3.5, follow this page to its end, but of the Terminal blocks run only the one in Upgrade Steps.",
+                ko: "4.0은 툴체인을 Bun 1.5로 옮깁니다. lint와 포맷을 Bun이 맡고 Biome은 빠집니다. 이전 릴리스에서 deprecated된 이름도 지워집니다. 3.5에서 올린다면 이 페이지를 끝까지 따라가되, 터미널 명령은 업그레이드 순서의 것만 실행합니다.",
               })}
             </div>
             <div>
@@ -1893,6 +1930,12 @@ export default page()
                   </Link>
                 </Fragment>
               ))}
+            </div>
+            <div>
+              {l.trans({
+                en: "`akan update` goes straight to the newest release, whichever version a section names. Put the version it prints into the commit message.",
+                ko: "`akan update`는 절에 적힌 버전과 관계없이 가장 새 릴리스로 바로 올립니다. 커밋 메시지에는 명령이 출력한 버전을 적습니다.",
+              })}
             </div>
             <Docs.IntroTable
               type={l.trans({ en: "Change", ko: "바뀐 것" })}
@@ -2276,32 +2319,35 @@ akan agent install`}
               language="bash"
               code={`akan update
 akan agent install
+git add -A && git commit -m "chore: akan 4.0.1"
+
+akan update-library util
+akan update-library shared
 akan verify <app>`}
             />
             <div>
               {l.trans({
                 en: (
                   <span>
-                    A workspace with <code>libs/util</code> or <code>libs/shared</code> holds its own copy, which{" "}
-                    <code>akan update</code> leaves as it is. Commit, then bring it to 4.0.1 before you verify,{" "}
-                    <code>util</code> first and then <code>shared</code>, with{" "}
+                    Leave the library lines out if you have no <code>libs/util</code> and <code>libs/shared</code>. With
+                    them,{" "}
                     <Link href="/references/cli/library" className="text-primary">
                       <code>akan update-library</code>
-                    </Link>
-                    . A copy of 4.0.0 fails the typecheck at <code>Try</code>. Name each app in <code>akan verify</code>
-                    : without a name it checks only what is not committed yet.
+                    </Link>{" "}
+                    brings up your own copy, which <code>akan update</code> leaves as it is: one of 4.0.0 fails the
+                    typecheck at <code>Try</code>. Name each app in <code>akan verify</code>: without a name it checks
+                    only what is not committed yet.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>libs/util</code>이나 <code>libs/shared</code>가 있는 워크스페이스는 라이브러리 사본을 직접
-                    가지고 있고, <code>akan update</code>는 그 사본을 바꾸지 않습니다. 커밋한 뒤 verify 전에,{" "}
-                    <code>util</code> 다음 <code>shared</code> 순으로,{" "}
+                    <code>libs/util</code>과 <code>libs/shared</code>가 없으면 라이브러리 줄은 건너뜁니다. 있으면{" "}
+                    <code>akan update</code>가 바꾸지 않는 내 사본을{" "}
                     <Link href="/references/cli/library" className="text-primary">
                       <code>akan update-library</code> 명령
                     </Link>
-                    으로 사본도 4.0.1로 올립니다. 4.0.0 사본은 typecheck가 <code>Try</code>에서 실패합니다.{" "}
-                    <code>akan verify</code>에는 앱 이름을 적습니다. 이름이 없으면 아직 커밋하지 않은 것만 검사합니다.
+                    으로 올립니다. 4.0.0 사본은 typecheck가 <code>Try</code>에서 실패합니다. <code>akan verify</code>
+                    에는 앱 이름을 적습니다. 이름이 없으면 아직 커밋하지 않은 것만 검사합니다.
                   </span>
                 ),
               })}
@@ -2459,8 +2505,14 @@ akan verify <app>`}
             </Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "Only if your app writes such a key by its path, as `votes.<option>`: 4.0.1 stored the key `a.b` as `b` inside `a`, and 4.0.2 no longer looks there. Move the values once no server of 4.0.1 is left. This is for a `Map` of numbers; it adds up both places and can run twice:",
-                ko: "앱이 이런 키를 `votes.<option>` 같은 경로로 쓰는 경우에만 필요합니다. 4.0.1은 키 `a.b`를 `a` 안의 `b`로 저장했고, 4.0.2는 거기서 찾지 않습니다. 4.0.1 서버를 모두 내린 뒤에 값을 옮깁니다. 아래는 값이 숫자인 `Map`용입니다. 양쪽에 저장된 값을 더하고, 두 번 실행해도 결과가 같습니다.",
+                en: "Only if your app writes such a key by its path, as `votes.<option>`: up to 4.0.1 the key `a.b` was stored as `b` inside `a`, and 4.0.2 no longer looks there. A page that shows such a row renders empty, with `Invalid Int value: NaN` in the log, until you move the values.",
+                ko: "앱이 이런 키를 `votes.<option>` 같은 경로로 쓰는 경우에만 필요합니다. 4.0.1까지는 키 `a.b`를 `a` 안의 `b`로 저장했고, 4.0.2는 거기서 찾지 않습니다. 값을 옮기기 전에는 그런 행을 보여 주는 페이지가 비어 있고, 로그에 `Invalid Int value: NaN`이 남습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "Once no server of 4.0.1 or earlier is left, run `bun main.js ops migrate apply 202612261000_countVotes` on the deployed server. This is for a `Map` of numbers; it adds up both places and can run twice:",
+                ko: "4.0.1 이하의 서버를 모두 내린 뒤, 배포한 서버에서 `bun main.js ops migrate apply 202612261000_countVotes`를 실행합니다. 아래는 값이 숫자인 `Map`용입니다. 양쪽에 저장된 값을 더하고, 두 번 실행해도 결과가 같습니다:",
               })}
             </div>
             <Code.Snippet
@@ -2788,14 +2840,41 @@ akan verify <app>`}
             </div>
             <div>
               {l.trans({
-                en: "To go back to 4.0.10, `git revert` the commit of the update, run `bun install` and build again.",
-                ko: "4.0.10으로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
+                en: "To go back, even to 3.5.2, `git revert` the commits of the update, run `bun install` and build again.",
+                ko: "이전 버전으로 되돌리려면, 3.5.2로 가더라도, 업데이트 커밋들을 `git revert`하고 `bun install`을 실행한 뒤 다시 빌드합니다.",
               })}
             </div>
             <Docs.IntroTable
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
               items={keptPlaceRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-11" title={l.trans({ en: "From 4.0.11 To 4.0.12", ko: "4.0.11에서 4.0.12로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.11 To 4.0.12", ko: "4.0.11에서 4.0.12로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.12"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "An app that only its own pages call has nothing to change: they never sent these values. Look at it where other programs or agents call your endpoints.",
+                ko: "앱의 페이지만 호출한다면 고칠 것이 없습니다. 페이지는 이런 값을 보낸 적이 없습니다. 다른 프로그램이나 에이전트가 endpoint를 호출한다면 살펴보세요.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What to look at", ko: "살펴볼 점" })}
+              items={strictArgumentRows}
             />
           </Docs.Description>
         </Scroll.Slide>

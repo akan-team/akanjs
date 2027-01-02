@@ -174,8 +174,8 @@ export default page()
       {
         name: ".search(name, Type)",
         desc: l.trans({
-          en: "A query-string value. Always optional, so `exec` may receive `undefined`.",
-          ko: "URL 쿼리 문자열 값입니다. 항상 선택 인자라서 `exec`가 `undefined`를 받을 수 있습니다.",
+          en: "A query-string value. Always optional: left out, `exec` gets `null`, and a default parameter does not step in.",
+          ko: "URL 쿼리 문자열 값입니다. 항상 선택 인자이고, 보내지 않으면 `exec`는 `null`을 받습니다. 기본 매개변수는 적용되지 않습니다.",
         }),
         example: '.search("keyword", String)',
       },

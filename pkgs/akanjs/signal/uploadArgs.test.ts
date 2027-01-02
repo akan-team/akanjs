@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Upload } from "akanjs/base";
+import { Int, Upload } from "akanjs/base";
 import { buildEndpoint } from "./endpointInfo";
 import { Public } from "./guards";
 import { HttpExecutionContext } from "./httpExecutionContext";
@@ -17,12 +17,24 @@ const fileList = buildEndpoint
   .body("files", [Upload])
   .exec(() => "ok");
 
+const fileWithCounts = buildEndpoint
+  .mutation(String, { guards: [Public], fileUpload: true })
+  .body("file", Upload)
+  .body("copies", Int)
+  .body("title", String)
+  .body("until", Date, { nullable: true })
+  .body("pages", [Int], { nullable: true })
+  .exec(() => "ok");
+
 const formOf = (...parts: [name: string, value: string | File][]) => {
   const form = new FormData();
   for (const [name, value] of parts) form.append(name, value);
   return form;
 };
-const argsOf = async (info: typeof oneFile | typeof optionalFile | typeof fileList, body?: FormData) =>
+const argsOf = async (
+  info: typeof oneFile | typeof optionalFile | typeof fileList | typeof fileWithCounts,
+  body?: FormData,
+) =>
   await new HttpExecutionContext(
     new Request("http://localhost/api/upload", { method: "POST", body }) as Bun.BunRequest,
   ).getArgs(info);
@@ -61,5 +73,16 @@ describe("Upload arguments", () => {
   test("a form without a file is an empty list, which a multipart body has no other way to say", async () => {
     expect(await argsOf(fileList, formOf(["other", "x"]))).toEqual([[]]);
     await expect(argsOf(fileList)).rejects.toMatchObject({ error: "base.error.requiredArgument", statusCode: 400 });
+  });
+
+  test("a box left empty in the form is no value: null where the argument is nullable, refused where it is not", async () => {
+    const boxes = (copies: string) =>
+      formOf(["file", file], ["copies", copies], ["title", ""], ["until", ""], ["pages", ""]);
+    expect((await argsOf(fileWithCounts, boxes("2"))).slice(1)).toEqual([2, "", null, null]);
+    await expect(argsOf(fileWithCounts, boxes(""))).rejects.toMatchObject({
+      error: "base.error.requiredArgument",
+      statusCode: 400,
+      data: { name: "copies" },
+    });
   });
 });

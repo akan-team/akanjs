@@ -328,6 +328,22 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Pass ids, not secrets.</strong> The arguments are stored with the job until it has run,
+                      and for a week if it failed. Keep a password or a key in its own place and read it in the process.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>비밀 값 대신 id를 넘깁니다.</strong> 인자는 실행이 끝날 때까지, 실패한 job이면 일주일 동안
+                      job과 함께 저장됩니다. 비밀번호나 키는 원래 두는 곳에 두고 process에서 읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         Inject it with <code>signal&lt;sig.Report&gt;()</code>.
                       </strong>{" "}

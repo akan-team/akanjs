@@ -483,6 +483,14 @@ export class WebhookEventService extends serve(db.webhookEvent, ({ service, sign
             <Docs.LinkGrid
               items={[
                 {
+                  href: "/cheatsheet/interface/public-api#send-webhooks",
+                  title: l.trans({ en: "Send Webhooks", ko: "Webhook 보내기" }),
+                  desc: l.trans({
+                    en: "The other side: call an address a customer gave you, in order and again.",
+                    ko: "반대쪽입니다. 고객이 준 주소로 순서대로, 될 때까지 보냅니다.",
+                  }),
+                },
+                {
                   href: "/references/cli/tunnel",
                   title: l.trans({ en: "Tunnel CLI", ko: "터널 CLI" }),
                   desc: l.trans({

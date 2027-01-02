@@ -35,6 +35,11 @@ export class ChunkMergePlan {
   static readonly joinedBytes = 128 * 1024;
   /** The most of a page's own code it may be given on top, unused. */
   static readonly unusedShare = 0.05;
+  /** The most an icon or a small helper weighs, of which a file can hold many for what a request costs. */
+  static readonly tinyBytes = 1024;
+  //? Tiny pieces have a share apart, this many times the other: larger ones would use it up before their turn, and a
+  //? page that draws thirty icons of an app would load each of them as a file of its own.
+  static readonly tinyShares = 2;
   /** The same for a part a page opens later, of the part's own code and next to the page's share; at least a request. */
   static readonly laterUnusedShare = 0.5;
   //? A page opens few of the parts it could, so a byte one of them brings weighs less than a byte of its start.
@@ -61,6 +66,7 @@ export class ChunkMergePlan {
   readonly #openedOn: readonly BitSet[];
   /** By moment: a route's start, or one opening on it, see `#momentOf`. */
   readonly #unusedOf = new Map<number, number>();
+  readonly #tinyUnusedOf = new Map<number, number>();
   readonly #unusedLimitOf = new Map<number, number>();
 
   private constructor(written: readonly MergeCandidate[], importsOf: (chunk: string) => Iterable<string>) {
@@ -149,7 +155,7 @@ export class ChunkMergePlan {
   //? Ahead of the rest, which compares every pair: joining what the same routes load costs none of them anything.
   #joinSame(): void {
     const small = this.#candidates.flatMap(({ joins, first, later, bytes }, place) =>
-      joins && first.size > 0 && bytes <= ChunkMergePlan.pieceBytes ? [{ place, first, later }] : [],
+      joins && first.size + later.size > 0 && bytes <= ChunkMergePlan.pieceBytes ? [{ place, first, later }] : [],
     );
     const same = Map.groupBy(small, ({ first, later }) =>
       [first, later].map((moments) => [...moments.keys()].sort().join("\n")).join("\n\n"),
@@ -228,10 +234,17 @@ export class ChunkMergePlan {
 
   #mergeOf(a: MergeGroup, b: MergeGroup): Merge[] {
     if (!ChunkMergePlan.#fits(a, b)) return [];
-    const saved = a.first.shared(b.first) * ChunkMergePlan.requestBytes;
+    const saved = this.#pagesSaved(a, b) * ChunkMergePlan.requestBytes;
     if (saved === 0) return [];
     const gain = saved - this.#broughtTo(a, b, saved);
     return gain > 0 ? [{ a, b, gain }] : [];
+  }
+
+  //? Where a page starts with one of the two, what a part opened later would save never pays for a larger start.
+  #pagesSaved(a: MergeGroup, b: MergeGroup): number {
+    if (a.first.size + b.first.size > 0) return a.first.shared(b.first);
+    if (a.late.shared(b.late) === 0) return 0;
+    return this.#pagesOpening(a.late.both(b.late)) * ChunkMergePlan.laterWeight;
   }
 
   //? What a file imports comes along with it, and can be far larger than the file. A page opening a part that loads one
@@ -295,6 +308,7 @@ export class ChunkMergePlan {
   //? one over all a page may open would let a part it opens bring the code of every other.
   #take({ a, b }: Merge): boolean {
     const unused = new Map<number, number>();
+    const tiny = new Map<number, number>();
     for (const [to, group] of [
       [a, b],
       [b, a],
@@ -308,12 +322,19 @@ export class ChunkMergePlan {
         for (const opening of late.without(loadedLate))
           for (const route of this.#openedOn[opening]?.without(to.first, loadedFirst) ?? [])
             moments.push(this.#momentOf(route, opening));
-        for (const moment of moments) unused.set(moment, (unused.get(moment) ?? 0) + size);
+        const brought = size <= ChunkMergePlan.tinyBytes ? tiny : unused;
+        for (const moment of moments) brought.set(moment, (brought.get(moment) ?? 0) + size);
       }
     }
-    for (const [moment, bytes] of unused)
-      if ((this.#unusedOf.get(moment) ?? 0) + bytes > this.#limitOf(moment)) return false;
-    for (const [moment, bytes] of unused) this.#unusedOf.set(moment, (this.#unusedOf.get(moment) ?? 0) + bytes);
+    const accounts = [
+      { held: this.#unusedOf, brought: unused, shares: 1 },
+      { held: this.#tinyUnusedOf, brought: tiny, shares: ChunkMergePlan.tinyShares },
+    ];
+    for (const { held, brought, shares } of accounts)
+      for (const [moment, bytes] of brought)
+        if ((held.get(moment) ?? 0) + bytes > this.#limitOf(moment) * shares) return false;
+    for (const { held, brought } of accounts)
+      for (const [moment, bytes] of brought) held.set(moment, (held.get(moment) ?? 0) + bytes);
     return true;
   }
 

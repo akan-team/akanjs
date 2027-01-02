@@ -156,15 +156,18 @@ export class GatewayAnswers {
     );
   }
 
+  static isForPage(req: Request): boolean {
+    return !!req.headers.get("accept")?.includes("text/html");
+  }
+
   // JSON callers get the payload `HttpClient` restores into an `Err`; bare text would surface as a JSON parse error.
   static #answer(req: Request, status: 429 | 502 | 503, page: GatewayPageTexts, text = page.detail[0]): Response {
-    const accept = req.headers.get("accept") ?? "";
-    if (accept.includes("text/html"))
+    if (GatewayAnswers.isForPage(req))
       return new Response(GatewayAnswers.#pageOf(req, page), {
         status,
         headers: GatewayStatusPage.headers("text/html; charset=utf-8"),
       });
-    if (!accept.includes("application/json"))
+    if (!req.headers.get("accept")?.includes("application/json"))
       return new Response(text, { status, headers: GatewayStatusPage.headers("text/plain; charset=utf-8") });
     const error = status === 429 ? "base.error.tooManyRequests" : "base.error.serverUnavailable";
     const data = status === 429 ? { status, seconds: GatewayAnswers.#retryAfterSeconds } : { status };

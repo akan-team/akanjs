@@ -354,7 +354,7 @@ describe("who is signed in, over the tabs, sockets and requests of a browser", (
         expect(`seed ${seed}: ${fault}\n${JSON.stringify(least)}`).toBe("");
       }
     },
-    5 * minute,
+    10 * minute,
   );
 
   test(

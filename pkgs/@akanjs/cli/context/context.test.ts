@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
-import { CommandContainer } from "@akanjs/devkit/command";
+import { CommandContainer, type Workspace } from "@akanjs/devkit/command";
 import {
   AkanContextAnalyzer,
   createAkanClaudeMcpServer,
@@ -1359,15 +1359,20 @@ describe("AgentRunner", () => {
     expect(await Bun.file(`${root}/.agents/skills/akan-page/SKILL.md`).exists()).toBe(false);
   }, 60_000);
 
+  const scaffoldSamples = async (workspace: Workspace) =>
+    await workspace.applyTemplate({
+      basePath: "apps/demo",
+      template: "appSample",
+      dict: { appName: "demo" },
+      options: { libs: [] },
+      overwrite: true,
+    });
+
   test("guides removal of scaffolded samples while they exist", async () => {
     const { root, workspace } = track(await createTempApp("demo"));
     const runner = new AgentRunner();
 
-    await writeText(`${root}/apps/demo/lib/task/task.constant.ts`, "// sample\n");
-    await writeText(`${root}/apps/demo/lib/_noti/noti.service.ts`, "// sample\n");
-    await writeText(`${root}/apps/demo/lib/__scalar/workHistory/workHistory.dictionary.ts`, "// sample\n");
-    await writeText(`${root}/apps/demo/page/task/_index.tsx`, "// sample\n");
-    await writeText(`${root}/apps/demo/page/_index.tsx`, "// Akan.js template landing page\n");
+    await scaffoldSamples(workspace);
 
     await runner.install(workspace, ["agents-md"]);
     const agents = await Bun.file(`${root}/AGENTS.md`).text();
@@ -1377,6 +1382,17 @@ describe("AgentRunner", () => {
     expect(agents).toContain("apps/demo/lib/__scalar/workHistory");
     expect(agents).toContain("apps/demo/page/task");
     expect(agents).toContain("default Akan landing page");
+  });
+
+  test("asks for no removal of an app's own modules and pages, whatever a sample is called", async () => {
+    const { root, workspace } = track(await createTempApp("demo"));
+    await scaffoldSamples(workspace);
+    const own = ["lib/task/task.constant.ts", "lib/_noti/noti.store.ts", "page/task/_index.tsx", "page/_index.tsx"];
+    for (const file of own) await writeText(`${root}/apps/demo/${file}`, "export const own = true;\n");
+
+    await new AgentRunner().install(workspace, ["agents-md"]);
+    const agents = await Bun.file(`${root}/AGENTS.md`).text();
+    expect(agents.match(/^- `apps\/demo\/[^`]+`/gm)).toEqual(["- `apps/demo/lib/__scalar/workHistory`"]);
   });
 
   test("omits the sample cleanup section when no samples remain", async () => {
