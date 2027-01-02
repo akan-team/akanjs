@@ -123,7 +123,7 @@ jobs:
     needs: [plan, pack]
     if: needs.pack.outputs.version
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 180
     environment: npm-publish
     permissions:
       id-token: write
@@ -135,15 +135,33 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Publish the tarballs, each after the packages it depends on
+      # npm answers a publish before it serves the package, by 9 to 14 minutes for akanjs and by 55 for 4.0.11. Were
+      # @akanjs/cli served first, its dist-tag would lead every new install to a version of akanjs that is not there.
+      - name: Publish the tarballs, each once npm serves the packages it depends on
         env:
           DRY_RUN: ${{ needs.plan.outputs.dry_run == 'true' && '--dry-run' || '' }}
         run: |
           tag=$(jq -r .tag publish.json)
           published() { curl -fs --max-time 30 -o /dev/null "https://registry.npmjs.org/$1/$2"; }
+          served() {
+            url=$(curl -fs --max-time 30 "https://registry.npmjs.org/$1/$2" | jq -er .dist.tarball) &&
+              curl -fsI --max-time 30 -o /dev/null "$url" &&
+              curl -fs --max-time 30 -H 'Accept: application/vnd.npm.install-v1+json' "https://registry.npmjs.org/$1" |
+              jq -e --arg version "$2" '.versions[$version]' > /dev/null
+          }
+          sent=()
           for tarball in $(jq -r '.tarballs[]' publish.json); do
             name=$(tar -xzOf "$tarball" package/package.json | jq -r .name)
             version=$(tar -xzOf "$tarball" package/package.json | jq -r .version)
+            needs=$(tar -xzOf "$tarball" package/package.json | jq -r '.dependencies, .peerDependencies | keys? | .[]')
+            for needed in ${sent[@]+"${sent[@]}"}; do
+              [ -z "$DRY_RUN" ] && grep -qxF "$needed" <<< "$needs" || continue
+              until served "$needed" "$version"; do
+                echo "$name waits for $needed@$version, which npm does not serve yet"
+                sleep 30
+              done
+            done
+            sent+=("$name")
             # A rerun of this job after it stopped partway goes on from the first package that is missing.
             if published "$name" "$version"; then
               echo "$name@$version is already published"

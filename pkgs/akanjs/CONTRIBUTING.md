@@ -185,10 +185,11 @@ A stable release is a pull request and one dispatch:
    since the last release: it checks the commit, runs CI, builds, verifies and packs the tarballs, and runs
    `npm publish --dry-run` on each in the publish job.
 4. `gh workflow run npm-publish.yml --ref main -f dry_run=false` publishes. After the same steps it publishes each
-   tarball under `latest`, waits until the registry serves every package, tags the commit `v<version>`, creates the
-   GitHub release from the version's entry in `pkgs/akanjs/CHANGELOG.md`, and dispatches `vscode-publish.yml` for the
-   editor extension. Runs of the workflow queue one behind another, so it waits for an rc run under way; the rc run of
-   the release commit itself publishes nothing.
+   tarball under `latest` once the registry serves the packages it depends on, waits until every one is served, tags the
+   commit `v<version>`, creates the GitHub release from the version's entry in `pkgs/akanjs/CHANGELOG.md`, and
+   dispatches `vscode-publish.yml` for the editor extension. npm takes 9 to 14 minutes to serve `akanjs` after it took
+   the tarball, and took 55 for 4.0.11; new installs get the release before until then. Runs of the workflow queue
+   one behind another, so it waits for an rc run under way; the rc run of the release commit itself publishes nothing.
 
 The run refuses a commit that is no release before CI starts: a changeset left in `.changeset`, packages that carry
 different versions or a prerelease, a version npm already has for any of them, no changelog entry for it (or one
