@@ -255,6 +255,12 @@ for (const kind of kinds) {
       expect(await alpha.cache.renewLease(topic, "short-lease", "owner-a", 5_000)).toBe(false);
     });
 
+    test("a lease takes a time that is no whole number of milliseconds", async () => {
+      expect(await alpha.cache.acquireLease(topic, "third-of-a-lease", "owner-a", 10_000 / 3)).toBe(true);
+      expect(await alpha.cache.renewLease(topic, "third-of-a-lease", "owner-a", 10_000 / 3)).toBe(true);
+      expect(await alpha.cache.acquireLease(topic, "third-of-a-lease", "owner-b", 10_000 / 3)).toBe(false);
+    });
+
     test("a hash field keeps its value's type", async () => {
       await alpha.cache.hset(topic, "typed", "count", 3);
       await alpha.cache.hset(topic, "typed", "session", { id: "s-1" });

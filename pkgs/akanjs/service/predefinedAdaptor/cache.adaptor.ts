@@ -187,11 +187,12 @@ return 0`;
     const expireTime = option.expireAt?.toDate().getTime();
     return Number(await this.#eval(RedisCache.#incrScript, [this.#key(topic, key)], by, expireTime ?? ""));
   }
+  //? Redis refuses an expiry that is no whole number.
   async acquireLease(topic: string, key: string, owner: string, ttlMs: number): Promise<boolean> {
-    return Number(await this.#eval(RedisCache.#acquireScript, [this.#key(topic, key)], owner, ttlMs)) === 1;
+    return Number(await this.#eval(RedisCache.#acquireScript, [this.#key(topic, key)], owner, Math.ceil(ttlMs))) === 1;
   }
   async renewLease(topic: string, key: string, owner: string, ttlMs: number): Promise<boolean> {
-    return Number(await this.#eval(RedisCache.#renewScript, [this.#key(topic, key)], owner, ttlMs)) === 1;
+    return Number(await this.#eval(RedisCache.#renewScript, [this.#key(topic, key)], owner, Math.ceil(ttlMs))) === 1;
   }
   async releaseLease(topic: string, key: string, owner: string): Promise<void> {
     await this.#eval(RedisCache.#releaseScript, [this.#key(topic, key)], owner);

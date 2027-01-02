@@ -41,6 +41,17 @@ test("GatewayConfig hands its replicas one key for their own calls, new for ever
   }
 });
 
+test("GatewayConfig has a page's own call wait no longer than a timer takes", () => {
+  const previous = process.env.AKAN_UPSTREAM_WAIT_MS;
+  try {
+    process.env.AKAN_UPSTREAM_WAIT_MS = "99999999999";
+    expect(configOf("/srv/app/runtime").upstreamWaitMs).toBe(2 ** 31 - 1);
+  } finally {
+    if (previous === undefined) delete process.env.AKAN_UPSTREAM_WAIT_MS;
+    else process.env.AKAN_UPSTREAM_WAIT_MS = previous;
+  }
+});
+
 describe("GatewayConfig ports", () => {
   const names = ["PORT", "AKAN_WS_BASE_PORT"] as const;
   const withEnv = <T>(env: { [key in (typeof names)[number]]?: string }, run: () => T): T => {

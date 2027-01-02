@@ -135,6 +135,16 @@ describe("DevIdleSuspend after stop", () => {
   });
 });
 
+test("DevIdleSuspend keeps the builder under an idle time longer than a timer takes", async () => {
+  process.env.AKAN_DEV_IDLE_SUSPEND_MS = "9999999999";
+  const { idle, calls } = suspendOf();
+  idle.arm();
+  await tick(20);
+  idle.stop();
+  expect(calls.readiness).toBe(0);
+  expect(watchers).toHaveLength(0);
+});
+
 describe("DevIdleSuspend while the idle watcher starts", () => {
   const suspendOnNextIdle = async (calls: { release: number }) => {
     await tick(20);

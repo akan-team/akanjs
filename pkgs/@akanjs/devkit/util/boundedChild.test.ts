@@ -45,6 +45,23 @@ describe("BoundedChild", () => {
     expect(isAlive(await pid)).toBe(false);
   }, 20_000);
 
+  test("lets a command run on under a limit longer than a timer takes", async () => {
+    const previous = process.env[BoundedChild.limitVariable];
+    try {
+      for (const minutes of ["99999", "Infinity"]) {
+        process.env[BoundedChild.limitVariable] = minutes;
+        const { stdout } = await BoundedChild.run(evaluated('await Bun.sleep(50); console.log("done");'), {
+          name: "a checker",
+          cwd: import.meta.dir,
+        });
+        expect(stdout).toBe("done\n");
+      }
+    } finally {
+      if (previous === undefined) delete process.env[BoundedChild.limitVariable];
+      else process.env[BoundedChild.limitVariable] = previous;
+    }
+  });
+
   test("does not wait for a process the command left behind, which still holds its output open", async () => {
     const left = 'Bun.spawn([process.execPath, "--eval", "await Bun.sleep(15_000)"], { stdout: "inherit" }).unref();';
     const started = performance.now();
