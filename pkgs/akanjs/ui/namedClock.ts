@@ -33,8 +33,13 @@ const partsOf = (date: Dayjs) => date as Dayjs & DateParts;
 const clockIn = (date: unknown) => (date as Partial<DateParts> | null | undefined)?.$x?.clock;
 const isOfVisitor = (date: Dayjs) => (partsOf(date).$u ?? partsOf(date).$offset) === undefined;
 
+//? `extend` knows a plugin by its function, of which another bundle's copy of this module has one of its own.
+const kept = Symbol.for("akanjs.ui.namedClock");
+
 //? A plugin and no class of its own: dayjs makes every new date of the one class it has.
 const keepClocks = (_: unknown, { prototype }: { prototype: Dayjs }) => {
+  if (Object.hasOwn(prototype, kept)) return;
+  Object.defineProperty(prototype, kept, { value: true });
   const methods = partsOf(prototype);
   const { parse, toDate } = methods;
   methods.parse = function (this: DateParts, config) {

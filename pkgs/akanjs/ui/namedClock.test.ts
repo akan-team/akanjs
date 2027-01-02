@@ -32,3 +32,13 @@ test("once a place is named, two dates of no place are compared at the cost they
   readBy(clockOf("Europe/Berlin"), date);
   expect(costs()).toEqual(before);
 });
+
+test("a copy of this module in another bundle leaves dayjs as the first one made it", async () => {
+  readBy(clockOf("Europe/Berlin"), dayjs());
+  const { parse, toDate, isSame, diff } = methods;
+  const copy: typeof import("./namedClock") = await import(`${import.meta.dir}/namedClock.ts?copy`);
+  const date = copy.readBy(copy.clockOf("Europe/Berlin"), dayjs("2027-03-27T23:00:00Z"));
+  expect([methods.parse, methods.toDate, methods.isSame, methods.diff]).toEqual([parse, toDate, isSame, diff]);
+  expect(date.add(1, "day").format("YYYY-MM-DD HH:mm")).toBe("2027-03-29 00:00");
+  expect(date.isSame(readBy(clockOf("Europe/Berlin"), dayjs("2027-03-28T20:00:00Z")), "day")).toBe(true);
+});
