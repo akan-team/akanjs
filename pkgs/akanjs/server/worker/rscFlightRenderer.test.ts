@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
-import { StreamedRead } from "akanjs/fetch";
+import { restoreRemoteError, StreamedRead } from "akanjs/fetch";
 import { OutsideRefusal } from "../../common/outsideRefusal";
 import { RequestTrace } from "../../signal/requestTrace";
 import { runTraced, SignalTrace } from "../../signal/trace";
@@ -85,6 +85,17 @@ describe("RscFlightRenderer render errors", () => {
     const { sent, logged } = await renderErrorsOf(missing);
     expect(sent).toEqual([]);
     expect(logged).toEqual([expect.stringContaining("warn [rsc] read refused path=/en/orders/7: ")]);
+  });
+
+  test.each([
+    ["ran out of time", "base.error.gatewayTimeout", 408],
+    ["got a proxy's page for an answer", "base.error.unexpectedResponse", 404],
+  ])("still sends a field whose read %s, which the app never refused", async (_what, error, status) => {
+    const unanswered = restoreRemoteError({ error, data: { status } }, status) as Error;
+    StreamedRead.mark(unanswered);
+    const { sent, logged } = await renderErrorsOf(unanswered);
+    expect(sent.map(({ error }) => error.message)).toEqual([unanswered.message]);
+    expect(logged.map((line) => line.split(" ")[0])).toEqual(["error"]);
   });
 
   test("still sends a field's failure, and a refusal the page itself threw", async () => {

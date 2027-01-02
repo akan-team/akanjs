@@ -132,6 +132,8 @@ const arrange = async (sort: keyof typeof sorts, limit: number) => {
     lose: () => {
       isLost = true;
     },
+    /** As a list does while its person reads back among the older rows. */
+    keepWhole: () => instance.set({ isCumulativeOfMoreTaskInGroup: true } as never),
     /** Loads more while the list changes; the server read each answer before its change, or after it. */
     more: async (read: "before" | "after", ...changes: (() => unknown)[]) => {
       held = [];
@@ -276,6 +278,17 @@ describe("rows loaded further as the list changes", () => {
     await loading.catch(() => undefined);
     expect(list.names()).toEqual(["task 110", "task 100"]);
     expect(list.state().hasMoreOfMoreTaskInGroup).toBe(true);
+  });
+
+  test("leave the older rows to a person who reads back among them where they do not come", async () => {
+    const list = await arrange("latest", 2);
+    const loading = list.more("before", () => {
+      for (const place of [90, 100, 110]) list.write(place, rowOf(place));
+      list.keepWhole();
+      list.lose();
+    });
+    await loading.catch(() => undefined);
+    expect(list.names()).toEqual(["task 110", "task 100", "task 90", "task 80", "task 70"]);
   });
 
   test.each([15, 35, 45])("hold the person's own new one at %p, before and after its event", async (place) => {
