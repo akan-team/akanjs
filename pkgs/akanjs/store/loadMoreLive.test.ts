@@ -65,6 +65,7 @@ const arrange = async (sort: keyof typeof sorts, limit: number) => {
   let tell: (event: LiveEventPayload) => void = () => undefined;
   const reads: [skip: number, take: number][] = [];
   let held: (() => void)[] | null = null;
+  let asRead: Row[] | null = null;
   const calls: { [key: string]: unknown } = {
     sortValueMap: new Map([["moreTask", sorts]]),
     moreTaskListInGroup: async (_group: string, skip: number, take: number, by: keyof typeof sorts) => {
@@ -120,6 +121,10 @@ const arrange = async (sort: keyof typeof sorts, limit: number) => {
       rows = [...rows.filter((stored) => stored !== was), ...(light ? [light] : [])];
       tell({ op: light ? (was ? "update" : "enter") : "leave", id: (light ?? was)?.id as string, light });
     },
+    /** Has the server read the next answer between two changes. */
+    read: () => {
+      asRead = rows;
+    },
     /** Loads more while the list changes; the server read each answer before its change, or after it. */
     more: async (read: "before" | "after", ...changes: (() => unknown)[]) => {
       held = [];
@@ -130,7 +135,8 @@ const arrange = async (sort: keyof typeof sorts, limit: number) => {
         const before = rows;
         await change();
         const after = rows;
-        if (read === "before") rows = before;
+        if (read === "before") rows = asRead ?? before;
+        asRead = null;
         for (const answer of answers) answer();
         rows = after;
       }
@@ -219,6 +225,20 @@ describe("rows loaded further as the list changes", () => {
     const move = (from: number, to: number) => () => list.write(from, rowOf(to));
     await list.more("before", move(10, 75), move(30, 45));
     expect(list.names()).toEqual(["task 20", "task 40", "task 45", "task 50"]);
+  });
+
+  test.each([
+    { what: "left", to: null },
+    { what: "fell among them", to: rowOf(35) },
+  ])("hold each one where a row above them $what as they were read, and came back", async ({ to }) => {
+    const list = await arrange("placed", 2);
+    await list.more("before", () => {
+      list.write(10, to);
+      list.read();
+      list.write(35, rowOf(10));
+    });
+    expect(list.names()).toEqual(list.stored().slice(0, 4));
+    expect(list.reads).toHaveLength(2);
   });
 
   test.each([15, 35, 45])("hold the person's own new one at %p, before and after its event", async (place) => {

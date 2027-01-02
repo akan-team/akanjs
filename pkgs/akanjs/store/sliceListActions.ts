@@ -426,7 +426,7 @@ export const slicePageActionsOf = (list: SliceListContext) => {
         const hasMore = modelDataList.length >= servedOf(take);
         const { rows, isInDoubt } = withNextRows(list, stateNow, { held: current, next: modelDataList, hasMore });
         // A row that left drew the next one up past where the answer may begin.
-        const hasLeft = held.values.some(({ id }) => !current.has(id));
+        const hasLeft = held.values.some(({ id }) => requests.away.has(id) || !current.has(id));
         const isEmptied = hasMore && !!requests.passed.size && rows.length <= current.length;
         if ((hasLeft || isInDoubt || isEmptied) && !round) continue;
         this.set({

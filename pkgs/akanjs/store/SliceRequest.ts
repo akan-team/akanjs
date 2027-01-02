@@ -25,6 +25,8 @@ export class SliceRequest {
   isCountBehind = false;
   /** The last event of each row told of since the request in flight was sent, whose answer may be older than they are. */
   readonly passed = new Map<string, LiveEventPayload>();
+  /** The rows that were not where a read would bring them since then, if only for a while. */
+  readonly away = new Set<string>();
   #countOwedAfter = -1;
   #open = 0;
 
@@ -38,6 +40,7 @@ export class SliceRequest {
     this.#latest += 1;
     this.asked = asked ?? null;
     this.passed.clear();
+    this.away.clear();
     const ownSignal = this.#controller.signal;
     const joined = AbortSignals.join([ownSignal, callerSignal]);
     const ticket = this.#latest;
