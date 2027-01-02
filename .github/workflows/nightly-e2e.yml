@@ -354,6 +354,14 @@ jobs:
         timeout-minutes: 30
         env:
           PACKAGE: ${{ matrix.package }}
+      # Safari's engine runs on a Mac alone. The other browser suites ask for Chrome's own protocol.
+      - if: ${{ !cancelled() && matrix.package == 'akanjs' }}
+        run: bun test --isolate ./ui/overlayPosition.e2e.test.ts ./ui/Load/chat.e2e.test.ts ./server/browser/rscEarlyInput.e2e.test.ts ./server/shared/leftPage.e2e.test.ts ./fetch/client/bootReads.e2e.test.ts ./webkit/useNow.e2e.test.ts
+        working-directory: pkgs/akanjs
+        timeout-minutes: 10
+        env:
+          AKAN_BROWSER_E2E: "1"
+          AKAN_BROWSER: webkit
 
   # What `akan build` writes for a deployment, built and run as one: the CPU decides what its install step fetches.
   docker-image:
