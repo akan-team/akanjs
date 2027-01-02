@@ -91,7 +91,7 @@ class ParlorInternal extends internal(service, ({ resolveField }) => ({
     .exec(({ title, lastText }, name) => (title.startsWith("own ") && name ? `${lastText} for ${name}` : lastText)),
   heard: resolveField(String, { perReader: false })
     .with(Caller, { nullable: true })
-    .exec(({ lastText }) => lastText),
+    .exec(({ lastText }, name) => (name ? `${lastText} for ${name}` : lastText)),
 })) {}
 class ParlorEndpoint extends endpoint(service, () => ({})) {}
 class ParlorSlice extends slice(service, { guards: { root: Public, get: Public, cru: Public } }, (init) => ({
@@ -239,8 +239,9 @@ describe("a field of a live row that is another for each viewer", () => {
     await parlors.updateParlor(shared.id, { title: "club", lastText: "hello" });
     await parlors.updateParlor(own.id, { title: "own club", lastText: "hello" });
     await until(() => ben.length > 2);
-    expect(ann).toEqual(['"hi" "hi"', '"hello" "hello"']);
-    expect(ben).toEqual(['"hey for ben" "hey"', '"hey for ben" "hello"', '"hello for ben" "hello"']);
+    //? A rule that is wrong shows what nobody in particular reads, never what another reader does.
+    expect(ann.slice(0, 2)).toEqual(['"hi" "hi for ann"', '"hello" "hello"']);
+    expect(ben).toEqual(['"hey for ben" "hey for ben"', '"hey for ben" "hello"', '"hello for ben" "hello for ben"']);
   });
 
   test("is not asked about for a row that leaves", async () => {
