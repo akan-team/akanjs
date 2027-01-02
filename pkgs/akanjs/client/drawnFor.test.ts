@@ -619,6 +619,15 @@ describe("a page and whom the server drew it for", () => {
       expect(await origin.hearFound(bob, tidings)).toBe(1);
     });
 
+    test("tells the others for certain where it is its tab's first and another one shows nobody", async () => {
+      using origin = new Origin();
+      await origin.leaveElsewhere();
+      origin.redirect(ann);
+      using store = spyOn(localStorage, "setItem");
+      await origin.load(ann);
+      expect(store.mock.calls).toEqual([["akan:found:jwt:drawnFor", "1"]]);
+    });
+
     test("tells nobody where it is its tab's first and nobody is signed in", async () => {
       using origin = new Origin();
       expect(await origin.tells(null)).toBe(0);

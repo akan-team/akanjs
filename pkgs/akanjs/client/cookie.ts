@@ -387,10 +387,10 @@ const ringTabs = (key: string, tidings = "1") => {
   localStorage.setItem(key, tidings);
   localStorage.removeItem(key);
 };
-//? Of a page that is the first of its tab, and so cannot say that nobody was signed in before.
+//? Of a page that is the first of its tab, and so cannot say that nobody was signed in before, unless a tab noted it.
 const unsureTidings = "unsure";
 const nobodyKey = () => `akan:nobody:${storedAuthTokenKey()}`;
-/** For a tab that hears no ring between two pages, as on its way over a sign-in page: whether another one shows nobody. */
+/** For a tab that hears no ring, new or on its way over a sign-in page: whether another one shows nobody. */
 const noteNobody = (isNobody: boolean) => {
   if (isNobody) localStorage.setItem(nobodyKey(), "1");
   else localStorage.removeItem(nobodyKey());
@@ -443,12 +443,12 @@ export const tellTabs = async (stored: Promise<unknown> | null) => {
 //? No tab is told of a move by redirect: the page it leads to finds whom, or that nobody, is signed in by now.
 const tellFound = () => {
   const [before, people] = [ownPeople(), isCsrClient() ? null : peopleInJar()];
-  const isBack = !!people && people === before && !!pageStorage("localStorage")?.getItem(nobodyKey());
-  if (people === null || (people === before && !isBack)) return;
+  const isNobodyShown = !!pageStorage("localStorage")?.getItem(nobodyKey());
+  if (people === null || (people === before && !(people && isNobodyShown))) return;
   keepOwn(people);
   try {
-    if (!people || before !== null) noteNobody(!people);
-    if (people || before !== null) ringTabs(foundKey(), before === null ? unsureTidings : undefined);
+    noteNobody(!people);
+    if (people || before !== null) ringTabs(foundKey(), before === null && !isNobodyShown ? unsureTidings : undefined);
   } catch {
     //? A page refused storage shares none with another tab.
   }

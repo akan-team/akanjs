@@ -249,6 +249,38 @@ const found: [string, SessionWalk][] = [
       ],
     },
   ],
+  [
+    "a tab that shows nobody where the page after a sign-in never arrives, and a new tab finds the person",
+    {
+      kind: "cookie",
+      renews: "page",
+      lifeMs: 60 * minute,
+      tabs: 2,
+      opensAs: null,
+      lags: [40, 1_500, 5],
+      moves: [
+        { after: "rest", tab: 0, does: "goSignIn", as: "ann" },
+        { after: 150, tab: 0, does: "offline" },
+        { after: "rest", tab: 0, does: "save" },
+      ],
+    },
+  ],
+  [
+    "a tab that reads something as another one signs somebody else in, and before it can be told",
+    {
+      kind: "page",
+      renews: "page",
+      lifeMs: 60 * minute,
+      tabs: 2,
+      opensAs: "ann",
+      lags: [1_500],
+      moves: [
+        { after: "rest", tab: 0, does: "signIn", as: "bob" },
+        { after: 3_000, tab: 0, does: "online" },
+        { after: 0, tab: 1, does: "read" },
+      ],
+    },
+  ],
 ];
 
 const runs = Math.min(Number(process.env.CSR_MODEL_RUNS ?? 150), 5_000);
