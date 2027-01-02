@@ -518,8 +518,8 @@ export default page()
         type: "boolean",
         default: "false",
         desc: l.trans({
-          en: "Refuses a second document with the same values in these fields.",
-          ko: "이 필드들의 값이 같은 document를 두 번 넣지 못하게 합니다.",
+          en: "Refuses a second document with the same values. Leave `removedAt` out: it is empty, and no empty value equals another.",
+          ko: "이 필드들의 값이 같은 document를 두 번 넣지 못하게 합니다. `removedAt`은 빼세요. 비어 있는 값끼리는 같다고 보지 않습니다.",
         }),
       },
       {
@@ -2265,6 +2265,25 @@ export class StoryModel extends into(
                       <strong>검색은 인덱스가 아닙니다.</strong> <code>schema.index()</code>는 일반 조회 인덱스만
                       만듭니다. 값 <code>"text"</code>로는 아무 인덱스도 만들어지지 않습니다. 검색은 필드에{" "}
                       <code>text</code> 역할을 선언해서 켭니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A text is sorted by character code.</strong> “Zoe” comes before “adam”, and “Ärzte” after
+                      both, in every database mode. For names in the order of a language, sort on a field of your own
+                      that holds the text in small letters without accents, or sort a list that is loaded whole with{" "}
+                      <code>Intl.Collator</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>문자열은 문자 코드 순으로 정렬됩니다.</strong> 어느 데이터베이스 모드에서나 “Zoe”가
+                      “adam”보다 앞이고 “Ärzte”는 둘보다 뒤입니다. 언어의 순서대로 보이려면 악센트를 뗀 소문자 문구를
+                      담은 필드를 따로 두어 정렬하거나, 통째로 읽은 목록을 <code>Intl.Collator</code>로 정렬합니다.
                     </span>
                   ),
                 })}

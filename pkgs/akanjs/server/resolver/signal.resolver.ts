@@ -220,7 +220,10 @@ export class SignalResolver {
         live,
         targets.map(({ roomId }) => roomId),
       );
-      const needsLight = targets.some((target) => !target.invalidate && target.payload === "light");
+      //? A list drops a row by its id, and the row as it is now belongs to the lists it is in.
+      const showsRow = ({ invalidate, op, payload }: LiveRoomTarget) =>
+        !invalidate && op !== "leave" && payload === "light";
+      const needsLight = targets.some(showsRow);
       // `resolveReturn`, not `mask`: a page renders this, and `mask` would also drop `visual` fields.
       const resolving = needsLight
         ? ReturnResolver.resolveReturn(row, { returnRef: cnst.light, arrDepth: 0, registry, live })
@@ -242,10 +245,10 @@ export class SignalResolver {
         const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
         own ??= needsLight ? ReturnResolver.ownFieldsOf(cnst.light, live) : null;
         const told = { light: lightData, ...(own?.length ? { own } : {}) };
-        tell(({ invalidate, op, payload }) =>
-          invalidate
+        tell((target) =>
+          target.invalidate
             ? { op: "invalidate", id, ...crowd }
-            : { op, id, ...(payload === "light" ? told : { light: null }), ...crowd },
+            : { op: target.op, id, ...(showsRow(target) ? told : { light: null }), ...crowd },
         );
       };
       try {

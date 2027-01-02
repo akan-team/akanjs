@@ -1449,6 +1449,22 @@ export const TicketGate = ({ onTicket }: TicketGateProps) => {
           l.trans({
             en: (
               <>
+                <strong>A + button must count every press.</strong> After a promise settles, its check mark stays 700 ms
+                and presses are still dropped. Return nothing to keep them all:{" "}
+                <code>{"onClick={() => { void st.do.addOne(); }}"}</code>.
+              </>
+            ),
+            ko: (
+              <>
+                <strong>+ 버튼은 누른 횟수를 모두 세어야 합니다.</strong> promise가 끝난 뒤에도 체크 표시가 보이는 700ms
+                동안은 누름을 무시합니다. 아무것도 돌려주지 않으면 모두 받습니다:{" "}
+                <code>{"onClick={() => { void st.do.addOne(); }}"}</code>.
+              </>
+            ),
+          }),
+          l.trans({
+            en: (
+              <>
                 <strong>Two ways to re-skin.</strong> The override slot <code>Button</code> replaces the whole
                 component; the recipe slot <code>recipes.button</code> swaps only its look.
               </>

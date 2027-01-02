@@ -86,7 +86,9 @@ export class SqlTableSchema {
   async #ensure() {
     const declared = await this.#declared.read();
     await this.members.tables.read();
-    for (const index of this.#schema.indexes) if (!IndexOrder.isOrdered(index)) this.#warnUnbuilt(index);
+    for (const index of this.#schema.indexes)
+      if (!IndexOrder.isOrdered(index)) this.#warnUnbuilt(index);
+      else if (index.unique && "removedAt" in index.fields) this.#warnNeverUnique(index);
     const isPostgres = this.#dialect.name === "postgres";
     const longTexts = isPostgres ? IndexedTexts.warningOf(this.#table, this.#schema.indexes, this.#compiler) : null;
     if (longTexts) this.#logger.warn(longTexts);
@@ -358,6 +360,18 @@ export class SqlTableSchema {
         `MongoDB's text index, which as a B-tree would copy each whole value and fail long writes on Postgres. Search ` +
         `${paths.join(", ")} through the full-text role, field(String, { text: "desc" }), or declare ` +
         `{ ${paths[0]}: 1 } to look it up by equality.`,
+    );
+  }
+
+  // The `removedAt` of a row in use is NULL, and both databases take two NULLs in a unique index for different values.
+  #warnNeverUnique({ fields, where }: DocumentIndexDescriptor) {
+    const { removedAt: _, ...kept } = fields;
+    const asked = JSON.stringify({ ...where, removedAt: null });
+    this.#logger.warn(
+      `Unique index ${JSON.stringify(fields)} on ${this.#table} refuses no duplicate: removedAt is empty in every row ` +
+        `that is not removed, and the database takes two empty values for different ones. Take it out of the fields and ` +
+        `into the where: schema.index(${JSON.stringify(kept)}, { unique: true, where: ${asked} }). That one ` +
+        `is not built while two rows hold the same values, so remove the duplicates first.`,
     );
   }
 

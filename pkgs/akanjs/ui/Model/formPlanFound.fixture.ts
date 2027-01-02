@@ -132,6 +132,27 @@ export const foundPlans: { [person: string]: FormPlan } = {
       { after: 900, does: "save", ms: 60 },
     ],
   },
+  "types as a visitor, signs in, and finds the draft again after a reload": {
+    opensOn: "new",
+    signedIn: false,
+    moves: [
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "signIn", who: "ben" },
+      { after: 900, does: "back" },
+      { after: 900, does: "reload" },
+    ],
+  },
+  "signs in over the form of a record, and types into it only then": {
+    opensOn: "a",
+    signedIn: false,
+    keepsPages: "hidden",
+    moves: [
+      { after: 900, does: "signIn", who: "ann" },
+      { after: 900, does: "back" },
+      { after: 900, does: "type", field: "title", to: 1 },
+      { after: 900, does: "reload" },
+    ],
+  },
   "comes back to a new form in a stack, over the page of another form": {
     opensOn: "new",
     signedIn: false,
