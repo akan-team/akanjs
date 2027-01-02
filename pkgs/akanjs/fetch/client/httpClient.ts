@@ -133,7 +133,7 @@ export class HttpClient {
     return this.#retry;
   }
   static traceHeaders(): Record<string, string> {
-    const traceparent = TraceContext.outbound();
+    const traceparent = process.browser ? undefined : TraceContext.outbound();
     return traceparent ? { traceparent } : {};
   }
   static callerHeaders(ownOrigin: boolean, origin?: string): Record<string, string> {

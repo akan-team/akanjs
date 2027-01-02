@@ -664,6 +664,9 @@ export declare const textFieldRoles: readonly [
 /** @internal */
 export declare const toDateValue: (value: unknown) => Date | null | undefined;
 
+/** @internal */
+export declare const unfitFieldsOf: (modelRef: ConstantModelRef, self: object) => string[];
+
 export declare const unsetDate: Dayjs;
 
 export declare function via<Obj extends BaseObject, ObjFieldObj extends FieldObject, K extends NonFunctionalKeys<OmitBase<Obj>>, ResolveField extends (resolve: FieldResolver) => FieldInfoObject, LightModels extends Cls[], _DirectSchema extends object = ObjectAssign<[

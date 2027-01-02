@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, use, useCallback, useLayoutEffect } from "react";
-import { RouteHead } from "../../client/route/RouteHead";
+import { mergeHeadSnapshots } from "../../client/route/headSnapshots";
 import { readRscRoutePatch, subscribeRscRoutePatch, writeRscRoutePatch } from "../../client/rscRoutePatch";
 import { useTransitionStore } from "../../webkit/useTransitionStore";
 import type { AkanHeadSnapshotV1 } from "../shared/routeState";
@@ -115,7 +115,7 @@ export function AkanRouteHead({
   const patch = useTransitionStore(subscribeRouteHead, readRscRoutePatch);
   return (
     <>
-      {renderHeadSnapshot(RouteHead.mergeSnapshots([layouts.nodes, (patch?.head ?? page).nodes]))}
+      {renderHeadSnapshot(mergeHeadSnapshots([layouts.nodes, (patch?.head ?? page).nodes]))}
       {patch ? null : children}
     </>
   );

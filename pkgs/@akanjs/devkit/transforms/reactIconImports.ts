@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import type { App } from "../command";
@@ -7,10 +6,8 @@ import { ModuleRecord } from "../util/moduleRecord";
 import type { NamedItem } from "../util/moduleSyntax";
 
 type Pipe = (source: string, args: { path: string }) => string | Promise<string | null> | null;
-type Census = Map<string, Map<string, Set<string>>>;
 
 interface IconSet {
-  file: string;
   text: string;
   spans: Map<string, [number, number]>;
   outDir: string;
@@ -24,46 +21,27 @@ interface SetImport {
   named: NamedItem[];
 }
 
-//* An icon lives in one module only, so a route downloads it once and never more of a set than the set's own module.
-//? Not one module per importer: an icon n files name was downloaded n times. Not one per set of naming files, nor
-//? per icon: the sub-kilobyte chunks that made were served unbrotlied and outweighed the bytes saved.
+//? A module of many icons cannot be cut to what one route draws; `ChunkMergePlan` joins the small chunks of one each.
 export class ReactIconImports {
   static readonly #specifier = /^react-icons\/[\w-]+$/;
   //? The package generates every set as this one import followed by one `export function` per icon.
   static readonly #header = "import { GenIcon } from '../lib/index.mjs';";
   static readonly #iconStart = /^export function ([A-Za-z_$][\w$]*) \(props\) \{$/gm;
   static readonly #iconBody = /^export function [\w$]+ \(props\) \{\n {2}return GenIcon\(\{.*\}\)\(props\);\n\};\n*$/;
-  static readonly #source = /\.(?:tsx?|jsx?|mjs)$/;
   readonly #outRoot: string;
   readonly #appDir: string | null;
-  readonly #roots: string[];
-  #census: Promise<Census> | null = null;
   readonly #setFiles = new Map<string, string | null>();
   readonly #sets = new Map<string, Promise<IconSet | null>>();
-  readonly #groups = new Map<string, Map<string, string[]>>();
   readonly #files = new Map<string, Promise<string | null>>();
   readonly #contents = new Map<string, string>();
 
-  constructor(outRoot: string, appDir: string | null = null, sharedDirs: string[] = []) {
+  constructor(outRoot: string, appDir: string | null = null) {
     this.#outRoot = outRoot;
     this.#appDir = appDir === null ? null : ReactIconImports.#realPathOf(appDir);
-    this.#roots = [...(appDir === null ? [] : [appDir]), ...sharedDirs];
   }
 
   static forApp(app: App): ReactIconImports {
-    const { workspaceRoot } = app.workspace;
-    return new ReactIconImports(path.join(app.cwdPath, ".akan", "generated", "react-icons"), app.cwdPath, [
-      path.join(workspaceRoot, "libs"),
-      ReactIconImports.#packageDirOf("akanjs", workspaceRoot),
-    ]);
-  }
-
-  static #packageDirOf(name: string, from: string): string {
-    try {
-      return path.dirname(Bun.resolveSync(`${name}/package.json`, from));
-    } catch {
-      return path.join(from, "node_modules", name);
-    }
+    return new ReactIconImports(path.join(app.cwdPath, ".akan", "generated", "react-icons"), app.cwdPath);
   }
 
   //? Bun's resolver caches a folder's listing, so an icon file written later in the same build cannot be resolved.
@@ -97,16 +75,13 @@ export class ReactIconImports {
       const set = await this.#setOf(statement.specifier, importer);
       if (!set) continue;
       const kept: NamedItem[] = [];
-      const moved = new Map<string, NamedItem[]>();
+      const lines: string[] = [];
       for (const item of statement.named) {
         const file = item.isType ? null : await this.#moduleOf(set, item.imported);
-        if (file) moved.set(file, [...(moved.get(file) ?? []), item]);
+        if (file) lines.push(`import { ${ReactIconImports.#named(item)} } from ${JSON.stringify(file)};`);
         else kept.push(item);
       }
-      if (moved.size === 0) continue;
-      const lines = [...moved].map(
-        ([file, items]) => `import { ${items.map(ReactIconImports.#named).join(", ")} } from ${JSON.stringify(file)};`,
-      );
+      if (lines.length === 0) continue;
       if (kept.length > 0) lines.unshift(ReactIconImports.#keptImport(kept, statement.specifier));
       const newlines = source.slice(statement.start, statement.end).split("\n").length - 1;
       out = `${out.slice(0, statement.start)}${lines.join(" ")}${"\n".repeat(newlines)}${out.slice(statement.end)}`;
@@ -120,33 +95,8 @@ export class ReactIconImports {
   }
 
   async #moduleOf(set: IconSet, name: string): Promise<string | null> {
-    if (!ReactIconImports.#bodyOf(set, name)) return null;
-    const census = await this.#censusOf();
-    const namers = census.get(set.file)?.get(name);
-    if (!namers) return await this.#fileOf(set, `\0${name}`, [name]);
-    const key = this.#keyOf(namers);
-    return await this.#fileOf(set, key, this.#groupsOf(set, census).get(key) ?? [name]);
-  }
-
-  #groupsOf(set: IconSet, census: Census): Map<string, string[]> {
-    let groups = this.#groups.get(set.file);
-    if (!groups) {
-      groups = new Map();
-      for (const [name, namers] of census.get(set.file) ?? []) {
-        if (!ReactIconImports.#bodyOf(set, name)) continue;
-        const key = this.#keyOf(namers);
-        groups.set(key, [...(groups.get(key) ?? []), name]);
-      }
-      this.#groups.set(set.file, groups);
-    }
-    return groups;
-  }
-
-  #keyOf(namers: Set<string>): string {
-    const [only] = namers;
-    if (only !== undefined && namers.size === 1) return this.#fromApp(only);
-    const own = this.#appDir === null ? null : `${this.#appDir}${path.sep}`;
-    return own !== null && [...namers].every((file) => file.startsWith(own)) ? "\0app" : "\0shared";
+    const body = ReactIconImports.#bodyOf(set, name);
+    return body ? await this.#fileOf(set, name, body) : null;
   }
 
   //? Bun names a chunk by the paths of the files in it, and an icon file's path is a hash of what it is called here.
@@ -157,59 +107,12 @@ export class ReactIconImports {
       .join("/");
   }
 
-  #censusOf(): Promise<Census> {
-    this.#census ??= this.#readCensus();
-    return this.#census;
-  }
-
-  async #readCensus(): Promise<Census> {
-    const census: Census = new Map();
-    const roots = [...new Set(this.#roots.flatMap((root) => ReactIconImports.#realPathOrNot(root) ?? []))];
-    const files = (await Promise.all(roots.map((root) => ReactIconImports.#sourcesUnder(root)))).flat();
-    await Promise.all(
-      [...new Set(files)].map(async (file) => {
-        const source = await readFile(file, "utf8").catch(() => "");
-        if (!source.includes("react-icons/")) return;
-        for (const statement of ReactIconImports.#importsOf(source, file)) {
-          const setFile = this.#setFileOf(statement.specifier, file);
-          if (!setFile) continue;
-          const names = census.get(setFile) ?? new Map<string, Set<string>>();
-          census.set(setFile, names);
-          for (const item of statement.named)
-            if (!item.isType) names.set(item.imported, (names.get(item.imported) ?? new Set()).add(file));
-        }
-      }),
-    );
-    return census;
-  }
-
-  static async #sourcesUnder(dir: string): Promise<string[]> {
-    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-    const nested = await Promise.all(
-      entries.map((entry) => {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory())
-          return entry.name === "node_modules" || entry.name.startsWith(".")
-            ? []
-            : ReactIconImports.#sourcesUnder(full);
-        return entry.isFile() && ReactIconImports.#source.test(entry.name) && !entry.name.endsWith(".d.ts")
-          ? [full]
-          : [];
-      }),
-    );
-    return nested.flat();
-  }
-
-  static #realPathOrNot(file: string): string | null {
+  static #realPathOf(file: string): string {
     try {
       return fs.realpathSync(file);
     } catch {
-      return null;
+      return file;
     }
-  }
-
-  static #realPathOf(file: string): string {
-    return ReactIconImports.#realPathOrNot(file) ?? file;
   }
 
   static #importsOf(source: string, importer: string): SetImport[] {
@@ -281,7 +184,7 @@ export class ReactIconImports {
     if (!fs.existsSync(lib)) return null;
     const packageHash = Bun.hash(this.#fromApp(path.dirname(setDir))).toString(36);
     const outDir = path.join(this.#outRoot, packageHash, path.basename(setDir));
-    return { file: setFile, text, spans, outDir, lib: fs.realpathSync(lib) };
+    return { text, spans, outDir, lib: fs.realpathSync(lib) };
   }
 
   static #bodyOf(set: IconSet, name: string): string | null {
@@ -290,13 +193,11 @@ export class ReactIconImports {
     return body && ReactIconImports.#iconBody.test(body) ? body.trimEnd() : null;
   }
 
-  async #fileOf(set: IconSet, key: string, names: string[]): Promise<string | null> {
-    const unique = [...new Set(names)].sort();
-    const file = path.join(set.outDir, `${Bun.hash(`${key}\0\0${unique.join(",")}`).toString(36)}.mjs`);
+  async #fileOf(set: IconSet, name: string, body: string): Promise<string | null> {
+    const file = path.join(set.outDir, `${Bun.hash(name).toString(36)}.mjs`);
     let written = this.#files.get(file);
     if (!written) {
-      const bodies = unique.map((name) => ReactIconImports.#bodyOf(set, name) ?? "");
-      const contents = `import { GenIcon } from ${JSON.stringify(set.lib)};\n${bodies.join("\n")}\n`;
+      const contents = `import { GenIcon } from ${JSON.stringify(set.lib)};\n${body}\n`;
       written = ReactIconImports.#write(file, contents);
       this.#files.set(file, written);
       if (await written) this.#contents.set(file, contents);
