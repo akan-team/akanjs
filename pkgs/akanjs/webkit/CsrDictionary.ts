@@ -9,6 +9,8 @@ const descriptions = "#desc";
 const everyModule = `*${descriptions}`;
 //? A request that never ends counts as one that failed: the page is drawn without its text, and again once it comes.
 const waitMs = 10_000;
+/** How long the first page has to itself before the descriptions it did not ask for are read. */
+export const restMs = 2_000;
 
 //* The dictionary file of each locale, in a bundle whose build left the texts out (`bootCsr`'s `dictionaries`). A
 //* locale's file is read before a page in it is drawn: at boot for the device's, at `router.setLang` for another. The
@@ -18,6 +20,7 @@ export class CsrDictionary {
   static readonly #loads = new Map<string, Promise<boolean>>();
   //? The groups the files opened so far can show, in whichever locale the app turns to.
   static readonly #shown = new Set<string>();
+  static #rest: ReturnType<typeof setTimeout> | undefined;
   static #onLate = (): void => undefined;
   static #isRedrawing = false;
 
@@ -27,6 +30,7 @@ export class CsrDictionary {
     CsrDictionary.#onLate = onLate;
     CsrDictionary.#loads.clear();
     CsrDictionary.#shown.clear();
+    clearTimeout(CsrDictionary.#rest);
     const state = TranslatorState.get();
     state.locales = { pending: CsrDictionary.pending };
     state.groups = { pending: CsrDictionary.#ready, missed: CsrDictionary.#missed };
@@ -49,7 +53,10 @@ export class CsrDictionary {
     //? Settled `false`, not rejected: a page drawn with its keys shows more than a frame that never starts, and the
     //? failed load is forgotten so the next ask tries the file again.
     const loading = DictionaryAsset.load(url).then(
-      async () => (await CsrDictionary.#describing(lang)) ?? true,
+      async () => {
+        CsrDictionary.#readRest(lang);
+        return (await CsrDictionary.#describing(lang)) ?? true;
+      },
       (error: unknown) => {
         CsrDictionary.#loads.delete(lang);
         Logger.error(`[csr] the "${lang}" dictionary failed to load from ${url}: ${String(error)}`);
@@ -83,6 +90,15 @@ export class CsrDictionary {
   static #partsOf(lang: string): string[] {
     const parts = TranslatorState.get().partsByLang.get(lang) ?? {};
     return Object.keys(parts).filter((part) => part.endsWith(descriptions));
+  }
+
+  //? A key no chunk spells finds its text here from then on, and so does a tab whose files a later deploy takes away.
+  static #readRest(lang: string) {
+    clearTimeout(CsrDictionary.#rest);
+    CsrDictionary.#rest = setTimeout(async () => {
+      //? One after the other: a browser opens six connections to a server, and a page pressed meanwhile needs one.
+      for (const part of CsrDictionary.#partsOf(lang)) await DictionaryPart.ready(lang, part);
+    }, restMs);
   }
 
   static #partOf(lang: string, key: string) {

@@ -7,7 +7,7 @@ import { DictionaryAsset } from "../client/dictionaryAsset";
 import { Translator } from "../client/translator";
 import { TranslatorState } from "../client/translatorState";
 import { until } from "../test/until";
-import { CsrDictionary } from "./CsrDictionary";
+import { CsrDictionary, restMs } from "./CsrDictionary";
 
 const roots: string[] = [];
 const fileOf = async (lang: string, title: string) => {
@@ -175,6 +175,25 @@ describe("CsrDictionary", () => {
     held.resolve();
     await until(() => redrawn > 0);
     expect(textOf("xa", "user.name.desc")).toBe("Who signs in");
+  });
+
+  test("reads the other descriptions once the first page has had its time, so a key that comes as data finds its text", async () => {
+    let redrawn = 0;
+    const { page } = await appOf("xa", { user: "Who signs in", memo: "A note" });
+    CsrDictionary.install({ xa: page }, () => redrawn++);
+    jest.useFakeTimers();
+    await CsrDictionary.pending("xa");
+    jest.advanceTimersByTime(restMs - 1);
+    expect(scope.__xReads).toBeUndefined();
+    jest.advanceTimersByTime(1);
+    jest.useRealTimers();
+    //? Read off the dictionary itself: `ready` would ask for the files.
+    const held = () => JSON.stringify(TranslatorState.get().langDictionaryMap.get("xa"));
+    await until(() => ["Who signs in", "A note"].every((text) => held().includes(text)));
+
+    expect(textOf("xa", "memo.name.desc")).toBe("A note");
+    expect(textOf("xa", "user.name.desc")).toBe("Who signs in");
+    expect(redrawn).toBe(0);
   });
 
   test("draws the page again, once, where a key that came as data names a description no page waited for", async () => {
