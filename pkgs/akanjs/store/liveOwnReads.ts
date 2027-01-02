@@ -24,8 +24,11 @@ interface ToldRow {
   begun: number;
 }
 
-//? Where no usual claim says whom a token names, all its claims do.
-const readerOf = (token: string | undefined) => signedInPeople(token) ?? personOf(token);
+//? Where no usual claim says whom a token names, all its claims do, and a device's key, which has none, names itself.
+const readerOf = (token: string | undefined) => {
+  const person = signedInPeople(token) ?? personOf(token);
+  return person === "anon" ? token : person;
+};
 
 const limitedSecondsOf = (error: unknown) => {
   if (!hasErrKey(error, ["base.error.tooManyRequests"])) return 0;
@@ -56,8 +59,8 @@ export class LiveOwnReads {
   /** The reads of the list that had begun as one of these failed. */
   #failedAfter: number | null = null;
   #viewers = 1;
-  /** When a server that counts requests takes the next one. */
-  #limitedUntil = Number.NEGATIVE_INFINITY;
+  /** When a server that counts requests takes the next one of the reader it refused. */
+  #limited = { until: Number.NEGATIVE_INFINITY, reader: readerOf(undefined) };
   /** The question on its way, and the reads of the list that had begun before it. */
   #asked: { left: AbortController; begun: number } | null = null;
 
@@ -75,6 +78,11 @@ export class LiveOwnReads {
     });
     if (again.signal.aborted) this.#wait.stop();
     again.signal.addEventListener("abort", () => this.#wait.stop(), { once: true });
+  }
+
+  //? It may count by account, so whoever signs in meanwhile does not wait for the one before.
+  get #limitedUntil() {
+    return this.#limited.reader === readerOf(askingToken()) ? this.#limited.until : Number.NEGATIVE_INFINITY;
   }
 
   /** `begun` reads of the list had begun by the event. */
@@ -154,6 +162,7 @@ export class LiveOwnReads {
     const { signal, dispose } = AbortSignals.join([this.#wait.signal, left.signal]);
     const policy: OwnReadPolicy = { untilAnswered: true, retry: { whenLimited: false }, crystalize: false, signal };
     const { sort } = list.windowsOf(self).shown;
+    const reader = readerOf(askingToken());
     this.#asked = { left, begun: list.requests.rows.begun };
     try {
       const rows = await list.fetchList(queryArgs, 0, ids.length, sort, { ...policy, beside: `&${asked}` });
@@ -163,7 +172,7 @@ export class LiveOwnReads {
       const seconds = limitedSecondsOf(error);
       //? Every page of one address is told the same moment.
       const spreadMs = Math.random() * LiveOwnReads.#pace.longestMs;
-      if (seconds) this.#limitedUntil = performance.now() + seconds * 1_000 + spreadMs;
+      if (seconds) this.#limited = { until: performance.now() + seconds * 1_000 + spreadMs, reader };
       else if (!left.signal.aborted) this.#failedAfter = list.requests.rows.begun;
     } finally {
       dispose();
