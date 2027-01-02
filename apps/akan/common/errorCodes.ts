@@ -638,7 +638,7 @@ export const errorCodes: ErrorCodeData = {
       file: "constant/constantDeclarationError.ts",
     },
     {
-      codes: ["invalidDate", "unknownTimeZone"],
+      codes: ["invalidDate", "invalidTime", "unknownTimeZone"],
       byStatus: false,
       statusCode: 500,
       error: "TimeZoneError",
@@ -1302,6 +1302,11 @@ export const errorCodes: ErrorCodeData = {
     },
     { key: "base.error.invalidArgument", en: "{name} has an invalid value.", ko: "{name} 값이 올바르지 않습니다." },
     { key: "base.error.requiredArgument", en: "{name} is required.", ko: "{name}은(는) 필수 값입니다." },
+    {
+      key: "base.error.filesLeftOut",
+      en: "{arrived} of {total} files were uploaded. Please pick the others again: {names}",
+      ko: "파일 {total}개 중 {arrived}개를 올렸습니다. 나머지를 다시 선택해주세요: {names}",
+    },
     {
       key: "base.error.tooManyItems",
       en: "{name} takes at most {max, plural, one {# item} other {# items}}.",

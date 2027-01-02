@@ -13,7 +13,7 @@ import {
   SLICE_META,
   Upload,
 } from "akanjs/base";
-import { Err, Logger, type LoggerSinkEntry, type LogRecord } from "akanjs/common";
+import { Err, Logger, type LoggerSinkEntry, type LogRecord, resolveFileUploadCapability } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into, type ModelCls, NoDocumentError } from "akanjs/document";
 import {
@@ -731,6 +731,16 @@ describe("signal serialization and registry", () => {
 
     class QuietSlice extends slice(signalTestServiceModel, { guards: { root: Public }, mcp: false }, () => ({})) {}
     expect(QuietSlice.mcp).toEqual({ get: false, create: false, update: false, remove: false });
+  });
+
+  test("tells the browser whether an upload takes a pick of files whole or one by one", () => {
+    const sendsEachOf = (fileUpload: true | "each") => {
+      const uploading = endpoint(signalTestServiceModel, (builder) => ({
+        addFiles: builder.mutation(String, { guards: [Public], fileUpload }).exec(() => "ok"),
+      }));
+      return resolveFileUploadCapability({ file: FetchSerializer.serializeServiceSignal(uploading) })?.sendsEach;
+    };
+    expect([sendsEachOf(true), sendsEachOf("each")]).toEqual([false, true]);
   });
 
   test("ships an agent-only verb, root and endpoint as `agent`, and an explicit true as nothing", () => {
@@ -2999,6 +3009,34 @@ describe("SignalContext return resolution", () => {
     expect(resolvedArray).toEqual([
       [{ title: "A", nested: { label: "N" }, relatedIds: [], resolvedLabel: "resolved:A" }],
     ]);
+  });
+
+  test("names the fields that are the reader's own, in the rows where they are", () => {
+    class WhoAsks {
+      getArg = () => "ann";
+    }
+    const Shelf = via((f) => ({ name: f(String), item: f(SignalTestFull as never) }));
+    ConstantRegistry.buildScalar("signalTestShelf", Shelf, { Shelf });
+    const ownIn = (title: string, perReader?: boolean | ((parent: { title: string }) => boolean)) => {
+      const live = getDefaultLiveRegistry();
+      class LabelInternal extends internal(signalTestServiceModel, (builder) => ({
+        resolvedLabel: builder
+          .resolveField(String, { perReader: perReader as never })
+          .with(WhoAsks)
+          .exec((parent, name) => `${(parent as { title: string }).title} for ${name}`),
+      })) {}
+      live.internal.set("signalTestItemInternal", new LabelInternal() as unknown as Internal);
+      return [SignalTestFull, Shelf].map((modelRef) =>
+        ReturnResolver.ownFieldsOf(modelRef as never, live)
+          .filter(({ isIn }) => isIn({ title }))
+          .map(({ key }) => key),
+      );
+    };
+    const isMine = ({ title }: { title: string }) => title === "mine";
+    expect(ownIn("mine")).toEqual([["resolvedLabel"], ["item"]]);
+    expect(ownIn("mine", isMine)).toEqual([["resolvedLabel"], ["item"]]);
+    expect(ownIn("ours", isMine)).toEqual([[], ["item"]]);
+    expect(ownIn("mine", false)).toEqual([[], []]);
   });
 
   test("resolves a return that loads nothing: drops masked fields, copies scalars, keeps null rows", async () => {

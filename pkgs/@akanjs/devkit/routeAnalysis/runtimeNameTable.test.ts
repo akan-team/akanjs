@@ -85,17 +85,20 @@ describe("RuntimeNameTable", () => {
     ]).toEqual(Array(4).fill("store"));
   });
 
-  test("names the file-upload module an upload reads as it runs, and as a dependency of each store with a file field", async () => {
-    const fk = await runtimeUploadTable();
-    const usesOf = (family: RuntimeFamily, key: string) =>
-      fk.lookup(family, key)?.uses.map(({ scope, module }) => `${scope}/${module}`);
-    expect(usesOf("st.do", "uploadImageOnUser")).toEqual(["libs/fk/file"]);
-    expect(fk.lookup("fetch", "uploadFiles")?.owners).toEqual([{ scope: "libs/fk", module: "file" }]);
-    expect(usesOf("st.do", "setImageOnUser")).toEqual([]);
-    expect(fk.dependenciesOf("libs/fk", "user")).toEqual([{ scope: "libs/fk", module: "file" }]);
-    expect(fk.dependenciesOf("libs/fk", "file")).toEqual([]);
-    expect(demo.dependenciesOf("apps/demo", "memo")).toEqual([]);
-  });
+  test.each(["true", '"each"'])(
+    "names the file-upload module of `fileUpload: %s` an upload reads as it runs, and as a dependency of each store with a file field",
+    async (fileUpload) => {
+      const fk = await runtimeUploadTable([], fileUpload);
+      const usesOf = (family: RuntimeFamily, key: string) =>
+        fk.lookup(family, key)?.uses.map(({ scope, module }) => `${scope}/${module}`);
+      expect(usesOf("st.do", "uploadImageOnUser")).toEqual(["libs/fk/file"]);
+      expect(fk.lookup("fetch", "uploadFiles")?.owners).toEqual([{ scope: "libs/fk", module: "file" }]);
+      expect(usesOf("st.do", "setImageOnUser")).toEqual([]);
+      expect(fk.dependenciesOf("libs/fk", "user")).toEqual([{ scope: "libs/fk", module: "file" }]);
+      expect(fk.dependenciesOf("libs/fk", "file")).toEqual([]);
+      expect(demo.dependenciesOf("apps/demo", "memo")).toEqual([]);
+    },
+  );
 
   test("names the file-upload module as a dependency of an app store that extends a lib store and has no signal of its own", async () => {
     const taleLib = runtimeFixtureLayer("libs/pk", {

@@ -509,8 +509,8 @@ export default page()
       {
         name: '"name"',
         desc: l.trans({
-          en: "A field name. The header label comes from the model's dictionary.",
-          ko: "field 이름입니다. header 이름은 모델 dictionary에서 가져옵니다.",
+          en: "A field name. Its header and an enum's label come from the dictionary; the exports write the stored value.",
+          ko: "field 이름입니다. header와 enum의 이름은 dictionary에서 가져오고, 내보내기는 저장된 값을 씁니다.",
         }),
       },
       {
@@ -607,6 +607,15 @@ export default page()
         desc: l.trans({
           en: "The wording of the relative label. See the table below.",
           ko: "상대 표기의 문구입니다. 아래 표를 보세요.",
+        }),
+      },
+      {
+        key: "timeZone",
+        type: "string",
+        default: l.trans({ en: "the app's, or else the visitor's", ko: "앱의 시간대, 없으면 방문자의 시간대" }),
+        desc: l.trans({
+          en: 'The zone its days and dates are of, as `"Asia/Seoul"`.',
+          ko: '날짜를 나누고 찍는 시간대입니다. 예: `"Asia/Seoul"`.',
         }),
       },
       {
@@ -1475,13 +1484,15 @@ export const Meta = ({ story }: ModelProps<"story", cnst.LightStory>) => {
                   en: (
                     <span>
                       <strong>It shows the visitor's time.</strong> A server's text is in the server's time zone until
-                      the page hydrates; from then on it is in the visitor's, and the label goes on counting.
+                      the page hydrates; from then on it is in the visitor's, and the label goes on counting. With{" "}
+                      <code>timeZone</code>, everybody sees the time of that place.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>방문자의 시간으로 보여 줍니다.</strong> 서버가 그린 문구는 hydration 전까지 서버의
-                      시간대이고, 그 뒤로는 방문자의 시간대로 바뀌며 상대 표기도 계속 갱신됩니다.
+                      시간대이고, 그 뒤로는 방문자의 시간대로 바뀌며 상대 표기도 계속 갱신됩니다. <code>timeZone</code>
+                      을 주면 모두가 그곳의 시간으로 봅니다.
                     </span>
                   ),
                 })}

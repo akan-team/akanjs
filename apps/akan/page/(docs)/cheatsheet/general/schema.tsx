@@ -241,6 +241,42 @@ export default page()
       },
     ];
 
+    const clockRows: IntroItem[] = [
+      {
+        name: l.trans({ en: "One country", ko: "한 나라" }),
+        desc: l.trans({
+          en: "Name its zone once in `akan.config.ts`. The server, every page and every date field keep that clock.",
+          ko: "`akan.config.ts`에 시간대를 한 번 정합니다. 서버와 모든 페이지, 모든 날짜 필드가 그 시계를 따릅니다.",
+        }),
+        example: 'i18n: { timeZone: "Asia/Seoul" }',
+      },
+      {
+        name: l.trans({ en: "Each visitor's own", ko: "방문자마다 자기 시간대" }),
+        desc: l.trans({
+          en: "Show it with `Time`. A `.format()` text starts in the server's zone, and React reports an error where the two differ.",
+          ko: "`Time`으로 보여 줍니다. `.format()`으로 만든 글자는 먼저 서버의 시간대로 그려지고, 방문자의 시간대가 다르면 React가 에러를 냅니다.",
+        }),
+        example: "<Time date={order.createdAt} />",
+      },
+      {
+        name: l.trans({ en: "Places with their own", ko: "장소마다 다른 시간대" }),
+        desc: l.trans({
+          en: "Keep the zone's name on the place, such as a branch. Show and pick times in it; `TimeZone` finds its days and hours.",
+          ko: "지점이나 공연장 같은 장소에 시간대 이름을 저장합니다. 시각은 그 시간대로 보여 주고 고르며, 그곳의 날짜와 시각은 `TimeZone`으로 구합니다.",
+        }),
+        example:
+          '<Time date={booking.startAt} timeZone={branch.timeZone} />\nTimeZone.of(branch.timeZone).at("2027-03-29", "09:00");',
+      },
+      {
+        name: l.trans({ en: "A day without a time", ko: "시각이 없는 날짜" }),
+        desc: l.trans({
+          en: "A holiday or the day in a URL is a `String`. A `Date` is midnight where it was picked, and the day before further west.",
+          ko: "휴일이나 URL에 적는 날짜는 `String`입니다. `Date`로 두면 고른 곳의 자정이 되어, 더 서쪽에서는 전날로 보입니다.",
+        }),
+        example: 'day: field(String), // "2027-03-29"',
+      },
+    ];
+
     const readNextItems: LinkGridItem[] = [
       {
         href: "/conventions/module/constant",
@@ -248,6 +284,14 @@ export default page()
         desc: l.trans({
           en: "Every field type, option and rule of the constant file.",
           ko: "constant 파일의 필드 타입, 옵션, 규칙을 모두 다룹니다.",
+        }),
+      },
+      {
+        href: "/references/akanjs/base#TimeZone",
+        title: "TimeZone",
+        desc: l.trans({
+          en: "The days, weeks and months of a place, and totals for each day there.",
+          ko: "한 장소의 하루, 한 주, 한 달과 그곳의 날짜별 합계입니다.",
         }),
       },
       {
@@ -811,6 +855,221 @@ export class PostInsight extends via(Post, (field) => ({})) {}`}
                     <span>
                       <strong>enum은 클래스들보다 위에 둡니다.</strong> <code>enumOf</code>에는 <code>as const</code>{" "}
                       배열을 넘기고, <code>default</code>에는 그중 한 값을 적습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="dates" title={l.trans({ en: "Dates And Time Zones", ko: "날짜와 시간대" })}>
+          <Docs.Title>{l.trans({ en: "Dates And Time Zones", ko: "날짜와 시간대" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A `Date` field holds a moment, the same one for everybody. Its day and hour depend on the place, so settle whose clock counts before you add the field:",
+                ko: "`Date` 필드는 누구에게나 같은 한 순간을 담습니다. 그 순간이 며칠 몇 시인지는 장소에 따라 다르므로, 필드를 추가하기 전에 누구의 시계를 따를지 정하세요:",
+              })}
+            </div>
+            <Docs.IntroTable type={l.trans({ en: "Whose clock", ko: "누구의 시계" })} items={clockRows} />
+            <div>
+              {l.trans({
+                en: "`Field.Date` and `DatePicker` read and write the visitor's clock, or the app's `i18n.timeZone`; for a place, give them its `timeZone` as you give it to `Time`. For a day kept as a `String`, turn it into a date for the field and back:",
+                ko: "`Field.Date`와 `DatePicker`는 방문자의 시계를, `i18n.timeZone`이 있으면 그 시계를 따릅니다. 장소의 시각을 받을 때는 `Time`처럼 그 장소의 `timeZone`을 줍니다. `String`으로 저장한 날짜는 필드에 넣을 때 날짜로, 받을 때 다시 글자로 바꿉니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/holiday/Holiday.Template.tsx"
+            code={`<Field.Date
+  label={l("holiday.day")}
+  value={holidayForm.day ? dayjs(holidayForm.day) : null}
+  onChange={(day) => st.do.setDayOnHoliday(day.format("YYYY-MM-DD"))}
+/>`}
+          />
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide
+          id="text-per-language"
+          title={l.trans({ en: "A Text In Each Language", ko: "언어마다 다른 문구" })}
+        >
+          <Docs.Title>{l.trans({ en: "A Text In Each Language", ko: "언어마다 다른 문구" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A product sold in five languages has five names. Keep them in one scalar with a field for each locale: the main language is required, and the others are optional and fall back to it.",
+                ko: "다섯 언어로 파는 상품에는 이름이 다섯 개 있습니다. locale마다 필드를 둔 scalar 하나에 담습니다. 기본 언어는 필수이고, 나머지는 비워 둘 수 있으며 비면 기본 언어로 보여 줍니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/lib/__scalar/localText/localText.constant.ts"
+              code={`import { via } from "akanjs/constant";
+
+export class LocalText extends via((field) => ({
+  en: field(String, { text: "title" }),
+  ko: field(String, { text: "title" }).optional(),
+  ja: field(String, { text: "title" }).optional(),
+  de: field(String, { text: "title" }).optional(),
+  "pt-BR": field(String, { text: "title" }).optional(),
+})) {
+  in(lang: string) {
+    return this[lang as "en"] || this.en;
+  }
+}`}
+            />
+            <div className="mt-4">
+              {l.trans({
+                en: (
+                  <span>
+                    The product holds it as <code>name: field(LocalText)</code>. Its form draws one field for each
+                    language:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    상품에는 <code>name: field(LocalText)</code>로 넣습니다. 폼에는 언어마다 입력란을 하나씩 둡니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/lib/__scalar/localText/LocalText.Template.tsx"
+              code={`"use client";
+import { cnst, usePage } from "@apps/myapp/client";
+import { Field } from "akanjs/ui";
+
+interface GeneralProps {
+  value: cnst.LocalText;
+  onChange: (text: cnst.LocalText) => void;
+}
+export const General = ({ value, onChange }: GeneralProps) => {
+  const { l } = usePage();
+  return (["en", "ko", "ja", "de", "pt-BR"] as const).map((lang) => (
+    <Field.Text
+      key={lang}
+      label={l(\`localText.\${lang}\`)}
+      nullable={lang !== "en"}
+      value={value[lang]}
+      onChange={(text) => onChange(new cnst.LocalText().set(value).set({ [lang]: text }))}
+    />
+  ));
+};`}
+            />
+            <div className="mt-4">
+              {l.trans({
+                en: "Search, sorting and the address are declared on the product:",
+                ko: "검색, 정렬, 주소는 상품 쪽에 선언합니다:",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/lib/product/product.document.ts · product.service.ts"
+              code={`// product.document.ts
+export class ProductFilter extends from(cnst.Product, (filter) => ({
+  query: {
+    bySearch: filter()
+      .arg("text", String)
+      .query((text, q) => q.search(text, { prefix: true })),
+    bySlug: filter()
+      .arg("slug", String)
+      .query((slug) => ({ slug })),
+  },
+  sort: { byNameEn: { "name.en": 1 }, byNameKo: { "name.ko": 1 } },
+})) {}
+
+// product.service.ts
+export class ProductService extends serve(db.product, () => ({})) {
+  override async _preCreate(data: db.ProductInput) {
+    const name = data.name.en.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase();
+    const slug = name.replace(/[^\\p{L}\\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+    return { ...data, slug: (await this.existsBySlug(slug)) ? \`\${slug}-\${Date.now().toString(36)}\` : slug };
+  }
+}`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Show it with the page's language.</strong> <code>{"product.name.in(lang)"}</code> takes{" "}
+                      <code>lang</code> from <code>usePage()</code>, on the server and in the browser.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>페이지의 언어로 보여 줍니다.</strong> <code>{"product.name.in(lang)"}</code>에{" "}
+                      <code>usePage()</code>의 <code>lang</code>을 넘깁니다. 서버와 브라우저에서 똑같이 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A search looks in every language.</strong> “apfel” finds the cake on the Korean page too,
+                      because each text has its own <code>title</code> role. A <code>Map</code> of texts is not
+                      searched.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>검색은 모든 언어를 찾습니다.</strong> 문구마다 <code>title</code> 역할이 있어서 한국어
+                      화면에서 “apfel”로도 찾습니다. 문구를 <code>Map</code>에 담으면 검색되지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A sort reads one language.</strong> Declare one for each, and pick it by the page's
+                      language. It does not fall back: a product without that name comes first.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>정렬은 한 언어만 봅니다.</strong> 언어마다 하나씩 선언하고 페이지의 언어로 고릅니다. 기본
+                      언어로 대신하지 않으므로, 그 언어의 이름이 없는 상품이 맨 앞에 옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>One slug serves all languages.</strong> A switch of language changes only{" "}
+                      <code>/:lang</code> in the address, so a slug for each language would lead nowhere.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>slug는 모든 언어가 하나를 같이 씁니다.</strong> 언어를 바꾸면 주소에서 <code>/:lang</code>
+                      만 바뀌므로, slug가 언어마다 다르면 없는 주소가 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Another language is one more line.</strong> Add it to the scalar, its dictionary and its
+                      form. Stored products need no migration; they show the main language until someone fills it in.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>언어 추가는 한 줄입니다.</strong> scalar와 그 dictionary, 폼에 한 줄씩 더합니다. 저장된
+                      상품은 마이그레이션 없이, 새 문구를 넣기 전까지 기본 언어로 보입니다.
                     </span>
                   ),
                 })}

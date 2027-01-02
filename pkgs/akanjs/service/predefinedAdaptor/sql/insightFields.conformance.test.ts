@@ -40,6 +40,7 @@ class TallyInsight extends via(TallyFull, (f) => ({
   weightSum: f(Int, { default: 0, accumulate: { $sum: "weight" } }),
   activeScoreSum: f(Int, { default: 0, accumulate: { $sum: "score", status: "active" } }),
   notCounted: f(Int, { default: 0, accumulate: { $sum: 1 } }),
+  activeOnes: f(Int, { default: 0, accumulate: { $sum: 1, status: "active" } }),
 })) {}
 // With counts alone, each condition keeps a read of its own.
 class CountsInsight extends via(TallyFull, (f) => ({
@@ -133,6 +134,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       weightSum: await store.sum("weight", query),
       activeScoreSum: await store.sum("score", q.all(query ?? {}, { status: "active" })),
       notCounted: await store.count(query),
+      activeOnes: await store.count(q.all(query ?? {}, { status: "active" })),
     });
 
     test("every field answers over the live rows: counts, sums of numbers only, and a default left as declared", async () => {
@@ -146,6 +148,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         weightSum: 3.5,
         activeScoreSum: 8,
         notCounted: 5,
+        activeOnes: 2,
       });
       expect(await stores.countsConf.insight({ score: q.gte(4) })).toEqual({ count: 3, activeCount: 1, lateCount: 1 });
       expect(await stores.conditionsConf.insight()).toEqual({ count: -1, activeCount: 2, activeScoreSum: 8 });

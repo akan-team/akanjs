@@ -64,6 +64,11 @@ export class WalkBrowser {
   leftBy: "page" | "redirect" | "end" | null = null;
   /** Whether an answer brought back a session, or ended one, over what the browser was given since it was asked for. */
   wasOvertaken = false;
+  /** When the session came to name whom it names. */
+  movedAt = 0;
+  /** How long a tab takes to act on what another one told it, as a client at fault would. */
+  heedsAfterMs = 0;
+  #named: string | null = null;
   #lag = 0;
 
   constructor(
@@ -129,8 +134,11 @@ export class WalkBrowser {
   }
 
   #tellWatchers() {
+    const person = this.sessionPerson();
+    if (person !== this.#named) this.movedAt = this.clock.now;
+    this.#named = person;
     if (this.sessionId()) this.leftBy = null;
-    for (const tell of this.#watchers) tell(this.sessionPerson());
+    for (const tell of this.#watchers) tell(person);
   }
 
   store(from: BrowserTab, key: string, value: string | null) {
@@ -164,6 +172,8 @@ export class BrowserTab {
   session = new Map<string, string>();
   onSend = (_path: string, _bearer: string | null) => undefined as void;
   handshakes = 0;
+  /** When another tab last told this one of the account. */
+  toldAt = -1;
 
   constructor(readonly browser: WalkBrowser) {
     browser.tabs.push(this);
@@ -177,7 +187,15 @@ export class BrowserTab {
 
   hear(event: Event) {
     //? A page in the back/forward cache is sent no storage event while it is away.
-    if (this.state !== "away") this.task(() => void this.window.dispatchEvent(event));
+    if (this.state === "away") return;
+    this.task(() => {
+      const { key, newValue } = event as StorageEvent;
+      const isTold = !!newValue && /^akan:(account|found):/.test(key ?? "");
+      if (isTold) this.toldAt = this.browser.clock.now;
+      const { heedsAfterMs } = this.browser;
+      if (isTold && heedsAfterMs) this.after(heedsAfterMs, () => void this.window.dispatchEvent(event));
+      else this.window.dispatchEvent(event);
+    });
   }
 
   async stand(state: "asleep" | "away") {

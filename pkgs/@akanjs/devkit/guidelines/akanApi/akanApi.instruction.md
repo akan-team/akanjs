@@ -267,7 +267,8 @@ globalPrefix?: false;
 method?: HttpMutationMethod;
 /** Lets another site's page post a form to a `mutation`, also with no origin named, as a payment page's return is. */
 crossSite?: true;
-fileUpload?: boolean;
+/** Marks the `mutation` a form's file fields upload to. */
+fileUpload?: boolean | "each";
 /** `false` keeps it out of the MCP catalogue (default `true`), and `"agent"` keeps it off `/mcp` while the in-process agent (`AgentToolsRole`, `agentService.loop`) still lists it; curation, not authorization — HTTP still serves it. */
 mcp?: McpShelf;
 /** A `mutation`'s MCP `destructiveHint` where its key misleads: `true` for `archiveOrder`, `false` for a `drop…` that loses nothing. */

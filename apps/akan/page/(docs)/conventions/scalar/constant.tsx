@@ -192,13 +192,16 @@ export default page()
       },
       {
         name: "Int",
-        desc: l.trans({ en: "Whole numbers such as counts and quantities.", ko: "개수나 수량 같은 정수입니다." }),
+        desc: l.trans({
+          en: "Whole numbers such as counts, and money in cents.",
+          ko: "개수 같은 정수와 센트 단위 금액입니다.",
+        }),
       },
       {
         name: "Float",
         desc: l.trans({
-          en: "Numbers with decimals, such as an amount or a longitude.",
-          ko: "금액이나 경도처럼 소수가 있는 수입니다.",
+          en: "Numbers with decimals, such as a rate or a longitude.",
+          ko: "비율이나 경도처럼 소수가 있는 수입니다.",
         }),
       },
       {
@@ -287,11 +290,11 @@ export default page()
         }),
       },
       {
-        key: "field(Float)",
+        key: "field(Int)",
         default: "0",
         desc: l.trans({
-          en: "Required, but `0` counts as a value and saves, and `field(Int)` works the same way.",
-          ko: "필수지만 `0`도 값이라 그대로 저장되며, `field(Int)`도 같습니다.",
+          en: "Required, but `0` counts as a value and saves, and `field(Float)` works the same way.",
+          ko: "필수지만 `0`도 값이라 그대로 저장되며, `field(Float)`도 같습니다.",
         }),
       },
       {
@@ -706,11 +709,11 @@ export default page()
           <Code.Snippet
             className="w-full"
             title="apps/myapp/lib/__scalar/price/price.constant.ts"
-            code={`import { Float } from "akanjs/base";
+            code={`import { Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
 export class Price extends via((field) => ({
-  amount: field(Float),
+  amount: field(Int),
   currency: field(String),
 })) {}`}
           />
@@ -784,11 +787,11 @@ export class Price extends via((field) => ({
           <Code.Snippet
             className="w-full"
             title="apps/myapp/lib/__scalar/price/price.constant.ts"
-            code={`import { Float } from "akanjs/base";
+            code={`import { Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
 export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
+  amount: field(Int, { default: 0 }),
   currency: field(String, { default: "KRW" }),
   memo: field(String).optional(),
 })) {}`}
@@ -889,13 +892,13 @@ export class ContactInfo extends via((field) => ({
           <Code.Snippet
             className="w-full"
             title="apps/myapp/lib/__scalar/price/price.constant.ts"
-            code={`import { enumOf, Float } from "akanjs/base";
+            code={`import { enumOf, Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
 export class Currency extends enumOf("currency", ["KRW", "USD"] as const) {}
 
 export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
+  amount: field(Int, { default: 0 }),
   currency: field(Currency, { default: "KRW" }),
 })) {}`}
           />
@@ -928,13 +931,13 @@ export class Price extends via((field) => ({
           <Code.Snippet
             className="w-full"
             title="apps/myapp/lib/__scalar/price/price.constant.ts"
-            code={`import { enumOf, Float } from "akanjs/base";
+            code={`import { enumOf, Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
 export class Currency extends enumOf("currency", ["KRW", "USD"] as const) {}
 
 export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
+  amount: field(Int, { default: 0 }),
   currency: field(Currency, { default: "KRW" }),
 })) {
   isFree() {

@@ -1292,6 +1292,26 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A text without a page names its language.</strong> A mail or a push from a cron has no
+                      visitor: keep the language on the person's record and write{" "}
+                      <code>translate(person.lang, "event.reminder", {"{ name }"})</code>. A notice somebody reads later
+                      is stored as its key and data, and the page that shows it writes the words.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>페이지 밖의 문구는 언어를 직접 정합니다.</strong> cron이 보내는 메일이나 푸시에는 방문자가
+                      없습니다. 사람의 레코드에 언어를 적어 두고{" "}
+                      <code>translate(person.lang, "event.reminder", {"{ name }"})</code>로 씁니다. 나중에 읽을 알림은
+                      key와 데이터로 저장하고, 보여 주는 페이지가 문구로 바꿉니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>

@@ -305,6 +305,7 @@ export interface FileUploadCapability {
     refName: string;
     endpointKey: string;
     prefix?: string;
+    sendsEach: boolean;
 }
 
 /** @internal */
@@ -418,6 +419,12 @@ export declare class LocalePath {
         isPrefixed: boolean;
     };
     static join(locale: string, path: string, i18n: Omit<LocaleRouting, "locales">): string;
+}
+
+/** @internal */
+export declare class LocaleTag {
+    static of(locale: string): string;
+    static match(tag: string, locales: readonly string[]): string | undefined;
 }
 
 export type LogAttrValue = boolean | null | number | string;
@@ -647,7 +654,7 @@ export interface McpExposureEndpoint {
         nullable?: boolean;
     }[];
     guards?: string[];
-    fileUpload?: boolean;
+    fileUpload?: "each" | boolean;
     mcp?: McpShelf;
     agents?: boolean;
     destructive?: boolean;
@@ -1591,7 +1598,7 @@ export declare function resolveAkanI18nConfig(input?: AkanI18nConfigInput): Akan
 export declare const resolveFileUploadCapability: (serializedSignal: Record<string, {
     prefix?: string;
     endpoint: Record<string, {
-        fileUpload?: boolean;
+        fileUpload?: "each" | boolean;
     }>;
 }>) => FileUploadCapability | null;
 

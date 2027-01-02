@@ -311,6 +311,7 @@ export class SqlDocumentStore {
   ) {
     // All or none, unlike MongoDB's ordered bulkWrite, which keeps the writes before the one that failed.
     const write = async () => {
+      await this.#queryWriter.lockNamed(operations.map(({ updateOne }) => updateOne.filter));
       let matchedCount = 0;
       let modifiedCount = 0;
       let upsertedId: string | null = null;

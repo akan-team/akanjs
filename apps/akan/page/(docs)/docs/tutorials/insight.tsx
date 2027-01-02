@@ -692,8 +692,9 @@ export const dictionary = modelDictionary(["en", "ko"])
               className="w-full"
               title="apps/koyo/lib/icecreamOrder/IcecreamOrder.View.tsx"
               code={`
-import { type cnst, IcecreamOrder, usePage } from "@apps/koyo/client"; // [!code collapse:64]
+import { type cnst, IcecreamOrder, usePage } from "@apps/koyo/client"; // [!code collapse:69]
 import { cn } from "akanjs/client";
+import { Time } from "akanjs/ui";
 
 interface GeneralProps {
   className?: string;
@@ -743,9 +744,13 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
           </span>
         </div>
         <div className="font-semibold text-foreground/50">{l("icecreamOrder.createdAt")}</div>
-        <div className="text-foreground/70">{icecreamOrder.createdAt.format("YYYY-MM-DD HH:mm:ss")}</div>
+        <div className="text-foreground/70">
+          <Time date={icecreamOrder.createdAt} format="YYYY-MM-DD HH:mm:ss" />
+        </div>
         <div className="font-semibold text-foreground/50">{l("icecreamOrder.updatedAt")}</div>
-        <div className="text-foreground/70">{icecreamOrder.updatedAt.format("YYYY-MM-DD HH:mm:ss")}</div>
+        <div className="text-foreground/70">
+          <Time date={icecreamOrder.updatedAt} format="YYYY-MM-DD HH:mm:ss" />
+        </div>
       </div>
       <div className="flex items-center justify-end gap-2">
         <IcecreamOrder.Util.Process icecreamOrderId={icecreamOrder.id} disabled={icecreamOrder.status !== "active"} />

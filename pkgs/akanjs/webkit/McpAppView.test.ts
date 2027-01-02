@@ -23,6 +23,7 @@ describe("McpAppView.localize", () => {
     expect(McpAppView.localize("/memo", "ko-KR", locales)).toBe("/memo");
     expect(McpAppView.languageOf("ko-KR", locales)).toBe("ko");
     expect(McpAppView.languageOf("ja-JP", locales)).toBeUndefined();
+    expect(McpAppView.localize("/en/memo", "pt-BR", ["en", "pt-BR"])).toBe("/pt-BR/memo");
   });
 });
 

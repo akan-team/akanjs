@@ -227,7 +227,7 @@ export const useSelect = <T>({
   const optionsRef = useRef<HTMLDivElement>(null);
   const overlayLayerProps = useOverlayLayerProps();
   const position = useOverlayPosition({
-    opened: isOpen,
+    opened: isOpen && !!portal,
     triggerRef: fieldRef,
     panelRef: optionsRef,
     align: "start",

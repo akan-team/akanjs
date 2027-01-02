@@ -37,12 +37,7 @@ export const zonedDateOf = (timeZone: string): DateClass => {
     spans.set(idx, span);
     return at < span[0] ? span[1] : span[2];
   };
-  //? As the language has it: a time the clocks skip is read by the offset before the turn, one they repeat is the first.
-  const momentOf = (wall: number) => {
-    const [before, after] = [offsetAt(wall - dayMs), offsetAt(wall + dayMs)];
-    const isAfter = offsetAt(wall - before) !== before && offsetAt(wall - after) === after;
-    return wall - (isAfter ? after : before);
-  };
+  const momentOf = (wall: number) => ZoneClock.momentBy(wall, offsetAt);
   //? What the date parsers of the browsers read as a zone; a day alone, as `2026-12-26`, is UTC to them. No zone is
   //? more than 14 hours from UTC, so the end of `12-26-2026` is a year.
   const namesZone = /(?:Z|UTC?|GMT|[ECMP][SD]T|[+-](?:0\d|1[0-4]):?\d\d)(?:\s*\(.*\))?$|^\d{4}(?:-\d\d){0,2}$/i;

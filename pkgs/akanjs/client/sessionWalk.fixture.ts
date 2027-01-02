@@ -200,7 +200,9 @@ class WalkTab {
   async read() {
     const { browser } = this.walker;
     const as = this.account();
-    const people = new Set([as, browser.sessionPerson(), ...(browser.leftBy === "redirect" ? [this.toldOf] : [])]);
+    //? A sign-out by a redirect is told, but not that it was one: the tab goes on with its token.
+    const isTold = browser.leftBy !== "redirect" && this.browserTab.toldAt >= browser.movedAt;
+    const people = new Set([as, browser.sessionPerson(), ...(isTold ? [] : [this.toldOf])]);
     const stop = browser.watch((person) => people.add(person));
     const answered = (await this.#fetch.mine()) as string | null;
     stop();
@@ -427,6 +429,8 @@ class RunningWalk {
   /** The tabs that end where a new one does not, and those of them that could not tell. */
   readonly wrong = new Set<number>();
   readonly untold = new Set<number>();
+  /** Who is signed in as it ends. */
+  endsAs: string | null = null;
   readonly lagSum: number;
 
   constructor(
@@ -568,6 +572,7 @@ class RunningWalk {
     this.server.publish();
     await this.#rest();
     const jar = fresh.account();
+    this.endsAs = jar;
     const isDead = !!held && !fresh.drawnFor;
     for (const [idx, tab] of old.entries()) {
       const at = this.tabs.indexOf(tab);
@@ -624,6 +629,7 @@ export class SessionWalker {
   /** Of its tabs, those that end where a new one does not, and those of them that could not tell. */
   wrong = new Set<number>();
   untold = new Set<number>();
+  endsAs: string | null = null;
   /** What following the others cost it: pages drawn once more, `akan:auth` of another tab, handshakes, and requests. */
   cost = { follows: 0, idleFollows: 0, toldByTabs: 0, handshakes: 0, asked: 0 };
 
@@ -635,9 +641,10 @@ export class SessionWalker {
     return new SessionWalker(await buildTab());
   }
 
-  async faultOf(walk: SessionWalk, { isFormer = false } = {}): Promise<string | null> {
+  async faultOf(walk: SessionWalk, { isFormer = false, heedsAfterMs = 0 } = {}): Promise<string | null> {
     this.#rejections.length = 0;
     const running = new RunningWalk(walk, this.load, isFormer);
+    running.browser.heedsAfterMs = heedsAfterMs;
     const fault = await running.run();
     const { tabs, server } = running;
     const sum = (of: (tab: WalkTab) => number) => tabs.reduce((all, tab) => all + of(tab), 0);
@@ -651,25 +658,30 @@ export class SessionWalker {
     this.wasOvertaken = running.browser.wasOvertaken;
     this.wrong = running.wrong;
     this.untold = running.untold;
+    this.endsAs = running.endsAs;
     this.follows = running.tabs.map(({ follows }) => follows);
     const rejected = this.#rejections.length ? `unhandled: ${this.#rejections[0]}` : null;
     return fault ?? rejected;
   }
 
   /**
-   * As `faultOf`; what a tab could not tell counts as well where it ends right in a browser that knows none of it,
-   * whichever of its requests take long: following one tab more has the same request take another time.
+   * As `faultOf`; what a tab could not tell counts as well where it ends right, with the same person signed in, in a
+   * browser that knows none of it, and wrong in this one, whichever of its requests take long: following one tab more has
+   * the same request take another time.
    */
   async faultBesideFormer(walk: SessionWalk): Promise<string | null> {
     const fault = await this.faultOf(walk);
-    const { wasOvertaken, untold } = this;
+    const { wasOvertaken, untold, endsAs } = this;
     //? Cookies that a late answer brings over a newer session are the browser's to keep: no tab could tell which is meant.
     if (wasOvertaken) return null;
     if (fault) return fault;
     let worse = [...untold];
     for (let at = 0; worse.length && at < walk.lags.length; at += 1) {
-      await this.faultOf({ ...walk, lags: [...walk.lags.slice(at), ...walk.lags.slice(0, at)] }, { isFormer: true });
-      worse = this.wasOvertaken ? [] : worse.filter((tab) => !this.wrong.has(tab));
+      const turned = { ...walk, lags: [...walk.lags.slice(at), ...walk.lags.slice(0, at)] };
+      await this.faultOf(turned);
+      worse = worse.filter((tab) => this.wrong.has(tab));
+      await this.faultOf(turned, { isFormer: true });
+      worse = this.wasOvertaken || this.endsAs !== endsAs ? [] : worse.filter((tab) => !this.wrong.has(tab));
     }
     this.wasOvertaken = false;
     return worse.length ? `tab ${worse.join(", ")} ends where a new one does not, and did not before` : null;

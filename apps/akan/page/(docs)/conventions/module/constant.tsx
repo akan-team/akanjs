@@ -133,8 +133,8 @@ export default page()
       {
         name: ["Int", "Float"],
         desc: l.trans({
-          en: "Whole and decimal numbers from `akanjs/base`. `Number` does not typecheck as a field type.",
-          ko: "`akanjs/base`의 정수와 소수입니다. `Number`를 필드 타입으로 쓰면 타입 검사에서 막힙니다.",
+          en: "Whole and decimal numbers from `akanjs/base`. Money is whole cents in an `Int`. `Number` does not typecheck.",
+          ko: "`akanjs/base`의 정수와 소수입니다. 금액은 센트 단위 정수로 `Int`에 둡니다. `Number`는 타입 검사에서 막힙니다.",
         }),
       },
       {

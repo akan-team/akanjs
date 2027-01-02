@@ -15,7 +15,7 @@ export interface McpExposureEndpoint {
   returns: { refName: string };
   args: { name: string; refName: string; type: string; arrDepth?: number; nullable?: boolean }[];
   guards?: string[];
-  fileUpload?: boolean;
+  fileUpload?: boolean | "each";
   mcp?: McpShelf;
   /** `false` when a guard declares `static agents = false`: no model may ever pass, whatever else the guards say. */
   agents?: boolean;

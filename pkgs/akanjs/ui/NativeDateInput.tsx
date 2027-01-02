@@ -5,6 +5,8 @@ import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useEffect, useRe
 import { isUnsetDate } from "../base/isUnsetDate";
 import { askDate } from "../store/askedDates";
 import { type ControlNameProps, useControlName, useFieldNaming } from "./controlName";
+import { clockOf, readBy } from "./namedClock";
+import { useIsHydrated } from "./useIsHydrated";
 import { useTypedText } from "./useTypedText";
 
 type NativeDateType = "date" | "datetime-local" | "time";
@@ -18,18 +20,21 @@ const lastValue = { date: "9999-12-31", "datetime-local": "9999-12-31T23:59", ti
 /** The date somebody chose: a required one starts as a stand-in, which no field shows. */
 export const chosenDate = (value: Dayjs | null | undefined) => (value && !isUnsetDate(value) ? value : null);
 
-const toInputValue = (value: Dayjs | null | undefined, type: NativeDateType) => {
+type Clock = ReturnType<typeof clockOf>;
+const toInputValue = (value: Dayjs | null | undefined, type: NativeDateType, clock: Clock) => {
   const chosen = chosenDate(value);
   const day = chosen && dayjs(chosen);
-  return day?.isValid() ? day.format(valueFormat[type]) : "";
+  return day?.isValid() ? readBy(clock, day).format(valueFormat[type]) : "";
 };
 
 /** `type="time"` reports a clock reading only, so the day comes from whatever the field already holds. */
-const fromInputValue = (raw: string, type: NativeDateType, base: Dayjs) => {
+const fromInputValue = (raw: string, type: NativeDateType, base: Dayjs, clock: Clock) => {
   if (!raw) return null;
   //? A year being typed is reported as 0002, 0020 and 0202 first, and `Date` takes the first of them for 1902.
   if (type !== "time" && !/^[1-9]\d{3}-/.test(raw)) return null;
-  const picked = type === "time" ? dayjs(`${base.format(valueFormat.date)}T${raw}`) : dayjs(raw);
+  const text = type === "time" ? `${readBy(clock, base).format(valueFormat.date)}T${raw}` : raw;
+  //? `Date` takes a day alone for UTC's, and a day with a time for its own zone's.
+  const picked = dayjs(clock ? new clock(type === "date" ? `${text}T00:00` : text).getTime() : text);
   return picked.isValid() ? picked : null;
 };
 
@@ -50,6 +55,7 @@ interface NativeDateInputProps extends ControlNameProps {
   nullable?: boolean;
   disabled?: boolean;
   disabledDate?: (date: Dayjs) => boolean | null | undefined;
+  timeZone?: string | null;
   onChange: (value: Dayjs | null) => void;
 }
 /** The browser's own field. Its text is the browser's while keys are pressed: the parts of a date are typed one by one,
@@ -67,22 +73,25 @@ export const NativeDateInput = ({
   nullable,
   disabled,
   disabledDate,
+  timeZone,
   onChange,
   ...own
 }: NativeDateInputProps) => {
   const naming = useControlName(own);
   const { l } = usePage();
+  const isHydrated = useIsHydrated();
   const { required } = useFieldNaming();
   // A field marked optional asks for nothing, whatever the constant says.
   const isAsked = isUnsetDate(value) && required !== false && !disabled;
   useEffect(() => (value && isAsked ? askDate(value) : undefined), [value, isAsked]);
-  const held = toInputValue(value, type);
+  const clock = clockOf(timeZone);
+  const held = toInputValue(value, type, clock);
   const { typed, keep, settle } = useTypedText(held, (text) => text);
   const isKeyed = useRef(false);
   const isRefused = useRef(false);
   const beforeKeys = useRef<Dayjs | null>(null);
-  const low = toInputValue(min, type) || undefined;
-  const high = toInputValue(max, type) || lastValue[type];
+  const low = toInputValue(min, type, clock) || undefined;
+  const high = toInputValue(max, type, clock) || lastValue[type];
 
   const refuse = (input: HTMLInputElement) => {
     isRefused.current = false;
@@ -101,9 +110,9 @@ export const NativeDateInput = ({
   };
   const handleChange = ({ target }: ChangeEvent<HTMLInputElement>) => {
     const raw = target.value;
-    const picked = fromInputValue(raw, type, chosenDate(value) ?? dayjs());
+    const picked = fromInputValue(raw, type, chosenDate(value) ?? dayjs(), clock);
     const isOutside = bounded && ((!!low && raw < low) || (!!high && raw > high));
-    const isTaken = picked ? !isOutside && !disabledDate?.(picked) : nullable && isEmptied(target);
+    const isTaken = picked ? !isOutside && !disabledDate?.(readBy(clock, picked)) : nullable && isEmptied(target);
     if (!isTaken && !isKeyed.current) {
       refuse(target);
       return;
@@ -113,7 +122,7 @@ export const NativeDateInput = ({
     isRefused.current = !isTaken;
     if (isTaken) onChange(picked);
     //? On the way to a refused 28 the day was 2, and that one was taken.
-    else if (picked && toInputValue(beforeKeys.current, type) !== held) onChange(beforeKeys.current);
+    else if (picked && toInputValue(beforeKeys.current, type, clock) !== held) onChange(beforeKeys.current);
   };
   const handleKeyDown = ({ key, currentTarget }: KeyboardEvent<HTMLInputElement>) => {
     if (!isKeyed.current) beforeKeys.current = value ?? null;
@@ -136,13 +145,15 @@ export const NativeDateInput = ({
       className={cn("appearance-none", className)}
       type={type}
       value={typed ?? held}
+      data-time-zone={clock ? timeZone : undefined}
       data-date-placeholder={
         type === "time" || (typed ?? held)
           ? undefined
           : l(isAsked || required ? "base.selectDateError" : "base.noSelection")
       }
-      min={low}
-      max={high}
+      //? React writes the value of a field it hydrates, and leaves the other attributes as the server's zone had them.
+      min={isHydrated ? low : undefined}
+      max={isHydrated ? high : lastValue[type]}
       disabled={disabled}
       onChange={handleChange}
       onKeyDown={handleKeyDown}

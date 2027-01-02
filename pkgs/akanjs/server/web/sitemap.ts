@@ -1,4 +1,4 @@
-import { type AkanI18nConfig, trimSlashes, trimTrailingSlashes } from "akanjs/common";
+import { type AkanI18nConfig, LocaleTag, trimSlashes, trimTrailingSlashes } from "akanjs/common";
 import { encodeRouteSegment } from "../../common/routeConvention";
 import type { RouteSeedEntry } from "../artifact";
 import { localeAlternatePaths } from "../shared/localeAlternates";
@@ -58,7 +58,7 @@ function defaultSitemapOf({ origin, basePath, entries, i18n }: DefaultSitemapOpt
     const alternates = Object.fromEntries(
       Object.entries(localeAlternatePaths(path, i18n)).map(([lang, href]) => [lang, `${normalizedOrigin}${href}`]),
     );
-    return i18n.locales.map((locale) => ({ url: alternates[locale] as string, alternates }));
+    return i18n.locales.map((locale) => ({ url: alternates[LocaleTag.of(locale)] as string, alternates }));
   });
 }
 

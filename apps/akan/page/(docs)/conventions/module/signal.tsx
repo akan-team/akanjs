@@ -516,12 +516,12 @@ export default page()
       },
       {
         key: "fileUpload",
-        type: "boolean",
+        type: 'boolean | "each"',
         default: "false",
         tags: ["mutation"],
         desc: l.trans({
-          en: "Marks the mutation the generated upload action calls. The shared `file` module already has one.",
-          ko: "생성된 업로드 action이 호출할 mutation임을 표시합니다. shared의 `file` 모듈에 이미 있습니다.",
+          en: 'The generated upload action calls this mutation; `"each"`: once per file. The shared `file` module has one.',
+          ko: '생성된 업로드 action이 호출할 mutation입니다. `"each"`면 파일마다 한 번씩 호출합니다. shared의 `file` 모듈에 이미 있습니다.',
         }),
       },
       {
@@ -1103,6 +1103,28 @@ export class UserEndpoint extends endpoint(
                     <span>
                       <strong>필드는 constant에 선언합니다.</strong> <code>like</code>는 모델의{" "}
                       <code>{"via(…, (resolve) => ({ like: resolve(Int) }))"}</code>에 있어야 합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Say which rows differ by reader.</strong> After a write, a live list keeps the old value
+                      of a field that takes <code>.with(…)</code> until it has read its rows again, a few seconds later.{" "}
+                      <code>{"resolveField(String, { perReader: (line) => line.isMasked })"}</code> shows a change of
+                      every other row at once, as read with <code>null</code>; <code>perReader: false</code> does so for
+                      all.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>읽는 사람마다 다른 줄을 밝혀 주세요.</strong> 라이브 목록은 <code>.with(…)</code>를 받는
+                      필드의 옛 값을 두었다가 몇 초 뒤에 줄을 다시 읽어 바꿉니다.{" "}
+                      <code>{"resolveField(String, { perReader: (line) => line.isMasked })"}</code>를 쓰면 그 밖의 줄은{" "}
+                      <code>null</code>로 읽은 값을 바로 보여 주고, <code>perReader: false</code>는 모든 줄에 그렇게
+                      합니다.
                     </span>
                   ),
                 })}
@@ -1864,14 +1886,14 @@ export class InviteService extends serve("invite" as const, ({ plug }) => ({
                   {l.trans({
                     en: (
                       <span>
-                        A count is <code>Int</code> and a price is <code>Float</code>. <code>Number</code> does not
-                        typecheck.
+                        A count and a price in cents are <code>Int</code>, a longitude is <code>Float</code>.{" "}
+                        <code>Number</code> does not typecheck.
                       </span>
                     ),
                     ko: (
                       <span>
-                        개수는 <code>Int</code>, 가격은 <code>Float</code>입니다. <code>Number</code>는 타입 검사를
-                        통과하지 못합니다.
+                        개수와 센트 단위 가격은 <code>Int</code>, 경도는 <code>Float</code>입니다. <code>Number</code>는
+                        타입 검사를 통과하지 못합니다.
                       </span>
                     ),
                   })}

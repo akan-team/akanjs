@@ -161,8 +161,11 @@ export class SsrScanner {
       if (!this.#isMountEffect(sourceFile.sourceFile, node)) return;
       for (const load of this.#getLoadCalls(sourceFile.sourceFile, node)) {
         const line = this.#getLine(sourceFile.sourceFile, load.node);
+        const isWrite =
+          load.callee.startsWith("fetch.") && mutations.isMutation(sourceFile.file, load.callee.slice("fetch.".length));
+        if (!isWrite && /^fetch\.(subscribe|listen)[A-Z]/.test(load.callee)) continue;
         warnings.push(
-          load.callee.startsWith("fetch.") && mutations.isMutation(sourceFile.file, load.callee.slice("fetch.".length))
+          isWrite
             ? {
                 ...fileWarning(
                   "akan.ssr.client-mount-load",

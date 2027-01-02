@@ -11,8 +11,7 @@ import { agentAttrs } from "../agentAttrs";
 import { Button } from "../Button";
 import { modelStateNow, namedStore, useModelState } from "../namedStore";
 
-interface SubmitButtonOptions<Full extends { id: string }> {
-  slice: SliceMeta;
+interface SubmitButtonProps<Full extends { id: string }> {
   l: ReturnType<typeof usePage>["l"];
   type: "modal" | "form" | "empty";
   disabled?: boolean;
@@ -25,30 +24,27 @@ interface SubmitButtonOptions<Full extends { id: string }> {
   /** Given for the form a page brings, which a reset brings again instead of closing it. */
   bringSaved?: (saved: Full, typed: object) => void;
 }
+interface SubmitButtonOptions<Full extends { id: string }> extends SubmitButtonProps<Full> {
+  slice: SliceMeta;
+}
 
-export const useSubmitButton = <Full extends { id: string }>({
-  slice,
-  l,
-  type,
-  disabled,
-  modelFormId,
-  submitText,
-  submitClassName,
-  submitOption,
-  renderSubmit,
-  onSubmit,
-  bringSaved,
-}: SubmitButtonOptions<Full>) => {
+export const useSubmitButton = <Full extends { id: string }>({ slice, ...given }: SubmitButtonOptions<Full>) => {
+  const { type, disabled, modelFormId, renderSubmit } = given;
   const { refName, sliceName } = slice;
   const names = useMemo(() => modelNames(lowerlize(refName)), []);
-  const bringAgain = onSubmit === "reset" ? bringSaved : undefined;
-  return useMemo<() => ReactNode>(
+  const drawnBy = renderSubmit === false ? "nobody" : typeof renderSubmit === "function" ? "app" : "form";
+  //? The button stays one component, which keeps its focus, while its text or its language changes around it.
+  const SubmitButton = useMemo<(props: SubmitButtonProps<Full>) => ReactNode>(
     () =>
-      renderSubmit === false
+      drawnBy === "nobody"
         ? () => <></>
-        : typeof renderSubmit === "function"
-          ? () => renderSubmit(namedStore.use[names.modelForm]() as Full)
-          : () => {
+        : drawnBy === "app"
+          ? ({ renderSubmit }) => {
+              const form = namedStore.use[names.modelForm]() as Full;
+              return typeof renderSubmit === "function" ? renderSubmit(form) : null;
+            }
+          : ({ l, submitText, submitClassName, submitOption, onSubmit, bringSaved }) => {
+              const bringAgain = onSubmit === "reset" ? bringSaved : undefined;
               const modelSubmit = useModelState(names, "modelSubmit");
               const isUploading = Object.keys(useModelState(names, "modelFormUploading", { agent: false })).length > 0;
               const isBlocked = modelSubmit.disabled || isUploading || !!disabled;
@@ -111,6 +107,7 @@ export const useSubmitButton = <Full extends { id: string }>({
                 </Button>
               );
             },
-    [disabled, modelFormId, type],
+    [disabled, modelFormId, type, drawnBy],
   );
+  return <SubmitButton {...given} />;
 };

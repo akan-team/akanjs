@@ -116,6 +116,71 @@ describe("a week, a month and a year in a time zone", () => {
   });
 });
 
+describe("a time of a day in a time zone", () => {
+  const own = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = own;
+  });
+
+  test.each([
+    ["Asia/Seoul", "2027-03-28", "09:00", "2027-03-28T00:00:00.000Z"],
+    ["Europe/Berlin", "2027-03-27", "09:00", "2027-03-27T08:00:00.000Z"],
+    ["Europe/Berlin", "2027-03-28", "09:00", "2027-03-28T07:00:00.000Z"],
+    ["Europe/Berlin", "2027-10-31", "09:00:30", "2027-10-31T08:00:30.000Z"],
+    ["America/New_York", "2027-03-14", "00:00", "2027-03-14T05:00:00.000Z"],
+    ["America/New_York", "2027-11-07", "23:59", "2027-11-08T04:59:00.000Z"],
+    ["Australia/Lord_Howe", "2027-04-04", "09:00", "2027-04-03T22:30:00.000Z"],
+    ["Australia/Lord_Howe", "2027-10-03", "09:00", "2027-10-02T22:00:00.000Z"],
+  ])("is the moment the clocks of %s show it: %s %s", (name, day, time, moment) => {
+    for (const server of ["Etc/UTC", "Asia/Seoul", "America/New_York"]) {
+      process.env.TZ = server;
+      const zone = TimeZone.of(name);
+      expect(zone.at(day, time).toISOString()).toBe(moment);
+      expect(zone.at(zone.range("day", day).from, time).toISOString()).toBe(moment);
+      expect(zone.at(zone.at(day, "23:59").toDate(), time).toISOString()).toBe(moment);
+    }
+  });
+
+  test.each([
+    ["Europe/Berlin", "2027-03-28", "02:30", "2027-03-28T01:30:00.000Z"],
+    ["America/New_York", "2027-03-14", "02:30", "2027-03-14T07:30:00.000Z"],
+    ["Australia/Lord_Howe", "2027-10-03", "02:15", "2027-10-02T15:45:00.000Z"],
+    ["Pacific/Apia", "2011-12-30", "09:00", "2011-12-30T19:00:00.000Z"],
+  ])("is as much later as the clocks of %s skip, where they skip it: %s %s", (name, day, time, moment) => {
+    expect(TimeZone.of(name).at(day, time).toISOString()).toBe(moment);
+  });
+
+  test.each([
+    ["Europe/Berlin", "2027-10-31", "02:30", "2027-10-31T00:30:00.000Z"],
+    ["America/New_York", "2027-11-07", "01:30", "2027-11-07T05:30:00.000Z"],
+    ["Australia/Lord_Howe", "2027-04-04", "01:45", "2027-04-03T14:45:00.000Z"],
+  ])("is the first of the two where the clocks of %s show it twice: %s %s", (name, day, time, moment) => {
+    expect(TimeZone.of(name).at(day, time).toISOString()).toBe(moment);
+  });
+
+  test("is what `Date` takes it for on a machine in that zone, each quarter of an hour of the days around a change", () => {
+    const changes = ["2027-03-14", "2027-03-28", "2027-04-04", "2027-10-03", "2027-10-31", "2027-11-07"];
+    for (const name of ["Asia/Seoul", "Europe/Berlin", "America/New_York", "Australia/Lord_Howe"]) {
+      process.env.TZ = name;
+      const zone = TimeZone.of(name);
+      for (const change of changes)
+        for (let quarter = -96; quarter < 192; quarter += 1) {
+          const wall = new Date(Date.parse(change) + quarter * 900_000).toISOString();
+          const moment = zone.at(wall.slice(0, 10), wall.slice(11, 16));
+          expect(moment.toISOString()).toBe(new Date(wall.slice(0, 16)).toISOString());
+        }
+    }
+  });
+
+  test("is refused where it is none, and so is a day", () => {
+    const zone = TimeZone.of("Asia/Seoul");
+    for (const time of ["9:00", "24:00", "09:60", "0900", "09:00Z", ""])
+      expect(codeOf(() => zone.at("2027-03-28", time))).toBe("invalidTime");
+    for (const day of ["2027-03", "2027-02-29", dayjs("never")])
+      expect(codeOf(() => zone.at(day, "09:00"))).toBe("invalidDate");
+  });
+});
+
 describe("a time zone", () => {
   const own = process.env.TZ;
   afterEach(() => {

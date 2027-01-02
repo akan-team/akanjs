@@ -32,6 +32,9 @@ export class PreviewChrome {
     "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
   ];
 
+  /** Where Bun looks last: `playwright install` puts its browser in the home folder and nothing on PATH. */
+  static readonly playwrightShells = "chromium_headless_shell-*/*/{chrome-headless-shell,headless_shell}";
+
   static get backend(): PreviewEngine {
     const declared = process.env[PreviewChrome.backendEnvKey];
     if (declared === "webkit" || declared === "chrome") return declared;
@@ -49,13 +52,22 @@ export class PreviewChrome {
       const found = Bun.which(name);
       if (found) return found;
     }
-    if (process.platform !== "darwin") return undefined;
-    for (const root of ["/Applications", path.join(homedir(), "Applications")])
-      for (const bundle of PreviewChrome.appBundles) {
-        const candidate = path.join(root, bundle);
-        if (existsSync(candidate)) return candidate;
-      }
-    return undefined;
+    if (process.platform === "win32") return undefined;
+    if (process.platform === "darwin")
+      for (const root of ["/Applications", path.join(homedir(), "Applications")])
+        for (const bundle of PreviewChrome.appBundles) {
+          const candidate = path.join(root, bundle);
+          if (existsSync(candidate)) return candidate;
+        }
+    return PreviewChrome.playwrightShell();
+  }
+
+  static playwrightShell(home = homedir()) {
+    const cache = process.platform === "darwin" ? "Library/Caches" : ".cache";
+    const cwd = path.join(home, cache, "ms-playwright");
+    if (!existsSync(cwd)) return undefined;
+    const shells = [...new Bun.Glob(PreviewChrome.playwrightShells).scanSync({ cwd, absolute: true })];
+    return shells.sort((a, b) => b.localeCompare(a, "en", { numeric: true })).at(0);
   }
 
   static get available() {
@@ -90,8 +102,10 @@ export class PreviewChrome {
         .join(" ");
     }
     return [
-      "The page preview needs a browser and this machine has none on PATH.",
-      `Install one (${PreviewChrome.dockerRuns[0]}) or point ${PreviewChrome.pathEnvKey} at an existing Chrome.`,
+      "The page preview needs a browser and found none on this machine.",
+      process.platform === "linux"
+        ? `Install one (${PreviewChrome.dockerRuns[0]}) or point ${PreviewChrome.pathEnvKey} at an existing Chrome.`
+        : `Install Chrome or point ${PreviewChrome.pathEnvKey} at a browser built on Chromium.`,
     ].join(" ");
   }
 }

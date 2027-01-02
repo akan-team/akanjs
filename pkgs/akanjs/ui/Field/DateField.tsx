@@ -20,6 +20,8 @@ export interface DateProps<Nullable extends boolean>
   max?: Dayjs;
   value: Nullable extends true ? Dayjs | null : Dayjs;
   showTime?: boolean;
+  /** The zone it is shown and chosen in, by IANA name. Left out, it is the app's `i18n.timeZone`, or else the visitor's. */
+  timeZone?: string | null;
   /** A `nullable` field hands over `null` once it is emptied. */
   onChange: (value: Dayjs) => void;
   dateClassName?: string;
@@ -35,6 +37,7 @@ export const Date = <Nullable extends boolean>({
   max,
   onChange,
   showTime,
+  timeZone,
   dateClassName,
   autoComplete,
   name,
@@ -68,6 +71,7 @@ export const Date = <Nullable extends boolean>({
         nullable={nullable}
         min={min}
         max={max}
+        timeZone={timeZone}
         value={value}
         onChange={(date) => {
           onChange(date as Dayjs);
@@ -107,6 +111,8 @@ export interface DateRangeProps<Nullable extends boolean> extends FieldNameProps
   from: Nullable extends true ? Dayjs | null : Dayjs;
   to: Nullable extends true ? Dayjs | null : Dayjs;
   showTime?: boolean;
+  /** The zone it is shown and chosen in, by IANA name. Left out, it is the app's `i18n.timeZone`, or else the visitor's. */
+  timeZone?: string | null;
   onChangeFrom: (value: Dayjs) => void;
   onChangeTo: (value: Dayjs) => void;
   /** The whole range after either end moves. Fires only once both ends are set — nobody can query a half-open one. */
@@ -126,6 +132,7 @@ export const DateRange = <Nullable extends boolean>({
   onChangeTo,
   onChange,
   showTime,
+  timeZone,
   "aria-label": ariaLabel,
 }: DateRangeProps<Nullable>) => {
   const { l } = usePage();
@@ -159,6 +166,7 @@ export const DateRange = <Nullable extends boolean>({
             className="w-full"
             dateClassName="w-full"
             showTime={showTime}
+            timeZone={timeZone}
             value={from}
             max={max}
             min={min}
@@ -174,6 +182,7 @@ export const DateRange = <Nullable extends boolean>({
             className="w-full"
             dateClassName="w-full"
             showTime={showTime}
+            timeZone={timeZone}
             value={to}
             max={max}
             min={min}

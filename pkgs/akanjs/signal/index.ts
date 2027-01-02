@@ -96,6 +96,7 @@ export {
   type InternalInfoInternalArgs,
   type InternalInfoNullable,
   type InternalInfoParts,
+  type ResolveFieldOption,
   type InternalInfoReqType,
   type InternalInfoReturns,
   type InternalInfoServerArgs,

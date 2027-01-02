@@ -1012,13 +1012,15 @@ export default page()
                   en: (
                     <span>
                       <strong>The form survives accidents.</strong> The shell saves the form as the user types and
-                      offers it back on the next open. <code>{"draft={false}"}</code> turns that off.
+                      offers it back on the next open, also what they type while an edit is being saved.{" "}
+                      <code>{"draft={false}"}</code> turns that off.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>실수로 닫아도 폼이 남습니다.</strong> 셸은 입력하는 동안 폼을 저장해 두었다가 다음에 열 때
-                      되살려 줍니다. <code>{"draft={false}"}</code>로 끕니다.
+                      되살려 줍니다. 수정한 내용이 저장되는 사이에 더 입력한 글도 남습니다.{" "}
+                      <code>{"draft={false}"}</code>로 끕니다.
                     </span>
                   ),
                 })}

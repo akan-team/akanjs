@@ -1,11 +1,13 @@
 import type { Logger } from "akanjs/common";
 import type { ReactNode } from "react";
+import { SignalFailure } from "../../signal/SignalFailure";
 import { reportedTraceOf } from "../../signal/trace";
 import type { ClientManifest } from "../artifact";
 import { isDevBuild } from "../routing/devBuild";
 import { ForwardedError } from "../shared/forwardedError";
 import type { RscTraceMetadata } from "../shared/ssrTypes";
 import { UnreadyAnswer } from "../shared/unready";
+import { RouteElementComposer } from "./routeElementComposer";
 import { type FlightRenderOptions, type FlightRenderResult, RscFlightStream } from "./rscFlightStream";
 import { isAkanNotFoundError, isAkanRedirectError } from "./rscRenderControl";
 
@@ -93,6 +95,10 @@ export class RscFlightRenderer {
     const scope = `${pathname ? ` path=${pathname}` : ""}${opaque ? ` digest=${digest}` : ""}`;
     if (RscFlightRenderer.#isExpectedRequestAbort(error)) {
       this.#logger.debug(`[rsc] render aborted${scope}: ${description}`);
+      return digest;
+    }
+    if (RouteElementComposer.streamed(error) && SignalFailure.statusOf(error) < 500) {
+      this.#logger.warn(`[rsc] read refused${scope}: ${description}`);
       return digest;
     }
     this.#logger.error(`[rsc] render failed${scope}: ${description}`);
