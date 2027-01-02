@@ -96,6 +96,20 @@ export default page()
         }),
       },
       {
+        lead: l.trans({ en: "Changing the secret?", ko: "비밀 값을 바꾸나요?" }),
+        body: l.trans({
+          en: "Read the old one from a second variable, and take a signature made with either until the provider has dropped it.",
+          ko: "이전 값을 두 번째 환경 변수에서 읽고, 제공자가 이전 값을 버릴 때까지 둘 중 하나로 만든 서명을 모두 받으세요.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Five minutes are for the clocks.", ko: "5분은 시계 차이를 위한 것입니다." }),
+        body: l.trans({
+          en: "A provider signs every delivery anew, so one that is repeated a day later passes as well.",
+          ko: "제공자는 보낼 때마다 새로 서명하므로, 하루 뒤에 다시 보낸 이벤트도 통과합니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "A form-encoded call works the same.", ko: "form 형식의 호출도 같습니다." }),
         body: l.trans({
           en: "Check the signature first, then read `new URLSearchParams(raw)` in place of `JSON.parse(raw)`.",
@@ -151,6 +165,13 @@ export default page()
         body: l.trans({
           en: "If the work throws, the transaction takes `done` back, and the next try or the next delivery does it. An outside call goes in `this.afterCommit()`.",
           ko: "일이 실패하면 트랜잭션이 `done`도 되돌리므로, 다음 재시도나 다음 호출이 마저 합니다. 외부 호출은 `this.afterCommit()`에 넣습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "600 calls a minute, 16 MB each.", ko: "1분에 600번, 한 번에 16MB까지입니다." }),
+        body: l.trans({
+          en: "Past `calls` the provider gets a 429 and comes again later. Raise it when your nightly renewals bring more at once. A larger body gets a 413.",
+          ko: "`calls`를 넘기면 제공자는 429를 받고 나중에 다시 보냅니다. 밤마다 하는 갱신이 한꺼번에 더 많이 보낸다면 올리세요. 더 큰 본문은 413을 받습니다.",
         }),
       },
       {

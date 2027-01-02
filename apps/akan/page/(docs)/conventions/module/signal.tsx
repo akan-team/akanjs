@@ -1232,6 +1232,22 @@ export class UserEndpoint extends endpoint(
                 ),
               })}
             </Docs.Alert>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>A tick that finds no server up is skipped,</strong> and not made up for later. Let the job
+                    take all that is due, <code>{"q.lte(now)"}</code>, and not only what is due today.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>켜진 서버가 없을 때의 회차는 건너뜁니다.</strong> 나중에 따로 실행하지 않습니다. 오늘 것만이
+                    아니라 <code>{"q.lte(now)"}</code>처럼 기한이 된 것을 모두 처리하게 하세요.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
