@@ -113,6 +113,25 @@ describe("a browser's bundle", () => {
     expect(held).not.toContain("client/route/RouteHead.ts");
   }, 60_000);
 
+  test("of a page a server draws does not listen to the keyboard of an app shell", async () => {
+    const deviceIn = async (renderEnv: "ssr" | "csr") => {
+      const { outputs } = await Bun.build({
+        entrypoints: [path.join(akanjsRoot, "client/device.ts")],
+        target: "browser",
+        splitting: true,
+        minify: { syntax: true },
+        define: { "process.env.AKAN_PUBLIC_RENDER_ENV": JSON.stringify(renderEnv) },
+        external: ["akanjs/*", "@akanjs/*"],
+      });
+      const texts = await Promise.all(outputs.map((output) => output.text()));
+      return texts.find((text) => text.includes("listenKeyboardChanged")) ?? "";
+    };
+    expect(await deviceIn("csr")).toContain("willShow");
+    const drawn = await deviceIn("ssr");
+    expect(drawn).toContain("listenKeyboardChanged");
+    expect(drawn).not.toContain("willShow");
+  }, 60_000);
+
   test("of a page a server draws does without the slide of the app shell's pages", async () => {
     const held = heldIn(await bundled(["ui/System/Client.tsx"], "browser", ["akanjs/*", "@akanjs/*"]));
     expect(held).toContain("webkit/FrameRootVars.ts");
