@@ -75,8 +75,12 @@ export class LiveOwnReads {
     if (!this.#rows.has(id) && !requests.isOpen) return;
     this.#viewers = viewers;
     if (!this.#isAskedAlone) return this.#readWhole();
-    this.#told.set(id, { fields: [...new Set([...own, ...(this.#told.get(id)?.fields ?? [])])], begun });
-    this.#wait.ask({ viewers });
+    this.#tell(id, { fields: own, begun });
+  }
+
+  #tell(id: string, { fields, begun }: ToldRow) {
+    this.#told.set(id, { fields: [...new Set([...fields, ...(this.#told.get(id)?.fields ?? [])])], begun });
+    this.#wait.ask({ viewers: this.#viewers });
   }
 
   //? A server that did not answer gets what it got before there was this, until the list has been read.
@@ -146,15 +150,21 @@ export class LiveOwnReads {
     const next = new DataList(rows);
     let isWhole = true;
     for (const [id, { fields }] of told) {
-      const held = rows.get(id);
+      const [held, asked] = [rows.get(id), before.get(id)];
       if (!held) continue;
+      //? Told of or set meanwhile, and the answer may be older than that even where the field is back at what it was.
+      if (held !== asked) {
+        const isToldAgain = this.#told.has(id);
+        this.#tell(id, { fields, begun: list.requests.rows.begun });
+        if (!isToldAgain) continue;
+      }
       const own = answer.find((row) => row.id === id);
       if (!own || !fields.every((field) => field in own)) {
         isWhole &&= this.#told.has(id);
         continue;
       }
       //? One that the app has set meanwhile, as a like pressed just now, is later than the answer.
-      const taken = fields.filter((field) => isQueryEqual(held[field], before.get(id)?.[field]));
+      const taken = fields.filter((field) => isQueryEqual(held[field], asked?.[field]));
       const row = new list.cnst.light().set(held).set(Object.fromEntries(taken.map((field) => [field, own[field]])));
       next.set(row);
     }

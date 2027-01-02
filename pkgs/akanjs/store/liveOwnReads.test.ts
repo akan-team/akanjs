@@ -231,6 +231,38 @@ describe("the viewer's own fields of the rows that a live room tells of", () => 
     expect(likes()).toEqual(["new 2", "new 1"]);
   });
 
+  test("are asked for again where an event told everybody's value while the answer was on its way", async () => {
+    const { likes, server, tell } = await open(1);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    server.notes[0].text = "new";
+    const told = { op: "update", id: idOf(1), light: { ...server.notes[0], likes: 1 } } as const;
+    Object.assign(server, { likes: 5, hold: promise });
+    tell({ ...told, own: ["likes"] });
+    await pass(250);
+    Object.assign(server, { likes: 1, hold: null });
+    tell(told);
+    resolve();
+    await pass(10_000);
+    expect(likes()).toEqual(["new 1"]);
+  });
+
+  test("are asked for again where the app has set one and set it back while the answer was on its way", async () => {
+    const { change, likes, server, set } = await open(1);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    server.hold = promise;
+    change(1);
+    server.likes = 2;
+    await pass(250);
+    set({ likes: 2 }, idOf(1));
+    set({ likes: 1 }, idOf(1));
+    Object.assign(server, { likes: 1, hold: null });
+    resolve();
+    await pass(2);
+    expect(likes()).toEqual(["new 1"]);
+    await pass(10_000);
+    expect(likes()).toEqual(["new 1"]);
+  });
+
   test("give way to a whole read that began later and came first", async () => {
     const { act, change, likes, server } = await open(1);
     const { promise, resolve } = Promise.withResolvers<void>();
