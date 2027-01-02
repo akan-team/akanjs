@@ -1,0 +1,164 @@
+import { DataList } from "akanjs/base";
+import { isQueryEqual } from "akanjs/common";
+import type { BaseObject } from "akanjs/constant";
+import type { LiveEventPayload } from "akanjs/signal";
+import { askingToken, personOf } from "../client/sessionIdentity";
+import { mostOwnRows, ownFieldsKey, ownRowsKey } from "../common/ownFieldsAsk";
+import { signedInPeople } from "../common/signedInPeople";
+import type { OwnReadPolicy } from "../fetch/client/liveReads";
+import { LiveReread } from "./liveReread";
+import { ReadOrder } from "./ReadOrder";
+import type { SliceListContext } from "./sliceListActions";
+import type { SetGet } from "./types";
+
+type Row = BaseObject & Record<string, unknown>;
+
+interface OwnReadsTarget {
+  list: SliceListContext;
+  self: SetGet;
+}
+
+interface ToldRow {
+  fields: readonly string[];
+  /** The reads of the list that had begun by the event; a later one holds its own fields too. */
+  begun: number;
+}
+
+//? Where no usual claim says whom a token names, all its claims do.
+const readerOf = (token: string | undefined) => signedInPeople(token) ?? personOf(token);
+
+/** Asks for the viewer's own fields of the rows told of, alone: one request for all that came within the wait. */
+export class LiveOwnReads {
+  static readonly #pace = { longestMs: 2_000, msPerViewer: 2, isStill: true };
+  static readonly #unservedMs = 600_000;
+  static readonly #byRoom = new WeakMap<LiveReread, LiveOwnReads>();
+
+  /** Those of the room that `again` reads the whole list of while it is open. */
+  static of(again: LiveReread, target: OwnReadsTarget) {
+    const reads = LiveOwnReads.#byRoom.get(again) ?? new LiveOwnReads(again, target);
+    LiveOwnReads.#byRoom.set(again, reads);
+    return reads;
+  }
+
+  readonly #again: LiveReread;
+  readonly #target: OwnReadsTarget;
+  readonly #told = new Map<string, ToldRow>();
+  readonly #order = new ReadOrder();
+  readonly #wait: LiveReread;
+  #reader: string;
+  /** When a server older than this was asked last, which answers with a page of its list. */
+  #unservedAt = Number.NEGATIVE_INFINITY;
+  /** The reads of the list that had begun as one of these failed. */
+  #failedAfter: number | null = null;
+  #viewers = 1;
+
+  private constructor(again: LiveReread, target: OwnReadsTarget) {
+    this.#again = again;
+    this.#target = target;
+    this.#reader = readerOf(again.askedAs);
+    this.#wait = new LiveReread({
+      ...LiveOwnReads.#pace,
+      read: () => this.#read(),
+      order: this.#order,
+      isLoading: () => target.list.requests.isOpen,
+    });
+    if (again.signal.aborted) this.#wait.stop();
+    again.signal.addEventListener("abort", () => this.#wait.stop(), { once: true });
+  }
+
+  /** `begun` reads of the list had begun by the event. */
+  ask({ id, own = [], viewers = 1 }: LiveEventPayload, begun: number) {
+    const { requests, namesOfSlice } = this.#target.list;
+    //? A list that the event found loading is read again whole.
+    if (this.#state[namesOfSlice.modelListLoading] && requests.rows.begun === begun) return;
+    //? What is loading may hold the row.
+    if (!this.#rows.has(id) && !requests.isOpen) return;
+    this.#viewers = viewers;
+    if (!this.#isAskedAlone) return this.#readWhole();
+    this.#told.set(id, { fields: [...new Set([...own, ...(this.#told.get(id)?.fields ?? [])])], begun });
+    this.#wait.ask({ viewers });
+  }
+
+  //? A server that did not answer gets what it got before there was this, until the list has been read.
+  get #isAskedAlone() {
+    if (performance.now() - this.#unservedAt < LiveOwnReads.#unservedMs) return false;
+    return this.#failedAfter === null || this.#target.list.requests.rows.hasReadSince(this.#failedAfter);
+  }
+
+  get #state() {
+    return this.#target.self.get() as { [key: string]: unknown };
+  }
+
+  get #rows() {
+    return this.#state[this.#target.list.namesOfSlice.modelList] as DataList<Row>;
+  }
+
+  #readWhole() {
+    const { list, self } = this.#target;
+    self.set({ [list.namesOfSlice.modelStaleAt]: new Date() });
+    this.#again.ask({ viewers: this.#viewers });
+  }
+
+  async #read() {
+    const { list, self } = this.#target;
+    const { rows: reads } = list.requests;
+    const shown = this.#rows;
+    const told = [...this.#told].filter(([id, { begun }]) => shown.has(id) && !reads.hasReadSince(begun));
+    this.#told.clear();
+    this.#order.landed(this.#order.begin());
+    if (!told.length) return;
+    if (this.#hasChangedHands() || told.length > mostOwnRows) return this.#readWhole();
+    const { begun } = reads;
+    const queryArgs = list.queryArgsIn(self);
+    const answer = await this.#answerOf(told, queryArgs);
+    if (this.#wait.signal.aborted || list.queryArgsIn(self) !== queryArgs || reads.hasReadSince(begun)) return;
+    if (!answer || this.#hasChangedHands() || !this.#take(told, answer, shown)) this.#readWhole();
+  }
+
+  /** Every own field on screen is a former account's then, and not only those told of. */
+  #hasChangedHands() {
+    const before = this.#reader;
+    this.#reader = readerOf(askingToken());
+    return this.#reader !== before;
+  }
+
+  async #answerOf(told: [string, ToldRow][], queryArgs: object[]) {
+    const { list, self } = this.#target;
+    const ids = told.map(([id]) => id);
+    const fields = [...new Set(told.flatMap((row) => row[1].fields))];
+    const asked = new URLSearchParams({ [ownFieldsKey]: fields.join(), [ownRowsKey]: ids.join() });
+    const policy: OwnReadPolicy = { untilAnswered: true, crystalize: false, signal: this.#wait.signal };
+    const { sort } = list.windowsOf(self).shown;
+    try {
+      const rows = await list.fetchList(queryArgs, 0, ids.length, sort, { ...policy, beside: `&${asked}` });
+      if (rows.every(({ id }) => ids.includes(id))) return rows as Row[];
+      this.#unservedAt = performance.now();
+    } catch {
+      this.#failedAfter = list.requests.rows.begun;
+    }
+    return null;
+  }
+
+  /** Whether the answer has every field of each row that is still there. */
+  #take(told: [string, ToldRow][], answer: Row[], before: DataList<Row>) {
+    const { list, self } = this.#target;
+    const rows = this.#rows;
+    const next = new DataList(rows);
+    let isWhole = true;
+    for (const [id, { fields }] of told) {
+      const held = rows.get(id);
+      if (!held) continue;
+      const own = answer.find((row) => row.id === id);
+      if (!own || !fields.every((field) => field in own)) {
+        isWhole &&= this.#told.has(id);
+        continue;
+      }
+      //? One that the app has set meanwhile, as a like pressed just now, is later than the answer.
+      const taken = fields.filter((field) => isQueryEqual(held[field], before.get(id)?.[field]));
+      const row = new list.cnst.light().set(held).set(Object.fromEntries(taken.map((field) => [field, own[field]])));
+      next.set(row);
+    }
+    self.set({ [list.namesOfSlice.modelList]: next.save() });
+    return isWhole;
+  }
+}

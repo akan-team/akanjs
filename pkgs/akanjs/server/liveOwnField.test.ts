@@ -9,6 +9,7 @@ import type { ClientSignal } from "akanjs/fetch";
 import { type DatabaseService, serve, ServiceModel } from "akanjs/service";
 import type { SignalContext } from "akanjs/signal";
 import { bearerTokenOf } from "../common/bearerTokenOf";
+import { ownFieldsKey, ownRowsKey } from "../common/ownFieldsAsk";
 import { endpoint } from "../signal/endpoint";
 import { Public } from "../signal/guards";
 import { internal } from "../signal/internal";
@@ -33,6 +34,28 @@ const { AkanServer } = await import("./akanServer");
 const unread = new Map<string, number>();
 let takesSomebody = false;
 let refusesRow = false;
+
+const networkFetch = globalThis.fetch;
+/** The lists that pages read, whole or for some rows' own fields, and what stands between them and the server. */
+const line = {
+  whole: 0,
+  /** The rows of each own read. */
+  own: [] as string[][],
+  /** Answers an own read in the place of the server, or has it wait. */
+  onOwn: null as ((url: URL) => Response | undefined | Promise<Response | undefined>) | null,
+  async fetch(input: string | URL | Request, init?: RequestInit) {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (!url.pathname.includes("parlorListIn")) return await networkFetch(input, init);
+    const ids = url.searchParams.get(ownRowsKey);
+    if (ids === null) line.whole += 1;
+    else {
+      line.own.push(ids.split(","));
+      const answer = await line.onOwn?.(url);
+      if (answer) return answer;
+    }
+    return await networkFetch(url, init);
+  },
+};
 
 class Caller implements InternalArg<string | null> {
   getArg(context: SignalContext) {
@@ -148,6 +171,8 @@ describe("a field of a live row that is another for each viewer", () => {
     unread.clear();
     takesSomebody = false;
     refusesRow = false;
+    Object.assign(line, { whole: 0, own: [], onOwn: null });
+    globalThis.fetch = Object.assign(line.fetch, { preconnect: networkFetch.preconnect });
     port = TestPort.next();
     process.env.PORT = String(port);
     const env = {
@@ -162,6 +187,7 @@ describe("a field of a live row that is another for each viewer", () => {
   afterEach(async () => {
     for (const page of pages.splice(0)) page.close();
     await server.stop();
+    globalThis.fetch = networkFetch;
   });
 
   const asCounted = ({ title, lastText, unread, size }: ParlorRow) => `${title} ${unread} "${lastText}" ${size}`;
@@ -193,7 +219,12 @@ describe("a field of a live row that is another for each viewer", () => {
     };
     look();
     st.subscribe(look);
-    pages.push({ close: () => fetch.instance.disconnect() });
+    const close = () => {
+      void (st.do as unknown as Do).watchLiveParlorInEvery(null as never);
+      fetch.instance.disconnect();
+    };
+    pages.push({ close });
+    line.whole = 0;
     return seen;
   };
 
@@ -241,7 +272,7 @@ describe("a field of a live row that is another for each viewer", () => {
     await until(() => ben.length > 2);
     //? A rule that is wrong shows what nobody in particular reads, never what another reader does.
     expect(ann.slice(0, 2)).toEqual(['"hi" "hi for ann"', '"hello" "hello"']);
-    expect(ben).toEqual(['"hey for ben" "hey for ben"', '"hey for ben" "hello"', '"hello for ben" "hello for ben"']);
+    expect(ben).toEqual(['"hey for ben" "hey for ben"', '"hey for ben" "hello"', '"hello for ben" "hello"']);
   });
 
   test("is not asked about for a row that leaves", async () => {
@@ -255,5 +286,95 @@ describe("a field of a live row that is another for each viewer", () => {
     await until(() => ann.at(-1) === "kept!");
     expect(warned).not.toHaveBeenCalled();
     warned.mockRestore();
+  });
+
+  const edit = async ({ id, title }: ParlorRow, lastText: string) =>
+    await parlors.updateParlor(id, { title, lastText });
+  const openTwo = async () => {
+    unread.set("club/ann", 1).set("hall/ann", 1);
+    const [club, hall] = [await parlors.createParlor({ title: "club" }), await parlors.createParlor({ title: "hall" })];
+    const ann = await openAs("ann", ({ title, lastText, unread }) => `${title} ${unread}${lastText}`);
+    return { club, hall, ann, shown: () => ann.at(-1)?.split(", ").toSorted().join(", ") };
+  };
+
+  test("is asked for alone, once for all the rows told of within the wait", async () => {
+    const { club, hall, shown } = await openTwo();
+    unread.set("club/ann", 2).set("hall/ann", 3);
+    //? The longest wait that may be drawn.
+    const random = spyOn(Math, "random").mockReturnValue(0);
+    for (const text of ["a", "b", "c"]) await edit(club, text);
+    await edit(hall, "d");
+    await until(() => shown() === "club 2c, hall 3d");
+    random.mockRestore();
+    expect(line).toMatchObject({ whole: 0, own: [[club.id, hall.id]] });
+  });
+
+  test("comes at most two seconds late while one write follows another", async () => {
+    const { club, shown } = await openTwo();
+    let count = 1;
+    const late: number[] = [];
+    const since = new Map<number, number>();
+    const look = setInterval(() => {
+      const [, now] = /club (\d+)/.exec(shown() ?? "") ?? [];
+      for (const [value, at] of since)
+        if (value <= Number(now)) {
+          since.delete(value);
+          late.push(performance.now() - at);
+        }
+    }, 10);
+    for (const _ of Array.from({ length: 30 })) {
+      count += 1;
+      unread.set("club/ann", count);
+      since.set(count, performance.now());
+      await edit(club, "!");
+      await Bun.sleep(200);
+    }
+    await until(() => !since.size);
+    clearInterval(look);
+    expect(Math.max(...late)).toBeLessThan(2_500);
+    expect(line.whole).toBe(0);
+  }, 20_000);
+
+  test("is read with its whole list where a server knows nothing of asking for it alone, and from then on", async () => {
+    const { club, hall, shown } = await openTwo();
+    line.onOwn = (url) => {
+      url.searchParams.delete(ownFieldsKey);
+      url.searchParams.delete(ownRowsKey);
+      return undefined;
+    };
+    //? The first row of its page is another than the one asked for.
+    const [first, second] = [hall, club];
+    unread.set("club/ann", 2).set("hall/ann", 2);
+    await edit(second, "a");
+    await until(() => shown() === "club 2a, hall 2");
+    expect(line).toMatchObject({ whole: 1, own: [[second.id]] });
+    unread.set("hall/ann", 3);
+    await edit(first, "b");
+    await until(() => shown() === "club 2a, hall 3b");
+    expect(line).toMatchObject({ whole: 2, own: [[second.id]] });
+  });
+
+  test("is read with its whole list where asking for it alone is refused, and alone again once the list was read", async () => {
+    const { club, hall, shown } = await openTwo();
+    line.onOwn = () => Response.json({ error: "base.error.forbidden", statusCode: 403 }, { status: 403 });
+    unread.set("club/ann", 2).set("hall/ann", 2);
+    await edit(club, "a");
+    await until(() => shown() === "club 2a, hall 2");
+    expect(line.whole).toBe(1);
+    line.onOwn = null;
+    unread.set("club/ann", 3).set("hall/ann", 3);
+    await edit(club, "b");
+    await until(() => shown() === "club 3b, hall 2");
+    expect(line).toMatchObject({ whole: 1, own: [[club.id], [club.id]] });
+    expect(hall.title).toBe("hall");
+  });
+
+  test("is read with its whole list where a row is no longer told of it", async () => {
+    const { club, shown } = await openTwo();
+    line.onOwn = () => Response.json([]);
+    unread.set("club/ann", 2).set("hall/ann", 2);
+    await edit(club, "a");
+    await until(() => shown() === "club 2a, hall 2");
+    expect(line).toMatchObject({ whole: 1, own: [[club.id]] });
   });
 });

@@ -13,6 +13,11 @@ export interface LiveSubscribePolicy extends FetchPolicy {
   reads?: LiveRoomReads;
 }
 
+export interface OwnReadPolicy extends FetchPolicy {
+  /** Goes after the declared search arguments, for what a store asks of its list and no app does. */
+  beside?: string;
+}
+
 //? On globalThis: a server bundle can carry its own copy of this module beside the one that built the fetch client.
 const CURSORS_KEY = Symbol.for("akanjs.fetch.liveReadCursors");
 const globalWithCursors = globalThis as typeof globalThis & { [CURSORS_KEY]?: WeakMap<object, string[]> };
